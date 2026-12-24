@@ -1,0 +1,50 @@
+# Pli pour Mac
+
+La boîte Gmail comme une messagerie, en Swift et SwiftUI (AppKit là où il le faut). Aucune dépendance.
+
+## Ouvrir l'app
+
+```sh
+scripts/build-app.sh      # assemble build/Pli.app
+open build/Pli.app
+```
+
+Il faut Xcode 27. Sans identifiant Google, l'app propose seulement la boîte de démonstration.
+
+## Connecter Gmail
+
+L'identifiant Google de l'app reste hors du dépôt. Crée `google-client.json` ici, puis relance l'assemblage :
+
+```json
+{ "client_id": "….apps.googleusercontent.com" }
+```
+
+- Dans Google Cloud, le client est de type **iOS** avec l'identifiant `app.pli.mac` : pas de secret, la connexion est protégée par PKCE.
+- L'app demande `https://mail.google.com/` et `gmail.settings.basic`.
+- L'accès est rangé dans le Trousseau. L'app parle directement à Gmail, sans serveur entre les deux.
+- Une copie locale des messages permet d'ouvrir la boîte tout de suite.
+- `open build/Pli.app --args -lectureSeule YES` ouvre une vraie boîte sans pouvoir la modifier.
+
+## macOS 14 au minimum
+
+L'interface repose sur Observation, arrivé avec macOS 14. Remonter plus haut écarterait des Mac sans rien apporter. L'app n'a été essayée que sur macOS 27.
+
+## Organisation
+
+| Dossier | Contenu |
+| --- | --- |
+| `Sources/PliKit` | Le moteur : Gmail, connexion, copie locale, regroupement, démo. Sans interface. |
+| `Sources/Pli` | L'app : fenêtres, menus, thèmes, réglages. |
+| `Tests/PliKitTests` | Les essais du moteur. |
+| `Resources` | Icône, droits du bac à sable, Info.plist. |
+
+Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`.
+
+## Scripts
+
+| Commande | Rôle |
+| --- | --- |
+| `scripts/typecheck.sh` | Vérifie le code en quelques secondes. |
+| `scripts/check.sh` | Compile et lance les essais. |
+| `scripts/build-app.sh debug` | Assemble l'app d'essai, avec ses propres réglages, dans `build/debug`. |
+| `scripts/pilote.sh` | Pilote l'app d'essai en arrière-plan et prend des photos. |

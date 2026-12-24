@@ -3,7 +3,7 @@ import Security
 
 /// L'accès à Gmail ne quitte jamais le Trousseau de ce Mac.
 struct Keychain: Sendable {
-    var service = "app.pli.mac.google"
+    var service = (Bundle.main.bundleIdentifier ?? "app.pli.mac") + ".google"
     private let account = "acces"
 
     private var query: [CFString: Any] {
