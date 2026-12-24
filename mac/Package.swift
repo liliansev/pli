@@ -14,7 +14,7 @@ let package = Package(
             resources: [.copy("Demo/files")],
             linkerSettings: [.linkedLibrary("xml2"), .linkedLibrary("sqlite3")]
         ),
-        .executableTarget(name: "Pli", dependencies: ["PliKit"]),
+        .executableTarget(name: "Pli", dependencies: ["PliKit"], resources: [.copy("Resources/Fonts")]),
         .testTarget(name: "PliKitTests", dependencies: ["PliKit"]),
     ]
 )

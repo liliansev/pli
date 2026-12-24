@@ -12,6 +12,9 @@ import Observation
     /// Textes commencés mais pas envoyés, par discussion.
     var unsent: [String: String] { didSet { defaults.set(unsent, forKey: "unsent") } }
 
+    /// À la déconnexion, rien de ce qu'on écrivait ne reste sur ce Mac.
+    func forgetTexts() { unsent = [:] }
+
     @ObservationIgnored private let defaults: UserDefaults
 
     public init(_ defaults: UserDefaults = .standard) {

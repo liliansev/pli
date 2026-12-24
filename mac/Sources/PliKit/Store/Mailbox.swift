@@ -117,6 +117,8 @@ public struct Notice: Identifiable, Sendable {
     /// La fenêtre est devant : ce qu'on voit est lu.
     public var isActive = true { didSet { if isActive, !oldValue { readOpen(); Task { await sync() } } } }
 
+    /// On regarde sans toucher : ouvrir une discussion ne la marque pas comme lue.
+    @ObservationIgnored var readsOnly = false
     /// Un message vient d'arriver : l'app prévient si la personne est ailleurs.
     @ObservationIgnored public var onIncoming: ((MessageMeta, String) -> Void)?
     @ObservationIgnored public var onSignedOut: (() -> Void)?
@@ -532,7 +534,7 @@ public struct Notice: Identifiable, Sendable {
 
     /// Marque la discussion ouverte comme lue, une seule fois par message pour ne pas insister si Gmail refuse.
     private func readOpen() {
-        guard isActive, !isElsewhere, let current, current.unread > 0 else { return }
+        guard isActive, !readsOnly, !isElsewhere, let current, current.unread > 0 else { return }
         let ids = current.threads.flatMap(\.messages).filter { $0.has("UNREAD") && !reading.contains($0.id) }.map(\.id)
         guard !ids.isEmpty else { return }
         reading.formUnion(ids)
