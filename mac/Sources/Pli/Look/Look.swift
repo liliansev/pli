@@ -12,7 +12,7 @@ import SwiftUI
     private(set) var palette: Palette
 
     /// Les lignes de la liste suivent la taille du texte, sans jamais devenir énormes.
-    var scale: Double { min(max(textSize / 14, 0.9), 1.35) }
+    var scale: Double { min(max(textSize / 14, 0.9), 1.16) }
 
     static let sizes: [(name: String, value: Double)] = [("Petite", 12.5), ("Normale", 14), ("Grande", 16), ("Très grande", 18.5)]
     /// La taille voisine, plus grande ou plus petite.
