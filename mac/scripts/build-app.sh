@@ -25,6 +25,8 @@ cp "$assets/Assets.car" "$assets/AppIcon.icns" "$app/Contents/Resources/"
 
 plist() { /usr/libexec/PlistBuddy -c "$1" "$app/Contents/Info.plist"; }
 plist "Set :CFBundleVersion $(git rev-list --count HEAD)"
+# L'app d'essai a ses propres réglages, son propre nom, et ne répond pas aux liens mailto: à la place de l'autre.
+if [ "$mode" = debug ]; then plist "Set :CFBundleIdentifier app.pli.mac.essai"; plist "Set :CFBundleName Pli essai"; plist "Delete :CFBundleURLTypes"; fi
 # L'identifiant Google reste hors du dépôt : {"client_id": "….apps.googleusercontent.com"}
 if [ -f google-client.json ]; then plist "Add :PliGoogleClientID string $(plutil -extract client_id raw google-client.json)"
 else echo "google-client.json absent : l'app s'ouvre en démo seulement."; fi
