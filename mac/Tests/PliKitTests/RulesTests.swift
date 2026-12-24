@@ -1,0 +1,90 @@
+import Foundation
+import Testing
+@testable import PliKit
+
+func meta(_ id: String, thread: String = "t", from: String, to: [String] = ["moi@x.fr"], cc: [String] = [], labels: [String] = ["INBOX"],
+          at minutes: Double = 0, subject: String = "Sujet", bulk: Bool = false) -> MessageMeta {
+    MessageMeta(id: id, threadId: thread, labelIds: labels, date: Date(timeIntervalSince1970: 1_760_000_000 + minutes * 60), from: Address(name: "", email: from),
+                to: to.map { Address(email: $0) }, cc: cc.map { Address(email: $0) }, subject: subject, snippet: "", bulk: bulk)
+}
+func message(_ text: String = "", html: String = "", subject: String = "Sujet", from: String = "lea@x.fr", bulk: Bool = false) -> Message {
+    Message(meta: meta("m\(abs(text.hashValue ^ html.hashValue))", from: from, subject: subject, bulk: bulk), text: text, html: html)
+}
+let mine: Set = ["moi@x.fr"]
+
+@Suite struct Regles {
+    @Test func empreinteIdentiqueAuWeb() {
+        // Valeurs calculées avec lib/hash.ts.
+        #expect(stableHash("") == 2_166_136_261)
+        #expect(stableHash("a") == 3_826_002_220)
+        #expect(stableHash("pli") == 1_782_203_120)
+        #expect(stableHash("Hélène 😀") == 3_585_167_680)
+    }
+
+    @Test func regroupement() {
+        let lea = ThreadSummary(id: "1", messages: [meta("a", thread: "1", from: "lea@x.fr"), meta("b", thread: "1", from: "moi@x.fr", to: ["lea@x.fr"], labels: ["SENT"], at: 5)])
+        let lea2 = ThreadSummary(id: "2", messages: [meta("c", thread: "2", from: "lea@x.fr", labels: ["INBOX", "UNREAD"], at: 9)])
+        let groupe = ThreadSummary(id: "3", messages: [meta("d", thread: "3", from: "tom@x.fr", to: ["moi@x.fr", "lea@x.fr"], at: 3)])
+        let canal = ThreadSummary(id: "4", messages: [meta("e", thread: "4", from: "news@x.fr", at: 1, bulk: true)])
+        let notes = ThreadSummary(id: "5", messages: [meta("f", thread: "5", from: "moi@x.fr", labels: ["INBOX", "SENT"], at: 0)])
+        let all = [lea, lea2, groupe, canal, notes]
+        let found = Conversations.group(all, mine: mine, grouping: .person, view: "INBOX")
+        #expect(found.map(\.key) == ["p:lea@x.fr", "g:lea@x.fr+tom@x.fr", "c:news@x.fr", "self"])
+        #expect(found[0].threads.count == 2 && found[0].unread == 1)
+        #expect(Conversations.group(all, mine: mine, grouping: .subject, view: "INBOX").count == 5)
+        #expect(Conversations.group([lea], mine: mine, grouping: .person, view: "SENT")[0].last.id == "b")
+    }
+
+    @Test func dossiers() {
+        let archive = ThreadSummary(id: "1", messages: [meta("a", from: "lea@x.fr", labels: [])])
+        let corbeille = ThreadSummary(id: "2", messages: [meta("b", from: "lea@x.fr", labels: ["TRASH", "INBOX"])])
+        let brouillon = ThreadSummary(id: "3", messages: [meta("c", from: "moi@x.fr", labels: ["DRAFT"])])
+        #expect(belongs(archive, to: "ARCHIVE") && !belongs(archive, to: "INBOX"))
+        #expect(belongs(corbeille, to: "TRASH") && !belongs(corbeille, to: "INBOX"))
+        #expect(!belongs(brouillon, to: "INBOX"))
+    }
+
+    @Test func destinataires() {
+        var recu = message(from: "lea@x.fr")
+        recu.meta.to = [Address(email: "moi@x.fr"), Address(email: "tom@x.fr")]
+        recu.meta.cc = [Address(email: "ines@x.fr"), Address(email: "lea@x.fr")]
+        let tous = Reply.recipients(recu, mine: mine)
+        #expect(tous.to.map(\.email) == ["lea@x.fr"] && tous.cc.map(\.email) == ["tom@x.fr", "ines@x.fr"])
+        #expect(Reply.recipients(recu, mine: mine, all: false).cc.isEmpty)
+        recu.replyTo = [Address(email: "liste@x.fr")]
+        #expect(Reply.recipients(recu, mine: mine).to.map(\.email) == ["liste@x.fr"])
+        var envoye = message(from: "moi@x.fr")
+        envoye.meta.to = [Address(email: "moi@x.fr")]
+        #expect(Reply.recipients(envoye, mine: mine).to.map(\.email) == ["moi@x.fr"])
+    }
+
+    @Test func miseEnForme() {
+        #expect(chatToHtml("*gras* et _ital_ <b>\nhttps://x.fr/a_b_c.") == "<b>gras</b> et <i>ital</i> &lt;b&gt;<br><a href=\"https://x.fr/a_b_c\">https://x.fr/a_b_c</a>.")
+        #expect(stripSubjectPrefix("Re: RE : Fwd: [atelier] Bonjour") == "[atelier] Bonjour")
+        #expect(formatSize(1_572_864) == "1,5 Mo" && formatSize(2048) == "2 Ko")
+        #expect(initials(Address(name: "Léa Marchand", email: "l@x.fr")) == "LM")
+        let lus = readTypedAddresses("Léa <LEA@x.fr>, tom@x.fr ; pasbon")
+        #expect(lus.valid == [Address(name: "Léa", email: "lea@x.fr"), Address(email: "tom@x.fr")] && lus.rest == "pasbon")
+    }
+
+    @Test func recherche() {
+        #expect(Excerpt.words("from:lea Été \"gîte du lac\" -spam OR") == ["ete", "gite du lac"])
+        #expect(Excerpt.mark("Un été d'été", ["ete"]).filter(\.hit).map(\.text) == ["été", "été"])
+        let long = String(repeating: "mot ", count: 30) + "la facture du solde"
+        #expect(Excerpt.around(long, ["facture"])?.hasPrefix("… mot") == true)
+        #expect(Excerpt.around("rien", ["facture"]) == nil)
+    }
+
+    @Test func libelles() {
+        let all = ["Clients", "Clients/Dupont", "Seul/Enfant"].map { MailLabel(id: $0, name: $0, isUser: true) }
+        #expect(all[1].place(in: all).title == "Dupont" && all[1].place(in: all).depth == 1)
+        #expect(all[2].place(in: all).title == "Seul/Enfant" && all[2].place(in: all).depth == 0)
+    }
+
+    @Test func dates() {
+        let now = Date()
+        #expect(Dates.list(now, now: now).contains(":"))
+        #expect(Dates.list(now.addingTimeInterval(-86_400), now: now) == "Hier")
+        #expect(Dates.dayLabel(now, now: now) == "Aujourd'hui")
+    }
+}

@@ -1,0 +1,80 @@
+import Foundation
+import Testing
+@testable import PliKit
+
+private func text(_ message: Message) -> MessageBody.Plain? {
+    if case .text(let body) = Reader.parse(message) { return body }
+    return nil
+}
+
+@Suite struct Lecture {
+    @Test func citationGmailRetiree() {
+        let body = text(message(html: """
+            <div dir="ltr">Oui, <b>parfait</b> !<br>À demain</div><div class="gmail_quote"><div class="gmail_attr">Le lun. 1 déc. 2025 à 10:00, Léa a écrit :</div><blockquote class="gmail_quote">Ancien</blockquote></div>
+            """))
+        #expect(body?.plain == "Oui, parfait !\nÀ demain")
+        #expect(body?.hasMore == true && body?.forwarded == false)
+        #expect(body?.segments.contains { $0.bold && $0.text == "parfait" } == true)
+    }
+
+    @Test func citationEnTexteBrut() {
+        let body = text(message("Bien reçu.\n\nLe lun. 1 déc. 2025 à 10:00, Léa <lea@x.fr>\na écrit :\n> Ancien\n> texte"))
+        #expect(body?.plain == "Bien reçu." && body?.hasMore == true)
+        #expect(text(message("Bonjour\n-- \nLéa Marchand"))?.plain == "Bonjour")
+    }
+
+    @Test func historiqueOutlook() {
+        let html = """
+            <html><head><style>p{color:red}</style></head><body><div class="WordSection1"><p class="MsoNormal">Bonjour,</p><p class="MsoNormal">&nbsp;</p><p class="MsoNormal">Bien reçu.</p>\
+            <div style="border:none"><p class="MsoNormal"><b>De :</b> Camille Roche &lt;moi@x.fr&gt;<br><b>Envoyé :</b> lundi 09:12<br><b>À :</b> Cabinet<br><b>Objet :</b> Re: TVA</p></div><p class="MsoNormal">Les voici.</p>\
+            <div><p class="MsoNormal"><b>De :</b> Tom Ferrand<br><b>Envoyé :</b> jeudi 11:05<br><b>À :</b> Cabinet<br><b>Objet :</b> TVA</p></div><p class="MsoNormal">Premier message.</p></div></body></html>
+            """
+        let reponse = message(html: html, subject: "RE: TVA")
+        #expect(text(reponse)?.plain == "Bonjour,\n\nBien reçu.")
+        let lettre = Reader.letter(reponse)
+        #expect(lettre?.history.map(\.who) == ["Camille Roche", "Tom Ferrand"])
+        #expect(lettre?.history.first?.email == "moi@x.fr" && lettre?.history.first?.when == "lundi 09:12")
+        #expect(lettre?.history.last?.segments.first?.text == "Premier message.")
+        // Un formulaire de contact n'est pas une réponse : on n'y coupe rien.
+        #expect(text(message(html: html, subject: "Nouveau contact"))?.plain.contains("Premier message.") == true)
+    }
+
+    @Test func auteurRetrouveParSonNom() {
+        let known = [Address(name: "Léa Marchand", email: "lea@x.fr")]
+        #expect(Reader.author(Quoted(who: "MARCHAND, Lea"), known: known).email == "lea@x.fr")
+        #expect(Reader.author(Quoted(who: "Inconnu"), known: known).email == "Inconnu")
+    }
+
+    @Test func dateAnglaiseRediteEnFrancais() {
+        let lettre = Reader.letter(message("Ok\n\nOn Mon, Dec 1, 2025 at 3:04 PM Lea <lea@x.fr> wrote:\n> Hello"))
+        #expect(lettre?.history.first?.when == "lundi 1 décembre 2025 à 15:04")
+        #expect(lettre?.history.first?.segments.first?.text == "Hello")
+    }
+
+    @Test func transfert() {
+        let body = text(message("Pour info\n\n---------- Message transféré ----------\nDe : Léa\nTexte"))
+        #expect(body?.plain == "Pour info" && body?.forwarded == true)
+    }
+
+    @Test func miseEnPageOuMessage() {
+        let table = "<table><tr><td>x</td></tr></table>"
+        #expect(Reader.parse(message(html: table, bulk: true)) == .rich)
+        #expect(text(message(html: "Bonjour" + table)) != nil)
+        #expect(Reader.parse(message(html: String(repeating: table, count: 4))) == .rich)
+    }
+
+    @Test func liensEtEmojis() {
+        let body = text(message("Voir https://x.fr/a?b=1, ou www.y.fr."))
+        #expect(body?.segments.compactMap(\.href) == ["https://x.fr/a?b=1", "https://www.y.fr"])
+        #expect(text(message(html: "<a href=\"javascript:alert(1)\">clic</a>"))?.segments.first?.href == nil)
+        #expect(text(message("🙌 ❤️"))?.emojiOnly == true)
+        #expect(text(message("12"))?.emojiOnly == false)
+        #expect(text(message("Super 🙌"))?.emojiOnly == false)
+    }
+
+    @Test func htmlBancalOuPiege() {
+        #expect(text(message(html: "<p>Bonjour<p>salut &eacute; <o:p>x</o:p><script>alert(1)</script><b>gras"))?.plain == "Bonjour\n\nsalut é xgras")
+        #expect(text(message(html: String(repeating: "<div>", count: 5000) + "fond")) != nil)
+        #expect(text(message(html: "<ul><li>un<li>deux</ul>"))?.plain == "• un\n• deux")
+    }
+}

@@ -1,0 +1,197 @@
+import Foundation
+
+public struct Address: Codable, Hashable, Sendable {
+    public var name: String
+    public var email: String
+    public init(name: String = "", email: String) {
+        self.name = name
+        self.email = email
+    }
+}
+
+public struct Attachment: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var messageId: String
+    public var name: String
+    public var mime: String
+    public var size: Int
+    public var cid: String?
+    public var inline: Bool
+
+    public var isPicture: Bool { mime.hasPrefix("image/") && !mime.contains("svg") }
+    /// Gmail change parfois l'identifiant d'une pièce jointe d'une lecture à l'autre : le message, le nom et la taille restent.
+    public var stableKey: String { "\(messageId)/\(name)/\(size)" }
+}
+
+/// Ce qu'il faut d'un message pour dessiner la liste.
+public struct MessageMeta: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var threadId: String
+    public var labelIds: [String]
+    public var date: Date
+    public var from: Address
+    public var to: [Address]
+    public var cc: [Address]
+    public var subject: String
+    public var snippet: String
+    /// Newsletter, notification ou envoi automatique.
+    public var bulk: Bool
+
+    public func has(_ label: String) -> Bool { labelIds.contains(label) }
+}
+
+public struct Unsubscribe: Codable, Hashable, Sendable {
+    public var url: String?
+    public var mailto: String?
+}
+
+@dynamicMemberLookup
+public struct Message: Codable, Hashable, Sendable, Identifiable {
+    public var meta: MessageMeta
+    public var bcc: [Address] = []
+    public var replyTo: [Address] = []
+    public var rfcId = ""
+    public var inReplyTo = ""
+    public var references = ""
+    public var text = ""
+    public var html = ""
+    public var attachments: [Attachment] = []
+    public var reaction: String?
+    public var unsubscribe: Unsubscribe?
+
+    public var id: String { meta.id }
+    public subscript<T>(dynamicMember path: KeyPath<MessageMeta, T>) -> T { meta[keyPath: path] }
+}
+
+/// `historyId` change à chaque modification du fil : c'est lui qui dit si la copie locale est à jour.
+public struct ThreadRef: Codable, Hashable, Sendable {
+    public var id: String
+    public var historyId: String?
+}
+
+public struct ThreadSummary: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var historyId: String?
+    public var messages: [MessageMeta]
+}
+
+public struct LabelColor: Codable, Hashable, Sendable {
+    public var textColor: String
+    public var backgroundColor: String
+}
+
+public struct MailLabel: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var isUser: Bool
+    public var color: LabelColor?
+    public var unread = 0
+    /// Nombre de messages, seulement pour les brouillons.
+    public var total = 0
+}
+
+public struct Draft: Sendable, Identifiable {
+    public var id: String
+    public var message: Message
+}
+
+/// Un brouillon dans la liste : le texte et les fichiers ne sont lus qu'à l'ouverture.
+public struct DraftSummary: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var message: MessageMeta
+}
+
+public struct SendAs: Codable, Hashable, Sendable {
+    public var sendAsEmail: String
+    public var displayName: String?
+    public var signature: String?
+    public var isPrimary: Bool?
+    public var isDefault: Bool?
+}
+
+public struct Vacation: Codable, Hashable, Sendable {
+    public var enableAutoReply = false
+    public var responseSubject = ""
+    public var responseBodyPlainText = ""
+    public var restrictToContacts = false
+    public var startTime: String?
+    public var endTime: String?
+    public init() {}
+}
+
+public struct FilterCriteria: Codable, Hashable, Sendable {
+    public var from: String?
+    public var to: String?
+    public var subject: String?
+    public var query: String?
+    public var hasAttachment: Bool?
+    public init(from: String? = nil, to: String? = nil, subject: String? = nil, query: String? = nil, hasAttachment: Bool? = nil) {
+        (self.from, self.to, self.subject, self.query, self.hasAttachment) = (from, to, subject, query, hasAttachment)
+    }
+}
+
+public struct FilterAction: Codable, Hashable, Sendable {
+    public var addLabelIds: [String]?
+    public var removeLabelIds: [String]?
+    public init(addLabelIds: [String]? = nil, removeLabelIds: [String]? = nil) {
+        (self.addLabelIds, self.removeLabelIds) = (addLabelIds, removeLabelIds)
+    }
+}
+
+public struct FilterRule: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var criteria: FilterCriteria
+    public var action: FilterAction
+}
+
+public struct MailSettings: Sendable {
+    public var vacation: Vacation
+    public var sendAs: [SendAs]
+    public var filters: [FilterRule]
+}
+
+public struct Me: Codable, Hashable, Sendable {
+    public var email: String
+    public var name: String
+    public var historyId: String
+    public var aliases: [String]
+    public var demo: Bool
+}
+
+public struct SyncResult: Sendable {
+    public var historyId: String
+    public var changed: [String]
+    public var reset: Bool
+}
+
+/// Un fichier choisi sur le Mac, gardé en mémoire jusqu'à l'envoi.
+public struct LocalFile: Hashable, Sendable, Identifiable {
+    public let id: UUID
+    public var name: String
+    public var mime: String
+    public var data: Data
+    public init(name: String, mime: String, data: Data) {
+        id = UUID()
+        (self.name, self.mime, self.data) = (name, mime, data)
+    }
+    /// Limite de Gmail pour un message entier.
+    public static let maxTotal = 25 * 1024 * 1024
+}
+
+/// Ce que la personne a écrit, avant d'en faire un e-mail.
+public struct Outgoing: Hashable, Sendable {
+    public var to: [Address] = []
+    public var cc: [Address] = []
+    public var bcc: [Address] = []
+    public var subject = ""
+    public var text = ""
+    /// Message auquel on répond : garde le fil côté destinataire.
+    public var replyToId: String?
+    /// Recopie le message d'origine sous la réponse.
+    public var quote = false
+    public var forwardId: String?
+    public var signature = false
+    public var reaction: String?
+    public var draftId: String?
+    public init() {}
+}

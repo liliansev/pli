@@ -1,0 +1,360 @@
+import Foundation
+
+public struct Segment: Hashable, Sendable {
+    public var text: String
+    public var href: String?
+    public var bold = false
+    public var italic = false
+    public var strike = false
+    init(_ text: String) { self.text = text }
+    func sameStyle(_ other: Segment) -> Bool { href == other.href && bold == other.bold && italic == other.italic && strike == other.strike }
+}
+
+/// Ce qu'on montre d'un message dans sa bulle.
+public enum MessageBody: Hashable, Sendable {
+    public struct Plain: Hashable, Sendable {
+        public var segments: [Segment]
+        public var plain: String
+        /// L'e-mail complet contient autre chose : citation, signature.
+        public var hasMore: Bool
+        public var forwarded: Bool
+        public var emojiOnly: Bool
+    }
+    case text(Plain)
+    /// Newsletter, billet, facture : la mise en page compte.
+    case rich
+}
+
+/// Un message cité sous une réponse.
+public struct Quoted: Hashable, Sendable {
+    public var who = ""
+    /// Vide quand l'e-mail cité ne donne que le nom.
+    public var email = ""
+    public var when = ""
+    public var segments: [Segment] = []
+}
+public struct Letter: Hashable, Sendable {
+    public var segments: [Segment]
+    public var history: [Quoted]
+}
+
+private let quoteClasses: Set = ["gmail_quote", "gmail_quote_container", "gmail_extra", "moz-cite-prefix", "yahoo_quoted", "protonmail_quote"]
+private let signatureClasses: Set = ["gmail_signature", "gmail_signature_prefix", "moz-signature", "protonmail_signature_block"]
+private func isQuote(_ node: HTMLNode) -> Bool { node.hasClass(quoteClasses) || (node.tag == "blockquote" && node.attributes["type"] == "cite") }
+private func isSignature(_ node: HTMLNode) -> Bool { node.hasClass(signatureClasses) || node.id == "Signature" || node.id == "ms-outlook-mobile-signature" }
+
+/// Lignes qui annoncent une citation dans un texte brut.
+private let quoteStart = [
+    Pattern(#"^\s*Le\s.{6,120}\sa écrit\s*:?\s*$"#, .caseInsensitive),
+    Pattern(#"^\s*On\s.{6,120}\swrote\s*:\s*$"#, .caseInsensitive),
+    Pattern(#"^\s*-{2,}\s*(Original Message|Message d'origine|Message original|Forwarded message|Message transféré)\s*-{2,}"#, .caseInsensitive),
+    Pattern(#"^_{20,}\s*$"#),
+]
+private let forwardedMark = Pattern(#"-{3,}\s*(Forwarded message|Message transféré)\s*-{3,}"#, .caseInsensitive)
+private let fromLine = Pattern(#"^[\s*]*(De|From)[\s*]*:"#, .caseInsensitive)
+private let sentLine = Pattern(#"(Envoyé|Sent|Date)[\s*]*:"#, .caseInsensitive)
+private let subjectLine = Pattern(#"(Objet|Subject)[\s*]*:"#, .caseInsensitive)
+/// Outlook ne balise pas l'historique : il pose un en-tête « De, Envoyé, À, Objet », puis tout le reste.
+private func isHeader(_ text: String) -> Bool {
+    fromLine.test(text) && sentLine.test(String(text.prefix(600))) && subjectLine.test(String(text.prefix(1200)))
+}
+private let attribution = Pattern(#"^\s*(Le|On)\s[\s\S]{6,200}\s(a écrit|wrote)\s*:?\s*$"#, .caseInsensitive)
+/// Un formulaire de contact aussi peut lister « De, Date, Objet » : on ne coupe que dans une réponse ou un transfert.
+private let answer = Pattern(#"^\s*(re|r|ré|rép|aw|tr|fw|fwd|wg)\s*:"#, .caseInsensitive)
+private let transfer = Pattern(#"^\s*(tr|fw|fwd|wg)\s*:"#, .caseInsensitive)
+private let blocks: Set = ["p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "ul", "ol", "table", "section", "article", "pre", "hr"]
+private let urls = Pattern(#"\b(?:https?://|www\.)[^\s<>"']+[^\s<>"'.,;:!?)\]}]"#)
+private let safe = Pattern(#"^(https?:|mailto:|tel:)"#, .caseInsensitive)
+private let spaces = Pattern(#"[\t\n\r ]+"#)
+private let manyLines = Pattern(#"\n{3,}"#)
+/// Dans Outlook, un paragraphe est une simple ligne : l'espace vient d'un paragraphe vide.
+private let outlookClass = Pattern(#"\bx?_?Mso"#)
+private let noMargin = Pattern(#"margin(-bottom)?:\s*0"#)
+
+public func safeHref(_ href: String) -> String? { safe.test(href.trimmed) ? href.trimmed : nil }
+
+private func linkify(_ segment: Segment) -> [Segment] {
+    guard segment.href == nil else { return [segment] }
+    var out: [Segment] = []
+    var at = segment.text.startIndex
+    func piece(_ text: Substring, _ href: String? = nil) {
+        var next = segment
+        (next.text, next.href) = (String(text), href)
+        out.append(next)
+    }
+    for match in urls.matches(segment.text) {
+        if match.range.lowerBound > at { piece(segment.text[at..<match.range.lowerBound]) }
+        piece(segment.text[match.range], match[0].hasPrefix("www.") ? "https://\(match[0])" : match[0])
+        at = match.range.upperBound
+    }
+    if at < segment.text.endIndex { piece(segment.text[at...]) }
+    return out
+}
+
+/// Met à plat un morceau d'e-mail : du texte, ses liens et ses emphases.
+private func flatten(_ root: HTMLNode) -> [Segment] {
+    var segments: [Segment] = []
+    let bare = Segment("")
+    func push(_ text: String, _ style: Segment) {
+        if text.isEmpty { return }
+        if let last = segments.last, last.sameStyle(style) { segments[segments.count - 1].text += text; return }
+        var next = style
+        next.text = text
+        segments.append(next)
+    }
+    func breakLine() { if let last = segments.last, !last.text.hasSuffix("\n") { push("\n", bare) } }
+    func walk(_ node: HTMLNode, _ style: Segment) {
+        if node.isText {
+            let text = spaces.replace(node.text, " ")
+            let atStart = segments.last?.text.hasSuffix("\n") ?? true
+            return push(atStart ? text.trimmedStart : text, style)
+        }
+        if node.tag == "br" { return push("\n", bare) }
+        let block = blocks.contains(node.tag)
+        if block { breakLine() }
+        if node.tag == "li" { push("• ", bare) }
+        var next = style
+        switch node.tag {
+        case "b", "strong": next.bold = true
+        case "i", "em": next.italic = true
+        case "s", "del", "strike": next.strike = true
+        case "a": next.href = safeHref(node.attributes["href"] ?? "") ?? next.href
+        default: break
+        }
+        node.children.forEach { walk($0, next) }
+        if block { breakLine() }
+        if node.tag == "p" {
+            let line = outlookClass.test(node.classes) || noMargin.test(node.attributes["style"] ?? "")
+            if !line || node.textContent.trimmed.isEmpty { push("\n", bare) }
+        }
+    }
+    walk(root, bare)
+    return segments
+}
+private func textOf(_ node: HTMLNode) -> String { flatten(node).map(\.text).joined() }
+
+/// Retire du message l'historique cité, et rend son texte.
+private func takeHistory(_ body: HTMLNode, _ subject: String) -> (forwarded: Bool, history: String) {
+    var history: [String] = []
+    var start = body.all { $0.id.hasSuffix("appendonsend") || $0.id.hasSuffix("divRplyFwdMsg") }.first
+    if start == nil, answer.test(subject) {
+        start = body.all { ["p", "div", "td"].contains($0.tag) }.first { block in
+            var text = block.textContent
+            guard fromLine.test(text) else { return false }
+            // L'en-tête tient dans un bloc, ou sur une ligne par paragraphe.
+            var next = block.nextElement
+            for _ in 0..<5 { if let node = next { text += "\n" + node.textContent; next = node.nextElement } }
+            return isHeader(text)
+        }
+    }
+    if let start { history.append(textOf(start.cutToEnd(of: body))) }
+    let quotes = body.all(isQuote)
+    let forwarded = (start != nil && transfer.test(subject)) || quotes.contains { forwardedMark.test($0.textContent) }
+    for quote in quotes where !quote.hasAncestor(isQuote) { history.append(textOf(quote)) }
+    quotes.forEach { $0.remove() }
+    // « Le … a écrit : » suivi d'une citation sans marque particulière.
+    for quote in body.all({ $0.tag == "blockquote" }) {
+        guard let intro = quote.previousElement, attribution.test(intro.textContent) else { continue }
+        history.append(textOf(intro) + "\n" + textOf(quote))
+        intro.remove()
+        quote.remove()
+    }
+    return (forwarded, history.joined(separator: "\n"))
+}
+
+private struct Source { var segments: [Segment]; var forwarded: Bool; var hasMore: Bool; var history: String }
+
+private func fromHtml(_ message: Message, signed: Bool) -> Source {
+    let body = HTMLNode.parse(message.html)
+    body.all { ["style", "script", "title", "head", "template"].contains($0.tag) }.forEach { $0.remove() }
+    let (forwarded, history) = takeHistory(body, message.subject)
+    let signatures = body.all(isSignature)
+    if !signed { signatures.forEach { $0.remove() } }
+    return Source(segments: flatten(body), forwarded: forwarded, hasMore: !history.trimmed.isEmpty || !signatures.isEmpty, history: history)
+}
+
+private let quoteMarks = Pattern(#"^[> ]+"#, .anchorsMatchLines)
+private let quotedFrom = Pattern(#"^[\s*>]*(De|From)[\s*]*:"#, .caseInsensitive)
+private func startsHeader(_ lines: [String], _ i: Int) -> Bool {
+    quotedFrom.test(lines[i]) && isHeader(quoteMarks.replace(lines[i..<min(lines.count, i + 8)].joined(separator: "\n")))
+}
+private let quotedOrEmpty = Pattern(#"^\s*(>.*)?$"#)
+
+private func fromText(_ message: Message, signed: Bool) -> Source {
+    let lines = message.text.unixLines.lines
+    let answering = answer.test(message.subject)
+    let start = lines.indices.first { i in
+        quoteStart.contains { $0.test(lines[i]) }
+            || (i + 1 < lines.count && quoteStart.prefix(2).contains { $0.test(lines[i] + " " + lines[i + 1]) })
+            || (answering && startsHeader(lines, i))
+    }
+    var end = start ?? lines.count
+    while end > 0, quotedOrEmpty.test(lines[end - 1]) { end -= 1 }
+    let history = lines[end...].joined(separator: "\n")
+    let signature = lines[..<end].firstIndex(of: "-- ")
+    let kept = lines[..<(signed ? end : signature ?? end)].joined(separator: "\n").trimmedEnd
+    return Source(
+        segments: [Segment(kept)],
+        forwarded: forwardedMark.test(message.text) || (start.map { transfer.test(message.subject) && startsHeader(lines, $0) } ?? false),
+        hasMore: !history.trimmed.isEmpty || signature != nil, history: history)
+}
+
+/* --- Les messages cités, un par un --- */
+
+private let addressInName = Pattern(#"\s*[<\[(]?(?:mailto:)?[^\s<\[(]+@[^\s>\])]+[>\])]*"#)
+private let stars = Pattern(#"["*]"#)
+private let brackets = Pattern(#"[<>"*]"#)
+private let anyEmail = Pattern(#"[^\s<>\[\]():;,"*]+@[^\s<>\[\]():;,"*]+"#)
+private func nameOnly(_ value: String) -> String {
+    let name = stars.replace(addressInName.replace(value)).trimmed
+    return name.isEmpty ? brackets.replace(value).trimmed : name
+}
+private func emailOnly(_ value: String) -> String { anyEmail.first(value)?[0].lowercased() ?? "" }
+
+private let englishDay = Pattern(#"\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun).*\d{4}"#)
+/// Une date anglaise est redite en français ; les autres restent telles qu'écrites.
+private func quotedDate(_ value: String) -> String {
+    if englishDay.test(value), let date = Dates.fromEnglish(value.trimmed) { return Dates.full(date) }
+    return value.replacingOccurrences(of: "*", with: "").trimmed
+}
+
+private let intro = Pattern(#"^(?:Le|On)\s+(.*?\d{1,2}\s?[:h]\s?\d{2}(?::\d{2})?(?:\s?[AP]M)?),?\s+(.+?)\s+(?:a écrit|wrote)\s*:?\s*$"#, .caseInsensitive)
+private let introStart = Pattern(#"^\s*(Le|On)\s"#)
+private let leadingQuote = Pattern(#"^(\s*>)+\s?"#)
+private let whenLine = Pattern(#"^[\s*]*(?:Envoyé|Sent|Date)[\s*]*:(.*)$"#, .caseInsensitive)
+private let objectLine = Pattern(#"^[\s*]*(Objet|Subject)[\s*]*:"#, .caseInsensitive)
+private let beforeColon = Pattern(#"^[^:]*:"#)
+private let looseBlanks = Pattern(#"\n\s*\n\s*(\n\s*)+"#)
+
+private func splitHistory(_ text: String) -> [Quoted] {
+    let lines = text.unixLines.replacingOccurrences(of: "\u{a0}", with: " ").lines.map { leadingQuote.replace($0).trimmedEnd }
+    var parts: [(from: Quoted, lines: [String])] = [(Quoted(), [])]
+    func open(_ who: String, _ when: String) {
+        parts.append((Quoted(who: nameOnly(who), email: emailOnly(who), when: quotedDate(when)), []))
+    }
+    var i = 0
+    while i < lines.count {
+        defer { i += 1 }
+        if forwardedMark.test(lines[i]) || quoteStart.dropFirst(2).contains(where: { $0.test(lines[i]) }) { continue }
+        if startsHeader(lines, i) {
+            var last = i
+            var when = ""
+            for j in i..<min(lines.count, i + 8) {
+                if when.isEmpty { when = whenLine.first(lines[j])?[1] ?? "" }
+                if objectLine.test(lines[j]) { last = j }
+            }
+            open(beforeColon.replace(lines[i]), when)
+            i = last
+            continue
+        }
+        // L'annonce est souvent coupée sur deux ou trois lignes.
+        if introStart.test(lines[i]) {
+            var found: (match: Pattern.Match, span: Int)?
+            for span in 1...3 where found == nil && i + span <= lines.count {
+                if let match = intro.first(lines[i..<(i + span)].joined(separator: " ").trimmed) { found = (match, span) }
+            }
+            if let found {
+                open(found.match[2], found.match[1])
+                i += found.span - 1
+                continue
+            }
+        }
+        parts[parts.count - 1].lines.append(lines[i])
+    }
+    return parts.compactMap { part in
+        let body = looseBlanks.replace(part.lines.joined(separator: "\n"), "\n\n").trimmed
+        guard !body.isEmpty else { return nil }
+        var quoted = part.from
+        quoted.segments = linkify(Segment(body))
+        return quoted
+    }
+}
+
+/* --- Lecture --- */
+
+/// Mise en page (newsletter, billet, facture) ou simple message écrit à la main ?
+private func isRich(_ message: Message) -> Bool {
+    guard !message.html.isEmpty else { return false }
+    let body = HTMLNode.parse(message.html)
+    _ = takeHistory(body, message.subject)
+    body.all(isSignature).forEach { $0.remove() }
+    let tables = body.all { $0.tag == "table" }.count
+    let images = body.all { $0.tag == "img" }.count
+    // Les signatures d'entreprise ont souvent un tableau et un logo : on est plus tolérant avec une personne.
+    return message.bulk ? tables + images > 0 : tables > 3 || images > 3
+}
+
+private func read(_ message: Message, signed: Bool) -> Source {
+    message.html.isEmpty ? fromText(message, signed: signed) : fromHtml(message, signed: signed)
+}
+
+private func tidy(_ source: [Segment]) -> [Segment] {
+    var segments = source.map { segment in
+        var next = segment
+        next.text = manyLines.replace(segment.text.replacingOccurrences(of: "\u{a0}", with: " "), "\n\n")
+        return next
+    }
+    if !segments.isEmpty {
+        segments[0].text = segments[0].text.trimmedStart
+        segments[segments.count - 1].text = segments[segments.count - 1].text.trimmedEnd
+    }
+    return segments
+}
+
+private func isEmojiOnly(_ text: String) -> Bool {
+    let shown = text.filter { !$0.isWhitespace }
+    guard !shown.isEmpty, shown.count <= 8 else { return false }
+    return shown.allSatisfy { c in
+        guard let first = c.unicodeScalars.first else { return false }
+        return first.properties.isEmojiPresentation || (first.properties.isEmoji && c.unicodeScalars.count > 1)
+    }
+}
+
+public enum Reader {
+    private final class Box { let body: MessageBody; init(_ body: MessageBody) { self.body = body } }
+    // NSCache se protège lui-même des accès simultanés.
+    nonisolated(unsafe) private static let cache = NSCache<NSString, Box>()
+
+    /// Un message ne change jamais une fois reçu : sa lecture non plus.
+    public static func body(_ message: Message) -> MessageBody {
+        let key = "\(message.id)/\(message.html.utf8.count)/\(message.text.utf8.count)" as NSString
+        if let known = cache.object(forKey: key) { return known.body }
+        let body = parse(message)
+        cache.setObject(Box(body), forKey: key)
+        return body
+    }
+
+    static func parse(_ message: Message) -> MessageBody {
+        if isRich(message) { return .rich }
+        let source = read(message, signed: false)
+        let segments = tidy(source.segments)
+        let plain = manyLines.replace(segments.map(\.text).joined(), "\n\n").trimmed
+        return .text(.init(
+            segments: segments.flatMap(linkify).filter { !$0.text.isEmpty }, plain: plain, hasMore: source.hasMore,
+            // Sans ce repère, un « pour info » cacherait le message qu'il transmet.
+            forwarded: source.forwarded, emojiOnly: isEmojiOnly(plain)))
+    }
+
+    /// Le message, sa signature, puis les messages cités. Une newsletter se lit dans sa mise en page : `nil`.
+    public static func letter(_ message: Message) -> Letter? {
+        if isRich(message) { return nil }
+        let source = read(message, signed: true)
+        return source.forwarded ? nil : Letter(segments: tidy(source.segments).flatMap(linkify), history: splitHistory(source.history))
+    }
+
+    /// Le texte à chercher ou à copier.
+    public static func plain(_ message: Message) -> String {
+        if case .text(let body) = body(message) { return body.plain }
+        return message.text.isEmpty ? textOf(HTMLNode.parse(message.html)).trimmed : message.text
+    }
+
+    /// Un e-mail cité ne donne souvent qu'un nom : on le rapproche des personnes de l'échange, pour garder leur couleur.
+    public static func author(_ quoted: Quoted, known: [Address]) -> Address {
+        if !quoted.email.isEmpty { return known.first { $0.email.lowercased() == quoted.email } ?? Address(name: quoted.who, email: quoted.email) }
+        func bare(_ name: String) -> [String] { name.folded.split { $0.isWhitespace || $0 == "," }.map(String.init).sorted() }
+        return known.first { !$0.name.isEmpty && bare($0.name) == bare(quoted.who) } ?? Address(name: quoted.who, email: quoted.who)
+    }
+
+    /// Signature Gmail en texte simple.
+    public static func plainSignature(_ html: String) -> String { manyLines.replace(textOf(HTMLNode.parse(html)), "\n\n").trimmed }
+}

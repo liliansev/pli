@@ -1,0 +1,7 @@
+.build
+build
+*.xcodeproj
+.swiftpm
+DerivedData
+google-client.json
+.DS_Store
