@@ -181,7 +181,7 @@ private let lea = "p:lea.marchand@courriel.example"
         again.text = "Version finale"
         #expect(await again.send() && box.openKey == "p:nina@exemple.example")
         try await wait("envoyé") { box.outbox.isEmpty && box.timeline.last?.message != nil }
-        #expect(box.timeline.last?.message?.text == "Version finale" && box.drafts.count == 1)
+        #expect(box.timeline.contains { $0.message?.text == "Version finale" } && box.drafts.count == 1)
     }
 
     @Test func discardIsUndoable() async throws {

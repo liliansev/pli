@@ -68,6 +68,8 @@ extension Mailbox {
         let pending = outbox[at]
         do {
             let sent = try await api.send(pending.input, files: pending.files)
+            // Gmail supprime le brouillon en l'envoyant.
+            if let draft = pending.input.draftId { drafts.removeAll { $0.id == draft } }
             // L'e-mail est parti : un raté d'affichage ne doit jamais proposer de le renvoyer.
             let started = epoch
             if let threads = try? await loader.summaries([sent.threadId], .action) {
@@ -207,6 +209,12 @@ extension Mailbox {
     /// Gmail donne le compte sans qu'on ait à lire les brouillons.
     public var draftCount: Int { max(0, (labels.first { $0.id == "DRAFT" }?.total ?? 0) - discarding.count) }
 
+    /// Les brouillons, sans ceux dont l'envoi est en cours.
+    public var shownDrafts: [DraftSummary] {
+        let leaving = Set(outbox.compactMap(\.input.draftId))
+        return leaving.isEmpty ? drafts : drafts.filter { !leaving.contains($0.id) }
+    }
+
     func loadDrafts(more: Bool = false) async {
         if drafts.isEmpty { draftsStatus = .loading }
         do {
@@ -221,10 +229,10 @@ extension Mailbox {
     /// Le brouillon Gmail qui attend dans cette discussion : par fil si c'est une réponse, sinon par destinataires.
     public func draft(for conversation: Conversation) -> DraftSummary? {
         let threads = Set(conversation.threads.map(\.id))
-        return drafts.first { threads.contains($0.message.threadId) } ?? draft(key: conversation.key)
+        return shownDrafts.first { threads.contains($0.message.threadId) } ?? draft(key: conversation.key)
     }
     public func draft(key: String) -> DraftSummary? {
-        drafts.first { draft in
+        shownDrafts.first { draft in
             let people = (draft.message.to + draft.message.cc).filter { !mine.contains($0.email) }
             return !people.isEmpty && Conversations.key(for: people.reduce(into: [Address]()) { list, person in
                 if !list.contains(where: { $0.email == person.email }) { list.append(person) }
