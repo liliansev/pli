@@ -1,6 +1,6 @@
 import Foundation
 
-public enum Reply {
+public enum Replying {
     /// Destinataires d'une réponse, comme « Répondre à tous » (ou à l'expéditeur seul).
     public static func recipients(_ message: Message, mine: Set<String>, all: Bool = true) -> (to: [Address], cc: [Address]) {
         var seen = mine

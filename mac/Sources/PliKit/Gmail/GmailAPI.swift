@@ -19,7 +19,7 @@ func pool<T: Sendable, R: Sendable>(_ items: [T], _ size: Int, _ task: @escaping
     }
 }
 
-struct Listing: Sendable { var threads: [ThreadRef]; var next: String? }
+struct ThreadList: Sendable { var threads: [ThreadRef]; var next: String? }
 
 /// Tout ce que Pli demande à Gmail, au rythme que Gmail accepte.
 struct GmailAPI: Sendable {
@@ -61,14 +61,14 @@ struct GmailAPI: Sendable {
     }
 
     /// Seulement quels fils, et leur version : on ne redemande que ceux qu'on ne connaît pas.
-    func threads(label: String? = nil, q: String? = nil, page: String? = nil, max: Int = 25, priority: Pace.Priority) async throws -> Listing {
+    func threads(label: String? = nil, q: String? = nil, page: String? = nil, max: Int = 25, priority: Pace.Priority) async throws -> ThreadList {
         struct List: Decodable { var threads: [ThreadRef]?; var nextPageToken: String? }
         let hidden = label.map(Folder.isElsewhere) ?? false
         return try await paced(10, priority) {
             let list = try await fetch(List.self, GmailRequest(.get, "threads", query: [
                 ("maxResults", String(max)), ("labelIds", label), ("q", q), ("pageToken", page), ("includeSpamTrash", hidden ? "true" : nil),
             ]))
-            return Listing(threads: list.threads ?? [], next: list.nextPageToken)
+            return ThreadList(threads: list.threads ?? [], next: list.nextPageToken)
         }
     }
 

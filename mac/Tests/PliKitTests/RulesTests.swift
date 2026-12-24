@@ -48,14 +48,14 @@ let mine: Set = ["moi@x.fr"]
         var recu = message(from: "lea@x.fr")
         recu.meta.to = [Address(email: "moi@x.fr"), Address(email: "tom@x.fr")]
         recu.meta.cc = [Address(email: "ines@x.fr"), Address(email: "lea@x.fr")]
-        let tous = Reply.recipients(recu, mine: mine)
+        let tous = Replying.recipients(recu, mine: mine)
         #expect(tous.to.map(\.email) == ["lea@x.fr"] && tous.cc.map(\.email) == ["tom@x.fr", "ines@x.fr"])
-        #expect(Reply.recipients(recu, mine: mine, all: false).cc.isEmpty)
+        #expect(Replying.recipients(recu, mine: mine, all: false).cc.isEmpty)
         recu.replyTo = [Address(email: "liste@x.fr")]
-        #expect(Reply.recipients(recu, mine: mine).to.map(\.email) == ["liste@x.fr"])
+        #expect(Replying.recipients(recu, mine: mine).to.map(\.email) == ["liste@x.fr"])
         var envoye = message(from: "moi@x.fr")
         envoye.meta.to = [Address(email: "moi@x.fr")]
-        #expect(Reply.recipients(envoye, mine: mine).to.map(\.email) == ["moi@x.fr"])
+        #expect(Replying.recipients(envoye, mine: mine).to.map(\.email) == ["moi@x.fr"])
     }
 
     @Test func miseEnForme() {

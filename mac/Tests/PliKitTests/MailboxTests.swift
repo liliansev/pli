@@ -1,0 +1,250 @@
+import Foundation
+import Testing
+@testable import PliKit
+
+/// Une démo qu'on peut faire tomber en panne.
+private final class Flaky: GmailTransport, @unchecked Sendable {
+    let demo = DemoServer(latency: 0, answerAfter: 0.05)
+    var fails: GmailRequest.Method?
+    var reads = 0
+    let isDemo = true
+    let fallbackName = "Camille Roche"
+    func send(_ request: GmailRequest) async throws -> Data {
+        if request.method == fails { throw GmailError.offline }
+        if request.method == .get { reads += 1 }
+        return try await demo.send(request)
+    }
+}
+
+@MainActor private func open(_ transport: Flaky = Flaky(), library: Library = Library(url: nil)) async throws -> Mailbox {
+    let api = GmailAPI(transport: transport, pace: Pace(unlimited: true))
+    let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
+    let preferences = Preferences(defaults)
+    preferences.undoSeconds = 0
+    let box = Mailbox(me: try await api.me(), api: api, library: library, preferences: preferences)
+    await box.start()
+    return box
+}
+
+@MainActor private func wait(_ what: String = "", _ condition: () -> Bool) async throws {
+    for _ in 0..<300 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(condition(), "\(what)")
+}
+
+private let lea = "p:lea.marchand@courriel.example"
+
+@MainActor @Suite struct MailboxTests {
+    @Test func opensAndReads() async throws {
+        let box = try await open()
+        #expect(box.shown.count == 13 && box.shown.first?.title == "Léa Marchand" && box.shown.first?.unread == 2)
+        #expect(box.drafts.count == 1 && box.draftCount == 1)
+        let unread = box.labels.first { $0.id == "INBOX" }!.unread
+        box.open(lea)
+        try await wait("messages") { box.timeline.count == 8 && box.timeline.allSatisfy { $0.message != nil } }
+        // La crémaillère, archivée, est retrouvée par l'historique ; le cœur est une réaction, pas un message.
+        #expect(box.timeline.first?.meta.subject == "Crémaillère")
+        #expect(box.timeline.contains { $0.reactions.first?.emoji == "❤️" })
+        #expect(box.firstUnread != nil && box.current?.unread == 0)
+        #expect(box.labels.first { $0.id == "INBOX" }!.unread == unread - 1)
+        await box.settle()
+        await box.loadLabels()
+        #expect(box.labels.first { $0.id == "INBOX" }!.unread == unread - 1)
+    }
+
+    @Test func archiveMovesOnAndUndoes() async throws {
+        let box = try await open()
+        let second = box.shown[1].key
+        box.open(box.shown[0].key)
+        box.dismiss(box.selected, .archive)
+        #expect(box.openKey == second && box.shown.count == 12 && box.notice?.action == "Annuler")
+        box.undoLast()
+        #expect(box.shown.count == 13 && box.undoTitle == nil && box.notice == nil)
+        await box.settle()
+        await box.refresh()
+        #expect(box.shown.count == 13)
+        box.dismiss(Array(box.shown.suffix(3)), .trash)
+        await box.settle()
+        await box.refresh()
+        #expect(box.shown.count == 10)
+        box.setView("TRASH")
+        try await wait("corbeille") { box.shown.count == 3 && box.shown.flatMap(\.threads).count == 4 }
+    }
+
+    @Test func failureRestoresEverything() async throws {
+        let transport = Flaky()
+        let box = try await open(transport)
+        let before = box.shown
+        let labels = box.labels
+        transport.fails = .post
+        box.isActive = false
+        box.dismiss([box.shown[2]], .archive)
+        #expect(box.shown.count == 12)
+        await box.settle()
+        #expect(box.shown == before && box.labels == labels && box.notice?.isError == true)
+    }
+
+    /// Une lecture partie avant l'action ne doit pas ramener l'ancien état.
+    @Test func staleReadDoesNotUndo() async throws {
+        let box = try await open()
+        let thread = box.shown[0].threads[0]
+        let started = box.epoch
+        box.archive([thread])
+        box.receive([thread], since: started)
+        box.rebuild()
+        #expect(box.shown.count == 12)
+        await box.settle()
+        box.receive([thread], since: started)
+        box.rebuild()
+        #expect(box.shown.count == 12)
+    }
+
+    @Test func replyAndAnswer() async throws {
+        let box = try await open()
+        var incoming: [String] = []
+        box.onIncoming = { message, key in incoming.append("\(key) \(message.from.name)") }
+        box.open(lea)
+        try await wait { box.timeline.count == 8 && box.timeline.last?.message != nil }
+        #expect(!box.canSend(lea) && box.topic(lea)?.messages[0].subject == "Week-end canoë")
+        box.setReplyText("J'arrive !", lea)
+        await box.sendReply(lea)
+        #expect(box.outbox.count == 1 && box.replyText(lea).isEmpty)
+        try await wait("envoyé") { box.outbox.isEmpty }
+        #expect(box.timeline.last?.message?.text.hasPrefix("J'arrive !") == true && box.timeline.last?.meta.subject == "Re: Week-end canoë")
+        try await Task.sleep(for: .milliseconds(120))
+        await box.sync()
+        #expect(incoming == ["\(lea) Léa Marchand"])
+        try await wait { box.timeline.last?.message?.text.contains("Bien reçu") == true }
+        // La fenêtre est devant : la réponse est aussitôt lue.
+        try await wait("lu") { box.current?.unread == 0 }
+    }
+
+    @Test func recallAndFail() async throws {
+        let transport = Flaky()
+        let box = try await open(transport)
+        box.preferences.undoSeconds = 30
+        box.open(lea)
+        try await wait { box.timeline.last?.message != nil }
+        var reply = box.reply(lea)
+        (reply.topic, reply.subject) = (.new, "Surprise")
+        reply.files = [LocalFile(name: "a.txt", mime: "text/plain", data: Data("a".utf8))]
+        box.setReply(reply, lea)
+        box.setReplyText("Nouveau", lea)
+        await box.sendReply(lea)
+        box.recallToReply(box.outbox[0].id)
+        #expect(box.outbox.isEmpty && box.replyText(lea) == "Nouveau" && box.reply(lea).subject == "Surprise" && box.reply(lea).files.count == 1 && box.topic(lea) == nil)
+        transport.fails = .post
+        await box.sendReply(lea)
+        box.sendNow(box.outbox[0].id)
+        try await wait("échec") { box.outbox.first?.status == .failed(GmailError.offline.message) }
+        transport.fails = nil
+        box.sendNow(box.outbox[0].id)
+        try await wait("réessai") { box.outbox.isEmpty }
+        #expect(box.timeline.last?.meta.subject == "Surprise")
+    }
+
+    @Test func reactionShowsAtOnce() async throws {
+        let box = try await open()
+        box.open("p:hugo.delmas@courriel.example")
+        try await wait { box.timeline.first?.message != nil }
+        box.react(box.timeline[0].message!, "😂")
+        #expect(box.timeline[0].reactions == [ReactionGroup(emoji: "😂", names: ["Toi"], pending: true)])
+        try await wait { box.outbox.isEmpty }
+        #expect(box.timeline[0].reactions == [ReactionGroup(emoji: "😂", names: ["Toi"])] && box.timeline.count == 3)
+    }
+
+    @Test func search() async throws {
+        let box = try await open()
+        box.searchText = "gîte"
+        try await wait { box.isSearching && box.shown.count == 1 && box.shown[0].hit != nil }
+        #expect(box.title == "Recherche" && box.shown[0].hit?.snippet.folded.contains("gite") == true)
+        box.open(box.shown[0].key)
+        #expect(box.aim == box.shown[0].hit?.id)
+        box.searchText = ""
+        #expect(!box.isSearching && box.shown.count == 13)
+        box.filter = .channels
+        #expect(box.shown.allSatisfy { $0.kind == .channel } && !box.shown.isEmpty)
+    }
+
+    @Test func composeDraftSend() async throws {
+        let box = try await open()
+        let model = box.composers[box.compose()]!
+        #expect(await model.send() == false && model.error == "Ajoute au moins un destinataire.")
+        model.typedTo = "pas une adresse"
+        #expect(await model.send() == false && model.error?.contains("pas une adresse") == true)
+        model.typedTo = "Nina <nina@exemple.example>"
+        (model.subject, model.text) = ("Bonjour", "Premier jet")
+        await model.close()
+        #expect(box.draftCount == 2 && box.drafts.first?.message.subject == "Bonjour" && box.composers.isEmpty)
+        #expect(box.draft(key: "p:nina@exemple.example") != nil)
+        let again = box.composers[await box.compose(draft: box.drafts[0].id)!]!
+        #expect(again.text == "Premier jet" && again.to.map(\.email) == ["nina@exemple.example"] && again.isUnchanged)
+        again.text = "Version finale"
+        #expect(await again.send() && box.openKey == "p:nina@exemple.example")
+        try await wait("envoyé") { box.outbox.isEmpty && box.timeline.last?.message != nil }
+        #expect(box.timeline.last?.message?.text == "Version finale" && box.drafts.count == 1)
+    }
+
+    @Test func discardIsUndoable() async throws {
+        let box = try await open()
+        var reopened: [UUID] = []
+        box.onReopen = { reopened.append($0) }
+        let id = await box.compose(draft: box.drafts[0].id)!
+        box.composers[id]!.discard()
+        #expect(box.drafts.isEmpty && box.draftCount == 0)
+        box.runNoticeAction()
+        #expect(box.drafts.count == 1 && box.draftCount == 1 && reopened == [id] && box.composers[id] != nil)
+    }
+
+    @Test func contactsAndSuggestions() async throws {
+        let box = try await open()
+        let contacts = box.contacts
+        #expect(!contacts.contains { $0.email.contains("gazette") } && contacts.count >= 8)
+        #expect(Mailbox.suggest(contacts, "mar", except: []).first?.name == "Léa Marchand")
+        #expect(Mailbox.suggest(contacts, "kar", except: ["karim@studio-lumen.example"]).isEmpty)
+    }
+
+    /// À la réouverture, la boîte s'affiche sans rien demander, puis ne relit que ce qui a changé.
+    @Test func reopensFromDisk() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "pli-\(UUID().uuidString)/boite.sqlite")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let transport = Flaky()
+        let first = try await open(transport, library: Library(url: url))
+        first.open(lea)
+        try await wait { first.timeline.count == 8 && first.timeline.allSatisfy { $0.message != nil } }
+        await first.settle()
+
+        let library = Library(url: url)
+        let api = GmailAPI(transport: transport, pace: Pace(unlimited: true))
+        let box = Mailbox(me: first.me, api: api, library: library, preferences: first.preferences)
+        transport.reads = 0
+        await box.restore()
+        #expect(box.shown.count == 13 && !box.labels.isEmpty && transport.reads == 0)
+        await box.start()
+        // La liste, un seul fil modifié par la lecture, les libellés (8 + la liste), les brouillons (1 + 1).
+        #expect(box.shown.count == 13 && transport.reads <= 14)
+        await library.claim("quelquun@dautre.example")
+        #expect(await library.take(ThreadSummary.self, from: .summaries, box.shown.map(\.threads[0].id)).isEmpty)
+    }
+
+    @Test func groupingBySubject() async throws {
+        let box = try await open()
+        box.regroup(.subject)
+        #expect(box.shown.allSatisfy { $0.key.hasPrefix("t:") } && box.shown.first?.title == "Week-end canoë")
+        box.open(box.shown[0].key)
+        try await wait { box.timeline.count == 6 }
+    }
+
+    @Test func spamFolder() async throws {
+        let box = try await open()
+        box.setView("SPAM")
+        try await wait { box.shown.count == 1 }
+        box.open(box.shown[0].key)
+        #expect(box.timeline.count == 1 && box.isElsewhere)
+        box.notSpam(box.current!.threads)
+        #expect(box.shown.isEmpty && box.openKey == nil)
+        await box.settle()
+        box.setView("INBOX")
+        await box.refresh()
+        #expect(box.shown.count == 14)
+    }
+}

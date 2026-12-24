@@ -1,0 +1,470 @@
+import Foundation
+import Observation
+
+/// Un message parti de l'écran mais pas encore chez Gmail : c'est là que vit l'annulation d'envoi.
+public struct Pending: Identifiable, Sendable {
+    public enum Status: Equatable, Sendable { case waiting, sending, failed(String) }
+    public let id = UUID()
+    /// La discussion où il s'affiche.
+    public var key: String
+    public var input: Outgoing
+    public var files: [LocalFile]
+    public var createdAt = Date()
+    public var sendAt: Date
+    public var status = Status.waiting
+}
+
+/// Ce qu'on est en train d'écrire dans une discussion.
+public struct Reply: Sendable {
+    public enum Topic: Hashable, Sendable { case latest, thread(String), new }
+    public var topic = Topic.latest
+    public var subject = ""
+    public var files: [LocalFile] = []
+    /// Le message précis auquel on répond.
+    public var target: Message?
+    /// Faux : seulement à l'expéditeur.
+    public var toAll = true
+    public init() {}
+}
+
+/// Les pièces jointes déjà téléchargées, le temps de la séance.
+@MainActor final class FileCache {
+    private let cache = NSCache<NSString, NSData>()
+    init() { cache.totalCostLimit = 200 * 1024 * 1024 }
+    subscript(_ file: Attachment) -> Data? {
+        get { cache.object(forKey: file.stableKey as NSString) as Data? }
+        set { if let newValue { cache.setObject(newValue as NSData, forKey: file.stableKey as NSString, cost: newValue.count) } }
+    }
+}
+
+extension Array where Element == LocalFile {
+    /// Ajoute des fichiers en respectant la limite de Gmail. Rend `nil` si elle est dépassée.
+    public func adding(_ files: [LocalFile]) -> [LocalFile]? {
+        let next = self + files
+        return next.reduce(0) { $0 + $1.data.count } <= LocalFile.maxTotal ? next : nil
+    }
+    public static var tooBig: String { "Gmail limite un message à 25 Mo. Partage plutôt un lien vers le fichier." }
+}
+
+extension Mailbox {
+    /* --- Envoyer --- */
+
+    @discardableResult func enqueue(_ key: String, _ input: Outgoing, _ files: [LocalFile] = []) -> UUID {
+        // Une réaction part tout de suite : il n'y a rien à relire.
+        let delay = input.reaction == nil ? Double(preferences.undoSeconds) : 0
+        let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay))
+        outbox.append(pending)
+        rebuild()
+        sendTasks[pending.id] = Task {
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            if !Task.isCancelled { await deliver(pending.id) }
+        }
+        return pending.id
+    }
+
+    private func deliver(_ id: UUID) async {
+        guard let at = outbox.firstIndex(where: { $0.id == id }), outbox[at].status != .sending else { return }
+        outbox[at].status = .sending
+        let pending = outbox[at]
+        do {
+            let sent = try await api.send(pending.input, files: pending.files)
+            // L'e-mail est parti : un raté d'affichage ne doit jamais proposer de le renvoyer.
+            let started = epoch
+            if let threads = try? await loader.summaries([sent.threadId], .action) {
+                if let messages = try? await loader.messages([sent.id], .action) { for message in messages { bodies[message.id] = message } }
+                receive(threads, since: started)
+                outbox.removeAll { $0.id == id }
+                place(threads)
+            } else {
+                outbox.removeAll { $0.id == id }
+                rebuild()
+            }
+            if pending.input.draftId != nil { await loadDrafts(); scheduleLabels() }
+        } catch {
+            guard let at = outbox.firstIndex(where: { $0.id == id }) else { return }
+            if pending.input.reaction != nil {
+                outbox.remove(at: at)
+                showError(error)
+            } else { outbox[at].status = .failed(explain(error)) }
+            rebuild()
+        }
+        sendTasks[id] = nil
+    }
+
+    /// Reprend un message tant qu'il n'est pas parti, ou s'il a échoué.
+    @discardableResult public func recall(_ id: UUID) -> Pending? {
+        guard let at = outbox.firstIndex(where: { $0.id == id }), outbox[at].status != .sending else { return nil }
+        sendTasks[id]?.cancel()
+        sendTasks[id] = nil
+        let pending = outbox.remove(at: at)
+        rebuild()
+        return pending
+    }
+    /// Reprend un message et le remet dans le champ d'écriture.
+    public func recallToReply(_ id: UUID) {
+        guard let pending = recall(id) else { return }
+        var reply = Reply()
+        reply.files = pending.files
+        if let origin = pending.input.replyToId, let message = bodies[origin] { reply.topic = .thread(message.threadId) }
+        else if pending.input.replyToId == nil { (reply.topic, reply.subject) = (.new, pending.input.subject) }
+        replies[pending.key] = reply
+        setReplyText(pending.input.text, pending.key)
+    }
+    public func sendNow(_ id: UUID) {
+        sendTasks[id]?.cancel()
+        sendTasks[id] = Task { await deliver(id) }
+    }
+    /// Envoie sans attendre tout ce qui patiente : l'app va se fermer.
+    public func flush() async {
+        for pending in outbox where pending.status == .waiting { sendNow(pending.id) }
+        for task in Array(sendTasks.values) { await task.value }
+        for (id, task) in discarding { task.cancel(); try? await api.deleteDraft(id) }
+        discarding = [:]
+        await settle()
+    }
+    public var hasUnsent: Bool { !outbox.isEmpty || !discarding.isEmpty || !writing.isEmpty }
+
+    /* --- Répondre dans une discussion --- */
+
+    public func reply(_ key: String) -> Reply { replies[key] ?? Reply() }
+    public func setReply(_ reply: Reply, _ key: String) { replies[key] = reply }
+    public func replyText(_ key: String) -> String { preferences.unsent[key] ?? "" }
+    public func setReplyText(_ text: String, _ key: String) { preferences.unsent[key] = text.isEmpty ? nil : text }
+
+    /// Le sujet dans lequel la réponse partira ; `nil` pour un nouveau sujet.
+    public func topic(_ key: String) -> ThreadSummary? {
+        guard openKey == key, let threads = current?.threads, let last = threads.last else { return nil }
+        let reply = reply(key)
+        if let target = reply.target { return threads.first { $0.id == target.threadId } ?? last }
+        return switch reply.topic {
+        case .new: nil
+        case .latest: last
+        case .thread(let id): threads.first { $0.id == id } ?? last
+        }
+    }
+
+    public func canSend(_ key: String) -> Bool {
+        guard !replyText(key).trimmed.isEmpty || !reply(key).files.isEmpty else { return false }
+        return topic(key) != nil || !Conversations.fromKey(key).people.isEmpty || key == "self"
+    }
+
+    public func addFiles(_ files: [LocalFile], _ key: String) {
+        guard let next = reply(key).files.adding(files) else { return show([LocalFile].tooBig, isError: true) }
+        replies[key, default: Reply()].files = next
+    }
+
+    public func sendReply(_ key: String) async {
+        guard canSend(key) else { return }
+        let reply = reply(key)
+        let text = replyText(key)
+        var input = Outgoing()
+        input.text = text.trimmed
+        if let thread = topic(key) {
+            guard let last = thread.messages.last(where: { !$0.has("DRAFT") }) else { return }
+            var origin = reply.target ?? bodies[last.id]
+            if origin == nil {
+                do { origin = try await loader.messages([last.id], .action).first } catch { return showError(error) }
+            }
+            guard let origin else { return show("Le message auquel tu réponds n'existe plus.", isError: true) }
+            bodies[origin.id] = origin
+            (input.to, input.cc) = Replying.recipients(origin, mine: mine, all: reply.toAll)
+            (input.replyToId, input.quote, input.signature) = (origin.id, true, preferences.signReplies)
+        } else {
+            let people = identity?.people ?? Conversations.fromKey(key).people
+            input.to = people.isEmpty ? [Address(name: me.name, email: me.email)] : people
+            (input.subject, input.signature) = (reply.subject.trimmed, true)
+        }
+        // Le texte a pu changer pendant la lecture du message d'origine.
+        guard replyText(key) == text else { return }
+        replies[key] = nil
+        setReplyText("", key)
+        enqueue(key, input, reply.files)
+    }
+
+    public func react(_ message: Message, _ emoji: String) {
+        guard let key = openKey else { return }
+        var input = Outgoing()
+        (input.to, input.cc) = Replying.recipients(message, mine: mine)
+        (input.replyToId, input.reaction) = (message.id, emoji)
+        enqueue(key, input)
+    }
+
+    /// Se désabonner par e-mail, quand la newsletter ne propose que ça.
+    public func unsubscribe(mailto: String) async {
+        guard let parts = URLComponents(string: mailto) else { return }
+        var input = Outgoing()
+        input.to = [Address(email: parts.path.lowercased())]
+        input.subject = parts.queryItems?.first { $0.name.lowercased() == "subject" }?.value ?? "unsubscribe"
+        input.text = parts.queryItems?.first { $0.name.lowercased() == "body" }?.value ?? "unsubscribe"
+        do {
+            _ = try await api.send(input, files: [])
+            show("Demande de désabonnement envoyée")
+        } catch { showError(error) }
+    }
+
+    /* --- Brouillons --- */
+
+    /// Gmail donne le compte sans qu'on ait à lire les brouillons.
+    public var draftCount: Int { max(0, (labels.first { $0.id == "DRAFT" }?.total ?? 0) - discarding.count) }
+
+    func loadDrafts(more: Bool = false) async {
+        if drafts.isEmpty { draftsStatus = .loading }
+        do {
+            let page = try await api.drafts(page: more ? draftsNext : nil)
+            let fresh = page.drafts.filter { discarding[$0.id] == nil }
+            drafts = more ? drafts + fresh.filter { draft in !drafts.contains { $0.id == draft.id } } : fresh
+            (draftsNext, draftsStatus) = (page.next, .ready)
+        } catch { draftsStatus = drafts.isEmpty ? .failed(explain(error)) : .ready }
+    }
+    public func loadMoreDrafts() async { if draftsNext != nil { await loadDrafts(more: true) } }
+
+    /// Le brouillon Gmail qui attend dans cette discussion : par fil si c'est une réponse, sinon par destinataires.
+    public func draft(for conversation: Conversation) -> DraftSummary? {
+        let threads = Set(conversation.threads.map(\.id))
+        return drafts.first { threads.contains($0.message.threadId) } ?? draft(key: conversation.key)
+    }
+    public func draft(key: String) -> DraftSummary? {
+        drafts.first { draft in
+            let people = (draft.message.to + draft.message.cc).filter { !mine.contains($0.email) }
+            return !people.isEmpty && Conversations.key(for: people.reduce(into: [Address]()) { list, person in
+                if !list.contains(where: { $0.email == person.email }) { list.append(person) }
+            }) == key
+        }
+    }
+
+    /// Le brouillon Gmail n'est effacé qu'une fois le délai d'annulation passé.
+    func discardDraft(_ id: String, restore: @escaping () -> Void) {
+        let removed = drafts.first { $0.id == id }
+        drafts.removeAll { $0.id == id }
+        discarding[id] = Task {
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            dropUndo(notice?.id)
+            do { try await api.deleteDraft(id) } catch { showError(error) }
+            discarding[id] = nil
+            await loadLabels()
+            await loadDrafts()
+        }
+        show("Brouillon supprimé", seconds: 8) { [weak self] in
+            self?.discarding[id]?.cancel()
+            self?.discarding[id] = nil
+            if let removed { self?.drafts.insert(removed, at: 0) }
+            restore()
+        }
+    }
+
+    /* --- Carnet d'adresses et fichiers --- */
+
+    /// Les personnes déjà croisées dans la boîte, celles à qui j'écris d'abord.
+    public var contacts: [Address] {
+        var seen: [String: (address: Address, score: Int)] = [:]
+        for message in summaries.values.lazy.flatMap(\.messages) {
+            let written = mine.contains(message.from.email)
+            for person in [message.from] + message.to + message.cc {
+                if mine.contains(person.email) || (message.bulk && person.email == message.from.email) { continue }
+                let known = seen[person.email] ?? (person, 0)
+                seen[person.email] = (known.address.name.isEmpty ? person : known.address, known.score + (written ? 3 : 1))
+            }
+        }
+        return seen.values.sorted { ($1.score, $0.address.email) < ($0.score, $1.address.email) }.map(\.address)
+    }
+
+    /// Un prénom ou un nom qui commence pareil passe avant une ressemblance au milieu de l'adresse.
+    public static func suggest(_ contacts: [Address], _ typed: String, except: Set<String>) -> [Address] {
+        let query = typed.trimmed.folded
+        return contacts.enumerated().compactMap { at, person -> (Int, Int, Address)? in
+            if except.contains(person.email) { return nil }
+            let name = person.name.folded
+            let starts = name.hasPrefix(query) || name.split(whereSeparator: { " -".contains($0) }).contains { $0.hasPrefix(query) }
+            let rank = query.isEmpty || starts ? 0 : person.email.hasPrefix(query) ? 1 : name.contains(query) || person.email.contains(query) ? 2 : 3
+            return rank < 3 ? (rank, at, person) : nil
+        }.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.prefix(6).map(\.2)
+    }
+
+    public func content(_ file: Attachment) async throws -> Data {
+        if let known = files[file] { return known }
+        var data: Data
+        do { data = try await api.attachment(file) }
+        catch let error as GmailError where error.status == 400 || error.status == 404 {
+            // Gmail a changé l'identifiant de la pièce jointe : on relit le message pour la retrouver.
+            guard let fresh = try await api.messages([file.messageId], priority: .action).first?.attachments.first(where: { $0.stableKey == file.stableKey }) else { throw error }
+            data = try await api.attachment(fresh)
+        }
+        files[file] = data
+        return data
+    }
+
+    /* --- Fenêtres d'écriture --- */
+
+    /// Prépare une fenêtre d'écriture et rend son identifiant.
+    public func compose(to: [Address] = [], forward: Message? = nil, subject: String = "", text: String = "") -> UUID {
+        register(ComposeModel(self, to: to, subject: forward.map { "Tr: \(stripSubjectPrefix($0.subject))" } ?? subject, text: text, forward: forward))
+    }
+    public func compose(draft id: String) async -> UUID? {
+        if let open = composers.first(where: { $0.value.draftId == id }) { return open.key }
+        do {
+            let draft = try await api.draft(id)
+            return register(ComposeModel(self, draft: draft))
+        } catch {
+            showError(error)
+            await loadDrafts()
+            return nil
+        }
+    }
+    func register(_ model: ComposeModel) -> UUID {
+        composers[model.id] = model
+        return model.id
+    }
+    func plainSignature() async -> String {
+        if let signature { return signature }
+        guard let senders = try? await api.settings().sendAs else { return "" }
+        let found = Reader.plainSignature((senders.first { $0.isDefault == true } ?? senders.first)?.signature ?? "")
+        signature = found
+        return found
+    }
+}
+
+/// Un message neuf, un transfert ou un brouillon, dans sa fenêtre.
+@MainActor @Observable public final class ComposeModel: Identifiable {
+    public let id = UUID()
+    public var to: [Address] { didSet { error = nil } }
+    public var cc: [Address]
+    public var bcc: [Address]
+    /// Ce qui est tapé sans être validé.
+    public var typedTo = "" { didSet { error = nil } }
+    public var typedCc = ""
+    public var typedBcc = ""
+    public var subject: String
+    public var text: String
+    public var files: [LocalFile] = []
+    /// Fichiers déjà dans le brouillon.
+    public var kept: [Attachment] = []
+    public let forward: Message?
+    public private(set) var draftId: String?
+    public private(set) var signature = ""
+    public private(set) var error: String?
+    public private(set) var isBusy = false
+    /// La fenêtre a fini son travail : elle peut se fermer sans rien enregistrer.
+    public private(set) var isDone = false
+
+    @ObservationIgnored public private(set) weak var box: Mailbox?
+    @ObservationIgnored private var initial: [String] = []
+    @ObservationIgnored private let isDraft: Bool
+
+    init(_ box: Mailbox, to: [Address], cc: [Address] = [], bcc: [Address] = [], subject: String, text: String, forward: Message?) {
+        (self.box, self.to, self.cc, self.bcc, self.subject, self.text, self.forward, isDraft) = (box, to, cc, bcc, subject, text, forward, false)
+        initial = fingerprint
+    }
+    init(_ box: Mailbox, draft: Draft) {
+        let message = draft.message
+        (self.box, to, cc, bcc, subject, forward, isDraft) = (box, message.to, message.cc, message.bcc, message.subject, nil, true)
+        if case .text(let plain) = Reader.body(message) { text = plain.plain } else { text = message.text }
+        kept = message.attachments.filter { !$0.inline }
+        draftId = draft.id
+        initial = fingerprint
+    }
+
+    public var title: String { forward != nil ? "Transférer" : isDraft ? "Brouillon" : subject.trimmed.isEmpty ? "Nouveau message" : subject }
+    public var hasCopies: Bool { !cc.isEmpty || !bcc.isEmpty }
+    private var fingerprint: [String] { [to, cc, bcc].map { $0.map(\.email).joined(separator: ",") } + [typedTo, typedCc, typedBcc, subject, text] + files.map(\.name) + kept.map(\.name) }
+    public var isUnchanged: Bool { fingerprint == initial }
+
+    /// Un brouillon enregistré porte déjà sa signature dans le texte.
+    public func loadSignature() async { if !isDraft, let box { signature = await box.plainSignature() } }
+
+    public func add(_ added: [LocalFile]) {
+        if let next = files.adding(added) { files = next } else { box?.show([LocalFile].tooBig, isError: true); error = [LocalFile].tooBig }
+    }
+
+    /// Ce qui est tapé sans être validé compte aussi comme destinataire.
+    private func read(_ list: [Address], _ typed: String) -> (list: [Address], rest: String) {
+        let (valid, rest) = readTypedAddresses(typed)
+        return (list + valid.filter { new in !list.contains { $0.email == new.email } }, rest)
+    }
+    private func input() -> Outgoing {
+        var out = Outgoing()
+        (out.to, out.cc, out.bcc) = (read(to, typedTo).list, read(cc, typedCc).list, read(bcc, typedBcc).list)
+        (out.subject, out.text, out.forwardId, out.signature, out.draftId) = (subject.trimmed, text, forward?.id, !isDraft, draftId)
+        return out
+    }
+    /// Gmail remplace le brouillon entier à chaque enregistrement : ses fichiers sont relus d'abord.
+    private func allFiles() async throws -> [LocalFile] {
+        guard let box else { return files }
+        var out: [LocalFile] = []
+        for file in kept { out.append(LocalFile(name: file.name, mime: file.mime, data: try await box.content(file))) }
+        return out + files
+    }
+
+    /// Envoie. Faux : il manque quelque chose, la fenêtre reste ouverte avec l'explication.
+    public func send() async -> Bool {
+        guard let box, !isBusy else { return false }
+        if let wrong = [read(to, typedTo), read(cc, typedCc), read(bcc, typedBcc)].map(\.rest).first(where: { !$0.isEmpty }) {
+            error = "« \(wrong) » n'est pas une adresse e-mail."
+            return false
+        }
+        let input = input()
+        guard !(input.to + input.cc + input.bcc).isEmpty else { error = "Ajoute au moins un destinataire."; return false }
+        guard !text.trimmed.isEmpty || !files.isEmpty || !kept.isEmpty || forward != nil else { error = "Écris un message avant de l'envoyer."; return false }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let all = try await allFiles()
+            let people = (input.to + input.cc).filter { !box.mine.contains($0.email) }
+            let onlyHidden = (input.to + input.cc).isEmpty
+            let key = Conversations.key(for: people)
+            let pending = box.enqueue(onlyHidden ? "none" : key, input, all)
+            finish()
+            if onlyHidden {
+                // Destinataires cachés : aucune discussion où montrer le message en partance.
+                box.show("Message envoyé", seconds: Double(max(box.preferences.undoSeconds, 3))) { [weak box] in
+                    if box?.recall(pending) != nil { box?.reopen(self) } else { box?.say("Le message est déjà parti.") }
+                }
+            } else { box.setView(Folder.inbox.rawValue); box.open(key) }
+            return true
+        } catch {
+            self.error = explain(error)
+            return false
+        }
+    }
+
+    /// Fermer ne perd rien : ce qui est commencé devient un brouillon Gmail.
+    public func close() async {
+        guard let box, !isDone else { return }
+        let changed = !isUnchanged
+        finish()
+        guard changed else { return }
+        do {
+            let isNew = draftId == nil
+            let id = try await box.api.saveDraft(input(), files: try await allFiles(), id: draftId)
+            draftId = id
+            await box.loadLabels()
+            await box.loadDrafts()
+            if isNew { box.show("Brouillon enregistré", action: "Supprimer") { [weak box] in box?.discardDraft(id) {} } } else { box.show("Brouillon enregistré") }
+        } catch {
+            box.show(explain(error), isError: true, seconds: 15, action: "Rouvrir") { [weak box] in box?.reopen(self) }
+        }
+    }
+
+    public func discard() {
+        guard let box, !isDone else { return }
+        let changed = !isUnchanged
+        finish()
+        if let draftId { return box.discardDraft(draftId) { [weak box] in box?.reopen(self) } }
+        if changed { box.show("Message abandonné", seconds: 8) { [weak box] in box?.reopen(self) } }
+    }
+
+    private func finish() {
+        isDone = true
+        box?.composers[id] = nil
+    }
+    fileprivate func wakeUp() { isDone = false }
+}
+
+extension Mailbox {
+    /// Rouvre une fenêtre refermée ; l'app est prévenue par `onReopen`.
+    func reopen(_ model: ComposeModel) {
+        model.wakeUp()
+        composers[model.id] = model
+        onReopen?(model.id)
+    }
+}
