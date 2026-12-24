@@ -22,7 +22,7 @@ import { AppSkeleton } from "@/components/mail/skeletons"
 import { Welcome } from "@/components/mail/welcome"
 import { useDebounced } from "@/hooks/use-debounced"
 import { fromKey, keys, upsertThreads, useDraftsByConversation, useLabels, useMailActions, useMe, useOpenConversation, useSearchHits, useThreads } from "@/hooks/use-mailbox"
-import { useIsMobile, useMedia } from "@/hooks/use-media"
+import { SOLO, useIsMobile, useMedia } from "@/hooks/use-media"
 import { useSync } from "@/hooks/use-sync"
 import { useVisibleHeight } from "@/hooks/use-visible-height"
 import { ApiError } from "@/lib/api"
@@ -194,7 +194,7 @@ function Mailbox({ me }: { me: Me }) {
     if (openRef.current === conversation.key) {
       const at = order.current.indexOf(conversation.key)
       const next = at >= 0 ? (order.current[at + 1] ?? order.current[at - 1]) : undefined
-      if (next && !window.matchMedia("(max-width: 767px)").matches) open(next, true)
+      if (next && !window.matchMedia(SOLO).matches) open(next, true)
       else close()
     }
     const threads = scope(conversation)
@@ -292,7 +292,7 @@ function Mailbox({ me }: { me: Me }) {
     <MailContext value={context}>
       <div className="flex h-(--app-height,100dvh) overflow-hidden">
         <Sidebar />
-        <div className={cn("flex min-h-0 w-full shrink-0 flex-col md:w-80 md:border-r lg:w-90 min-[1800px]:w-108", openKey && "hidden md:flex")}>
+        <div className={cn("flex min-h-0 w-full shrink-0 flex-col duo:w-80 duo:border-r lg:w-90 min-[1800px]:w-108", openKey && "hidden duo:flex")}>
           <div className="min-h-0 flex-1">
             <ConversationList
               conversations={conversations}
@@ -309,11 +309,13 @@ function Mailbox({ me }: { me: Me }) {
             />
           </div>
           <Slowed />
-          {me.demo ? <DemoStrip /> : null}
-          <MobileTabs />
+          <div className="shrink-0 flat:flex flat:border-t">
+            {me.demo ? <DemoStrip /> : null}
+            <MobileTabs />
+          </div>
         </div>
         {openKey && identity ? (
-          <main className="flex min-w-0 flex-1 duration-200 max-md:animate-in max-md:slide-in-from-right-10 max-md:fade-in-0">
+          <main className="flex min-w-0 flex-1 duration-200 solo:animate-in solo:slide-in-from-right-10 solo:fade-in-0">
             <ChatPane
               key={`${openKey} ${aim?.key === openKey ? aim.message : ""}`}
               aim={aim?.key === openKey ? aim.message : undefined}
@@ -333,15 +335,15 @@ function Mailbox({ me }: { me: Me }) {
       </div>
 
       <Sheet open={info && !wide && Boolean(openKey)} onOpenChange={setInfo}>
-        <SheetContent showCloseButton={false} aria-describedby={undefined} className="gap-0 data-[side=right]:w-full data-[side=right]:border-0 data-[side=right]:sm:max-w-sm">
+        <SheetContent showCloseButton={false} aria-describedby={undefined} className="gap-0 data-[side=right]:w-full data-[side=right]:border-0 data-[side=right]:sm:max-w-[calc(24rem+env(safe-area-inset-right))]">
           <SheetTitle className="sr-only">Infos de la discussion</SheetTitle>
           {panel}
         </SheetContent>
       </Sheet>
       <Drawer open={folders} onOpenChange={setFolders}>
         <DrawerContent aria-describedby={undefined}>
-          <DrawerTitle className="px-6 pt-3 pb-2 text-lg font-bold">Dossiers</DrawerTitle>
-          <div className="overflow-y-auto px-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]"><Folders onPick={() => setFolders(false)} /></div>
+          <DrawerTitle className="edge-6 pt-3 pb-2 text-lg font-bold">Dossiers</DrawerTitle>
+          <div className="overflow-y-auto edge-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]"><Folders onPick={() => setFolders(false)} /></div>
         </DrawerContent>
       </Drawer>
       <ComposeDialog state={composing} onClose={() => setComposing(null)} reopen={startCompose} />
@@ -355,8 +357,8 @@ function Mailbox({ me }: { me: Me }) {
             <AlertDialogDescription>{question?.description}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="h-11 md:h-9">Annuler</AlertDialogCancel>
-            <AlertDialogAction variant={question?.safe ? "default" : "destructive"} className="h-11 md:h-9" onClick={() => question?.onConfirm()}>{question?.action}</AlertDialogAction>
+            <AlertDialogCancel className="h-11 mouse:h-9">Annuler</AlertDialogCancel>
+            <AlertDialogAction variant={question?.safe ? "default" : "destructive"} className="h-11 mouse:h-9" onClick={() => question?.onConfirm()}>{question?.action}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

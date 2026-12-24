@@ -23,6 +23,7 @@ import { viewTitle, type Conversation } from "@/lib/mail/conversations"
 import { listDate } from "@/lib/mail/dates"
 import { displayName } from "@/lib/mail/format"
 import { unsent } from "@/lib/store"
+import { useTouch } from "@/hooks/use-media"
 import { cn } from "@/lib/utils"
 
 const FILTERS = [
@@ -95,7 +96,8 @@ type Props = {
 }
 
 export function ConversationList({ conversations, status, error, hasMore, loadingMore, loadMore, retry, searchText, onSearch, searchRef, onOrder }: Props) {
-  const { actions, view, labels, open, openKey, search, openLabels, openShortcuts, confirm, compose, isMobile, me } = useMail()
+  const { actions, view, labels, open, openKey, search, openLabels, openShortcuts, confirm, compose, me } = useMail()
+  const touch = useTouch()
   const client = useQueryClient()
   const texts = unsent.use()
   const [filter, setFilter] = useState<Filter>("all")
@@ -160,7 +162,7 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
       unreadThreads.length > 0 && { label: "Tout marquer comme lu", icon: CheckCheckIcon, onSelect: () => actions.markRead(unreadThreads) },
       shown.length > 0 && !isDrafts && { label: "Sélectionner", icon: ListChecksIcon, onSelect: () => setSelection(new Set()) },
       { label: "Actualiser", icon: RefreshCwIcon, onSelect: () => void client.invalidateQueries({ queryKey: isDrafts ? ["drafts"] : ["threads"] }) },
-      !isMobile && { label: "Raccourcis clavier", icon: KeyboardIcon, onSelect: openShortcuts },
+      !touch && { label: "Raccourcis clavier", icon: KeyboardIcon, onSelect: openShortcuts },
     ],
     [
       elsewhere && !search && conversations.length > 0 && {
@@ -170,12 +172,16 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
   ]
 
   return (
-    <section aria-label={title} className="relative flex h-full min-h-0 w-full flex-col bg-background pt-safe">
+    <section aria-label={title} className="@container relative flex h-full min-h-0 w-full flex-col bg-background pt-safe">
+      <div className="shrink-0 flat:flex flat:h-14 flat:items-center flat:gap-3 flat:pr-[calc(0.5rem+env(safe-area-inset-right))] flat:pl-[calc(1rem+env(safe-area-inset-left))]">
       {selection ? (
-        <div className="flex h-16 shrink-0 items-center gap-1 bg-accent px-2">
+        <div className="flex h-16 shrink-0 items-center gap-1 bg-accent px-2 flat:h-12 flat:min-w-80 flat:rounded-xl flat:px-0.5">
           <Button variant="ghost" size="icon-touch" aria-label="Quitter la sélection" onClick={() => setSelection(null)}><XIcon /></Button>
-          <p aria-live="polite" className="min-w-0 flex-1 truncate font-semibold">{selection.size ? `${selection.size} sélectionnée${selection.size > 1 ? "s" : ""}` : "Choisis des discussions"}</p>
-          {(elsewhere
+          <p aria-live="polite" className="min-w-0 flex-1 truncate font-semibold">
+            {/* Le chiffre d'abord : dans une colonne étroite, le mot ne tient pas à côté des boutons. */}
+            {selection.size ? <>{selection.size}<span className="sr-only @[25rem]:not-sr-only"> sélectionnée{selection.size > 1 ? "s" : ""}</span></> : "Choisis des discussions"}
+          </p>
+          {(!selection.size ? [] : elsewhere
             ? [{ label: "Restaurer", icon: ArchiveIcon, run: () => (view === "SPAM" ? actions.notSpam(picked) : void actions.untrash(picked)) }]
             : [
                 { label: "Marquer comme lu", icon: MailOpenIcon, run: () => actions.markRead(picked) },
@@ -190,7 +196,6 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
               size="icon-touch"
               aria-label={label}
               title={label}
-              disabled={!picked.length}
               onClick={() => {
                 run()
                 setSelection(null)
@@ -201,19 +206,19 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
           ))}
         </div>
       ) : (
-        <header className="flex h-16 shrink-0 items-center gap-1 pr-2 pl-4">
-          <h1 className="min-w-0 flex-1 truncate text-[1.375rem] font-bold tracking-tight">{title}</h1>
+        <header className="flex h-16 shrink-0 items-center gap-1 pr-2 pl-4 flat:contents">
+          <h1 className="min-w-0 flex-1 truncate text-[1.375rem] font-bold tracking-tight flat:max-w-48 flat:flex-none">{title}</h1>
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-touch" aria-label="Autres actions"><EllipsisVerticalIcon /></Button>
+              <Button variant="ghost" size="icon-touch" aria-label="Autres actions" className="flat:order-last"><EllipsisVerticalIcon /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end"><MenuItems groups={groups} kind="dropdown" /></DropdownMenuContent>
           </DropdownMenu>
         </header>
       )}
 
-      <search className="shrink-0 px-3">
-        <InputGroup className="h-11 rounded-full border-transparent bg-muted md:h-10">
+      <search className="shrink-0 px-3 flat:min-w-36 flat:flex-1 flat:px-0">
+        <InputGroup className="h-11 rounded-full border-transparent bg-muted mouse:h-10">
           <InputGroupAddon className="pl-3.5"><SearchIcon aria-hidden /></InputGroupAddon>
           <InputGroupInput
             ref={searchRef}
@@ -230,21 +235,21 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
               onSearch("")
               e.currentTarget.blur()
             }}
-            className="[&::-webkit-search-cancel-button]:hidden"
+            className="h-full [&::-webkit-search-cancel-button]:hidden"
           />
           {searchText ? (
             <InputGroupAddon align="inline-end" className="pr-2">
-              <InputGroupButton size="icon-sm" aria-label="Effacer la recherche" className="rounded-full" onClick={() => onSearch("")}><XIcon /></InputGroupButton>
+              <InputGroupButton size="icon-sm" aria-label="Effacer la recherche" className="relative rounded-full before:absolute before:-inset-1.75" onClick={() => onSearch("")}><XIcon /></InputGroupButton>
             </InputGroupAddon>
           ) : null}
         </InputGroup>
       </search>
 
-      <div className="scrollbar-none flex h-13 shrink-0 empty:h-3 items-center overflow-x-auto pl-3 [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)]">
+      <div className={cn("scrollbar-none flex h-13 shrink-0 empty:h-3 items-center overflow-x-auto pl-3 flat:h-auto flat:min-w-0 flat:shrink flat:pl-0 flat:empty:hidden [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)]", selection && "flat:hidden")}>
         {focused && !searchText ? (
           <div role="group" aria-label="Recherches rapides" className="flex gap-1.5">
             {SEARCHES.filter(({ q }) => !me.demo || !q.startsWith("larger")).map(({ title: name, q }) => (
-              <Button key={q} variant="outline" className="h-9 rounded-full px-3.5 md:h-8" onMouseDown={(e) => e.preventDefault()} onClick={() => onSearch(q)}>{name}</Button>
+              <Button key={q} variant="outline" className="relative h-9 rounded-full px-3.5 before:absolute before:-inset-y-[5px] before:inset-x-0 mouse:h-8" onMouseDown={(e) => e.preventDefault()} onClick={() => onSearch(q)}>{name}</Button>
             ))}
           </div>
         ) : isDrafts ? null : (
@@ -253,7 +258,7 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
               <ToggleGroupItem
                 key={id}
                 value={id}
-                className="relative h-9 rounded-full bg-muted px-3.5 text-muted-foreground before:absolute before:-inset-y-1 before:inset-x-0 md:max-lg:px-2.5 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary data-[state=on]:hover:text-primary-foreground md:h-8 dark:data-[state=on]:bg-foreground dark:data-[state=on]:text-background dark:data-[state=on]:hover:bg-foreground dark:data-[state=on]:hover:text-background"
+                className="relative h-9 rounded-full bg-muted px-3.5 text-muted-foreground before:absolute before:-inset-y-1 before:inset-x-0 duo:max-lg:px-2.5 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary data-[state=on]:hover:text-primary-foreground mouse:h-8 dark:data-[state=on]:bg-foreground dark:data-[state=on]:text-background dark:data-[state=on]:hover:bg-foreground dark:data-[state=on]:hover:text-background"
               >
                 {name}
               </ToggleGroupItem>
@@ -262,8 +267,9 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
         )}
         {isDrafts && !focused ? null : <span aria-hidden className="w-5 shrink-0" />}
       </div>
+      </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-24 md:pb-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-24 duo:pb-4">
         {isDrafts ? (
           <DraftList />
         ) : status === "pending" ? (
@@ -307,7 +313,7 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
         aria-label="Nouveau message"
         onClick={() => compose()}
         className={cn(
-          "absolute right-4 bottom-4 size-14 rounded-2xl bg-signal text-signal-foreground shadow-lg shadow-primary/25 hover:bg-signal md:hidden dark:shadow-black/40",
+          "absolute right-[calc(1rem+env(safe-area-inset-right))] bottom-4 size-14 rounded-2xl bg-signal text-signal-foreground shadow-lg shadow-primary/25 hover:bg-signal duo:hidden dark:shadow-black/40",
           selection && "hidden",
         )}
       >
@@ -348,7 +354,7 @@ function DraftList() {
               aria-busy={opening === draft.id}
               disabled={Boolean(opening)}
               onClick={() => void openDraft(draft.id)}
-              className="flex h-21 w-full items-center gap-3 px-3 text-left transition-colors hover:bg-muted focus-visible:-outline-offset-2 aria-busy:animate-pulse aria-busy:bg-muted"
+              className="flex h-21 w-full items-center gap-3 edge-3 text-left transition-colors hover:bg-muted focus-visible:-outline-offset-2 aria-busy:animate-pulse aria-busy:bg-muted"
             >
               <MailAvatar kind={people.length > 1 ? "group" : "person"} people={people.length ? people : [{ name: me.name, email: me.email }]} />
               <span className="flex min-w-0 flex-1 flex-col">

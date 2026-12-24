@@ -51,9 +51,9 @@ const mail = (body: string, ground = "#eef1f4") =>
   `<!doctype html><html><body style="margin:0;background:${ground};font-family:Helvetica,Arial,sans-serif;color:#1c2430"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fff">${body}</table></td></tr></table></body></html>`
 
 /** Réponse écrite dans Outlook : l'historique suit, sans rien pour le signaler que son en-tête. */
-const outlook = (lines: string[], head: string, history: string[]) => {
+const outlook = (lines: string[], ...history: { head: string; lines: string[] }[]) => {
   const write = (text: string[]) => text.map((line) => `<p class="MsoNormal"><span>${line || "&nbsp;"}</span></p>`).join("")
-  return `<html><body><div class="WordSection1">${write(lines)}<div style="border:none;border-top:solid #E1E1E1 1.0pt;padding:3.0pt 0cm 0cm 0cm"><p class="MsoNormal">${head}</p></div>${write(history)}</div></body></html>`
+  return `<html><body><div class="WordSection1">${write(lines)}${history.map((h) => `<div style="border:none;border-top:solid #E1E1E1 1.0pt;padding:3.0pt 0cm 0cm 0cm"><p class="MsoNormal">${h.head}</p></div>${write(h.lines)}`).join("")}</div></body></html>`
 }
 
 export const LABELS: { id: string; name: string; color?: LabelColor }[] = [
@@ -152,8 +152,18 @@ export const THREADS: SeedThread[] = [
         text: "Bonjour,\n\nBien reçu, merci. Votre déclaration sera prête mardi.\n\nCordialement,\nLe Cabinet Verdier",
         html: outlook(
           ["Bonjour,", "", "Bien reçu, merci. Votre déclaration sera prête mardi.", "", "Cordialement,", "Le Cabinet Verdier"],
-          "<b>De :</b> Camille Roche &lt;camille@atelier-roche.example&gt;<br><b>Envoyé :</b> lundi 09:12<br><b>À :</b> Cabinet Verdier<br><b>Objet :</b> Re: Déclaration de TVA",
-          ["Bonjour,", "", "Les voici. Bonne journée."],
+          {
+            head: "<b>De :</b> Camille Roche &lt;camille@atelier-roche.example&gt;<br><b>Envoyé :</b> lundi 09:12<br><b>À :</b> Cabinet Verdier<br><b>Objet :</b> Re: Déclaration de TVA",
+            lines: ["Bonjour,", "", "Les voici. Bonne journée."],
+          },
+          {
+            head: "<b>De :</b> Cabinet Verdier &lt;contact@cabinet-verdier.example&gt;<br><b>Envoyé :</b> vendredi 16:40<br><b>À :</b> Camille Roche<br><b>Objet :</b> Déclaration de TVA",
+            lines: ["Bonjour,", "", "Il nous manque les justificatifs d'achats du mois dernier pour finaliser votre déclaration. Pouvez-vous nous les transmettre avant le 18 ?", "", "Cordialement,", "Le Cabinet Verdier"],
+          },
+          {
+            head: "<b>De :</b> Tom Ferrand &lt;tom@studio-lumen.example&gt;<br><b>Envoyé :</b> jeudi 11:05<br><b>À :</b> Cabinet Verdier<br><b>Objet :</b> Déclaration de TVA",
+            lines: ["Bonjour,", "", "Je vous confirme que Camille gère la TVA de l'atelier à partir de ce mois-ci."],
+          },
         ),
       },
     ],

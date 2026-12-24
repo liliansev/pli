@@ -55,7 +55,7 @@ function LabelInitial({ label }: { label: Label }) {
   return (
     <span
       aria-hidden
-      className="hidden h-6 w-9 shrink-0 items-center justify-center rounded-md text-xs font-bold md:flex xl:hidden"
+      className="hidden h-6 w-9 shrink-0 items-center justify-center rounded-md text-xs font-bold duo:flex xl:hidden"
       style={{ background: backgroundColor, color: readableOn(backgroundColor) }}
     >
       {shortName(label.name)}
@@ -93,30 +93,30 @@ function Row({ id, title, name = title, depth = 0, icon, count, quiet, onPick }:
             onPick?.()
           }}
           className={cn(
-            "relative h-11 w-full justify-start gap-3 rounded-xl px-3 text-base font-medium md:h-10 md:justify-center md:text-sm xl:justify-start",
-            "md:text-sidebar-foreground md:hover:bg-sidebar-accent/45 md:hover:text-sidebar-accent-foreground md:dark:hover:bg-sidebar-accent/45",
-            active && "bg-accent font-semibold md:bg-sidebar-accent md:text-sidebar-accent-foreground md:hover:bg-sidebar-accent md:dark:hover:bg-sidebar-accent",
+            "relative h-11 w-full justify-start gap-3 rounded-xl px-3 text-base font-medium mouse:h-10 duo:justify-center duo:text-sm xl:justify-start",
+            "duo:text-sidebar-foreground duo:hover:bg-sidebar-accent/45 duo:hover:text-sidebar-accent-foreground duo:dark:hover:bg-sidebar-accent/45",
+            active && "bg-accent font-semibold duo:bg-sidebar-accent duo:text-sidebar-accent-foreground duo:hover:bg-sidebar-accent duo:dark:hover:bg-sidebar-accent",
           )}
         >
-          <span className="flex size-5 shrink-0 items-center justify-center max-md:ml-(--indent) xl:ml-(--indent)" style={{ "--indent": `${Math.min(depth, 3)}rem` } as React.CSSProperties}>{icon}</span>
-          <span className="min-w-0 flex-1 truncate text-left md:sr-only xl:not-sr-only xl:min-w-0 xl:flex-1 xl:truncate">{title}</span>
+          <span className="flex size-5 shrink-0 items-center justify-center solo:ml-(--indent) xl:ml-(--indent)" style={{ "--indent": `${Math.min(depth, 3)}rem` } as React.CSSProperties}>{icon}</span>
+          <span className="min-w-0 flex-1 truncate text-left duo:sr-only xl:not-sr-only xl:min-w-0 xl:flex-1 xl:truncate">{title}</span>
           {count ? (
             <span
               className={cn(
                 "text-sm tabular-nums xl:text-xs",
                 // Colonne étroite : une pastille posée sur le coin, cerclée du fond pour ne rien brouiller.
-                "md:max-xl:absolute md:max-xl:-top-0.5 md:max-xl:-right-1 md:max-xl:flex md:max-xl:h-4.5 md:max-xl:min-w-4.5 md:max-xl:items-center md:max-xl:justify-center md:max-xl:rounded-full md:max-xl:px-1 md:max-xl:text-[0.6875rem] md:max-xl:font-bold md:max-xl:ring-2 md:max-xl:ring-sidebar",
+                "duo:max-xl:absolute duo:max-xl:-top-0.5 duo:max-xl:-right-1 duo:max-xl:flex duo:max-xl:h-4.5 duo:max-xl:min-w-4.5 duo:max-xl:items-center duo:max-xl:justify-center duo:max-xl:rounded-full duo:max-xl:px-1 duo:max-xl:text-[0.6875rem] duo:max-xl:font-bold duo:max-xl:ring-2 duo:max-xl:ring-sidebar",
                 quiet
-                  ? "max-md:opacity-75 xl:opacity-75 md:max-xl:bg-sidebar-foreground md:max-xl:text-sidebar"
-                  : "font-bold md:max-xl:bg-sidebar-primary md:max-xl:text-sidebar-primary-foreground xl:text-sidebar-primary",
+                  ? "solo:opacity-75 xl:opacity-75 duo:max-xl:bg-sidebar-foreground duo:max-xl:text-sidebar"
+                  : "font-bold duo:max-xl:bg-sidebar-primary duo:max-xl:text-sidebar-primary-foreground xl:text-sidebar-primary",
               )}
             >
-              <span className="sr-only">{"\u00a0: "}</span><span className="md:max-xl:hidden">{count}</span><span aria-hidden className="hidden md:max-xl:inline">{count > 99 ? "99+" : count}</span><span className="sr-only"> {id === "DRAFT" ? plural(count, "brouillon") : unreadCount(count)}</span>
+              <span className="sr-only">{"\u00a0: "}</span><span className="duo:max-xl:hidden">{count}</span><span aria-hidden className="hidden duo:max-xl:inline">{count > 99 ? "99+" : count}</span><span className="sr-only"> {id === "DRAFT" ? plural(count, "brouillon") : unreadCount(count)}</span>
             </span>
           ) : null}
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="right" className="hidden md:block xl:hidden">{name}</TooltipContent>
+      <TooltipContent side="right" className="hidden duo:block xl:hidden">{name}</TooltipContent>
     </Tooltip>
   )
 }
@@ -134,8 +134,8 @@ export function Folders({ onPick }: { onPick?: () => void }) {
       <ul className="flex flex-col gap-0.5">
         {(Object.keys(SYSTEM_VIEWS) as SystemView[]).map((id) => <li key={id}><SystemRow id={id} onPick={onPick} /></li>)}
       </ul>
-      <div className="mt-5 flex items-center justify-between pl-3 md:justify-center md:pl-0 xl:justify-between xl:pl-3">
-        <h2 className="text-sm font-medium text-muted-foreground md:sr-only xl:not-sr-only xl:text-xs xl:text-sidebar-foreground/75">Libellés</h2>
+      <div className="mt-5 flex items-center justify-between pl-3 duo:justify-center duo:pl-0 xl:justify-between xl:pl-3">
+        <h2 className="text-sm font-medium text-muted-foreground duo:sr-only xl:not-sr-only xl:text-xs xl:text-sidebar-foreground/75">Libellés</h2>
         <Button
           variant="ghost"
           size="icon-touch"
@@ -144,7 +144,7 @@ export function Folders({ onPick }: { onPick?: () => void }) {
             onPick?.()
             openSettings({ tab: "labels" })
           }}
-          className="md:size-8 md:text-sidebar-foreground md:hover:bg-sidebar-accent md:hover:text-sidebar-accent-foreground md:dark:hover:bg-sidebar-accent [&_svg:not([class*='size-'])]:size-4"
+          className="mouse:size-8 duo:text-sidebar-foreground duo:hover:bg-sidebar-accent duo:hover:text-sidebar-accent-foreground duo:dark:hover:bg-sidebar-accent [&_svg:not([class*='size-'])]:size-4"
         >
           <PlusIcon />
         </Button>
@@ -153,12 +153,12 @@ export function Folders({ onPick }: { onPick?: () => void }) {
         <ul className="flex flex-col gap-0.5">
           {own.map((label) => (
             <li key={label.id}>
-              <Row id={label.id} {...labelPlace(label, own)} name={label.name} icon={<><LabelDot label={label} className="md:hidden xl:block" /><LabelInitial label={label} /></>} count={label.unread ?? 0} quiet onPick={onPick} />
+              <Row id={label.id} {...labelPlace(label, own)} name={label.name} icon={<><LabelDot label={label} className="duo:hidden xl:block" /><LabelInitial label={label} /></>} count={label.unread ?? 0} quiet onPick={onPick} />
             </li>
           ))}
         </ul>
       ) : (
-        <p className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground md:hidden xl:flex xl:text-sidebar-foreground/75">
+        <p className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground duo:hidden xl:flex xl:text-sidebar-foreground/75">
           <TagIcon aria-hidden className="size-4 shrink-0" /> Range tes échanges par projet ou par client.
         </p>
       )}
@@ -169,7 +169,7 @@ export function Folders({ onPick }: { onPick?: () => void }) {
 export function Sidebar() {
   const { compose, openSettings, me } = useMail()
   return (
-    <aside className="hidden w-18 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex xl:w-60 min-[1800px]:w-72">
+    <aside className="hidden w-18 shrink-0 flex-col bg-sidebar text-sidebar-foreground duo:flex xl:w-60 min-[1800px]:w-72">
       <div className="flex h-16 shrink-0 items-center justify-center px-3 xl:justify-start xl:px-5">
         <span className="text-xl font-bold tracking-tight text-sidebar-primary">{SITE_NAME}</span>
       </div>
@@ -177,7 +177,7 @@ export function Sidebar() {
         <Button
           onClick={() => compose()}
           aria-label="Nouveau message"
-          className="h-11 w-full rounded-xl bg-sidebar-primary font-semibold text-sidebar-primary-foreground hover:bg-sidebar-primary hover:brightness-95 md:text-sm"
+          className="h-11 w-full rounded-xl bg-sidebar-primary font-semibold text-sidebar-primary-foreground hover:bg-sidebar-primary hover:brightness-95 duo:text-sm"
         >
           <PencilLineIcon aria-hidden className="size-4.5" />
           <span className="hidden xl:inline">Nouveau message</span>
@@ -211,7 +211,7 @@ export function MobileTabs() {
     { title: "Réglages", icon: SettingsIcon, active: false, onClick: () => openSettings() },
   ]
   return (
-    <nav aria-label="Navigation principale" className="shrink-0 border-t bg-background pb-safe md:hidden">
+    <nav aria-label="Navigation principale" className="shrink-0 border-t bg-background pb-safe flat:min-w-0 flat:flex-1 flat:border-t-0 flat:pr-[env(safe-area-inset-right)] duo:hidden">
       <ul className="grid grid-cols-4">
         {tabs.map(({ title, icon: Icon, active, onClick, badge }) => (
           <li key={title}>
@@ -219,9 +219,9 @@ export function MobileTabs() {
               variant="ghost"
               onClick={onClick}
               aria-current={active ? "page" : undefined}
-              className={cn("h-15 w-full flex-col gap-1 rounded-none text-xs hover:bg-transparent dark:hover:bg-transparent", active ? "font-semibold text-foreground" : "text-muted-foreground")}
+              className={cn("h-15 w-full flex-col gap-1 rounded-none text-xs flat:h-13 flat:gap-0 hover:bg-transparent dark:hover:bg-transparent", active ? "font-semibold text-foreground" : "text-muted-foreground")}
             >
-              <span className={cn("relative flex h-7 w-14 items-center justify-center rounded-full transition-colors", active && "bg-accent")}>
+              <span className={cn("relative flex h-7 w-14 flat:h-6 items-center justify-center rounded-full transition-colors", active && "bg-accent")}>
                 <Icon aria-hidden className="size-5" strokeWidth={active ? 2.2 : 1.8} />
                 {badge ? (
                   <Badge className="absolute -top-1 right-1 h-4.5 min-w-4.5 bg-signal px-1 text-[0.6875rem] font-bold text-signal-foreground tabular-nums ring-2 ring-background">

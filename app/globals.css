@@ -5,6 +5,20 @@
 /* `.light` garde le site public en clair, même quand la messagerie est en sombre. */
 @custom-variant dark (&:is(.dark *):not(.light *));
 
+/*
+ * Trois questions, trois variantes. Mise en page : `duo` quand la liste et la discussion tiennent côte à côte,
+ * `solo` sinon, et `flat` pour un téléphone couché. Taille des commandes : `mouse`, jamais la largeur seule.
+ * `duo` est aussi déclaré comme palier dans @theme pour se ranger entre md et lg. Garder SOLO (hooks/use-media.ts) en accord.
+ */
+@custom-variant duo (@media ((width >= 48rem) and (height >= 30rem)) or (width >= 64rem));
+@custom-variant solo (@media (width < 48rem) or ((width < 64rem) and (height < 30rem)));
+@custom-variant flat (@media (36rem <= width < 64rem) and (height < 30rem));
+@custom-variant mouse (@media (width >= 48rem) and (pointer: fine));
+
+@theme {
+    --breakpoint-duo: 48.01rem;
+}
+
 @theme inline {
     --font-heading: var(--font-madefor);
     --font-display: var(--font-madefor-display);
@@ -160,7 +174,7 @@
     @apply h-dvh overflow-hidden;
     overscroll-behavior: none;
     /* Largeur de la colonne des dossiers : les notifications se posent juste à côté. */
-    @variant md { --rail: 4.5rem; }
+    @variant duo { --rail: 4.5rem; }
     @variant xl { --rail: 15rem; }
     @media (width >= 1800px) { --rail: 18rem; }
   }
@@ -179,22 +193,35 @@
   }
 }
 
-/* Tablette tactile : la taille suit le doigt, pas la largeur. Sous 16 px, iOS zoome dans les champs. */
+/* Sous 16 px, iOS zoome dans les champs. */
 @media (pointer: coarse) {
-  [data-size="touch"], [data-size="icon-touch"], nav[aria-label="Dossiers"] li > button { min-height: 2.75rem; }
-  [data-size="icon-touch"] { min-width: 2.75rem; }
   input, textarea { font-size: 1rem !important; }
+}
+
+/*
+ * Radix pose le menu de l'appui long à côté du doigt, sans le ramener dans l'écran quand aucun des deux côtés
+ * n'a la place : au milieu d'un téléphone, il sortait par la gauche. On le décale de ce qui lui manque.
+ */
+@media (pointer: coarse) {
+  [data-slot="context-menu-content"] {
+    --manque: max(0px, 18.5rem - var(--radix-context-menu-content-available-width, 100vw));
+    width: 18rem;
+    &[data-side="left"] { translate: var(--manque); }
+    &[data-side="right"] { translate: calc(-1 * var(--manque)); }
+  }
 }
 
 /* Même règle pour les anneaux de shadcn : jamais au doigt. */
 @media (hover: none), (pointer: coarse) {
   :is(button, a, [role="tab"])[data-slot]:focus-visible { box-shadow: none !important; outline: none; border-color: transparent; }
+  /* Dans un champ, le curseur et le filet suffisent. */
+  :is(input, textarea)[data-slot]:focus-visible, [data-slot="input-group"]:focus-within { box-shadow: none !important; }
 }
 
 @layer components {
   /* Au doigt, chaque ligne de menu fait au moins 44 px. */
   @media (pointer: coarse) {
-    [data-slot$="menu-item"], [data-slot$="menu-checkbox-item"], [data-slot="select-item"], [data-slot="command-item"] {
+    [data-slot$="menu-item"], [data-slot$="menu-checkbox-item"], [data-slot$="menu-radio-item"], [data-slot="select-item"], [data-slot="command-item"] {
       min-height: 2.75rem;
       padding-inline: 0.75rem;
       gap: 0.75rem;
@@ -216,6 +243,11 @@
   @variant dark { color: oklch(0.83 0.09 var(--hue)); }
 }
 @utility pt-safe { padding-top: env(safe-area-inset-top); }
+/* Marge de bord : le retrait voulu, plus l'encoche d'un téléphone couché. */
+@utility edge-* {
+  padding-left: calc(--spacing(--value(number)) + env(safe-area-inset-left));
+  padding-right: calc(--spacing(--value(number)) + env(safe-area-inset-right));
+}
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
   /* Clavier ouvert, la barre d'accueil est cachée derrière lui. */
@@ -231,9 +263,9 @@
   }
 }
 
-/* Les grandes fenêtres prennent tout l'écran sur téléphone. */
+/* Les grandes fenêtres prennent tout l'écran sur téléphone, debout comme couché. */
 @utility full-screen-mobile {
-  @media (width < 48rem) {
+  @variant solo {
     inset: 0 !important;
     width: 100% !important;
     max-width: none !important;
@@ -242,7 +274,10 @@
     --tw-translate-x: 0px !important;
     --tw-translate-y: 0px !important;
     border-radius: 0 !important;
-    padding-top: env(safe-area-inset-top) !important;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left) !important;
+    /* La croix de fermeture suit : elle est posée par rapport au bord, pas au contenu. */
+    --close-top: env(safe-area-inset-top);
+    --close-right: env(safe-area-inset-right);
   }
 }
 

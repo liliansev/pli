@@ -19,12 +19,12 @@ import { useMail, type SettingsRequest, type SettingsTab } from "@/components/ma
 import { LoadError } from "@/components/mail/conversation-list"
 import { LabelDot } from "@/components/mail/sidebar"
 import { keys, useSettings } from "@/hooks/use-mailbox"
-import { useMedia } from "@/hooks/use-media"
+import { useTouch } from "@/hooks/use-media"
 import { api, type Settings } from "@/lib/api"
 import { closeLibrary } from "@/lib/mail/library"
 import { authClient } from "@/lib/auth-client"
 import type { FilterRule, Label as MailLabel } from "@/lib/gmail/types"
-import { LABEL_COLORS } from "@/lib/mail/colors"
+import { LABEL_COLORS, labelColor } from "@/lib/mail/colors"
 import { escapeHtml, htmlToPlain } from "@/lib/mail/format"
 import { preferences } from "@/lib/store"
 import { cn } from "@/lib/utils"
@@ -43,8 +43,8 @@ const fail = (error: unknown, fallback: string) => toast.error(error instanceof 
 export function SettingsDialog({ request, onClose }: { request: SettingsRequest | null; onClose: () => void }) {
   return (
     <Dialog open={Boolean(request)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent aria-describedby={undefined} className="full-screen-mobile flex flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl md:h-[min(40rem,86dvh)]">
-        <DialogTitle className="flex h-15 shrink-0 items-center px-4 text-lg font-bold md:px-6">Réglages</DialogTitle>
+      <DialogContent aria-describedby={undefined} className="full-screen-mobile flex flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl duo:h-[min(40rem,86dvh)]">
+        <DialogTitle className="flex h-15 shrink-0 items-center px-4 flat:h-13 text-lg font-bold duo:px-6">Réglages</DialogTitle>
         {request ? <SettingsTabs request={request} /> : null}
       </DialogContent>
     </Dialog>
@@ -54,19 +54,19 @@ export function SettingsDialog({ request, onClose }: { request: SettingsRequest 
 function SettingsTabs({ request }: { request: SettingsRequest }) {
   const [tab, setTab] = useState<SettingsTab>(request.tab)
   return (
-    <Tabs value={tab} onValueChange={(v) => setTab(v as SettingsTab)} className="min-h-0 flex-1 gap-0 data-horizontal:flex-col md:data-horizontal:flex-row">
-      <TabsList className="grid h-auto! w-full shrink-0 grid-cols-3 gap-1 rounded-none border-b bg-transparent px-3 pb-2 md:flex md:h-full! md:justify-start md:w-48 md:flex-col md:border-0 md:pt-1">
+    <Tabs value={tab} onValueChange={(v) => setTab(v as SettingsTab)} className="min-h-0 flex-1 gap-0 data-horizontal:flex-col duo:data-horizontal:flex-row">
+      <TabsList className="grid h-auto! w-full shrink-0 grid-cols-3 gap-1 rounded-none flat:grid-cols-6 border-b bg-transparent px-3 pb-2 duo:flex duo:h-full! duo:justify-start duo:w-48 duo:flex-col duo:border-0 duo:pt-1">
         {TABS.map(({ id, title, icon: Icon }) => (
           <TabsTrigger
             key={id}
             value={id}
-            className="h-11 flex-none gap-2 rounded-xl border-0 px-2 md:gap-2.5 md:px-3.5 text-muted-foreground shadow-none! after:hidden data-active:bg-accent data-active:text-accent-foreground md:h-10 md:w-full md:justify-start dark:data-active:bg-accent"
+            className="h-11 flex-none gap-2 rounded-xl border-0 px-2 duo:gap-2.5 duo:px-3.5 text-muted-foreground shadow-none! after:hidden data-active:bg-accent data-active:text-accent-foreground mouse:h-10 duo:w-full duo:justify-start dark:data-active:bg-accent"
           >
             <Icon aria-hidden /> {title}
           </TabsTrigger>
         ))}
       </TabsList>
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] md:px-6 md:pt-2">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] duo:px-6 duo:pt-2">
         <TabsContent value="general"><General /></TabsContent>
         <TabsContent value="signature"><WithSettings>{(s) => <Signature settings={s} />}</WithSettings></TabsContent>
         <TabsContent value="vacation"><WithSettings>{(s) => <VacationForm settings={s} />}</WithSettings></TabsContent>
@@ -87,8 +87,8 @@ function WithSettings({ children }: { children: (settings: Settings) => React.Re
 
 function Line({ id, title, text, children }: { id: string; title: string; text?: string; children: React.ReactNode }) {
   return (
-    <div className="flex min-h-16 items-center justify-between gap-4 border-b py-3 last:border-0">
-      <div className="min-w-0">
+    <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b py-3 last:border-0">
+      <div className="min-w-0 flex-[1_1_12rem]">
         <Label htmlFor={id} className="text-[0.9375rem] leading-snug font-medium">{title}</Label>
         {text ? <p id={`${id}-help`} className="mt-0.5 text-sm text-pretty text-muted-foreground">{text}</p> : null}
       </div>
@@ -100,7 +100,7 @@ function Line({ id, title, text, children }: { id: string; title: string; text?:
 function Choice({ id, value, onChange, options }: { id: string; value: string; onChange: (value: string) => void; options: [string, string][] }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger id={id} className="h-11! min-w-36 md:h-9!"><SelectValue /></SelectTrigger>
+      <SelectTrigger id={id} className="h-11! min-w-36 mouse:h-9!"><SelectValue /></SelectTrigger>
       <SelectContent align="end">{options.map(([v, title]) => <SelectItem key={v} value={v}>{title}</SelectItem>)}</SelectContent>
     </Select>
   )
@@ -110,7 +110,7 @@ function General() {
   const prefs = preferences.use()
   const { theme = "system", setTheme } = useTheme()
   const { close } = useMail()
-  const touch = useMedia("(pointer: coarse)")
+  const touch = useTouch()
   const set = (patch: Partial<typeof prefs>) => preferences.set((p) => ({ ...p, ...patch }))
   const setNotifications = async (on: boolean) => {
     if (!on) return set({ notifications: false })
@@ -217,11 +217,11 @@ function VacationForm({ settings }: { settings: Settings }) {
     <div className="flex flex-col gap-4">
       <Line id="vacation" title="Répondre automatiquement" text="Gmail répond une fois par personne, tous les 4 jours au plus."><Switch id="vacation" checked={on} onCheckedChange={setOn} /></Line>
       <div className="grid grid-cols-2 gap-3">
-        <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="start">Premier jour</Label><Input id="start" type="date" value={start} onChange={(e) => setStart(e.target.value)} className="h-11 md:h-9" /></div>
-        <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="end">Dernier jour</Label><Input id="end" type="date" value={end} min={start} aria-invalid={wrongDates} onChange={(e) => setEnd(e.target.value)} className="h-11 md:h-9" /></div>
+        <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="start">Premier jour</Label><Input id="start" type="date" value={start} onChange={(e) => setStart(e.target.value)} className="h-11 mouse:h-9" /></div>
+        <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="end">Dernier jour</Label><Input id="end" type="date" value={end} min={start} aria-invalid={wrongDates} onChange={(e) => setEnd(e.target.value)} className="h-11 mouse:h-9" /></div>
       </div>
       {wrongDates ? <p role="alert" className="text-sm text-destructive">Le dernier jour doit suivre le premier.</p> : null}
-      <div className="flex flex-col gap-2"><Label htmlFor="vacation-subject">Objet</Label><Input id="vacation-subject" value={subject} onChange={(e) => setSubject(e.target.value)} className="h-11 md:h-9" /></div>
+      <div className="flex flex-col gap-2"><Label htmlFor="vacation-subject">Objet</Label><Input id="vacation-subject" value={subject} onChange={(e) => setSubject(e.target.value)} className="h-11 mouse:h-9" /></div>
       <div className="flex flex-col gap-2"><Label htmlFor="vacation-text">Message</Label><Textarea id="vacation-text" className="min-h-32" value={text} onChange={(e) => setText(e.target.value)} /></div>
       <Label className="min-h-11 gap-3 font-normal"><Checkbox checked={contacts} onCheckedChange={(v) => setContacts(v === true)} /> Répondre seulement à mes contacts</Label>
       <Button size="touch" className="self-start" disabled={busy || wrongDates || (on && !text.trim() && !subject.trim())} onClick={() => void save()}>{busy ? "Enregistrement…" : "Enregistrer"}</Button>
@@ -304,21 +304,21 @@ function Filters({ settings, from }: { settings: Settings; from?: string }) {
           {([["from", "De", "nom@exemple.fr"], ["subject", "Objet", "facture"], ["query", "Contient les mots", "livraison"]] as const).map(([key, title, hint]) => (
             <div key={key} className="flex flex-col gap-2">
               <Label htmlFor={`filter-${key}`}>{title}</Label>
-              <Input id={`filter-${key}`} placeholder={hint} value={criteria[key]} onChange={(e) => setCriteria((c) => ({ ...c, [key]: e.target.value }))} className="h-11 bg-background md:h-9" />
+              <Input id={`filter-${key}`} placeholder={hint} value={criteria[key]} onChange={(e) => setCriteria((c) => ({ ...c, [key]: e.target.value }))} className="h-11 bg-background mouse:h-9" />
             </div>
           ))}
           <Label className="min-h-9 gap-3 font-normal"><Checkbox checked={criteria.hasAttachment} onCheckedChange={(v) => setCriteria((c) => ({ ...c, hasAttachment: v === true }))} className="bg-background" /> Avec une pièce jointe</Label>
           <p className="border-t pt-4 font-semibold">Faire ceci</p>
           <div className="flex flex-col">
             {ACTIONS.map((a) => (
-              <Label key={a.id} className="min-h-11 gap-3 font-normal md:min-h-9"><Checkbox checked={checked.includes(a.id)} onCheckedChange={(v) => setChecked((c) => (v === true ? [...c, a.id] : c.filter((x) => x !== a.id)))} className="bg-background" /> {a.title}</Label>
+              <Label key={a.id} className="min-h-11 gap-3 font-normal mouse:min-h-9"><Checkbox checked={checked.includes(a.id)} onCheckedChange={(v) => setChecked((c) => (v === true ? [...c, a.id] : c.filter((x) => x !== a.id)))} className="bg-background" /> {a.title}</Label>
             ))}
           </div>
           {own.length ? (
             <div className="flex flex-col gap-2">
               <Label htmlFor="filter-label">Ajouter un libellé</Label>
               <Select value={label} onValueChange={setLabel}>
-                <SelectTrigger id="filter-label" className="h-11! w-full bg-background md:h-9!"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="filter-label" className="h-11! w-full bg-background mouse:h-9!"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="none">Aucun</SelectItem>{own.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
@@ -410,7 +410,7 @@ function LabelLine({ label, onEdit }: { label: MailLabel; onEdit: () => void }) 
 function LabelForm({ label, onDone }: { label?: MailLabel; onDone?: () => void }) {
   const client = useQueryClient()
   const [name, setName] = useState(label?.name ?? "")
-  const [color, setColor] = useState(label?.color ?? LABEL_COLORS[5].color)
+  const [color, setColor] = useState(label ? labelColor(label) : LABEL_COLORS[5].color)
   const [busy, setBusy] = useState(false)
   const id = label ? `label-${label.id}` : "label-new"
   const save = async () => {
@@ -430,8 +430,8 @@ function LabelForm({ label, onDone }: { label?: MailLabel; onDone?: () => void }
   return (
     <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void save() }}>
       <Label htmlFor={id}>{label ? "Nom" : "Nouveau libellé"}</Label>
-      <div className="flex gap-2">
-        <Input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom du libellé" autoFocus={Boolean(label)} className="h-11 min-w-0 flex-1 md:h-9" />
+      <div className="flex flex-wrap gap-2">
+        <Input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder="Nom du libellé" autoFocus={Boolean(label)} className="h-11 min-w-0 flex-[1_1_11rem] mouse:h-9" />
         <Button type="submit" size="touch" disabled={!name.trim() || busy}>{label ? "Enregistrer" : "Créer"}</Button>
         {onDone ? <Button type="button" variant="ghost" size="touch" onClick={onDone}>Annuler</Button> : null}
       </div>
@@ -439,8 +439,8 @@ function LabelForm({ label, onDone }: { label?: MailLabel; onDone?: () => void }
         {LABEL_COLORS.map(({ name: title, color: value }) => {
           const on = color.backgroundColor === value.backgroundColor
           return (
-            <button key={title} type="button" role="radio" aria-checked={on} aria-label={title} title={title} onClick={() => setColor(value)} className="flex size-11 items-center justify-center rounded-full md:size-9">
-              <span className={cn("flex size-7 items-center justify-center rounded-lg ring-1 ring-black/10 transition-transform md:size-6", on && "ring-2 ring-foreground ring-offset-2 ring-offset-popover")} style={{ background: value.backgroundColor, color: value.textColor }}>
+            <button key={title} type="button" role="radio" aria-checked={on} aria-label={title} title={title} onClick={() => setColor(value)} className="flex size-11 items-center justify-center rounded-full mouse:size-9">
+              <span className={cn("flex size-7 items-center justify-center rounded-lg ring-1 ring-black/10 transition-transform mouse:size-6", on && "ring-2 ring-foreground ring-offset-2 ring-offset-popover")} style={{ background: value.backgroundColor, color: value.textColor }}>
                 {on ? <CheckIcon aria-hidden className="size-4" /> : null}
               </span>
             </button>

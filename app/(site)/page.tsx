@@ -48,7 +48,7 @@ export default function Home() {
       <div className="relative overflow-hidden bg-signal text-signal-foreground selection:bg-signal-foreground selection:text-signal">
         <Lining seed="pli" className="bg-[oklch(0.74_0.16_84/0.5)]" />
         <SiteHeader />
-        <div className="relative mx-auto max-w-6xl px-5 pt-10 pb-[var(--spacing-section)] md:px-8 md:pt-12">
+        <div className="relative mx-auto max-w-6xl edge-5 pt-10 pb-[var(--spacing-section)] md:edge-8 md:pt-12">
           <h1 className="font-display text-[length:var(--text-hero)] leading-[0.98] font-extrabold tracking-[-0.035em] text-balance">Ouvre une personne, <br className="max-md:hidden" />pas un fil.</h1>
           <div className="mt-6 flex flex-col gap-6 md:mt-8 md:flex-row md:items-end md:justify-between">
             <p className="max-w-[40ch] text-[length:var(--text-lead)] leading-normal font-medium text-pretty">
@@ -67,7 +67,7 @@ export default function Home() {
 
       <div className="relative bg-chat">
         <Lining seed="chat" />
-        <div className="relative mx-auto max-w-6xl px-5 md:px-8">
+        <div className="relative mx-auto max-w-6xl edge-5 md:edge-8">
           <section className="py-[var(--spacing-section)]">
             <Question lines={["Montre-moi en vrai."]} />
             <div className="relative mt-8 md:mt-12 md:pb-16">
@@ -94,7 +94,7 @@ export default function Home() {
 
       <section aria-labelledby="donnees" className="relative bg-sidebar text-sidebar-foreground selection:bg-signal selection:text-signal-foreground">
         <Lining seed="donnees" className="bg-sidebar-accent/70" />
-        <div className="relative mx-auto max-w-6xl px-5 py-[var(--spacing-section)] md:px-8">
+        <div className="relative mx-auto max-w-6xl edge-5 py-[var(--spacing-section)] md:edge-8">
           <Question id="donnees" lines={["Et mes e-mails,", "qui les lit ?"]} />
           <p className="mt-10 max-w-[20ch] font-display text-[length:var(--text-question)] leading-tight font-bold tracking-tight text-balance text-sidebar-accent-foreground md:mt-14">Toi. Voici leur trajet, en entier.</p>
           <ol className="mt-8 grid gap-8 md:mt-10 md:grid-cols-3 md:gap-0">
@@ -115,7 +115,7 @@ export default function Home() {
 
       <div className="relative bg-chat">
         <Lining seed="tarifs" />
-        <div className="relative mx-auto max-w-6xl px-5 md:px-8">
+        <div className="relative mx-auto max-w-6xl edge-5 md:edge-8">
           <section aria-labelledby="tarifs" className="py-[var(--spacing-section)]">
             <Question id="tarifs" lines={["Combien ça coûte ?"]} />
             <ul className="mt-8 flex flex-col gap-4 md:mt-12">
@@ -139,7 +139,7 @@ export default function Home() {
 
       <section className="relative overflow-hidden bg-signal text-signal-foreground">
         <Lining seed="pli" className="bg-[oklch(0.74_0.16_84/0.5)]" />
-        <div className="relative mx-auto flex max-w-6xl flex-col items-start gap-8 px-5 py-[var(--spacing-section)] md:flex-row md:items-end md:justify-between md:px-8">
+        <div className="relative mx-auto flex max-w-6xl flex-col items-start gap-8 edge-5 py-[var(--spacing-section)] md:flex-row md:items-end md:justify-between md:edge-8">
           <div>
             <h2 className="max-w-[16ch] font-display text-[length:var(--text-hero)] leading-none font-extrabold tracking-[-0.035em] text-balance">Essaie avant de connecter.</h2>
             <p className="mt-5 max-w-[44ch] text-[length:var(--text-lead)] font-medium text-pretty">La démo ouvre la boîte d&apos;une personne inventée. Tout y marche, et rien ne part sur Internet.</p>
@@ -159,7 +159,7 @@ const STAMPS: Record<Offer["id"], string> = {
 
 function OfferRow({ offer }: { offer: Offer }) {
   return (
-    <li className="grid gap-6 rounded-[1.75rem] bg-bubble p-6 shadow-bubble md:grid-cols-[12.5rem_minmax(0,1fr)_auto] md:items-center md:gap-10 md:p-8">
+    <li className="grid gap-6 rounded-[1.75rem] bg-bubble p-6 shadow-bubble md:grid-cols-[12.5rem_minmax(0,1fr)] md:gap-x-10 md:p-8 lg:grid-cols-[12.5rem_minmax(0,1fr)_auto] lg:items-center">
       <div className={cn("stamp relative w-44 md:w-full", STAMPS[offer.id])}>
         <Lining seed={offer.id} className="bg-(--ink)" />
         <div className="relative flex aspect-[5/4] flex-col justify-between p-2">
@@ -174,7 +174,7 @@ function OfferRow({ offer }: { offer: Offer }) {
         </ul>
         <p className="mt-4 text-sm text-muted-foreground">{offer.note}</p>
       </div>
-      <div className="flex flex-col gap-2 md:w-48">
+      <div className="flex flex-col gap-2 md:col-start-2 md:w-56 lg:col-start-auto lg:w-48">
         <Button asChild variant={offer.id === "heberge" ? "outline" : "default"} className="h-12 rounded-xl text-base font-semibold"><a href={offer.action.href}>{offer.action.label}</a></Button>
         {offer.status ? <p className="text-sm text-pretty text-muted-foreground">{offer.status}</p> : null}
       </div>

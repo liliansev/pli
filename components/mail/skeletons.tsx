@@ -22,14 +22,14 @@ export function ListSkeleton() {
 export function AppSkeleton() {
   return (
     <div className="flex h-dvh">
-      <div className="hidden w-18 shrink-0 bg-sidebar md:block xl:w-60 min-[1800px]:w-72" />
-      <div className="flex w-full shrink-0 flex-col pt-safe md:w-80 md:border-r lg:w-90 min-[1800px]:w-108">
+      <div className="hidden w-18 shrink-0 bg-sidebar duo:block xl:w-60 min-[1800px]:w-72" />
+      <div className="flex w-full shrink-0 flex-col pt-safe duo:w-80 duo:border-r lg:w-90 min-[1800px]:w-108">
         <div className="flex h-16 items-center px-4"><Skeleton className="h-6 w-36" /></div>
-        <div className="px-3 pb-13"><Skeleton className="h-11 rounded-full md:h-10" /></div>
+        <div className="px-3 pb-13"><Skeleton className="h-11 rounded-full mouse:h-10" /></div>
         <div className="min-h-0 flex-1 overflow-hidden"><ListSkeleton /></div>
-        <div className="h-15 shrink-0 border-t md:hidden" />
+        <div className="h-15 shrink-0 border-t duo:hidden" />
       </div>
-      <div className="hidden flex-1 bg-chat md:block" />
+      <div className="hidden flex-1 bg-chat duo:block" />
     </div>
   )
 }

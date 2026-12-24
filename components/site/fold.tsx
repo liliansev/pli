@@ -78,10 +78,10 @@ export function Fold() {
         }}
         aria-label="Comparer les deux présentations"
         spacing={1}
-        className="mb-4 rounded-full bg-signal-foreground/10 p-1"
+        className="mb-4 max-w-full rounded-full bg-signal-foreground/10 p-1"
       >
         {([["mail", "Une boîte mail"], ["pli", "La même, dans Pli"]] as const).map(([id, title]) => (
-          <ToggleGroupItem key={id} value={id} className="h-10 rounded-full px-4 text-[0.9375rem] font-semibold text-signal-foreground hover:bg-signal-foreground/10 hover:text-signal-foreground data-[state=on]:bg-signal-foreground data-[state=on]:text-signal data-[state=on]:hover:bg-signal-foreground">
+          <ToggleGroupItem key={id} value={id} className="h-11 rounded-full px-4 text-[0.9375rem] max-[22.5rem]:px-3 max-[22.5rem]:text-sm font-semibold text-signal-foreground hover:bg-signal-foreground/10 hover:text-signal-foreground data-[state=on]:bg-signal-foreground data-[state=on]:text-signal data-[state=on]:hover:bg-signal-foreground">
             {title}
           </ToggleGroupItem>
         ))}

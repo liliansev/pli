@@ -140,7 +140,7 @@ export const ConversationRow = memo(function ConversationRow({ conversation, act
             onClick={() => (selecting ? onSelect(key) : onOpen(key))}
             style={{ "--row": active ? "var(--accent)" : "var(--background)" } as CSSProperties}
             className={cn(
-              "relative flex h-21 w-full touch-pan-y items-center gap-3 bg-(--row) px-3 text-left transition-colors select-none [-webkit-touch-callout:none] hover:bg-muted focus-visible:-outline-offset-2 data-[state=open]:bg-accent",
+              "relative flex h-21 w-full touch-pan-y items-center gap-3 bg-(--row) edge-3 text-left transition-colors select-none [-webkit-touch-callout:none] hover:bg-muted focus-visible:-outline-offset-2 data-[state=open]:bg-accent",
               selected && "bg-accent",
             )}
           >

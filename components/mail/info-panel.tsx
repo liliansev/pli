@@ -42,7 +42,7 @@ export function InfoPanel({ conversation, kind, title, people, onClose, onSearch
   const elsewhere = view === "TRASH" || view === "SPAM"
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background pt-safe">
+    <div className="flex h-full min-h-0 flex-col bg-background pt-safe pr-[env(safe-area-inset-right)] max-sm:pl-[env(safe-area-inset-left)]">
       <div className="flex h-16 shrink-0 items-center justify-between pr-2 pl-4">
         <h2 className="text-base font-bold">Infos</h2>
         <Button variant="ghost" size="icon-touch" aria-label="Fermer les infos" onClick={onClose}><XIcon /></Button>
@@ -76,7 +76,7 @@ export function InfoPanel({ conversation, kind, title, people, onClose, onSearch
         ) : null}
 
         {conversation && !elsewhere ? (
-          <Section title="Libellés" action={<Button variant="ghost" className="h-11 text-sm md:h-8" onClick={() => openLabels(conversation.threads)}>Modifier</Button>}>
+          <Section title="Libellés" action={<Button variant="ghost" className="h-11 text-sm mouse:h-8" onClick={() => openLabels(conversation.threads)}>Modifier</Button>}>
             {own.length ? (
               <ul className="flex flex-wrap gap-1.5 px-4">
                 {own.map((label) => (

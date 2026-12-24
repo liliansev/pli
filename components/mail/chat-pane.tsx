@@ -19,6 +19,7 @@ import { Lining } from "@/components/mail/lining"
 import { MenuItems } from "@/components/mail/menu"
 import { MessageBubble, PendingBubble, type BubbleActions, type ReactionGroup } from "@/components/mail/message-bubble"
 import { threadQuery, type OpenConversation } from "@/hooks/use-mailbox"
+import { useTouch } from "@/hooks/use-media"
 import { api } from "@/lib/api"
 import type { Address, DraftSummary, Message, MessageMeta, ThreadSummary } from "@/lib/gmail/types"
 import { shownIn, type Conversation, type ConversationKind } from "@/lib/mail/conversations"
@@ -284,8 +285,8 @@ export function ChatPane({ aim, conversationKey, conversation, kind, title, peop
       <Lining seed={conversationKey} />
 
       <header className="relative z-10 shrink-0 border-b bg-background pt-safe">
-        <div className="flex h-16 items-center gap-1 pr-2 pl-1 md:pl-4">
-          <Button variant="ghost" size="icon-touch" aria-label="Revenir à la liste" className="md:hidden" onClick={close}><ArrowLeftIcon /></Button>
+        <div className="flex h-16 items-center gap-1 pr-[calc(0.5rem+env(safe-area-inset-right))] pl-[calc(0.25rem+env(safe-area-inset-left))] flat:h-13 duo:pl-4">
+          <Button variant="ghost" size="icon-touch" aria-label="Revenir à la liste" className="duo:hidden" onClick={close}><ArrowLeftIcon /></Button>
           <button type="button" onClick={onInfo} aria-expanded={infoOpen} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl pr-2 text-left">
             <MailAvatar kind={kind} people={people} className="size-10 text-sm" />
             <span className="min-w-0">
@@ -307,7 +308,7 @@ export function ChatPane({ aim, conversationKey, conversation, kind, title, peop
         tabIndex={-1}
         className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
       >
-        <div ref={content} className="mx-auto flex min-h-full max-w-5xl flex-col justify-end px-2 pt-3 pb-3 md:px-6">
+        <div ref={content} className="mx-auto flex min-h-full max-w-5xl flex-col justify-end edge-2 pt-3 pb-3 duo:edge-6">
           {error && !items.length ? (
             <div className="my-auto rounded-2xl bg-background"><LoadError message={error.message} onRetry={retry} /></div>
           ) : isLoading && !items.length ? (
@@ -360,7 +361,7 @@ export function ChatPane({ aim, conversationKey, conversation, kind, title, peop
               {bodies.failed.length ? (
                 <div role="alert" className="mx-auto mt-3 flex items-center gap-2 rounded-full bg-background pl-4 text-sm shadow-bubble">
                   Certains messages ne se chargent pas.
-                  <Button variant="ghost" className="h-11 rounded-full font-semibold md:h-9" onClick={() => bodies.failed.forEach((r) => void r.refetch())}>Réessayer</Button>
+                  <Button variant="ghost" className="h-11 rounded-full font-semibold mouse:h-9" onClick={() => bodies.failed.forEach((r) => void r.refetch())}>Réessayer</Button>
                 </div>
               ) : null}
             </>
@@ -374,7 +375,7 @@ export function ChatPane({ aim, conversationKey, conversation, kind, title, peop
           size="icon"
           aria-label="Aller au dernier message"
           onClick={toBottom}
-          className={cn("absolute right-4 -top-14 size-11 rounded-full bg-background shadow-md transition-[opacity,transform] duration-200 dark:bg-background", away ? "" : "pointer-events-none translate-y-2 opacity-0")}
+          className={cn("absolute right-[calc(1rem+env(safe-area-inset-right))] -top-14 size-11 rounded-full bg-background shadow-md transition-[opacity,transform] duration-200 dark:bg-background", away ? "" : "pointer-events-none translate-y-2 opacity-0")}
           tabIndex={away ? 0 : -1}
         >
           <ArrowDownIcon className="size-5" />
@@ -392,7 +393,6 @@ export function ChatPane({ aim, conversationKey, conversation, kind, title, peop
           conversation={conversation}
           onReply={() => setWriting(true)}
           onArchive={conversation && conversation.labelIds.includes("INBOX") ? () => dismiss(conversation, "archive") : undefined}
-          compact={isMobile}
         />
       )}
 
@@ -419,10 +419,10 @@ function DraftBar({ draft }: { draft: DraftSummary }) {
     }
   }
   return (
-    <div className="relative z-10 shrink-0 border-t bg-background px-2 pt-1.5 md:px-4">
+    <div className="relative z-10 shrink-0 border-t bg-background edge-2 pt-1.5 duo:edge-4">
       <div className="mx-auto flex max-w-[62rem] items-center gap-2 rounded-xl bg-muted pl-3.5">
         <p className="min-w-0 flex-1 truncate text-sm"><span className="font-semibold text-destructive">Brouillon : </span>{draft.message.snippet || stripSubjectPrefix(draft.message.subject) || "vide"}</p>
-        <Button variant="ghost" className="h-11 rounded-xl px-3.5 font-semibold hover:bg-secondary md:h-10" disabled={busy} onClick={() => void resume()}>{busy ? "Ouverture…" : "Reprendre"}</Button>
+        <Button variant="ghost" className="h-11 rounded-xl px-3.5 font-semibold hover:bg-secondary mouse:h-10" disabled={busy} onClick={() => void resume()}>{busy ? "Ouverture…" : "Reprendre"}</Button>
       </div>
     </div>
   )
@@ -459,7 +459,7 @@ function TopicMark({ thread, onReply }: { thread: ThreadSummary; onReply?: () =>
     <div className="my-2 flex justify-center">
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="relative h-auto min-h-8 max-w-[90%] gap-2 rounded-lg bg-bubble px-3 py-1 text-[0.8125rem] font-semibold shadow-bubble before:absolute before:-inset-y-1.5 before:inset-x-0 dark:hover:bg-accent">
+          <Button variant="ghost" className="relative h-auto min-h-8 max-w-[90%] gap-2 rounded-lg bg-bubble px-3 py-1 text-[0.8125rem] font-semibold shadow-bubble before:absolute before:-inset-y-1.75 before:inset-x-0 dark:hover:bg-accent">
             <MailIcon aria-hidden className="size-3.5 text-muted-foreground" />
             <span className="truncate">{subjectOf(thread)}</span>
           </Button>
@@ -488,7 +488,7 @@ function TopicMark({ thread, onReply }: { thread: ThreadSummary; onReply?: () =>
   )
 }
 
-const BAR = "relative z-10 flex shrink-0 flex-wrap items-center justify-center gap-2 border-t bg-background px-3 pt-2.5 pb-[calc(env(safe-area-inset-bottom)+0.625rem)]"
+const BAR = "relative z-10 flex shrink-0 flex-wrap items-center justify-center gap-2 border-t bg-background edge-3 pt-2.5 pb-[calc(env(safe-area-inset-bottom)+0.625rem)] flat:pt-1.5 flat:pb-[max(0.375rem,env(safe-area-inset-bottom))]"
 
 function ElsewhereBar({ conversation }: { conversation: Conversation }) {
   const { view, actions, close, confirm } = useMail()
@@ -516,9 +516,12 @@ function ElsewhereBar({ conversation }: { conversation: Conversation }) {
   )
 }
 
+/** Bouton réduit à son icône quand la colonne est étroite. */
+const SHORT = "@max-xl:w-11 @max-xl:rounded-full @max-xl:px-0 mouse:@max-xl:w-9"
+
 /** Une newsletter ne se lit pas comme une conversation : on propose les gestes utiles à la place du clavier. */
-function ChannelBar({ bodies, conversation, onReply, onArchive, compact }: {
-  bodies: Map<string, Message>; conversation?: Conversation; onReply: () => void; onArchive?: () => void; compact: boolean
+function ChannelBar({ bodies, conversation, onReply, onArchive }: {
+  bodies: Map<string, Message>; conversation?: Conversation; onReply: () => void; onArchive?: () => void
 }) {
   const { confirm, openSettings } = useMail()
   const sender = conversation?.people[0]
@@ -550,15 +553,18 @@ function ChannelBar({ bodies, conversation, onReply, onArchive, compact }: {
     }
   }
   return (
+    // La place dépend de la colonne, pas de l'écran : le panneau d'infos peut la réduire.
+    <div className="@container relative z-10 shrink-0">
     <div className={BAR}>
-      {onArchive && !compact ? <Button variant="outline" size="touch" onClick={onArchive}><ArchiveIcon aria-hidden /> Archiver</Button> : null}
+      {onArchive ? <Button variant="outline" size="touch" className="hidden @xl:inline-flex" onClick={onArchive}><ArchiveIcon aria-hidden /> Archiver</Button> : null}
       {unsubscribe ? <Button variant="outline" size="touch" onClick={leave}><BellOffIcon aria-hidden /> Se désabonner</Button> : null}
       {sender ? (
-        <Button variant="outline" size={compact ? "icon-touch" : "touch"} aria-label="Créer un filtre pour cet expéditeur" onClick={() => openSettings({ tab: "filters", filterFrom: sender.email })}>
-          <FilterIcon aria-hidden /> {compact ? null : "Créer un filtre"}
+        <Button variant="outline" size="touch" className={SHORT} aria-label="Créer un filtre pour cet expéditeur" onClick={() => openSettings({ tab: "filters", filterFrom: sender.email })}>
+          <FilterIcon aria-hidden /> <span className="hidden @xl:inline">Créer un filtre</span>
         </Button>
       ) : null}
-      <Button variant="ghost" size={compact ? "icon-touch" : "touch"} aria-label="Répondre" onClick={onReply}><ReplyIcon aria-hidden /> {compact ? null : "Répondre"}</Button>
+      <Button variant="ghost" size="touch" className={SHORT} aria-label="Répondre" onClick={onReply}><ReplyIcon aria-hidden /> <span className="hidden @xl:inline">Répondre</span></Button>
+    </div>
     </div>
   )
 }
@@ -572,11 +578,12 @@ function ChatSkeleton() {
 }
 
 export function NoConversation() {
+  const touch = useTouch()
   return (
-    <div className="relative hidden flex-1 items-center justify-center bg-chat md:flex">
+    <div className="relative hidden flex-1 items-center justify-center bg-chat duo:flex">
       <Lining seed="pli" />
       <div className="relative rounded-3xl bg-background">
-        <EmptyState seed="pli" title="Ouvre une discussion" text="Flèches haut et bas pour passer d'une discussion à l'autre, N pour écrire, / pour chercher, ? pour tout voir." />
+        <EmptyState seed="pli" title="Ouvre une discussion" text={touch ? "Choisis quelqu'un dans la liste pour lire vos échanges." : "Flèches haut et bas pour passer d'une discussion à l'autre, N pour écrire, / pour chercher, ? pour tout voir."} />
       </div>
     </div>
   )

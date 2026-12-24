@@ -9,7 +9,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { useMail } from "@/components/mail/context"
 import { LabelDot } from "@/components/mail/sidebar"
 import { keys } from "@/hooks/use-mailbox"
+import { useTouch } from "@/hooks/use-media"
 import { api } from "@/lib/api"
+import { focusWindow } from "@/lib/focus"
 import type { Label, ThreadSummary } from "@/lib/gmail/types"
 import { hash } from "@/lib/hash"
 import { LABEL_COLORS } from "@/lib/mail/colors"
@@ -25,10 +27,12 @@ const stateOf = (threads: ThreadSummary[], id: string): State => {
 export function LabelDialog({ threads, onClose }: { threads: ThreadSummary[] | null; onClose: () => void }) {
   // Pendant la fermeture, la fenêtre garde son contenu : elle ne se vide pas sous les yeux.
   const [last, setLast] = useState(threads)
+  // Au doigt, le clavier ne surgit pas tout seul : on coche plus souvent qu'on ne cherche.
+  const touch = useTouch()
   if (threads && threads !== last) setLast(threads)
   return (
     <Dialog open={Boolean(threads)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="top-[12dvh] translate-y-0 gap-0 overflow-hidden p-0 md:top-1/4">
+      <DialogContent onOpenAutoFocus={touch ? focusWindow : undefined} className="top-[12dvh] translate-y-0 gap-0 overflow-hidden p-0 flat:top-2 duo:top-1/4">
         <div className="px-4 pt-4 pb-1">
           <DialogTitle className="text-base font-bold">Libellés</DialogTitle>
           <DialogDescription className="mt-1">{last && last.length > 1 ? `Pour ${last.length} sujets` : "Pour ce sujet"}</DialogDescription>
@@ -71,14 +75,14 @@ function LabelPicker({ threads }: { threads: ThreadSummary[] }) {
 
   return (
     <Command className="rounded-none! p-2">
-      <CommandInput value={search} onValueChange={setSearch} placeholder="Chercher ou créer un libellé" className="text-base md:text-sm" />
-      <CommandList className="mt-1 max-h-[50dvh]">
+      <CommandInput value={search} onValueChange={setSearch} placeholder="Chercher ou créer un libellé" className="text-base mouse:text-sm" />
+      <CommandList className="mt-1 max-h-[clamp(5.5rem,calc(var(--app-height,100dvh)-13rem),22rem)]">
         {!name ? <CommandEmpty>Tape un nom pour créer ton premier libellé.</CommandEmpty> : null}
         <CommandGroup>
           {own.map((label) => {
             const state = changed[label.id] ?? stateOf(threads, label.id)
             return (
-              <CommandItem key={label.id} value={label.name} onSelect={() => toggle(label)} className="min-h-10 gap-3 [&>svg:last-child]:hidden">
+              <CommandItem key={label.id} value={label.name} onSelect={() => toggle(label)} className="min-h-11 gap-3 mouse:min-h-10 [&>svg:last-child]:hidden">
                 <LabelDot label={label} />
                 <span className="min-w-0 flex-1 truncate">{label.name}</span>
                 <span className="sr-only">{state === "all" ? "ajouté" : state === "some" ? "ajouté à certains sujets" : "non ajouté"}</span>
@@ -89,7 +93,7 @@ function LabelPicker({ threads }: { threads: ThreadSummary[] }) {
             )
           })}
           {name && !exists ? (
-            <CommandItem forceMount value={`creer-${name}`} disabled={creating} onSelect={() => void create()} className="min-h-10 gap-3 [&>svg:last-child]:hidden">
+            <CommandItem forceMount value={`creer-${name}`} disabled={creating} onSelect={() => void create()} className="min-h-11 gap-3 mouse:min-h-10 [&>svg:last-child]:hidden">
               <span className="flex size-3 items-center justify-center"><PlusIcon aria-hidden className="size-4" /></span>
               <span className="truncate">Créer « {name} »</span>
             </CommandItem>

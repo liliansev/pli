@@ -171,10 +171,12 @@ const startsHeader = (lines: string[], i: number) => /^[\s*>]*(De|From)[\s*]*:/i
 
 /* --- Lecture en entier : le message, sa signature, puis les messages cités un par un --- */
 
-export type Quoted = { who: string; when: string; segments: Segment[] }
+export type Quoted = { who: string; /** Vide quand l'e-mail cité ne donne que le nom. */ email: string; when: string; segments: Segment[] }
 export type Letter = { segments: Segment[]; history: Quoted[] }
 
 const nameOnly = (value: string) => value.replace(/\s*[<[(]?(?:mailto:)?[^\s<[(]+@[^\s>\])]+[>\])]*/g, "").replace(/["*]/g, "").trim() || value.replace(/[<>"*]/g, "").trim()
+
+const emailOnly = (value: string) => value.match(/[^\s<>[\]():;,"*]+@[^\s<>[\]():;,"*]+/)?.[0].toLowerCase() ?? ""
 
 /** Une date anglaise est redite en français ; les autres restent telles qu'écrites. */
 function quotedDate(value: string) {
@@ -187,7 +189,7 @@ const INTRO = /^(?:Le|On)\s+(.*?\d{1,2}\s?[:h]\s?\d{2}(?::\d{2})?(?:\s?[AP]M)?),
 
 function splitHistory(text: string): Quoted[] {
   const lines = text.replace(/\u00a0/g, " ").split("\n").map((l) => l.replace(/^(\s*>)+\s?/, "").trimEnd())
-  const parts: { who: string; when: string; lines: string[] }[] = [{ who: "", when: "", lines: [] }]
+  const parts: { who: string; email: string; when: string; lines: string[] }[] = [{ who: "", email: "", when: "", lines: [] }]
   for (let i = 0; i < lines.length; i++) {
     if (FORWARDED.test(lines[i]) || QUOTE_START.slice(2).some((r) => r.test(lines[i]))) continue
     if (startsHeader(lines, i)) {
@@ -197,7 +199,8 @@ function splitHistory(text: string): Quoted[] {
         when ||= lines[j].match(/^[\s*]*(?:Envoyé|Sent|Date)[\s*]*:(.*)$/i)?.[1] ?? ""
         if (/^[\s*]*(Objet|Subject)[\s*]*:/i.test(lines[j])) last = j
       }
-      parts.push({ who: nameOnly(lines[i].replace(/^[^:]*:/, "")), when: quotedDate(when), lines: [] })
+      const who = lines[i].replace(/^[^:]*:/, "")
+      parts.push({ who: nameOnly(who), email: emailOnly(who), when: quotedDate(when), lines: [] })
       i = last
       continue
     }
@@ -205,16 +208,16 @@ function splitHistory(text: string): Quoted[] {
     const span = /^\s*(Le|On)\s/.test(lines[i]) ? [1, 2, 3].find((n) => INTRO.test(lines.slice(i, i + n).join(" ").trim())) : undefined
     if (span) {
       const [, when, who] = lines.slice(i, i + span).join(" ").trim().match(INTRO) ?? []
-      parts.push({ who: nameOnly(who), when: quotedDate(when), lines: [] })
+      parts.push({ who: nameOnly(who), email: emailOnly(who), when: quotedDate(when), lines: [] })
       i += span - 1
       continue
     }
     parts[parts.length - 1].lines.push(lines[i])
   }
   return parts
-    .map(({ who, when, lines: body }) => ({ who, when, text: body.join("\n").replace(/\n\s*\n\s*(\n\s*)+/g, "\n\n").trim() }))
+    .map(({ lines: body, ...from }) => ({ ...from, text: body.join("\n").replace(/\n\s*\n\s*(\n\s*)+/g, "\n\n").trim() }))
     .filter((p) => p.text)
-    .map(({ who, when, text: body }) => ({ who, when, segments: linkify({ text: body }) }))
+    .map(({ text: body, ...from }) => ({ ...from, segments: linkify({ text: body }) }))
 }
 
 /** Pour un message écrit à la main. Une newsletter se lit dans sa mise en page. */

@@ -92,12 +92,12 @@ export function Pictures({ files, className }: { files: Attachment[]; className?
         ))}
       </div>
       <Dialog open={Boolean(shown)} onOpenChange={(open) => !open && setShown(null)}>
-        <DialogContent aria-describedby={undefined} className="max-w-[min(100vw-1rem,72rem)] gap-3 p-3 sm:max-w-[min(100vw-3rem,72rem)]">
+        <DialogContent aria-describedby={undefined} className="max-w-[min(100vw-1rem,72rem)] gap-3 p-3 sm:max-w-[min(100vw-3rem-env(safe-area-inset-left)-env(safe-area-inset-right),72rem)]">
           <DialogTitle className="truncate py-2 pr-12 pl-1 leading-normal">{shown?.name}</DialogTitle>
           {shown ? (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element -- idem */}
-              <img src={attachmentUrl(shown, true)} alt={shown.name} className="max-h-[72dvh] w-full rounded-lg object-contain" />
+              <img src={attachmentUrl(shown, true)} alt={shown.name} className="max-h-[min(72dvh,calc(100dvh-11rem))] w-full rounded-lg object-contain" />
               <Button asChild variant="outline" size="touch" className="justify-self-end">
                 <a href={attachmentUrl(shown)} download={shown.name}><DownloadIcon aria-hidden /> Télécharger ({formatSize(shown.size)})</a>
               </Button>
