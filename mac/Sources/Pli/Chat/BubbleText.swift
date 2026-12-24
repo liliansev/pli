@@ -58,6 +58,8 @@ struct BubbleText: NSViewRepresentable {
         }
         // Le clavier appartient à la liste et au champ d'écriture, sauf pour copier.
         override var acceptsFirstResponder: Bool { true }
+        /// On sélectionne le texte à la souris. La touche Tab, elle, va droit au champ de réponse.
+        override var canBecomeKeyView: Bool { false }
         override func resignFirstResponder() -> Bool {
             setSelectedRange(NSRange(location: 0, length: 0))
             return super.resignFirstResponder()

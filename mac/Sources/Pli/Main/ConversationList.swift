@@ -186,8 +186,13 @@ struct ConversationRow: View {
             let draft = box.draft(for: conversation)?.message, draft.date > last.date else { return nil }
         return draft.snippet.isEmpty ? "vide" : draft.snippet
     }
+    /// « Tu as réagi avec 🙏 », quand le dernier message n'est qu'une réaction : son texte répète le nom de la personne.
+    private var reaction: String? {
+        guard conversation.hit == nil, let start = last.snippet.range(of: " a réagi avec "), last.snippet[start.upperBound...].count <= 3 else { return nil }
+        return (box.mine.contains(last.from.email) ? "Tu as" : "\(firstName(last.from)) a") + " réagi avec \(last.snippet[start.upperBound...])"
+    }
     private var excerpt: String {
-        guard let hit = conversation.hit else { return last.snippet }
+        guard let hit = conversation.hit else { return reaction ?? last.snippet }
         if words.isEmpty || Excerpt.has(hit.snippet, words) { return Excerpt.around(hit.snippet, words) ?? hit.snippet }
         return box.bodies[hit.id].flatMap { Excerpt.around(Reader.plain($0), words) } ?? hit.snippet
     }
@@ -196,6 +201,7 @@ struct ConversationRow: View {
         if let unfinished { return Text("Brouillon : ").fontWeight(.medium).foregroundStyle(Theme.destructive) + Text(unfinished) }
         let fromMe = box.mine.contains(last.from.email)
         let text = excerpt.isEmpty ? "Message sans texte" : excerpt
+        if let reaction { return Text(reaction) }
         if fromMe { return Text("Toi : ") + Text(marked(text, words)) }
         return Text(conversation.kind == .group ? "\(firstName(last.from)) : " : "") + Text(marked(text, words))
     }
@@ -260,7 +266,7 @@ struct ConversationRow: View {
         .task(id: conversation.hit?.id) {
             if let hit = conversation.hit, !words.isEmpty, !Excerpt.has("\(hit.snippet) \(hit.subject) \(hit.from.name) \(hit.from.email)", words) { await box.loadFound(hit.id) }
         }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
         .accessibilityLabel([conversation.title, unread > 0 ? plural(unread, "non lu", "non lus") : nil, subject, conversation.starred ? "favori" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue("\(unfinished.map { "Brouillon : \($0)" } ?? excerpt), \(Dates.list(last.date))\(labels.isEmpty ? "" : ", libellés : " + labels.map(\.name).joined(separator: ", "))")
         .accessibilityAction(named: "Archiver") { if canArchive { box.dismiss([conversation], .archive) } }

@@ -114,7 +114,7 @@ import PliKit
 
     private func state() -> String {
         var lines = windows.map { "fenêtre \($0.windowNumber) « \($0.title) » \(Int($0.frame.width))×\(Int($0.frame.height)) \($0.isKeyWindow ? "clé" : "")\($0.isMainWindow ? " principale" : "")" }
-        lines.append("infos \(app?.showsInfo ?? false), active \(NSApp.isActive), pastille \(NSApp.dockTile.badgeLabel ?? "aucune"), focus \(window?.firstResponder.map { String(describing: type(of: $0)) } ?? "aucun")")
+        lines.append("infos \(app?.showsInfo ?? false), active \(NSApp.isActive), pastille \(NSApp.dockTile.badgeLabel ?? "aucune"), focus \(window?.firstResponder.map { String(reflecting: type(of: $0)).replacingOccurrences(of: "Pli.", with: "") } ?? "aucun")")
         if let box = app?.box {
             lines.append("vue \(box.view), ouverte \(box.openKey ?? "aucune"), sélection \(box.selection.count), \(box.conversations.count) discussions, envois \(box.outbox.count), composeurs \(box.composers.count), avis \(box.notice.map { String(describing: $0) } ?? "aucun")")
         } else { lines.append("séance \(String(describing: app?.session.phase))") }
@@ -217,10 +217,12 @@ import PliKit
     private func walk(_ element: Any, _ depth: Int, _ visit: (NSObject, Int) -> Bool) {
         guard let element = element as? NSObject, depth < 60 else { return }
         guard visit(element, depth) else { return }
-        for child in (element.value(forAccessibility: "accessibilityChildren") as? [Any]) ?? [] { walk(child, depth + 1, visit) }
+        // Une liste donne ses lignes à part.
+        let rows = (element as? NSTableView).map { table in table.rows(in: table.visibleRect).lowerBound..<table.rows(in: table.visibleRect).upperBound }?.compactMap { (element as! NSTableView).view(atColumn: 0, row: $0, makeIfNecessary: false) }
+        for child in rows ?? (element.value(forAccessibility: "accessibilityChildren") as? [Any]) ?? [] { walk(child, depth + 1, visit) }
     }
     private func words(_ element: NSObject) -> String {
-        ["accessibilityLabel", "accessibilityTitle", "accessibilityValue", "accessibilityHelp"].compactMap { element.value(forAccessibility: $0) }
+        ["accessibilityLabel", "accessibilityTitle", "accessibilityValue", "accessibilityPlaceholderValue", "accessibilityHelp"].compactMap { element.value(forAccessibility: $0) }
             .map { String(describing: $0) }.filter { !$0.isEmpty }.joined(separator: " | ")
     }
     private func tree(_ filter: String) -> String {

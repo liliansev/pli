@@ -15,7 +15,8 @@ struct SearchField: NSViewRepresentable {
         field.font = Typeface.font(13)
         field.controlSize = .large
         field.delegate = context.coordinator
-        field.setAccessibilityLabel("Rechercher dans tous les messages")
+        // C'est la cellule que VoiceOver lit.
+        field.cell?.setAccessibilityLabel("Rechercher dans tous les messages")
         field.onFocus = { context.coordinator.parent.onFocus(true) }
         context.coordinator.focus = focus
         return field
