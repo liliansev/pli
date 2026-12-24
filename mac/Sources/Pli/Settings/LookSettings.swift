@@ -15,6 +15,7 @@ struct LookSettings: View {
                     }
                 }
                 Picker("Luminosité", selection: $appearance) { ForEach(Appearance.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
+                Toggle(isOn: $look.darkensMail) { Text("Assombrir les e-mails en mode sombre"); Text("Leurs couleurs s'adaptent à la discussion.") }
             }
             Section("Liste des discussions") {
                 HStack(spacing: 12) {

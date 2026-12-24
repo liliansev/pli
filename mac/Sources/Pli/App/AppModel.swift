@@ -30,6 +30,9 @@ enum SettingsTab: Hashable { case general, look, signature, vacation, filters, l
     var showsShortcuts = false
     var settingsTab = SettingsTab.general
     var filterFrom: String?
+    /// E-mails dont on a demandé les couleurs d'origine.
+    var plainMails: Set<String> = []
+    func toggleColors(_ id: String) { if plainMails.remove(id) == nil { plainMails.insert(id) } }
     /// La fenêtre principale est devant.
     var isFront = false
     /// Chaque incrément demande le focus.

@@ -9,6 +9,8 @@ import SwiftUI
     var theme: ThemeChoice { didSet { save(theme.rawValue, "theme"); palette = theme.palette } }
     var density: Density { didSet { save(density.rawValue, "density") } }
     var textSize: Double { didSet { save(textSize, "textSize") } }
+    /// En sombre, les e-mails mis en page prennent les couleurs de la discussion.
+    var darkensMail: Bool { didSet { save(darkensMail, "darkensMail") } }
     private(set) var palette: Palette
 
     /// Les lignes de la liste suivent la taille du texte, sans jamais devenir énormes.
@@ -28,6 +30,7 @@ import SwiftUI
         let theme = ThemeChoice(rawValue: defaults.string(forKey: "theme") ?? "") ?? .postal
         let size = defaults.double(forKey: "textSize")
         (self.theme, palette) = (theme, theme.palette)
+        darkensMail = defaults.object(forKey: "darkensMail") as? Bool ?? true
         density = Density(rawValue: defaults.string(forKey: "density") ?? "") ?? .comfort
         textSize = Self.sizes.map(\.value).min { abs($0 - size) < abs($1 - size) }.flatMap { size > 0 ? $0 : nil } ?? 14
     }
