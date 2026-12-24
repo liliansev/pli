@@ -11,15 +11,30 @@ function ContextMenu({
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
 }
 
+/** Dérive du doigt tolérée pendant l'appui long, en pixels. Sous le seuil du glissement (12). */
+const DRIFT = 10
+
 function ContextMenuTrigger({
   className,
+  onPointerDown,
+  onPointerMove,
   onTouchEnd,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Trigger>) {
+  const pressed = React.useRef({ x: 0, y: 0 })
   return (
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
       className={cn("select-none", className)}
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        pressed.current = { x: event.clientX, y: event.clientY }
+      }}
+      // Un pouce tremble, et Safari le signale au tiers de pixel près : Radix y verrait un geste et annulerait l'appui long.
+      onPointerMove={(event) => {
+        onPointerMove?.(event)
+        if (Math.hypot(event.clientX - pressed.current.x, event.clientY - pressed.current.y) < DRIFT) event.preventDefault()
+      }}
       // Le doigt qui vient d'ouvrir le menu se lève : sans ceci, le navigateur clique sur l'action arrivée dessous.
       onTouchEnd={(event) => {
         onTouchEnd?.(event)

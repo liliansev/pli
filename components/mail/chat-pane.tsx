@@ -284,7 +284,8 @@ export function ChatPane({ aim, conversationKey, conversation, kind, title, peop
     >
       <Lining seed={conversationKey} />
 
-      <header className="relative z-10 shrink-0 border-b bg-background pt-safe">
+      {/* Couché, clavier ouvert, il reste à peine la hauteur du champ : on voit ce qu'on écrit, pas l'en-tête. */}
+      <header className="relative z-10 shrink-0 border-b bg-background pt-safe flat:in-data-keyboard:hidden">
         <div className="flex h-16 items-center gap-1 pr-[calc(0.5rem+env(safe-area-inset-right))] pl-[calc(0.25rem+env(safe-area-inset-left))] flat:h-13 duo:pl-4">
           <Button variant="ghost" size="icon-touch" aria-label="Revenir à la liste" className="duo:hidden" onClick={close}><ArrowLeftIcon /></Button>
           <button type="button" onClick={onInfo} aria-expanded={infoOpen} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl pr-2 text-left">

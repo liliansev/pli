@@ -255,7 +255,7 @@ Une palette d'encre et de papier : des bleus froids autour de la teinte 262, ré
 - **Bleu de sélection** (`accent`) : discussion ouverte, onglet actif, entrée de menu visée.
 - **Filet** (`border`) et **Filet de champ** (`input`) : séparations d'un pixel et contours de champ.
 
-Les avatars tirent leur teinte de l'adresse, parmi dix : 20, 50, 85, 130, 165, 200, 235, 265, 300, 340. En clair, le fond est `oklch(0.87 0.075 teinte)` et le texte `oklch(0.36 0.1 teinte)`. En sombre, `oklch(0.4 0.075 teinte)` et `oklch(0.92 0.05 teinte)`. Le nom d'un auteur dans un groupe reprend cette teinte. Les libellés gardent leur couleur Gmail.
+Les avatars tirent leur teinte de l'adresse, parmi dix : 20, 50, 85, 130, 165, 200, 235, 265, 300, 340. En clair, le fond est `oklch(0.87 0.075 teinte)` et le texte `oklch(0.36 0.1 teinte)`. En sombre, `oklch(0.4 0.075 teinte)` et `oklch(0.92 0.05 teinte)`. Le nom d'un auteur dans un groupe reprend cette teinte, de même que les messages cités dans un e-mail complet. Les libellés gardent leur couleur Gmail.
 
 ### Named Rules
 **Règle du jaune.** Le jaune sert seulement à mes bulles, au non-lu, à l'action d'écrire ou d'envoyer et à la marque. Test : si un élément jaune ne répond à aucun de ces quatre sens, il change de couleur.
@@ -291,18 +291,25 @@ Les avatars tirent leur teinte de l'adresse, parmi dix : 20, 50, 85, 130, 165, 2
 
 Trois colonnes sur ordinateur : dossiers, liste, discussion. La page ne défile pas ; chaque colonne défile seule.
 
-- **Moins de 768 px :** la liste prend tout l'écran avec quatre onglets en bas (60 px). La discussion la remplace. Les dossiers s'ouvrent dans un tiroir du bas, les réglages et l'écriture en plein écran.
-- **À partir de 768 px :** colonne d'icônes de 72 px, liste de 320 px, discussion. Dans la colonne étroite, un libellé s'affiche en trois lettres sur sa couleur.
+La mise en page suit la place disponible, en largeur et en hauteur. Trois variantes la portent dans `app/globals.css` ; `SOLO`, dans `hooks/use-media.ts`, doit rester en accord avec elles.
+
+- **Un seul panneau (`solo`) :** moins de 768 px de large, ou moins de 1024 px de large sur moins de 480 px de haut. La liste prend tout l'écran avec quatre onglets en bas (60 px). La discussion la remplace. Les dossiers s'ouvrent dans un tiroir du bas, les réglages et l'écriture en plein écran.
+- **Téléphone couché (`flat`) :** entre 576 et 1024 px de large, moins de 480 px de haut. Un seul panneau, resserré en hauteur : l'en-tête de la discussion passe de 64 à 52 px. Clavier ouvert, cet en-tête disparaît pour laisser voir le champ, et revient quand le clavier se ferme.
+- **Deux panneaux (`duo`) :** à partir de 768 px de large et 480 px de haut, ou de 1024 px de large. Colonne d'icônes de 72 px, liste de 320 px, discussion. Dans la colonne étroite, un libellé s'affiche en trois lettres sur sa couleur.
 - **À partir de 1024 px :** la liste passe à 360 px.
 - **À partir de 1280 px :** la colonne passe à 240 px et affiche les noms.
 - **À partir de 1400 px :** le panneau d'infos (320 px) se range à droite de la discussion ; avant, il s'ouvre par-dessus.
 
 Les en-têtes font 64 px. Une ligne de discussion fait 84 px partout : avatar de 48 px, puis nom, sujet et extrait sur trois lignes tronquées. La gouttière de liste est de 12 px. Le fil est centré dans 64rem. Deux bulles de suite du même auteur sont à 2 px, un changement d'auteur ouvre 10 px.
 
-Les squelettes de chargement reprennent la ligne de 84 px, l'avatar de 48 px et les largeurs des colonnes. Les photos réservent leur place en 4:3 avant d'arriver. Le haut et le bas respectent les zones sûres du téléphone.
+Les squelettes de chargement reprennent la ligne de 84 px, l'avatar de 48 px et les largeurs des colonnes. Les photos réservent leur place en 4:3 avant d'arriver.
+
+Les quatre bords respectent les zones sûres : `pt-safe` en haut, `pb-safe` en bas, `edge-*` sur les côtés pour l'encoche d'un téléphone couché. Les fonds vont jusqu'au bord, seul le contenu se retire. Quand le clavier s'ouvre, la hauteur de l'app suit la partie visible de l'écran (`--app-height`), et la marge du bas disparaît.
 
 ### Named Rules
-**Règle du pouce.** Au doigt, une cible fait au moins 44 px. Quand le dessin est plus petit, la zone sensible déborde du dessin. À la souris, les mêmes commandes descendent à 36 ou 32 px. Un nouveau composant choisit sa taille selon le pointeur (`pointer: coarse`), comme les menus, et pas seulement selon la largeur : une tablette se touche aussi.
+**Règle du pouce.** Au doigt, une cible fait au moins 44 px. Quand le dessin est plus petit, la zone sensible déborde du dessin. À la souris, les mêmes commandes descendent à 36 ou 32 px. Un nouveau composant choisit sa taille selon le pointeur (`pointer: coarse`), comme les menus, et pas seulement selon la largeur : une tablette se touche aussi. La variante `mouse` porte cette règle : la taille du doigt est la valeur par défaut, la petite taille se demande.
+
+**Règle de l'appui long.** L'appui long ouvre le menu d'une discussion ou d'un message. Il tolère 10 px de tremblement ; à partir de 12 px, le geste devient un glissement. Le menu tient en entier dans l'écran, et le doigt qui se lève ne choisit rien.
 
 ## Elevation & Depth
 
@@ -365,6 +372,9 @@ Nom, sujet et extrait à gauche ; heure, libellés, étoile et non-lu à droite.
 
 ### Bulle de message
 Mes messages à droite sur papier jaune, les autres à gauche sur papier blanc. L'heure est en bas à droite, avec une coche une fois parti et une horloge en attente. Les photos ont 4 px de marge et des coins de 16.8 px. Un vrai e-mail mis en forme garde son fond blanc et s'élargit. Les réactions chevauchent le bas de la bulle. Un message en partance entre en 200 ms par le bas et propose « Annuler l'envoi ».
+
+### E-mail complet et historique
+Dans un e-mail ouvert en entier, les messages cités restent repliés, puis se lisent comme une discussion : les miens en jaune à droite, signés « Toi », ceux des autres en blanc à gauche. Le nom de chaque auteur prend la teinte de son avatar, la même partout dans l'app. La couleur aide à suivre qui répond, mais le nom et le côté le disent aussi. Déplié, l'historique vient de lui-même dans la vue.
 
 ### Doublure d'enveloppe
 Six motifs au trait : croisillons, vagues, anneaux, chevrons, tirets, écailles, sur des carreaux de 18 à 28 px. Le motif est choisi par calcul sur la clé de la discussion : une personne garde toujours le sien, mais deux personnes peuvent partager le même. Il sert de masque à un aplat d'encre à 42 %, ce qui le fait suivre le thème. Il est décoratif, ne capte aucun clic et n'est pas lu à voix haute.
