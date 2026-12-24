@@ -60,6 +60,7 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     public var unsubscribe: Unsubscribe?
 
     public var id: String { meta.id }
+    public func has(_ label: String) -> Bool { meta.has(label) }
     public subscript<T>(dynamicMember path: KeyPath<MessageMeta, T>) -> T { meta[keyPath: path] }
 }
 

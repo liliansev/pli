@@ -1,0 +1,1016 @@
+{
+ "me": {
+  "name": "Camille Roche",
+  "email": "camille@atelier-roche.example"
+ },
+ "labels": [
+  {
+   "id": "Label_1",
+   "name": "Clients",
+   "color": {
+    "backgroundColor": "#4a86e8",
+    "textColor": "#ffffff"
+   }
+  },
+  {
+   "id": "Label_2",
+   "name": "Famille",
+   "color": {
+    "backgroundColor": "#f691b3",
+    "textColor": "#000000"
+   }
+  },
+  {
+   "id": "Label_3",
+   "name": "Factures",
+   "color": {
+    "backgroundColor": "#16a766",
+    "textColor": "#ffffff"
+   }
+  },
+  {
+   "id": "Label_4",
+   "name": "Voyages",
+   "color": {
+    "backgroundColor": "#ffad47",
+    "textColor": "#000000"
+   }
+  },
+  {
+   "id": "Label_5",
+   "name": "À lire"
+  }
+ ],
+ "threads": [
+  {
+   "subject": "Week-end canoë",
+   "labels": [
+    "INBOX"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Léa Marchand",
+      "email": "lea.marchand@courriel.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 3180,
+     "text": "Coucou Camille !\n\nOn part toujours le 14 ? J'ai trouvé un gîte au bord du lac, 6 couchages, 45 € la nuit par personne."
+    },
+    {
+     "from": {
+      "name": "Camille Roche",
+      "email": "camille@atelier-roche.example"
+     },
+     "to": [
+      {
+       "name": "Léa Marchand",
+       "email": "lea.marchand@courriel.example"
+      }
+     ],
+     "ago": 3120,
+     "text": "Oui oui, je suis dedans 🙌\nTu as le lien ?"
+    },
+    {
+     "from": {
+      "name": "Léa Marchand",
+      "email": "lea.marchand@courriel.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 3060,
+     "text": "Voilà : https://gite-du-lac.example/reservation\n\nIl faut verser l'acompte avant vendredi, sinon il part."
+    },
+    {
+     "from": {
+      "name": "Camille Roche",
+      "email": "camille@atelier-roche.example"
+     },
+     "to": [
+      {
+       "name": "Léa Marchand",
+       "email": "lea.marchand@courriel.example"
+      }
+     ],
+     "ago": 1800,
+     "text": "Acompte versé ! Je prends la tente au cas où."
+    },
+    {
+     "reactionTo": 3,
+     "emoji": "❤️",
+     "from": {
+      "name": "Léa Marchand",
+      "email": "lea.marchand@courriel.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 1740,
+     "text": "Léa Marchand a réagi avec ❤️"
+    },
+    {
+     "from": {
+      "name": "Léa Marchand",
+      "email": "lea.marchand@courriel.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 26,
+     "labels": [
+      "UNREAD"
+     ],
+     "text": "Regarde ce qui nous attend 😍\n\nPhoto prise par la proprio la semaine dernière.",
+     "files": [
+      {
+       "name": "lac-matin.jpg",
+       "mime": "image/jpeg",
+       "file": "plage.jpg"
+      },
+      {
+       "name": "bivouac.jpg",
+       "mime": "image/jpeg",
+       "file": "montagne.jpg"
+      }
+     ]
+    },
+    {
+     "from": {
+      "name": "Léa Marchand",
+      "email": "lea.marchand@courriel.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 24,
+     "labels": [
+      "UNREAD"
+     ],
+     "text": "Par contre il va faire froid le matin, prends une doudoune !"
+    }
+   ]
+  },
+  {
+   "subject": "Refonte du site : retours V2",
+   "labels": [
+    "INBOX",
+    "Label_1",
+    "IMPORTANT"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Karim Benali",
+      "email": "karim@studio-lumen.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 4440,
+     "text": "Bonjour Camille,\n\nMerci pour la V2, l'équipe est très contente. Trois retours :\n\n- le titre de la page d'accueil est un peu long\n- on préfère la version avec la grande photo\n- il manque le lien vers les offres d'emploi\n\nTu penses pouvoir intégrer ça pour jeudi ?\n\nKarim"
+    },
+    {
+     "from": {
+      "name": "Camille Roche",
+      "email": "camille@atelier-roche.example"
+     },
+     "to": [
+      {
+       "name": "Karim Benali",
+       "email": "karim@studio-lumen.example"
+      }
+     ],
+     "ago": 4380,
+     "text": "Bonjour Karim,\n\nParfait, c'est noté. Jeudi midi, ça te va ?"
+    },
+    {
+     "from": {
+      "name": "Karim Benali",
+      "email": "karim@studio-lumen.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 4080,
+     "text": "Impeccable, jeudi midi."
+    },
+    {
+     "from": {
+      "name": "Camille Roche",
+      "email": "camille@atelier-roche.example"
+     },
+     "to": [
+      {
+       "name": "Karim Benali",
+       "email": "karim@studio-lumen.example"
+      }
+     ],
+     "ago": 300,
+     "text": "Voilà la V3 avec les trois corrections. J'ai aussi raccourci le menu sur mobile.",
+     "files": [
+      {
+       "name": "accueil-v3.jpg",
+       "mime": "image/jpeg",
+       "file": "bureau.jpg"
+      }
+     ]
+    },
+    {
+     "from": {
+      "name": "Karim Benali",
+      "email": "karim@studio-lumen.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 95,
+     "labels": [
+      "UNREAD"
+     ],
+     "text": "Top, c'est exactement ça. On peut mettre en ligne lundi.\n\nJe te laisse m'envoyer la facture du solde ?"
+    }
+   ]
+  },
+  {
+   "subject": "Facture 2026-041",
+   "labels": [
+    "Label_1",
+    "Label_3"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Camille Roche",
+      "email": "camille@atelier-roche.example"
+     },
+     "to": [
+      {
+       "name": "Karim Benali",
+       "email": "karim@studio-lumen.example"
+      }
+     ],
+     "ago": 23040,
+     "text": "Bonjour Karim,\n\nVoici la facture de l'acompte. Règlement à 30 jours.",
+     "files": [
+      {
+       "name": "Facture-2026-041.pdf",
+       "mime": "application/pdf",
+       "pdf": "Facture 2026-041 - Acompte 1 800 EUR"
+      }
+     ]
+    },
+    {
+     "from": {
+      "name": "Karim Benali",
+      "email": "karim@studio-lumen.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 21600,
+     "text": "Bien reçue, transmise à la compta. Virement en fin de semaine."
+    }
+   ]
+  },
+  {
+   "subject": "Anniversaire de papa",
+   "labels": [
+    "INBOX",
+    "Label_2"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Hélène Roche",
+      "email": "helene.roche@courriel.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 1620,
+     "text": "Ma chérie,\n\nPour les 65 ans de papa, je pensais à un repas à la maison samedi en huit. Ton frère apporte le vin. Tu peux t'occuper du dessert ?"
+    },
+    {
+     "from": {
+      "name": "Camille Roche",
+      "email": "camille@atelier-roche.example"
+     },
+     "to": [
+      {
+       "name": "Hélène Roche",
+       "email": "helene.roche@courriel.example"
+      }
+     ],
+     "ago": 1560,
+     "text": "Avec plaisir ! Fraisier ou forêt-noire ?"
+    },
+    {
+     "from": {
+      "name": "Hélène Roche",
+      "email": "helene.roche@courriel.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 180,
+     "labels": [
+      "STARRED"
+     ],
+     "text": "Fraisier, il adore ça. Et surtout il ne sait rien, alors chut 🤫",
+     "files": [
+      {
+       "name": "fraises-du-jardin.jpg",
+       "mime": "image/jpeg",
+       "file": "table.jpg"
+      }
+     ]
+    },
+    {
+     "reactionTo": 2,
+     "emoji": "🤫",
+     "from": {
+      "name": "Camille Roche",
+      "email": "camille@atelier-roche.example"
+     },
+     "to": [
+      {
+       "name": "Hélène Roche",
+       "email": "helene.roche@courriel.example"
+      }
+     ],
+     "ago": 170,
+     "text": "Camille Roche a réagi avec 🤫"
+    }
+   ]
+  },
+  {
+   "subject": "Atelier de jeudi",
+   "labels": [
+    "INBOX",
+    "Label_1"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Inès Fabre",
+      "email": "ines@studio-lumen.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      },
+      {
+       "name": "Tom Ferrand",
+       "email": "tom@studio-lumen.example"
+      },
+      {
+       "name": "Karim Benali",
+       "email": "karim@studio-lumen.example"
+      }
+     ],
+     "ago": 1920,
+     "text": "Hello tous,\n\nOn se retrouve jeudi à 14 h salle Prisme. J'ai prévu 2 h : une heure sur le parcours d'inscription, une heure sur le contenu."
+    },
+    {
+     "from": {
+      "name": "Tom Ferrand",
+      "email": "tom@studio-lumen.example"
+     },
+     "to": [
+      {
+       "name": "Inès Fabre",
+       "email": "ines@studio-lumen.example"
+      }
+     ],
+     "cc": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      },
+      {
+       "name": "Karim Benali",
+       "email": "karim@studio-lumen.example"
+      }
+     ],
+     "ago": 1860,
+     "text": "OK pour moi. J'apporte les chiffres du dernier test utilisateur."
+    },
+    {
+     "from": {
+      "name": "Camille Roche",
+      "email": "camille@atelier-roche.example"
+     },
+     "to": [
+      {
+       "name": "Inès Fabre",
+       "email": "ines@studio-lumen.example"
+      }
+     ],
+     "cc": [
+      {
+       "name": "Tom Ferrand",
+       "email": "tom@studio-lumen.example"
+      },
+      {
+       "name": "Karim Benali",
+       "email": "karim@studio-lumen.example"
+      }
+     ],
+     "ago": 1830,
+     "text": "Présente ! Je peux préparer deux pistes de maquettes pour qu'on réagisse dessus."
+    },
+    {
+     "from": {
+      "name": "Karim Benali",
+      "email": "karim@studio-lumen.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "cc": [
+      {
+       "name": "Inès Fabre",
+       "email": "ines@studio-lumen.example"
+      },
+      {
+       "name": "Tom Ferrand",
+       "email": "tom@studio-lumen.example"
+      }
+     ],
+     "ago": 260,
+     "text": "Bonne idée les deux pistes. Je serai en retard de 10 minutes, commencez sans moi."
+    },
+    {
+     "from": {
+      "name": "Inès Fabre",
+      "email": "ines@studio-lumen.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      },
+      {
+       "name": "Tom Ferrand",
+       "email": "tom@studio-lumen.example"
+      },
+      {
+       "name": "Karim Benali",
+       "email": "karim@studio-lumen.example"
+      }
+     ],
+     "ago": 240,
+     "labels": [
+      "UNREAD"
+     ],
+     "text": "Noté. Je réserve la salle jusqu'à 17 h au cas où."
+    }
+   ]
+  },
+  {
+   "subject": "Devis identité visuelle",
+   "labels": [
+    "INBOX",
+    "Label_1"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Sofia Nunes",
+      "email": "sofia@maisonnunes.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 340,
+     "labels": [
+      "UNREAD"
+     ],
+     "text": "Bonjour,\n\nJe lance une maison de céramique à Bordeaux et Hugo Delmas m'a donné votre contact. J'aurais besoin d'un logo, d'étiquettes et d'une petite boutique en ligne.\n\nQuel serait votre tarif pour un premier projet comme celui-là ? L'ouverture est prévue en mars.\n\nBelle journée,\nSofia Nunes"
+    }
+   ]
+  },
+  {
+   "subject": "Tu gardes Réglisse ?",
+   "labels": [
+    "INBOX"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Hugo Delmas",
+      "email": "hugo.delmas@courriel.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 4320,
+     "text": "Salut ! Je pars dix jours en février, tu pourrais garder Réglisse ? Promis, il ne mange plus les chaussures.",
+     "files": [
+      {
+       "name": "reglisse.jpg",
+       "mime": "image/jpeg",
+       "file": "chien.jpg"
+      }
+     ]
+    },
+    {
+     "from": {
+      "name": "Camille Roche",
+      "email": "camille@atelier-roche.example"
+     },
+     "to": [
+      {
+       "name": "Hugo Delmas",
+       "email": "hugo.delmas@courriel.example"
+      }
+     ],
+     "ago": 4200,
+     "text": "Comment refuser avec une tête pareille"
+    },
+    {
+     "from": {
+      "name": "Hugo Delmas",
+      "email": "hugo.delmas@courriel.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 4140,
+     "text": "🐶"
+    }
+   ]
+  },
+  {
+   "subject": "Déclaration de TVA",
+   "labels": [
+    "INBOX",
+    "Label_3"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Cabinet Verdier",
+      "email": "contact@cabinet-verdier.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 5760,
+     "text": "Bonjour,\n\nIl nous manque les justificatifs d'achats du mois dernier pour finaliser votre déclaration. Pouvez-vous nous les transmettre avant le 18 ?\n\nCordialement,\nLe Cabinet Verdier"
+    },
+    {
+     "from": {
+      "name": "Camille Roche",
+      "email": "camille@atelier-roche.example"
+     },
+     "to": [
+      {
+       "name": "Cabinet Verdier",
+       "email": "contact@cabinet-verdier.example"
+      }
+     ],
+     "ago": 5520,
+     "text": "Bonjour,\n\nLes voici. Bonne journée.",
+     "files": [
+      {
+       "name": "justificatifs.pdf",
+       "mime": "application/pdf",
+       "pdf": "Justificatifs d'achats"
+      }
+     ]
+    },
+    {
+     "from": {
+      "name": "Cabinet Verdier",
+      "email": "contact@cabinet-verdier.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 5400,
+     "text": "Bonjour,\n\nBien reçu, merci. Votre déclaration sera prête mardi.\n\nCordialement,\nLe Cabinet Verdier",
+     "html": "<html><body><div class=\"WordSection1\"><p class=\"MsoNormal\"><span>Bonjour,</span></p><p class=\"MsoNormal\"><span>&nbsp;</span></p><p class=\"MsoNormal\"><span>Bien reçu, merci. Votre déclaration sera prête mardi.</span></p><p class=\"MsoNormal\"><span>&nbsp;</span></p><p class=\"MsoNormal\"><span>Cordialement,</span></p><p class=\"MsoNormal\"><span>Le Cabinet Verdier</span></p><div style=\"border:none;border-top:solid #E1E1E1 1.0pt;padding:3.0pt 0cm 0cm 0cm\"><p class=\"MsoNormal\"><b>De :</b> Camille Roche &lt;camille@atelier-roche.example&gt;<br><b>Envoyé :</b> lundi 09:12<br><b>À :</b> Cabinet Verdier<br><b>Objet :</b> Re: Déclaration de TVA</p></div><p class=\"MsoNormal\"><span>Bonjour,</span></p><p class=\"MsoNormal\"><span>&nbsp;</span></p><p class=\"MsoNormal\"><span>Les voici. Bonne journée.</span></p><div style=\"border:none;border-top:solid #E1E1E1 1.0pt;padding:3.0pt 0cm 0cm 0cm\"><p class=\"MsoNormal\"><b>De :</b> Cabinet Verdier &lt;contact@cabinet-verdier.example&gt;<br><b>Envoyé :</b> vendredi 16:40<br><b>À :</b> Camille Roche<br><b>Objet :</b> Déclaration de TVA</p></div><p class=\"MsoNormal\"><span>Bonjour,</span></p><p class=\"MsoNormal\"><span>&nbsp;</span></p><p class=\"MsoNormal\"><span>Il nous manque les justificatifs d'achats du mois dernier pour finaliser votre déclaration. Pouvez-vous nous les transmettre avant le 18 ?</span></p><p class=\"MsoNormal\"><span>&nbsp;</span></p><p class=\"MsoNormal\"><span>Cordialement,</span></p><p class=\"MsoNormal\"><span>Le Cabinet Verdier</span></p><div style=\"border:none;border-top:solid #E1E1E1 1.0pt;padding:3.0pt 0cm 0cm 0cm\"><p class=\"MsoNormal\"><b>De :</b> Tom Ferrand &lt;tom@studio-lumen.example&gt;<br><b>Envoyé :</b> jeudi 11:05<br><b>À :</b> Cabinet Verdier<br><b>Objet :</b> Déclaration de TVA</p></div><p class=\"MsoNormal\"><span>Bonjour,</span></p><p class=\"MsoNormal\"><span>&nbsp;</span></p><p class=\"MsoNormal\"><span>Je vous confirme que Camille gère la TVA de l'atelier à partir de ce mois-ci.</span></p></div></body></html>"
+    }
+   ]
+  },
+  {
+   "subject": "Trois refuges ouverts tout l'hiver",
+   "labels": [
+    "INBOX",
+    "Label_5"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "La Gazette du Dehors",
+      "email": "bonjour@gazette-dehors.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 420,
+     "labels": [
+      "UNREAD"
+     ],
+     "headers": {
+      "List-Id": "<liste.gazette-dehors.example>",
+      "List-Unsubscribe": "<https://gazette-dehors.example/desinscription>, <mailto:stop@gazette-dehors.example?subject=Stop>"
+     },
+     "text": "Trois refuges ouverts tout l'hiver, et comment s'y rendre sans voiture.",
+     "files": [
+      {
+       "name": "couverture.jpg",
+       "mime": "image/jpeg",
+       "file": "montagne.jpg",
+       "cid": "couverture"
+      }
+     ],
+     "html": "<!doctype html><html><body style=\"margin:0;background:#dfe9e4;font-family:Helvetica,Arial,sans-serif;color:#1c2430\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;width:100%;background:#fff\"><tr><td style=\"padding:28px 32px 16px;font-size:14px;color:#0f5a4c;font-weight:bold\">La Gazette du Dehors</td></tr><tr><td><img src=\"cid:couverture\" width=\"560\" alt=\"Une tente dans la neige\" style=\"display:block;width:100%\"></td></tr><tr><td style=\"padding:28px 32px\"><h1 style=\"margin:0 0 12px;font-size:28px;line-height:1.15\">Trois refuges ouverts tout l'hiver</h1><p style=\"margin:0 0 16px;font-size:16px;line-height:1.6;color:#3b4654\">Dormir en altitude en plein mois de janvier, sans raquettes de compétition ni voiture : on a testé trois itinéraires accessibles en train puis en navette.</p><p style=\"margin:0 0 24px;font-size:16px;line-height:1.6;color:#3b4654\">Au programme : une soupe à l'oignon mémorable, un poêle capricieux et le plus beau lever de soleil de l'année.</p><a href=\"https://gazette-dehors.example/refuges\" style=\"display:inline-block;background:#0f5a4c;color:#fff;padding:14px 22px;text-decoration:none;font-weight:bold\">Lire le carnet de route</a></td></tr></table></td></tr></table></body></html>"
+    }
+   ]
+  },
+  {
+   "subject": "Une ville, deux jours, zéro musée",
+   "labels": [
+    "Label_5"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "La Gazette du Dehors",
+      "email": "bonjour@gazette-dehors.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 10500,
+     "headers": {
+      "List-Id": "<liste.gazette-dehors.example>",
+      "List-Unsubscribe": "<https://gazette-dehors.example/desinscription>, <mailto:stop@gazette-dehors.example?subject=Stop>"
+     },
+     "text": "Une ville, deux jours, zéro musée.",
+     "files": [
+      {
+       "name": "ville.jpg",
+       "mime": "image/jpeg",
+       "file": "ville.jpg",
+       "cid": "ville"
+      }
+     ],
+     "html": "<!doctype html><html><body style=\"margin:0;background:#dfe9e4;font-family:Helvetica,Arial,sans-serif;color:#1c2430\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;width:100%;background:#fff\"><tr><td style=\"padding:28px 32px 16px;font-size:14px;color:#0f5a4c;font-weight:bold\">La Gazette du Dehors</td></tr><tr><td><img src=\"cid:ville\" width=\"560\" alt=\"Une ville au bord de l'eau\" style=\"display:block;width:100%\"></td></tr><tr><td style=\"padding:28px 32px\"><h1 style=\"margin:0 0 12px;font-size:28px;line-height:1.15\">Une ville, deux jours, zéro musée</h1><p style=\"margin:0;font-size:16px;line-height:1.6;color:#3b4654\">Marcher sans plan, suivre les tramways, manger debout. Notre méthode pour un week-end sans liste à cocher.</p></td></tr></table></td></tr></table></body></html>"
+    }
+   ]
+  },
+  {
+   "subject": "Votre colis arrive demain",
+   "labels": [
+    "INBOX"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Relais Colis Express",
+      "email": "notifications@relais-express.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 540,
+     "headers": {
+      "Auto-Submitted": "auto-generated"
+     },
+     "text": "Votre colis arrive demain entre 9 h et 12 h.",
+     "html": "<!doctype html><html><body style=\"margin:0;background:#eef1f4;font-family:Helvetica,Arial,sans-serif;color:#1c2430\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;width:100%;background:#fff\"><tr><td style=\"padding:28px 32px;background:#1d3fbb;color:#fff;font-size:18px;font-weight:bold\">Relais Colis Express</td></tr><tr><td style=\"padding:28px 32px\"><h1 style=\"margin:0 0 8px;font-size:24px\">Votre colis arrive demain</h1><p style=\"margin:0 0 20px;font-size:16px;line-height:1.5;color:#3b4654\">Entre 9 h et 12 h, au 12 rue des Tanneurs.</p><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"font-size:14px;border-top:1px solid #dde3ea\"><tr><td style=\"padding:12px 0;color:#5a6675\">Numéro de suivi</td><td align=\"right\" style=\"padding:12px 0;font-weight:bold\">RX 4471 0926</td></tr><tr><td style=\"padding:12px 0;color:#5a6675;border-top:1px solid #dde3ea\">Expéditeur</td><td align=\"right\" style=\"padding:12px 0;font-weight:bold;border-top:1px solid #dde3ea\">Papeterie Lenoir</td></tr></table></td></tr></table></td></tr></table></body></html>"
+    }
+   ]
+  },
+  {
+   "subject": "Votre billet Paris – Annecy",
+   "labels": [
+    "INBOX",
+    "Label_4"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Railia",
+      "email": "billets@railia.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 2040,
+     "headers": {
+      "Auto-Submitted": "auto-generated"
+     },
+     "text": "Votre billet Paris – Annecy est prêt.",
+     "files": [
+      {
+       "name": "billet-paris-annecy.pdf",
+       "mime": "application/pdf",
+       "pdf": "Billet Paris - Annecy, voiture 6, place 41"
+      }
+     ],
+     "html": "<!doctype html><html><body style=\"margin:0;background:#eef1f4;font-family:Helvetica,Arial,sans-serif;color:#1c2430\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td align=\"center\" style=\"padding:24px 12px\"><table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;width:100%;background:#fff\"><tr><td style=\"padding:28px 32px 0;font-size:18px;font-weight:bold;color:#7a1f3d\">Railia</td></tr><tr><td style=\"padding:20px 32px 28px\"><h1 style=\"margin:0 0 20px;font-size:24px\">Bon voyage, Camille</h1><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"font-size:28px;font-weight:bold\">07:42</td><td align=\"center\" style=\"color:#5a6675;font-size:14px\">3 h 48, direct</td><td align=\"right\" style=\"font-size:28px;font-weight:bold\">11:30</td></tr><tr><td style=\"font-size:14px;color:#5a6675\">Paris</td><td></td><td align=\"right\" style=\"font-size:14px;color:#5a6675\">Annecy</td></tr></table><p style=\"margin:20px 0 0;font-size:15px;color:#3b4654\">Voiture 6, place 41, côté fenêtre.</p></td></tr></table></td></tr></table></body></html>"
+    }
+   ]
+  },
+  {
+   "subject": "Votre relevé du mois est disponible",
+   "labels": [
+    "INBOX",
+    "Label_3"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Banque Horizon",
+      "email": "ne-pas-repondre@banque-horizon.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 3420,
+     "headers": {
+      "Auto-Submitted": "auto-generated"
+     },
+     "text": "Bonjour,\n\nVotre relevé de compte est disponible dans votre espace client.\n\nCeci est un message automatique, merci de ne pas y répondre."
+    }
+   ]
+  },
+  {
+   "subject": "[atelier/site] Le formulaire de contact n'envoie plus rien (#218)",
+   "labels": [
+    "INBOX"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Forge",
+      "email": "notifications@forge.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 1680,
+     "headers": {
+      "List-Id": "<liste.forge.example>",
+      "List-Unsubscribe": "<https://forge.example/desinscription>, <mailto:stop@forge.example?subject=Stop>"
+     },
+     "text": "tferrand a ouvert un ticket :\n\nDepuis la mise à jour de ce matin, le bouton « Envoyer » tourne dans le vide sur Safari."
+    },
+    {
+     "from": {
+      "name": "Forge",
+      "email": "notifications@forge.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 360,
+     "labels": [
+      "UNREAD"
+     ],
+     "headers": {
+      "List-Id": "<liste.forge.example>",
+      "List-Unsubscribe": "<https://forge.example/desinscription>, <mailto:stop@forge.example?subject=Stop>"
+     },
+     "text": "tferrand a commenté :\n\nCorrigé dans la dernière version. Tu peux vérifier de ton côté ?"
+    }
+   ]
+  },
+  {
+   "subject": "Les paniers de la semaine",
+   "labels": [
+    "INBOX"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Le Panier d'à côté",
+      "email": "coucou@panier-dacote.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 4680,
+     "headers": {
+      "List-Id": "<liste.panier-dacote.example>",
+      "List-Unsubscribe": "<https://panier-dacote.example/desinscription>, <mailto:stop@panier-dacote.example?subject=Stop>"
+     },
+     "text": "Bonjour Camille,\n\nCette semaine : poireaux, betteraves, clémentines et une tomme de brebis. À retirer jeudi avant 19 h.\n\nÀ bientôt !"
+    }
+   ]
+  },
+  {
+   "subject": "Crémaillère",
+   "labels": [],
+   "messages": [
+    {
+     "from": {
+      "name": "Léa Marchand",
+      "email": "lea.marchand@courriel.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 48960,
+     "text": "Merci d'être venue samedi, et merci pour la plante ! Elle a déjà un prénom : Josiane."
+    },
+    {
+     "from": {
+      "name": "Camille Roche",
+      "email": "camille@atelier-roche.example"
+     },
+     "to": [
+      {
+       "name": "Léa Marchand",
+       "email": "lea.marchand@courriel.example"
+      }
+     ],
+     "ago": 48920,
+     "text": "Longue vie à Josiane 🌱"
+    }
+   ]
+  },
+  {
+   "subject": "Codes de la box",
+   "labels": [
+    "Label_2",
+    "STARRED"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Hélène Roche",
+      "email": "helene.roche@courriel.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 74880,
+     "labels": [
+      "STARRED"
+     ],
+     "text": "Pour ne plus me les redemander : le code est sur l'étiquette sous la box, papa a mis une photo dans l'album."
+    }
+   ]
+  },
+  {
+   "subject": "Vous avez été tiré au sort !!!",
+   "labels": [
+    "SPAM"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Service Gains",
+      "email": "gagnant@loterie-internationale.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 720,
+     "labels": [
+      "UNREAD"
+     ],
+     "text": "Félicitations, votre adresse a gagné 950 000 €. Répondez vite avec vos coordonnées bancaires."
+    }
+   ]
+  },
+  {
+   "subject": "Soldes privées : dernier jour",
+   "labels": [
+    "TRASH"
+   ],
+   "messages": [
+    {
+     "from": {
+      "name": "Le Panier d'à côté",
+      "email": "coucou@panier-dacote.example"
+     },
+     "to": [
+      {
+       "name": "Camille Roche",
+       "email": "camille@atelier-roche.example"
+      }
+     ],
+     "ago": 8640,
+     "headers": {
+      "List-Id": "<liste.panier-dacote.example>",
+      "List-Unsubscribe": "<https://panier-dacote.example/desinscription>, <mailto:stop@panier-dacote.example?subject=Stop>"
+     },
+     "text": "Dernier jour pour profiter de nos paniers découverte."
+    }
+   ]
+  }
+ ],
+ "drafts": [
+  {
+   "to": [
+    {
+     "name": "Sofia Nunes",
+     "email": "sofia@maisonnunes.example"
+    }
+   ],
+   "subject": "Re: Devis identité visuelle",
+   "text": "Bonjour Sofia,\n\nMerci pour votre message, votre projet me plaît beaucoup. Pour vous répondre précisément, j'aurais deux questions :",
+   "ago": 180
+  }
+ ],
+ "replies": [
+  "Bien reçu, merci !",
+  "Parfait, on fait comme ça 👍",
+  "Super. Je regarde et je te redis dans la journée.",
+  "Merci pour ta réponse rapide !"
+ ]
+}
