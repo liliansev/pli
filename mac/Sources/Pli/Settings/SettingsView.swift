@@ -102,6 +102,7 @@ private struct SignatureSettings: View {
     @State private var email = ""
     @State private var text = ""
     @State private var saved = ""
+    @State private var isReplaced = false
 
     private var current: String { settings.sendAs.first { $0.sendAsEmail == email }?.signature ?? "" }
     private var isStyled: Bool { current.range(of: #"<(img|table|a|b|strong|span|font)\b"#, options: [.regularExpression, .caseInsensitive]) != nil }
@@ -111,18 +112,18 @@ private struct SignatureSettings: View {
         Form {
             Section {
                 if settings.sendAs.count > 1 { Picker("Adresse", selection: $email) { ForEach(settings.sendAs, id: \.sendAsEmail) { Text($0.sendAsEmail).tag($0.sendAsEmail) } } }
-                TextEditor(text: $text).font(.body).frame(minHeight: 110).accessibilityLabel("Signature")
-                if isStyled { Text("Ta signature actuelle contient une mise en forme. L'enregistrer ici la remplace par du texte simple.").font(.callout).foregroundStyle(.secondary) }
+                TextEditor(text: $text).longText(110).accessibilityLabel("Signature")
+                if isStyled && !isReplaced { Text("Ta signature actuelle contient une mise en forme. L'enregistrer ici la remplace par du texte simple.").font(.callout).foregroundStyle(.secondary) }
                 SaveRow(disabled: text == saved, done: "Signature enregistrée dans Gmail") {
                     try await box.saveSignature(email, escapeHtml(text.trimmingCharacters(in: .whitespacesAndNewlines)).replacingOccurrences(of: "\n", with: "<br>"))
-                    saved = text
+                    (saved, isReplaced) = (text, true)
                 }
             }
             Section { Toggle(isOn: $preferences.signReplies) { Text("Signer aussi les réponses"); Text("Un nouveau sujet est toujours signé. Dans une discussion, la signature alourdit chaque bulle.") } }
         }
         .formStyle(.grouped)
         .onAppear { email = (settings.sendAs.first { $0.isDefault == true } ?? settings.sendAs.first)?.sendAsEmail ?? "" }
-        .onChange(of: email) { saved = Reader.plainSignature(current); text = saved }
+        .onChange(of: email) { saved = Reader.plainSignature(current); text = saved; isReplaced = false }
     }
 }
 
@@ -153,13 +154,13 @@ private struct VacationSettings: View {
         Form {
             Section {
                 Toggle(isOn: $vacation.enableAutoReply) { Text("Répondre automatiquement"); Text("Gmail répond une fois par personne, tous les 4 jours au plus.") }
-                HStack { Toggle("Premier jour", isOn: $hasStart); Spacer(); DatePicker("", selection: $start, displayedComponents: .date).labelsHidden().disabled(!hasStart) }
-                HStack { Toggle("Dernier jour", isOn: $hasEnd); Spacer(); DatePicker("", selection: $end, displayedComponents: .date).labelsHidden().disabled(!hasEnd) }
+                HStack { Toggle("Premier jour", isOn: $hasStart); Spacer(); DatePicker("Premier jour", selection: $start, displayedComponents: .date).labelsHidden().disabled(!hasStart) }
+                HStack { Toggle("Dernier jour", isOn: $hasEnd); Spacer(); DatePicker("Dernier jour", selection: $end, displayedComponents: .date).labelsHidden().disabled(!hasEnd) }
                 if isWrong { Text("Le dernier jour doit suivre le premier.").font(.callout).foregroundStyle(Theme.destructive) }
             }
-            Section {
-                TextField("Objet", text: $vacation.responseSubject)
-                TextEditor(text: $vacation.responseBodyPlainText).font(.body).frame(minHeight: 80).accessibilityLabel("Message d'absence")
+            Section("Message envoyé") {
+                TextField("Objet", text: $vacation.responseSubject, prompt: Text("Absence jusqu'à lundi"))
+                TextEditor(text: $vacation.responseBodyPlainText).longText(90).accessibilityLabel("Message d'absence")
                 Toggle("Répondre seulement à mes contacts", isOn: $vacation.restrictToContacts)
                 SaveRow(disabled: isWrong || (vacation.enableAutoReply && (vacation.responseBodyPlainText + vacation.responseSubject).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty), done: vacation.enableAutoReply ? "Réponse d'absence activée" : "Réponse d'absence désactivée") {
                     let day = day
@@ -205,9 +206,9 @@ private struct FilterSettings: View {
 
     var body: some View {
         Form {
-            Section {
-                if creating { form } else { Button("Nouveau filtre", systemImage: "plus") { creating = true } }
-            } footer: { Text("Un filtre range les nouveaux messages dès leur arrivée, même quand Pli est fermé.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
+            if creating { form } else {
+                Section { Button("Nouveau filtre", systemImage: "plus") { creating = true } } footer: { note }
+            }
             if let error { Text(error).foregroundStyle(Theme.destructive) }
             if !rules.isEmpty {
                 Section("Tes filtres") {
@@ -216,7 +217,7 @@ private struct FilterSettings: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) { Text(text.when.prefix(1).uppercased() + text.when.dropFirst()); Label(text.then, systemImage: "arrow.right").font(.callout).foregroundStyle(.secondary) }
                             Spacer()
-                            Button("Supprimer", systemImage: "trash") { deleting = rule }.labelStyle(.iconOnly).buttonStyle(.borderless).accessibilityLabel("Supprimer le filtre \(text.when)")
+                            Button("Supprimer", systemImage: "trash") { deleting = rule }.rowIcon().accessibilityLabel("Supprimer le filtre \(text.when)")
                         }
                     }
                 }
@@ -229,13 +230,25 @@ private struct FilterSettings: View {
         } message: { Text("Les prochains messages (\(describe($0).when)) ne seront plus rangés tout seuls. Ceux déjà rangés ne bougent pas.") }
     }
 
+    private var note: some View {
+        Text("Un filtre range les nouveaux messages dès leur arrivée, même quand Pli est fermé.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     @ViewBuilder private var form: some View {
-        TextField("De", text: $from, prompt: Text("nom@exemple.fr"))
-        TextField("Objet", text: $subject, prompt: Text("facture"))
-        TextField("Contient les mots", text: $words, prompt: Text("livraison"))
-        Toggle("Avec une pièce jointe", isOn: $hasFile)
-        ForEach(FilterStep.all) { step in Toggle(step.title, isOn: Binding { steps.contains(step) } set: { if $0 { steps.insert(step) } else { steps.remove(step) } }).toggleStyle(.checkbox) }
-        Picker("Ajouter un libellé", selection: $label) { Text("Aucun").tag(""); ForEach(box.labels.filter(\.isUser)) { Text($0.name).tag($0.id) } }
+        Section("Quand un message arrive") {
+            TextField("De", text: $from, prompt: Text("nom@exemple.fr"))
+            TextField("Objet", text: $subject, prompt: Text("facture"))
+            TextField("Contient les mots", text: $words, prompt: Text("livraison"))
+            Toggle("Avec une pièce jointe", isOn: $hasFile).toggleStyle(.checkbox)
+        }
+        Section {
+            ForEach(FilterStep.all) { step in Toggle(step.title, isOn: Binding { steps.contains(step) } set: { if $0 { steps.insert(step) } else { steps.remove(step) } }).toggleStyle(.checkbox) }
+            Picker("Ajouter un libellé", selection: $label) { Text("Aucun").tag(""); ForEach(box.labels.filter(\.isUser)) { Text($0.name).tag($0.id) } }
+            actions
+        } header: { Text("Faire ceci") } footer: { note }
+    }
+
+    private var actions: some View {
         HStack {
             SaveRow(title: "Créer le filtre", disabled: !isReady, done: "") {
                 let (add, remove) = (steps.compactMap(\.add) + (label.isEmpty ? [] : [label]), steps.compactMap(\.remove))
@@ -275,8 +288,8 @@ private struct LabelSettings: View {
                                 LabelDot(label: label, size: 11)
                                 Text(label.name)
                                 Spacer()
-                                Button("Modifier", systemImage: "pencil") { editing = label.id }.labelStyle(.iconOnly).buttonStyle(.borderless).accessibilityLabel("Modifier \(label.name)")
-                                Button("Supprimer", systemImage: "trash") { deleting = label }.labelStyle(.iconOnly).buttonStyle(.borderless).accessibilityLabel("Supprimer \(label.name)")
+                                Button("Modifier", systemImage: "pencil") { editing = label.id }.rowIcon().accessibilityLabel("Modifier \(label.name)")
+                                Button("Supprimer", systemImage: "trash") { deleting = label }.rowIcon().accessibilityLabel("Supprimer \(label.name)")
                             }
                         }
                     }
@@ -348,4 +361,20 @@ private struct AccountSettings: View {
         .confirmationDialog("Se déconnecter de Gmail ?", isPresented: $asks) { Button("Se déconnecter", role: .destructive, action: leave) } message: { Text("L'accès et la copie locale des messages sont effacés de ce Mac. Rien n'est supprimé dans Gmail.") }
     }
     private func leave() { Task { await app.session.signOut() } }
+}
+
+private extension TextEditor {
+    func longText(_ height: CGFloat) -> some View {
+        font(.body).scrollContentBackground(.hidden).frame(minHeight: height).padding(.vertical, 7).padding(.leading, 4)
+            .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 7))
+            .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.separator) }
+    }
+}
+
+private extension Button {
+    /// Petite icône en bout de ligne, avec une vraie surface pour la viser.
+    func rowIcon() -> some View { labelStyle(BigIcon()).buttonStyle(.borderless) }
+}
+private struct BigIcon: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.icon.frame(width: 24, height: 24).contentShape(.rect) }
 }
