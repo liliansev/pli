@@ -10,7 +10,7 @@ case $1 in
   lance) shift
     "$0" stop; rm -f "$dir/in" "$dir/out" "$dir/fin"; mkfifo "$dir/in"; : > "$dir/out"
     # Un écrivain garde le tuyau ouvert tant que l'app tourne.
-    (exec 3<>"$dir/in"; while [ ! -f "$dir/fin" ]; do sleep 1; done) >/dev/null 2>&1 &
+    (exec 3<>"$dir/in"; while [ ! -f "$dir/fin" ]; do sleep 1; done) >/dev/null 2>&1 & echo $! > "$dir/tuyau"
     open -g -n -a "$PWD/build/debug/Pli.app" --stdin "$dir/in" --stdout "$dir/out" --stderr "$dir/err" --args -pilote YES "$@"
     sleep 2; pgrep -f "$PWD/build/debug/Pli.app/Contents/MacOS/Pli" > "$dir/pid"; echo "lancé $(cat "$dir/pid")" ;;
   dis) shift
@@ -40,5 +40,5 @@ for i in images: sheet.paste(i, (x, 0)); x += i.width + 12
 sheet.save(sys.argv[1])
 P
     ;;
-  stop) touch "$dir/fin"; [ -s "$dir/pid" ] && kill "$(cat "$dir/pid")" 2>/dev/null; rm -f "$dir/pid"; true ;;
+  stop) touch "$dir/fin"; [ -s "$dir/tuyau" ] && kill "$(cat "$dir/tuyau")" 2>/dev/null; rm -f "$dir/tuyau"; [ -s "$dir/pid" ] && kill "$(cat "$dir/pid")" 2>/dev/null; rm -f "$dir/pid"; true ;;
 esac
