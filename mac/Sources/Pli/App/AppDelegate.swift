@@ -76,6 +76,12 @@ import UserNotifications
 
     /* --- Vie de l'app --- */
 
+    /// La fenêtre se rouvre à la taille et à la place où on l'a laissée.
+    func applicationWillTerminate(_ notification: Notification) {
+        // « main » : le nom sous lequel SwiftUI relit la fenêtre principale à l'ouverture.
+        NSApp.windows.first { $0.identifier?.rawValue == "main" }?.saveFrame(usingName: "main")
+    }
+
     // Fenêtre fermée, Pli continue de relever le courrier.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

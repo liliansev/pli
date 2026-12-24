@@ -10,6 +10,7 @@ private struct Live<Content: View>: View {
 struct PliCommands: Commands {
     var app: AppModel
     @AppStorage("textSize") private var textSize = 14.0
+    @AppStorage("showsSidebar") private var showsSidebar = true
 
     private var box: Mailbox? { app.box }
     /// Une fenêtre d'écriture ou de lecture devant : les actions de tri ne la concernent pas.
@@ -41,6 +42,8 @@ struct PliCommands: Commands {
             Button("Agrandir le texte") { textSize = min(textSize + 1, 22) }.keyboardShortcut("+")
             Button("Réduire le texte") { textSize = max(textSize - 1, 11) }.keyboardShortcut("-")
             Button("Taille normale") { textSize = 14 }.keyboardShortcut("0")
+            Divider()
+            Button(showsSidebar ? "Masquer la barre latérale" : "Afficher la barre latérale") { showsSidebar.toggle() }.keyboardShortcut("s", modifiers: [.command, .control]).disabled(box == nil)
             Divider()
         } }
         CommandMenu("Discussion") { Live {

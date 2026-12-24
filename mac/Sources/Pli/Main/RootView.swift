@@ -40,18 +40,19 @@ struct RootView: View {
 struct MailboxView: View {
     @Environment(AppModel.self) private var app
     @Bindable var box: Mailbox
-    @SceneStorage("columns") private var columns = "all"
+    @AppStorage("showsSidebar") private var showsSidebar = true
+    @State private var columns = UserDefaults.standard.object(forKey: "showsSidebar") as? Bool == false ? NavigationSplitViewVisibility.doubleColumn : .all
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        NavigationSplitView(columnVisibility: Binding { columns == "all" ? .all : .doubleColumn } set: { columns = $0 == .all || $0 == .automatic ? "all" : "two" }) {
+        NavigationSplitView(columnVisibility: $columns) {
             Sidebar(box: box)
                 .toolbar(removing: .sidebarToggle)
-                .toolbar { ToolbarItem { sidebarButton.buttonStyle(.plain).foregroundStyle(Theme.Side.of(scheme).text) } }
+                .toolbar { if showsSidebar { ToolbarItem { sidebarButton.buttonStyle(.plain).foregroundStyle(Theme.Side.of(scheme).text) } } }
                 .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 300)
         } content: {
             ConversationList(box: box)
-                .toolbar { if columns != "all" { ToolbarItem(placement: .navigation) { sidebarButton } } }
+                .toolbar { if !showsSidebar { ToolbarItem(placement: .navigation) { sidebarButton } } }
                 .navigationSplitViewColumnWidth(min: 270, ideal: 330, max: 460)
         } detail: {
             GeometryReader { area in
@@ -68,13 +69,14 @@ struct MailboxView: View {
             }.frame(minWidth: 320)
         }
         .toolbarBackground(.hidden, for: .windowToolbar)
+        .onChange(of: showsSidebar) { columns = showsSidebar ? .all : .doubleColumn }
+        .onChange(of: columns) { showsSidebar = columns != .doubleColumn }
         .overlay(alignment: .bottom) { NoticeBar(box: box) }
     }
 
     private var sidebarButton: some View {
-        let shown = columns == "all"
-        return Button { withAnimation { columns = shown ? "two" : "all" } } label: { Image(systemName: "sidebar.left") }
-            .help(shown ? "Masquer la barre latérale" : "Afficher la barre latérale").accessibilityLabel(shown ? "Masquer la barre latérale" : "Afficher la barre latérale")
+        let title = showsSidebar ? "Masquer la barre latérale" : "Afficher la barre latérale"
+        return Button { showsSidebar.toggle() } label: { Image(systemName: "sidebar.left") }.help("\(title) (⌃⌘S)").accessibilityLabel(title)
     }
 
     @ViewBuilder private var detail: some View {

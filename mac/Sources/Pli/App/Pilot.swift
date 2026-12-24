@@ -55,6 +55,9 @@ import PliKit
         case "reglage":
             let pair = rest.split(separator: " ", maxSplits: 1).map(String.init)
             UserDefaults.standard.set(Double(pair[1]).map { $0 as Any } ?? pair[1], forKey: pair[0]); return "ok"
+        case "reglages":
+            let own = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
+            return (own.map { "\($0.key) = \($0.value)" }.filter { rest.isEmpty || $0.localizedCaseInsensitiveContains(rest) }.sorted() + windows.map { "fenêtre \($0.title) : identifiant \($0.identifier?.rawValue ?? "aucun")" }).joined(separator: "\n")
         case "clic", "clicdroit", "double": return await click(numbers, right: parts[0] == "clicdroit", choice: rest.components(separatedBy: " > ").dropFirst().first, count: parts[0] == "double" ? 2 : 1)
         case "survol": send(.mouseMoved, at: point(numbers)); return "ok"
         case "defile":
@@ -178,7 +181,9 @@ import PliKit
             guard let menu_ = menu, let position = menu_.items.firstIndex(where: { $0.title == name }) else { return "introuvable : \(name)" }
             if index == names.count - 1 {
                 guard menu_.items[position].isEnabled else { return "grisé" }
-                menu_.performActionForItem(at: position)
+                // Hors de la file principale, comme un vrai clic : quitter attend des tâches qui en ont besoin.
+                nonisolated(unsafe) let chosen = menu_
+                RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { chosen.performActionForItem(at: position) } }
                 return "ok"
             }
             menu = menu_.items[position].submenu
