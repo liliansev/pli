@@ -16,6 +16,8 @@ import SwiftUI
     @ObservationIgnored private weak var scroller: NSScrollView?
     @ObservationIgnored private var marks: [String: Weak] = [:]
     @ObservationIgnored private var settling = false
+    /// Défilements animés en cours : leurs étapes ne viennent pas de la personne.
+    @ObservationIgnored private var glides = 0
     @ObservationIgnored private var last = CGSize.zero
     private struct Weak { weak var view: NSView? }
 
@@ -41,7 +43,7 @@ import SwiftUI
     @objc private func resized() { settle() }
     @objc private func moved() {
         // Rien n'a changé de taille : c'est la personne qui défile, c'est elle qui décide.
-        if !settling, sizes == last { pin = room - y < 60 ? .bottom : .free }
+        if !settling, glides == 0, sizes == last { pin = room - y < 60 ? .bottom : .free }
         let away = room - y > 400
         if away != isAway { isAway = away }
     }
@@ -75,11 +77,11 @@ import SwiftUI
     private func glide(to goal: CGFloat) {
         guard let scroller else { return }
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return settle() }
-        settling = true
+        glides += 1
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.28
             scroller.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: min(max(0, goal), room)))
-        } completionHandler: { MainActor.assumeIsolated { self.settling = false; self.settle() } }
+        } completionHandler: { MainActor.assumeIsolated { self.glides -= 1; self.settle() } }
     }
     func toBottom() { pin = .bottom; glide(to: room) }
     func show(_ id: String) {

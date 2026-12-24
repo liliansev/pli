@@ -6,9 +6,11 @@ import SwiftUI
 struct BubbleText: NSViewRepresentable {
     var text: NSAttributedString
     var entries: [[Entry]] = []
+    var react: ((String) -> Void)?
 
     final class Field: NSTextView {
         var entries: () -> [[Entry]] = { [] }
+        var react: ((String) -> Void)?
         private var measured: [CGFloat: CGSize] = [:]
 
         convenience init() {
@@ -50,6 +52,7 @@ struct BubbleText: NSViewRepresentable {
                 menu.addItem(withTitle: "Copier la sélection", action: #selector(copy(_:)), keyEquivalent: "").target = self
                 menu.addItem(.separator())
             }
+            if let react { menu.addItem(.reactions(react)); menu.addItem(.separator()) }
             EntryItem.items(entries()).forEach(menu.addItem)
             return menu.items.isEmpty ? super.menu(for: event) : menu
         }
@@ -65,6 +68,7 @@ struct BubbleText: NSViewRepresentable {
     func updateNSView(_ field: Field, context: Context) {
         field.set(text)
         field.entries = { entries }
+        field.react = react
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: Field, context: Context) -> CGSize? {
         nsView.set(text)

@@ -44,6 +44,31 @@ struct EntryList: View {
     }
 }
 
+let reactionEmojis = ["👍", "❤️", "😂", "😮", "🙏", "🎉"]
+
+extension NSMenuItem {
+    /// « Réagir », et sa petite palette d'emojis.
+    @MainActor static func reactions(_ react: @escaping (String) -> Void) -> NSMenuItem {
+        let item = NSMenuItem(title: "Réagir", action: nil, keyEquivalent: "")
+        item.image = NSImage(systemSymbolName: "face.smiling", accessibilityDescription: nil)
+        let menu = NSMenu()
+        menu.presentationStyle = .palette
+        for emoji in reactionEmojis {
+            let choice = EntryItem(Entry(emoji, "") { react(emoji) })
+            choice.image = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { area in
+                let text = NSAttributedString(string: emoji, attributes: [.font: NSFont.systemFont(ofSize: 15)])
+                let size = text.size()
+                text.draw(at: NSPoint(x: area.midX - size.width / 2, y: area.midY - size.height / 2))
+                return true
+            }
+            choice.setAccessibilityLabel("Réagir avec \(emoji)")
+            menu.addItem(choice)
+        }
+        item.submenu = menu
+        return item
+    }
+}
+
 /// Bouton rond et discret, avec sa bulle d'aide.
 struct IconButton: View {
     var title: String

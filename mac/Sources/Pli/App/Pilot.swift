@@ -58,7 +58,7 @@ import PliKit
         case "reglages":
             let own = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
             return (own.map { "\($0.key) = \($0.value)" }.filter { rest.isEmpty || $0.localizedCaseInsensitiveContains(rest) }.sorted() + windows.map { "fenêtre \($0.title) : identifiant \($0.identifier?.rawValue ?? "aucun")" }).joined(separator: "\n")
-        case "clic", "clicdroit", "double": return await click(numbers, right: parts[0] == "clicdroit", choice: rest.components(separatedBy: " > ").dropFirst().first, count: parts[0] == "double" ? 2 : 1)
+        case "clic", "clicdroit", "double": return await click(numbers, right: parts[0] == "clicdroit", choice: Array(rest.components(separatedBy: " > ").dropFirst()), count: parts[0] == "double" ? 2 : 1)
         case "survol": send(.mouseMoved, at: point(numbers)); return "ok"
         case "defile":
             guard let window, numbers.count == 3, let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(numbers[2]), wheel2: 0, wheel3: 0) else { return "?" }
@@ -127,14 +127,15 @@ import PliKit
         if type == .leftMouseUp { NSApp.postEvent(event, atStart: false) } else { window.sendEvent(event) }
         return true
     }
-    private func click(_ numbers: [Double], right: Bool, choice: String? = nil, count: Int) async -> String {
+    private func click(_ numbers: [Double], right: Bool, choice: [String], count: Int) async -> String {
         let spot = point(numbers)
         if right {
             guard let view = window?.contentView?.superview?.hitTest(spot), let event = NSEvent.mouseEvent(with: .rightMouseDown, location: spot, modifierFlags: [], timestamp: 0, windowNumber: window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return "rien ici" }
             var place: NSView? = view
-            while let here = place { if let menu = here.menu(for: event) {
-                guard let choice else { return describe(menu) }
-                guard let at = menu.items.firstIndex(where: { $0.title == choice }) else { return "introuvable : \(choice)" }
+            while let here = place { if var menu = here.menu(for: event) {
+                for step in choice.dropLast() { if let next = menu.items.first(where: { $0.title == step })?.submenu { menu = next } }
+                guard let last = choice.last else { return describe(menu) }
+                guard let at = menu.items.firstIndex(where: { $0.title == last }) else { return "introuvable : \(last)" }
                 menu.performActionForItem(at: at)
                 return "ok"
             }; place = here.superview }

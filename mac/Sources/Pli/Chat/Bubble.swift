@@ -39,8 +39,6 @@ struct BubbleShape: Shape {
     }
 }
 
-private let emojis = ["👍", "❤️", "😂", "😮", "🙏", "🎉"]
-
 struct Bubble: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
@@ -105,7 +103,10 @@ struct Bubble: View {
         .brightness(isFlashing ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isFlashing)
         .contextMenu { if let message = item.message { reactMenu(message); EntryList(groups: entries(message)) } }
         .accessibilityElement(children: .contain).accessibilityLabel("\(fromMe ? "Toi" : displayName(item.meta.from)), \(Dates.full(item.meta.date))")
-        .accessibilityActions { if let message = item.message { ForEach(entries(message).joined().map { $0 }) { entry in Button(entry.title, action: entry.run) } } }
+        .accessibilityActions { if let message = item.message {
+            ForEach(entries(message).joined().map { $0 }) { entry in Button(entry.title, action: entry.run) }
+            if canReact(message) { ForEach(reactionEmojis, id: \.self) { emoji in Button("Réagir avec \(emoji)") { box.react(message, emoji) } } }
+        } }
     }
 
     private func quote(_ quoted: MessageMeta) -> some View {
@@ -127,7 +128,7 @@ struct Bubble: View {
         case .text(let text):
             if let bare { Text(bare).font(.system(size: 44)).padding(.horizontal, 4) }
             else if !text.plain.isEmpty {
-                BubbleText(text: BubbleText.render(text.segments, size: size, color: fromMe ? Theme.Ink.mine : Theme.Ink.bubble, link: fromMe ? nil : Theme.Ink.link), entries: entries(message))
+                BubbleText(text: BubbleText.render(text.segments, size: size, color: fromMe ? Theme.Ink.mine : Theme.Ink.bubble, link: fromMe ? nil : Theme.Ink.link), entries: entries(message), react: canReact(message) ? { box.react(message, $0) } : nil)
                     .padding(.horizontal, 12).padding(.top, 8)
             } else if message.attachments.isEmpty, !text.forwarded { Text("Message sans texte").font(.pli(size)).italic().opacity(0.75).padding(.horizontal, 12).padding(.top, 8) }
             if text.forwarded {
@@ -180,9 +181,11 @@ struct Bubble: View {
             .accessibilityHidden(true)
     }
 
+    private func canReact(_ message: Message) -> Bool { Replying.canReact(message) && !trashed }
+
     @ViewBuilder private func reactMenu(_ message: Message) -> some View {
-        if Replying.canReact(message), !trashed {
-            ControlGroup { ForEach(emojis, id: \.self) { emoji in Button(emoji) { box.react(message, emoji) }.accessibilityLabel("Réagir avec \(emoji)") } }.controlGroupStyle(.palette)
+        if canReact(message) {
+            ControlGroup { ForEach(reactionEmojis, id: \.self) { emoji in Button(emoji) { box.react(message, emoji) }.accessibilityLabel("Réagir avec \(emoji)") } }.controlGroupStyle(.palette)
             Divider()
         }
     }
