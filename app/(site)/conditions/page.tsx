@@ -1,9 +1,10 @@
 import type { Metadata } from "next"
+import Link from "next/link"
 import { Letter } from "@/components/site/letter"
 import { OFFERS } from "@/lib/offers"
 import { CONTACT_LABEL, CONTACT_URL, PUBLISHER, REPO_URL, SITE_NAME } from "@/lib/site"
 
-export const metadata: Metadata = { title: `Conditions · ${SITE_NAME}`, description: "Les règles d'utilisation de Pli." }
+export const metadata: Metadata = { title: `Conditions · ${SITE_NAME}`, description: "Les règles d'utilisation de Pli, dans le navigateur et sur Mac : suppressions, tarifs, licence et garanties.", alternates: { canonical: "/conditions" } }
 
 export default function Terms() {
   return (
@@ -25,7 +26,10 @@ export default function Terms() {
       <ul>
         {OFFERS.map((o) => <li key={o.id}><strong>{o.name}</strong> : {o.price} {o.unit}. {o.note}.{o.status ? ` ${o.status}` : ""}</li>)}
       </ul>
-      <p>Rien n&apos;est facturé tant que l&apos;offre hébergée n&apos;est pas ouverte. Ses conditions de vente seront présentées avant tout paiement.</p>
+      <p>Le détail est sur <Link href="/tarifs">la page Tarifs</Link>. Rien n&apos;est facturé tant que l&apos;offre hébergée n&apos;est pas ouverte. Ses conditions de vente seront présentées avant tout paiement.</p>
+
+      <h2>L&apos;app Mac</h2>
+      <p>C&apos;est une première version, proposée sous forme de code à assembler soi-même. Elle n&apos;a pas encore été essayée avec un vrai compte Gmail et peut contenir des erreurs. Elle n&apos;est pas vendue, et les règles de cette page s&apos;y appliquent aussi.</p>
 
       <h2>Licence</h2>
       <p>Le code est distribué sous <a href={REPO_URL}>licence AGPL-3.0</a>. Tu peux l&apos;utiliser, le modifier et le partager. Si tu proposes une version modifiée en ligne, tu dois en publier le code.</p>

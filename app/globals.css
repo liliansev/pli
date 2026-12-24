@@ -288,6 +288,23 @@
     linear-gradient(#000 0 0) no-repeat 50% / calc(100% - 3 * var(--r)) calc(100% - 3 * var(--r));
 }
 
+/* Trous entre deux timbres d'une même planche : au-dessus quand ils s'empilent, à gauche côte à côte. */
+@utility perforated {
+  &:not(:first-child)::before {
+    content: "";
+    position: absolute;
+    inset: -4px 0 auto;
+    height: 8px;
+    background: radial-gradient(circle, var(--chat) 2.75px, #0000 3.25px) 0 0 / 12px 8px round;
+    @variant lg {
+      inset: 0 auto 0 -4px;
+      width: 8px;
+      height: auto;
+      background-size: 8px 12px;
+    }
+  }
+}
+
 /* Le pli : chaque e-mail devient sa bulle. Seuls ces éléments bougent, la page reste en place. */
 :root:active-view-transition-type(pli) { view-transition-name: none; }
 ::view-transition-group(.courrier) {

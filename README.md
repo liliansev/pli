@@ -21,7 +21,7 @@ pnpm dev
 
 Sans Git, télécharge le [dossier en ZIP](https://github.com/liliansev/pli/archive/refs/heads/main.zip), décompresse-le, puis lance `pnpm install` et `pnpm dev` depuis ce dossier.
 
-Ouvre http://localhost:3000 et clique sur « Essayer la démo ». Tu arrives dans la boîte d'une personne inventée. Tout y marche, et rien ne part sur Internet.
+Ouvre http://localhost:3000 et clique sur « Essayer la démo ». Tu arrives dans la boîte d'une personne inventée. Tout y marche, mais aucun e-mail n'est vraiment envoyé.
 
 ## Connecter ton Gmail
 
@@ -33,6 +33,14 @@ Il faut créer ta propre clé chez Google. C'est gratuit et ça prend une dizain
 - **Trier** : archives, favoris, libellés et sous-libellés, lu et non lu, spam, corbeille, sélection multiple. Au pouce ou au clavier (`?` affiche les raccourcis).
 - **Retrouver** : la recherche de Gmail, avec le passage trouvé surligné et la discussion ouverte au bon message.
 - **Régler** : signature, réponse d'absence, filtres, regroupement par personne ou par sujet, blocage des images distantes, clair et sombre.
+
+## L'app Mac
+
+Une première version pour macOS 14 et plus récent, écrite en Swift, avance dans [son propre dossier](https://github.com/liliansev/pli/tree/claude/mac/mac). Elle parle directement à Gmail, sans serveur. Elle marche avec la boîte de démonstration, mais n'a pas encore été essayée avec un vrai compte Gmail, et il n'y a pas de téléchargement pour l'instant.
+
+![L'app Mac de Pli, moitié en clair, moitié en sombre](public/apercu-mac.webp)
+
+## Limites
 
 Pli ne propose ni la mise en attente ni l'envoi programmé : Google ne les ouvre pas aux autres applications. Il gère une boîte à la fois.
 
@@ -46,7 +54,7 @@ Next.js 15, TypeScript, Tailwind CSS 4, shadcn/ui, Better Auth et TanStack Query
 
 | Dossier | Contenu |
 | --- | --- |
-| `app/(site)` | Page d'accueil, confidentialité, conditions |
+| `app/(site)` | Page d'accueil, tarifs, confidentialité, conditions |
 | `app/app` | La messagerie |
 | `app/api` | Le passage vers l'API Gmail |
 | `components/mail` | Les écrans de la messagerie |

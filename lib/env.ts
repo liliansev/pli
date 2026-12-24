@@ -18,3 +18,6 @@ export const env = envSchema.parse({
 
 /** Sans ces trois clés, seule la démo est disponible. */
 export const googleReady = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.BETTER_AUTH_SECRET)
+
+/** Adresse publique du site, pour les liens de partage, le plan du site et robots.txt. */
+export const siteUrl = env.BETTER_AUTH_URL ?? "http://localhost:3000"

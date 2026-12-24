@@ -385,6 +385,11 @@ Encre de colonne, coins de 14 px, action en jaune à droite. Sur ordinateur, ell
 ### Site public
 La page d'accueil est une conversation : les questions sont des bulles jaunes, les réponses occupent la page. Elle reste en clair, même quand la messagerie est en sombre. Fonds pleins : jaune postal pour l'ouverture et la fin, encre de colonne pour les données, bleu de doublure ailleurs, toujours avec leur motif. Les prix sont imprimés sur des timbres dentelés (`stamp`). Textes à 1.0625rem, prix à 2.75rem.
 
+- **Tarifs** (`OfferSheet`) : une seule planche de trois timbres, séparée par ses perforations (`perforated`), jamais trois cartes. Côte à côte, les lignes s'alignent par `subgrid`. L'accueil en montre le résumé, `/tarifs` la comparaison.
+- **Captures** : toujours la boîte de démonstration, et la légende le dit. L'app Mac est coupée en biais, moitié claire, moitié sombre, comme un rabat. Au téléphone, elle est recadrée sur la discussion.
+- **Questions courtes** (`Answers`) : tout est lisible sans clic, bulle jaune puis bulle blanche.
+- **Pas encore prêt** : bord en pointillés, sans remplissage, pour distinguer ce qui arrive de ce qui existe.
+
 ### Mouvement
 Des mouvements courts qui expliquent un déplacement : 100 ms pour menus et fenêtres, 150 à 200 ms pour les apparitions, 220 ms avec `cubic-bezier(0.22, 1, 0.36, 1)` pour le retour d'un glissement. La discussion entre par la droite au téléphone. Avec « réduire les animations », tout devient immédiat.
 
