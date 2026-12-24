@@ -198,17 +198,15 @@
   input, textarea { font-size: 1rem !important; }
 }
 
-/*
- * Radix pose le menu de l'appui long à côté du doigt, sans le ramener dans l'écran quand aucun des deux côtés
- * n'a la place : au milieu d'un téléphone, il sortait par la gauche. On le décale de ce qui lui manque.
- */
+/* Encoches et barre d'accueil, lisibles depuis le code (components/ui/context-menu.tsx). */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
 @media (pointer: coarse) {
-  [data-slot="context-menu-content"] {
-    --manque: max(0px, 18.5rem - var(--radix-context-menu-content-available-width, 100vw));
-    width: 18rem;
-    &[data-side="left"] { translate: var(--manque); }
-    &[data-side="right"] { translate: calc(-1 * var(--manque)); }
-  }
+  [data-slot="context-menu-content"] { width: 18rem; }
 }
 
 /* Même règle pour les anneaux de shadcn : jamais au doigt. */

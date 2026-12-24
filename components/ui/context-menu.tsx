@@ -13,12 +13,18 @@ function ContextMenu({
 
 function ContextMenuTrigger({
   className,
+  onTouchEnd,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Trigger>) {
   return (
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
       className={cn("select-none", className)}
+      // Le doigt qui vient d'ouvrir le menu se lève : sans ceci, le navigateur clique sur l'action arrivée dessous.
+      onTouchEnd={(event) => {
+        onTouchEnd?.(event)
+        if (event.currentTarget.dataset.state === "open") event.preventDefault()
+      }}
       {...props}
     />
   )
@@ -57,11 +63,16 @@ function ContextMenuRadioGroup({
   )
 }
 
-/** Radix ouvre toujours à droite du doigt : sur un écran étroit, on ramène le menu dans le cadre. */
+/** Radix pose le menu contre le doigt, même s'il déborde. On le ramène dans l'écran, hors encoche et barre d'accueil. */
 function keepInside(menu: HTMLElement) {
-  const left = menu.parentElement?.getBoundingClientRect().left ?? 0
-  const over = left + menu.offsetWidth + 8 - document.documentElement.clientWidth
-  if (over > 0) menu.style.translate = `${-Math.min(over, left - 8)}px 0`
+  const root = getComputedStyle(document.documentElement)
+  const [top, right, bottom, left] = ["top", "right", "bottom", "left"].map((side) => (parseFloat(root.getPropertyValue(`--safe-${side}`)) || 0) + 8)
+  const { clientWidth, clientHeight } = document.documentElement
+  const box = menu.parentElement?.getBoundingClientRect()
+  if (!box) return
+  const x = Math.max(left, Math.min(box.left, clientWidth - right - menu.offsetWidth)) - box.left
+  const y = Math.max(top, Math.min(box.top, clientHeight - bottom - menu.offsetHeight)) - box.top
+  menu.style.translate = `${x}px ${y}px`
 }
 
 function ContextMenuContent({
@@ -75,7 +86,7 @@ function ContextMenuContent({
       <ContextMenuPrimitive.Content
         data-slot="context-menu-content"
         onAnimationStart={(event) => event.target === event.currentTarget && keepInside(event.currentTarget)}
-        className={cn("z-50 max-h-(--radix-context-menu-content-available-height) min-w-56 origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className )}
+        className={cn("z-50 max-h-[min(var(--radix-context-menu-content-available-height),calc(100dvh-var(--safe-top)-var(--safe-bottom)-1rem))] min-w-56 origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className )}
         {...props}
       />
     </ContextMenuPrimitive.Portal>

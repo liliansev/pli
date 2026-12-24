@@ -53,6 +53,8 @@ export function useSwipe<E extends HTMLElement>({ threshold = 84, left, right }:
       onPointerMove(event: React.PointerEvent) {
         const from = start.current
         if (!from || from.id !== event.pointerId) return
+        // Le menu de l'appui long est ouvert : le doigt ne glisse plus rien dessous.
+        if (event.currentTarget.getAttribute("data-state") === "open") return void (start.current = null)
         const x = event.clientX - from.x
         const y = event.clientY - from.y
         if (!from.locked) {
