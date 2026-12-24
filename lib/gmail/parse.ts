@@ -58,10 +58,13 @@ const QUOTE_HEADER = /\s+(?:Le|On)\s.{0,24}\d{1,2}.{0,16}\d{4}.{0,140}?(?:a écr
 /** Gmail coupe l'aperçu vers 200 caractères, parfois au milieu de l'en-tête de citation. */
 const CUT_QUOTE_HEADER = /\s+(?:Le|On)\s(?:lun|mar|mer|jeu|ven|sam|dim|Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*[.,]*\s[^!?]{0,30}\d{4}(?:\sà|\sat|,)\s\d{1,2}:\d{2}[^!?]*$/u
 
+/** Même chose pour Outlook : « De : … Envoyé : … », sauf dans un message transféré. */
+const OUTLOOK_HEADER = /(?<!-)\s+(?:De|From)\s?:\s.{0,160}?(?:Envoyé|Sent|Date)\s?:.*$/u
+
 /** Aperçu sans l'en-tête « Le … a écrit : » qui précède le message cité. */
 export function cleanSnippet(value: string) {
   const text = decodeEntities(value)
-  const cut = text.replace(QUOTE_HEADER, "")
+  const cut = text.replace(QUOTE_HEADER, "").replace(OUTLOOK_HEADER, "")
   return cut === text && text.length > 150 ? text.replace(CUT_QUOTE_HEADER, "") : cut
 }
 

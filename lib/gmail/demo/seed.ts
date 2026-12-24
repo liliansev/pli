@@ -50,6 +50,12 @@ const list = (host: string) => ({
 const mail = (body: string, ground = "#eef1f4") =>
   `<!doctype html><html><body style="margin:0;background:${ground};font-family:Helvetica,Arial,sans-serif;color:#1c2430"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#fff">${body}</table></td></tr></table></body></html>`
 
+/** Réponse écrite dans Outlook : l'historique suit, sans rien pour le signaler que son en-tête. */
+const outlook = (lines: string[], head: string, history: string[]) => {
+  const write = (text: string[]) => text.map((line) => `<p class="MsoNormal"><span>${line || "&nbsp;"}</span></p>`).join("")
+  return `<html><body><div class="WordSection1">${write(lines)}<div style="border:none;border-top:solid #E1E1E1 1.0pt;padding:3.0pt 0cm 0cm 0cm"><p class="MsoNormal">${head}</p></div>${write(history)}</div></body></html>`
+}
+
 export const LABELS: { id: string; name: string; color?: LabelColor }[] = [
   { id: "Label_1", name: "Clients", color: { backgroundColor: "#4a86e8", textColor: "#ffffff" } },
   { id: "Label_2", name: "Famille", color: { backgroundColor: "#f691b3", textColor: "#000000" } },
@@ -141,6 +147,15 @@ export const THREADS: SeedThread[] = [
     messages: [
       { from: compta, to: [ME], ago: 4 * D, text: "Bonjour,\n\nIl nous manque les justificatifs d'achats du mois dernier pour finaliser votre déclaration. Pouvez-vous nous les transmettre avant le 18 ?\n\nCordialement,\nLe Cabinet Verdier" },
       { from: ME, to: [compta], ago: 3 * D + 20 * H, text: "Bonjour,\n\nLes voici. Bonne journée.", files: [{ name: "justificatifs.pdf", mime: "application/pdf", pdf: "Justificatifs d'achats" }] },
+      {
+        from: compta, to: [ME], ago: 3 * D + 18 * H,
+        text: "Bonjour,\n\nBien reçu, merci. Votre déclaration sera prête mardi.\n\nCordialement,\nLe Cabinet Verdier",
+        html: outlook(
+          ["Bonjour,", "", "Bien reçu, merci. Votre déclaration sera prête mardi.", "", "Cordialement,", "Le Cabinet Verdier"],
+          "<b>De :</b> Camille Roche &lt;camille@atelier-roche.example&gt;<br><b>Envoyé :</b> lundi 09:12<br><b>À :</b> Cabinet Verdier<br><b>Objet :</b> Re: Déclaration de TVA",
+          ["Bonjour,", "", "Les voici. Bonne journée."],
+        ),
+      },
     ],
   },
   {
