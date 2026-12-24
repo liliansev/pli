@@ -54,6 +54,10 @@ struct Bubble: View {
 
     private var fromMe: Bool { box.mine.contains(item.meta.from.email) }
     private var trashed: Bool { box.view == "TRASH" && !box.isSearching }
+    /// À qui d'autre que moi ce message est parti.
+    private var others: [Address] { (item.meta.to + item.meta.cc).filter { !box.mine.contains($0.email) && $0.email != item.meta.from.email } }
+    /// Dans un groupe, un message qui n'est allé qu'à une personne.
+    private var isPrivate: Bool { isGroup && others.count == (fromMe ? 1 : 0) && !item.meta.to.isEmpty && !item.meta.bulk }
     private var starred: Bool { item.meta.has("STARRED") }
 
     var body: some View {
@@ -148,6 +152,7 @@ struct Bubble: View {
                 Button { app.view(message) } label: { Image(systemName: "ellipsis").font(.system(size: 9, weight: .bold)).frame(width: 22, height: 14).background(.primary.opacity(0.1), in: .capsule).contentShape(.capsule) }
                     .buttonStyle(.plain).help("Voir l'e-mail complet").accessibilityLabel("Voir l'e-mail complet")
             }
+            if isPrivate { Label("en privé", systemImage: "lock.fill").labelStyle(.titleAndIcon).font(.pli(10.5, 600)).help(fromMe ? "Seulement à \(others.map(displayName).joined(separator: ", "))" : "Seulement à toi") }
             if starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
             Text(Dates.timeOf(item.meta.date)).font(.pli(10.5)).monospacedDigit().help(Dates.full(item.meta.date))
             if fromMe { Image(systemName: "checkmark").font(.system(size: 8.5, weight: .bold)).accessibilityLabel("Envoyé") }
