@@ -43,7 +43,7 @@ struct LabelDot: View {
 }
 
 /// Un texte avec les mots cherchés mis en évidence.
-func marked(_ text: String, _ words: [String]) -> AttributedString {
+@MainActor func marked(_ text: String, _ words: [String]) -> AttributedString {
     guard !words.isEmpty else { return AttributedString(text) }
     var out = AttributedString()
     for part in Excerpt.mark(text, words) {

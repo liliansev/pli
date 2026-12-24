@@ -34,46 +34,49 @@ extension NSColor {
     }
 }
 
-/// Le jaune postal est réservé à mes messages, au non-lu et à l'envoi. Le bleu nuit porte le reste.
-enum Theme {
+/// Les couleurs du thème choisi. Celle de mes messages est réservée à mes messages, au non-lu et à l'envoi ; l'autre porte le reste.
+@MainActor enum Theme {
+    private static var now: Palette { Look.shared.palette }
+
     enum Ink {
-        static let mine = NSColor.pair(.init(0.26, 0.05, 75), .init(0.98, 0.02, 95))
-        static let bubble = NSColor.pair(.init(0.24, 0.045, 265), .init(0.95, 0.01, 260))
-        static let muted = NSColor.pair(.init(0.49, 0.032, 262), .init(0.73, 0.025, 262))
-        static let link = NSColor.pair(.init(0.42, 0.14, 262), .init(0.83, 0.065, 262))
+        @MainActor static var mine: NSColor { now.mineInk }
+        @MainActor static var bubble: NSColor { now.bubbleInk }
+        @MainActor static var muted: NSColor { now.mutedInk }
+        @MainActor static var link: NSColor { now.linkInk }
     }
     static func color(_ light: OKLCH, _ dark: OKLCH) -> Color { Color(nsColor: .pair(light, dark)) }
 
-    static let background = color(.init(0.995, 0.002, 255), .init(0.21, 0.025, 264))
-    static let foreground = Color(nsColor: Ink.bubble)
-    static let muted = Color(nsColor: Ink.muted)
-    static let fill = color(.init(0.96, 0.01, 260), .init(0.27, 0.026, 264))
-    static let accent = color(.init(0.948, 0.017, 262), .init(0.31, 0.035, 264))
-    static let selection = color(.init(0.915, 0.035, 262), .init(0.33, 0.05, 264))
-    static let secondary = color(.init(0.95, 0.014, 262), .init(0.3, 0.03, 264))
-    static let border = color(.init(0.905, 0.014, 262), .init(0.33, 0.028, 264))
-    static let primary = color(.init(0.36, 0.12, 264), .init(0.83, 0.065, 262))
-    static let onPrimary = color(.init(0.99, 0.004, 255), .init(0.22, 0.05, 266))
+    static var background: Color { now.background }
+    static var foreground: Color { now.foreground }
+    static var muted: Color { now.muted }
+    static var fill: Color { now.fill }
+    static var accent: Color { now.accent }
+    static var selection: Color { now.selection }
+    static var secondary: Color { now.secondary }
+    static var border: Color { now.border }
+    static var primary: Color { now.primary }
+    static var onPrimary: Color { now.onPrimary }
+
+    static var chat: Color { now.chat }
+    static var lining: Color { now.lining }
+    static var bubble: Color { now.bubble }
+    static var mine: Color { now.mine }
+    static var onMine: Color { now.onMine }
+    static var mineMuted: Color { now.mineMuted }
+    static var signal: Color { now.signal }
+    static var onSignal: Color { now.onSignal }
+    static var shadow: Color { now.shadow }
+    static var ink: Color { now.ink }
+    static var deep: Color { now.deep }
+
+    // Un danger ou une étoile se reconnaissent d'un thème à l'autre.
     static let destructive = color(.init(0.53, 0.2, 25), .init(0.72, 0.17, 24))
     static let star = color(.init(0.55, 0.125, 65), .init(0.82, 0.15, 85))
 
-    static let chat = color(.init(0.935, 0.02, 258), .init(0.18, 0.026, 264))
-    static let lining = color(.init(0.8, 0.055, 260, 0.42), .init(0.36, 0.045, 264, 0.42))
-    static let bubble = color(.init(1, 0, 0), .init(0.29, 0.03, 264))
-    static let mine = color(.init(0.91, 0.125, 95), .init(0.43, 0.08, 90))
-    static let onMine = Color(nsColor: Ink.mine)
-    static let mineMuted = color(.init(0.44, 0.06, 80), .init(0.87, 0.04, 92))
-    static let signal = color(.init(0.86, 0.17, 92), .init(0.86, 0.15, 92))
-    static let onSignal = color(.init(0.27, 0.07, 266), .init(0.25, 0.06, 266))
-    static let shadow = color(.init(0.3, 0.06, 264, 0.13), .init(0, 0, 0, 0.35))
-
-    /// La barre latérale reste sombre dans les deux apparences, mais pas du même bleu : ses couleurs suivent celle de la fenêtre.
+    /// La barre latérale reste sombre dans les deux apparences, mais pas de la même encre : ses couleurs suivent celle de la fenêtre.
     struct Side {
         let background, text, accent, lining: Color
-        static func of(_ scheme: ColorScheme) -> Side { scheme == .dark ? night : day }
-        private static func fixed(_ l: Double, _ c: Double, _ h: Double) -> Color { Color(nsColor: OKLCH(l, c, h).nsColor) }
-        private static let day = Side(background: fixed(0.29, 0.085, 266), text: fixed(0.9, 0.025, 262), accent: fixed(0.4, 0.1, 266), lining: fixed(0.36, 0.09, 266))
-        private static let night = Side(background: fixed(0.17, 0.03, 264), text: fixed(0.84, 0.02, 262), accent: fixed(0.28, 0.045, 264), lining: fixed(0.21, 0.032, 264))
+        @MainActor static func of(_ scheme: ColorScheme) -> Side { scheme == .dark ? now.night : now.day }
     }
 
     /// Chaque personne garde sa teinte : fond de pastille et nom dans les groupes.

@@ -54,6 +54,12 @@ import PliKit
         case "apparence": UserDefaults.standard.set(rest, forKey: "appearance"); return "ok"
         case "reglage":
             let pair = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            switch pair[0] {
+            case "theme": ThemeChoice(rawValue: pair[1]).map { Look.shared.theme = $0 }; return "ok"
+            case "density": Density(rawValue: pair[1]).map { Look.shared.density = $0 }; return "ok"
+            case "textSize": Look.shared.textSize = Double(pair[1]) ?? 14; return "ok"
+            default: break
+            }
             UserDefaults.standard.set(Double(pair[1]).map { $0 as Any } ?? pair[1], forKey: pair[0]); return "ok"
         case "reglages":
             let own = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]

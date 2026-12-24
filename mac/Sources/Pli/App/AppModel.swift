@@ -19,7 +19,7 @@ struct LabelRequest: Identifiable {
     var threads: [ThreadSummary]
 }
 
-enum SettingsTab: Hashable { case general, signature, vacation, filters, labels, account }
+enum SettingsTab: Hashable { case general, look, signature, vacation, filters, labels, account }
 
 /// Ce que les fenêtres partagent : la séance, les feuilles ouvertes et les demandes de focus.
 @MainActor @Observable final class AppModel {

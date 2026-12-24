@@ -86,7 +86,7 @@ struct MailboxView: View {
         } else {
             ZStack {
                 Theme.chat
-                Lining(seed: "pli")
+                if Look.shared.density != .zen { Lining(seed: "pli") }
                 Group {
                     if box.selection.count > 1 {
                         SelectionCard(box: box)
@@ -137,7 +137,7 @@ private struct NoticeBar: View {
                     if let action = notice.action { Button(action) { box.runNoticeAction() }.buttonStyle(.plain).font(.pli(13, 700)).foregroundStyle(Theme.signal) }
                 }
                 .foregroundStyle(.white).padding(.horizontal, 16).frame(minHeight: 38)
-                .background(Color(nsColor: OKLCH(0.29, 0.085, 266).nsColor), in: .capsule)
+                .background(Theme.deep, in: .capsule)
                 .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
                 .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
                 .transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity)).id(notice.id)

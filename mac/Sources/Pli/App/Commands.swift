@@ -9,7 +9,7 @@ private struct Live<Content: View>: View {
 
 struct PliCommands: Commands {
     var app: AppModel
-    @AppStorage("textSize") private var textSize = 14.0
+    private let look = Look.shared
     @AppStorage("showsSidebar") private var showsSidebar = true
 
     private var box: Mailbox? { app.box }
@@ -39,9 +39,12 @@ struct PliCommands: Commands {
                 Button(folder.title) { app.showMain(); box?.setView(folder.rawValue) }.keyboardShortcut(KeyEquivalent(Character(String(i + 1)))).disabled(box == nil)
             }
             Divider()
-            Button("Agrandir le texte") { textSize = min(textSize + 1, 22) }.keyboardShortcut("+")
-            Button("Réduire le texte") { textSize = max(textSize - 1, 11) }.keyboardShortcut("-")
-            Button("Taille normale") { textSize = 14 }.keyboardShortcut("0")
+            Picker("Liste des discussions", selection: Binding { look.density } set: { look.density = $0 }) { ForEach(Density.allCases) { Text($0.title).tag($0) } }
+            Picker("Thème", selection: Binding { look.theme } set: { look.theme = $0 }) { ForEach(ThemeChoice.allCases) { Text($0.title).tag($0) } }
+            Divider()
+            Button("Agrandir le texte") { look.step(1) }.keyboardShortcut("+")
+            Button("Réduire le texte") { look.step(-1) }.keyboardShortcut("-")
+            Button("Taille normale") { look.textSize = 14 }.keyboardShortcut("0")
             Divider()
             Button(showsSidebar ? "Masquer la barre latérale" : "Afficher la barre latérale") { showsSidebar.toggle() }.keyboardShortcut("s", modifiers: [.command, .control]).disabled(box == nil)
             Divider()

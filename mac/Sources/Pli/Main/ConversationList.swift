@@ -87,6 +87,7 @@ struct ConversationList: View {
             [Entry("Actualiser", "arrow.clockwise") { Task { await box.refresh() } }]
                 + (unread.isEmpty || showsDrafts ? [] : [Entry("Tout marquer comme lu", "envelope.open") { box.markRead(unread) }])
                 + [Entry("Raccourcis clavier", "keyboard") { app.showsShortcuts = true }],
+            Density.allCases.map { density in Entry("Affichage \(density.title)", Look.shared.density == density ? "checkmark" : density.symbol) { Look.shared.density = density } },
             box.isElsewhere && !box.conversations.isEmpty ? [Entry(box.view == "TRASH" ? "Vider la corbeille…" : "Supprimer tous les spams…", "trash", destructive: true) { app.askEmpty() }] : [],
         ]
     }
@@ -171,6 +172,8 @@ struct ConversationRow: View {
     var box: Mailbox
     var conversation: Conversation
     @State private var over = false
+    private var look: Look { .shared }
+    private var scale: Double { look.scale }
 
     private var last: MessageMeta { conversation.hit ?? conversation.last }
     private var words: [String] { conversation.hit == nil ? [] : Excerpt.words(box.search) }
@@ -202,29 +205,58 @@ struct ConversationRow: View {
         let subject = conversation.hit.map { let bare = stripSubjectPrefix($0.subject); return bare.isEmpty ? "Sans objet" : bare } ?? conversation.subject
         let labels = box.labels.filter { $0.isUser && conversation.labelIds.contains($0.id) }.prefix(3)
         let canArchive = conversation.inInbox && !box.isElsewhere
-        HStack(spacing: 11) {
-            Avatar(kind: conversation.kind, people: conversation.people)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(marked(conversation.title, words)).font(.pli(13.5, unread > 0 ? 700 : 600)).foregroundStyle(Theme.foreground)
-                    Spacer(minLength: 4)
-                    Text(Dates.list(last.date)).font(.pli(11.5, unread > 0 ? 600 : 400)).monospacedDigit().foregroundStyle(unread > 0 ? Theme.foreground : Theme.muted).help(Dates.full(last.date))
-                }
-                Text(marked(subject, words)).font(.pli(12.5, unread > 0 ? 600 : 400)).foregroundStyle(Theme.foreground.opacity(unread > 0 ? 1 : 0.88))
-                HStack(spacing: 5) {
-                    preview.font(.pli(12.5)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
-                    if over, canArchive {
-                        Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12)).foregroundStyle(Theme.muted).frame(width: 20, height: 16).contentShape(.rect) }
-                            .buttonStyle(.plain).help("Archiver (E)").accessibilityHidden(true)
-                    } else {
-                        ForEach(labels) { LabelDot(label: $0, size: 8) }
-                        if conversation.starred { Image(systemName: "star.fill").font(.system(size: 9.5)).foregroundStyle(Theme.star) }
-                        if unread > 0 { Text(unread, format: .number).font(.pli(10.5, 700)).monospacedDigit().foregroundStyle(Theme.onSignal).padding(.horizontal, 5).frame(minWidth: 17, minHeight: 17).background(Theme.signal, in: .capsule) }
+        // Rangées par sujet, les discussions portent déjà leur sujet en titre : on montre avec qui.
+        let second = conversation.key.hasPrefix("t:") && conversation.hit == nil ? Conversations.title(conversation.kind, conversation.people) : subject
+        let name = Text(marked(conversation.title, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, unread > 0 ? 700 : look.density == .zen ? 500 : 600)).foregroundStyle(Theme.foreground)
+        let date = Text(Dates.list(last.date)).font(.pli(11.5 * scale, unread > 0 ? 600 : 400)).monospacedDigit().foregroundStyle(unread > 0 ? Theme.foreground : Theme.muted).help(Dates.full(last.date))
+        let topic = Text(marked(second, words))
+        let archive = Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.muted).frame(width: 20, height: 16).contentShape(.rect) }
+            .buttonStyle(.plain).help("Archiver (E)").accessibilityHidden(true)
+        let star = Image(systemName: "star.fill").font(.system(size: 9.5 * scale)).foregroundStyle(Theme.star)
+        let badge = Text(unread, format: .number).font(.pli(10.5 * scale, 700)).monospacedDigit().foregroundStyle(Theme.onSignal).padding(.horizontal, 5).frame(minWidth: 17 * scale, minHeight: 17 * scale).background(Theme.signal, in: .capsule)
+        Group {
+            switch look.density {
+            case .comfort:
+                HStack(spacing: 12) {
+                    Avatar(kind: conversation.kind, people: conversation.people, size: Density.comfort.avatar * scale)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) { name; Spacer(minLength: 4); date.layoutPriority(1) }
+                        topic.font(.pli(13 * scale, unread > 0 ? 600 : 400)).foregroundStyle(Theme.foreground.opacity(unread > 0 ? 1 : 0.88))
+                        HStack(spacing: 5) {
+                            preview.font(.pli(12.5 * scale)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+                            if over, canArchive { archive } else {
+                                ForEach(labels) { LabelDot(label: $0, size: 8) }
+                                if conversation.starred { star }
+                                if unread > 0 { badge }
+                            }
+                        }.frame(height: 18 * scale)
                     }
-                }.frame(height: 17)
-            }.lineLimit(1)
+                }
+            case .compact:
+                HStack(spacing: 9) {
+                    Avatar(kind: conversation.kind, people: conversation.people, size: Density.compact.avatar * scale)
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) { name; Spacer(minLength: 4); date.layoutPriority(1) }
+                        HStack(spacing: 5) {
+                            (topic.foregroundStyle(Theme.foreground.opacity(0.9)) + Text("  ") + preview.foregroundStyle(Theme.muted)).font(.pli(12 * scale)).frame(maxWidth: .infinity, alignment: .leading)
+                            if over, canArchive { archive } else {
+                                ForEach(labels) { LabelDot(label: $0, size: 7) }
+                                if conversation.starred { star }
+                                if unread > 0 { badge }
+                            }
+                        }.frame(height: 17 * scale)
+                    }
+                }
+            case .zen:
+                HStack(spacing: 8) {
+                    Circle().fill(unread > 0 ? Theme.signal : .clear).frame(width: 7, height: 7)
+                    name.frame(width: 104 * scale, alignment: .leading)
+                    (unfinished == nil ? topic : preview).font(.pli(12.5 * scale)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+                    if over, canArchive { archive } else { if conversation.starred { star }; date.layoutPriority(1) }
+                }
+            }
         }
-        .padding(.horizontal, 8).frame(height: 70).contentShape(.rect).onHover { over = $0 }
+        .lineLimit(1).padding(.horizontal, 8).frame(height: look.density.row * scale).contentShape(.rect).onHover { over = $0 }
         .task(id: conversation.hit?.id) {
             if let hit = conversation.hit, !words.isEmpty, !Excerpt.has("\(hit.snippet) \(hit.subject) \(hit.from.name) \(hit.from.email)", words) { await box.loadFound(hit.id) }
         }
@@ -237,16 +269,17 @@ struct ConversationRow: View {
 
 private struct RowSkeletons: View {
     var body: some View {
+        let look = Look.shared
         VStack(spacing: 0) {
-            ForEach(0..<7, id: \.self) { i in
+            ForEach(0..<(look.density == .comfort ? 7 : 11), id: \.self) { i in
                 HStack(spacing: 11) {
-                    Circle().frame(width: 44, height: 44)
+                    if look.density != .zen { Circle().frame(width: look.density.avatar * look.scale, height: look.density.avatar * look.scale) }
                     VStack(alignment: .leading, spacing: 7) {
                         Capsule().frame(width: 90 + CGFloat(i * 37 % 60), height: 10)
-                        Capsule().frame(width: 150 + CGFloat(i * 53 % 80), height: 9)
+                        if look.density != .zen { Capsule().frame(width: 150 + CGFloat(i * 53 % 80), height: 9) }
                     }
                     Spacer()
-                }.frame(height: 70).padding(.horizontal, 24)
+                }.frame(height: look.density.row * look.scale).padding(.horizontal, 24)
             }
             Spacer()
         }.foregroundStyle(Theme.accent).accessibilityElement(children: .ignore).accessibilityLabel("Chargement des discussions")
@@ -259,6 +292,7 @@ private struct DraftList: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     @State private var picked: String?
+    private var look: Look { .shared }
 
     var body: some View {
         if case .failed(let message) = box.draftsStatus { LoadError(message: message) { Task { await box.refresh() } }.frame(maxHeight: .infinity) }
@@ -268,19 +302,27 @@ private struct DraftList: View {
             List(selection: $picked) {
                 ForEach(box.shownDrafts) { draft in
                     let people = draft.message.to + draft.message.cc
+                    let name = Text(people.isEmpty ? "Sans destinataire" : people.map(displayName).joined(separator: ", ")).font(.pli((look.density == .comfort ? 14 : 13) * look.scale, look.density == .zen ? 500 : 600))
+                    let subject = Text(draft.message.subject.isEmpty ? "Sans objet" : draft.message.subject)
+                    let start = Text(draft.message.snippet.isEmpty ? "vide" : draft.message.snippet).foregroundStyle(Theme.muted)
+                    let date = Text(Dates.list(draft.message.date)).font(.pli(11.5 * look.scale)).foregroundStyle(Theme.muted)
                     HStack(spacing: 11) {
-                        Avatar(kind: people.count > 1 ? .group : .person, people: people.isEmpty ? [Address(name: box.me.name, email: box.me.email)] : people)
-                        VStack(alignment: .leading, spacing: 1) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(people.isEmpty ? "Sans destinataire" : people.map(displayName).joined(separator: ", ")).font(.pli(13.5, 600))
-                                Spacer(minLength: 4)
-                                Text(Dates.list(draft.message.date)).font(.pli(11.5)).foregroundStyle(.secondary)
+                        if look.density == .zen {
+                            name.frame(width: 118 * look.scale, alignment: .leading)
+                            subject.font(.pli(12.5 * look.scale)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+                            date.layoutPriority(1)
+                        } else {
+                            Avatar(kind: people.count > 1 ? .group : .person, people: people.isEmpty ? [Address(name: box.me.name, email: box.me.email)] : people, size: look.density.avatar * look.scale)
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(alignment: .firstTextBaseline) { name; Spacer(minLength: 4); date.layoutPriority(1) }
+                                if look.density == .comfort {
+                                    subject.font(.pli(13 * look.scale))
+                                    start.font(.pli(12.5 * look.scale))
+                                } else { (subject + Text("  ") + start).font(.pli(12 * look.scale)) }
                             }
-                            Text(draft.message.subject.isEmpty ? "Sans objet" : draft.message.subject).font(.pli(12.5))
-                            Text(draft.message.snippet.isEmpty ? "vide" : draft.message.snippet).font(.pli(12.5)).foregroundStyle(.secondary)
-                        }.lineLimit(1)
+                        }
                     }
-                    .padding(.horizontal, 8).frame(height: 70).tag(draft.id).listRowSeparator(.hidden)
+                    .lineLimit(1).padding(.horizontal, 8).frame(height: look.density.row * look.scale).tag(draft.id).listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4))
                     .listRowBackground(RoundedRectangle(cornerRadius: 12).fill(picked == draft.id ? Theme.selection : .clear).padding(.horizontal, 6)).accessibilityElement(children: .combine)
                 }

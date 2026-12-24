@@ -7,12 +7,13 @@ struct SettingsView: View {
         @Bindable var app = app
         TabView(selection: $app.settingsTab) {
             Group { GeneralSettings(preferences: app.session.preferences) }.tabItem { Label("Général", systemImage: "gearshape") }.tag(SettingsTab.general)
+            LookSettings().tabItem { Label("Apparence", systemImage: "paintpalette") }.tag(SettingsTab.look)
             Group { online { SignatureSettings(box: $0, settings: $1) } }.tabItem { Label("Signature", systemImage: "signature") }.tag(SettingsTab.signature)
             Group { online { VacationSettings(box: $0, settings: $1) } }.tabItem { Label("Absence", systemImage: "airplane") }.tag(SettingsTab.vacation)
             Group { online { FilterSettings(box: $0, settings: $1) } }.tabItem { Label("Filtres", systemImage: "line.3.horizontal.decrease.circle") }.tag(SettingsTab.filters)
             Group { if let box = app.box { LabelSettings(box: box) } else { signedOut } }.tabItem { Label("Libellés", systemImage: "tag") }.tag(SettingsTab.labels)
             Group { AccountSettings() }.tabItem { Label("Compte", systemImage: "person.crop.circle") }.tag(SettingsTab.account)
-        }.frame(width: 580, height: 460)
+        }.frame(width: 580, height: 520)
     }
     @ViewBuilder private func online(@ViewBuilder _ content: @escaping (Mailbox, MailSettings) -> some View) -> some View {
         if let box = app.box { Online(box: box, content: content) } else { signedOut }
@@ -62,16 +63,12 @@ private struct SaveRow: View {
 
 private struct GeneralSettings: View {
     @Environment(AppModel.self) private var app
-    @AppStorage("appearance") private var appearance = Appearance.system
-    @AppStorage("textSize") private var textSize = 14.0
     @Bindable var preferences: Preferences
     @State private var refused = false
 
     var body: some View {
         Form {
             Section {
-                Picker("Apparence", selection: $appearance) { ForEach(Appearance.allCases) { Text($0.title).tag($0) } }
-                Stepper("Taille du texte des messages : \(Int(textSize))", value: $textSize, in: 11...22)
                 Picker(selection: Binding { preferences.grouping } set: { grouping in if let box = app.box { box.regroup(grouping) } else { preferences.grouping = grouping } }) {
                     Text("Par personne").tag(Grouping.person); Text("Par sujet").tag(Grouping.subject)
                 } label: { Text("Regrouper les discussions"); Text("Par personne, comme une messagerie. Par sujet, comme Gmail.") }

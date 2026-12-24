@@ -29,7 +29,7 @@ private extension View {
 
 private struct FullEmail: View {
     @Environment(AppModel.self) private var app
-    @AppStorage("textSize") private var textSize = 14.0
+    private var textSize: Double { Look.shared.textSize }
     var box: Mailbox
     var message: Message
     @State private var unfolded = false

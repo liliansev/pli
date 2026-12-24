@@ -76,6 +76,8 @@ struct WritingField: NSViewRepresentable {
         guard let field = scroller.documentView as? Field else { return }
         context.coordinator.parent = self
         (field.placeholder, field.onFiles, field.onSend) = (placeholder, onFiles, onSend)
+        let ink = Theme.Ink.bubble
+        if field.insertionPointColor !== ink { (field.textColor, field.insertionPointColor) = (ink, ink) }
         if field.font?.pointSize != size { field.font = Typeface.font(size) }
         // Pendant une frappe composée (accents), on ne touche à rien.
         if field.string != text, !field.hasMarkedText() {

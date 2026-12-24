@@ -139,7 +139,7 @@ struct MailWeb: View {
             .overlay(alignment: .bottom) { if cut { LinearGradient(colors: [.white.opacity(0), .white], startPoint: .top, endPoint: .bottom).frame(height: 70).allowsHitTesting(false) } }
             if long, !full {
                 Button { expanded.toggle() } label: {
-                    Text(expanded ? "Réduire" : "Afficher en entier").font(.pli(12.5, 600)).foregroundStyle(Color(nsColor: OKLCH(0.36, 0.12, 264).nsColor)).frame(maxWidth: .infinity).frame(height: 34).background(.white).contentShape(.rect)
+                    Text(expanded ? "Réduire" : "Afficher en entier").font(.pli(12.5, 600)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).frame(height: 34).background(.white).contentShape(.rect)
                 }.buttonStyle(.plain)
             }
         }
