@@ -23,7 +23,7 @@ struct ReplyBar: View {
                 IconButton(title: "Joindre un fichier", symbol: "paperclip", size: 34) { box.addFiles(LocalFile.choose(), key) }
                 HStack(alignment: .bottom, spacing: 2) {
                     WritingField(text: text, placeholder: "Message", size: size, maxHeight: 170, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: focus, label: "Écrire un message") {
-                        box.addFiles($0, key)
+                        if $0.isEmpty { box.say(LocalFile.refused) } else { box.addFiles($0, key) }
                     } onSend: { send() } onEscape: {
                         if reply.target != nil { update { $0.target = nil } } else { app.focusList += 1 }
                     } onReady: { ready in Task { field = ready } }

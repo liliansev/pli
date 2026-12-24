@@ -44,7 +44,6 @@ struct MailboxView: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        @Bindable var app = app
         NavigationSplitView(columnVisibility: Binding { columns == "all" ? .all : .doubleColumn } set: { columns = $0 == .all || $0 == .automatic ? "all" : "two" }) {
             Sidebar(box: box)
                 .toolbar(removing: .sidebarToggle)
@@ -55,9 +54,18 @@ struct MailboxView: View {
                 .toolbar { if columns != "all" { ToolbarItem(placement: .navigation) { sidebarButton } } }
                 .navigationSplitViewColumnWidth(min: 270, ideal: 330, max: 460)
         } detail: {
-            detail.frame(minWidth: 320).inspector(isPresented: $app.showsInfo) {
-                InfoPanel(box: box).inspectorColumnWidth(min: 240, ideal: 280, max: 360)
-            }
+            GeometryReader { area in
+                let open = app.showsInfo && box.openKey != nil
+                // Fenêtre étroite : le volet passe par-dessus la discussion au lieu de l'écraser.
+                let beside = area.size.width >= 600
+                detail.padding(.trailing, open && beside ? InfoPanel.width : 0)
+                    .overlay(alignment: .trailing) {
+                        if open {
+                            InfoPanel(box: box).frame(width: InfoPanel.width).overlay(alignment: .leading) { Theme.border.frame(width: 1).ignoresSafeArea() }
+                                .background { Theme.background.shadow(color: .black.opacity(beside ? 0 : 0.22), radius: 16).ignoresSafeArea() }
+                        }
+                    }
+            }.frame(minWidth: 320)
         }
         .toolbarBackground(.hidden, for: .windowToolbar)
         .overlay(alignment: .bottom) { NoticeBar(box: box) }

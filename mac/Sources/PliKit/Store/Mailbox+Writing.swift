@@ -350,7 +350,7 @@ extension Mailbox {
     public let forward: Message?
     public private(set) var draftId: String?
     public private(set) var signature = ""
-    public private(set) var error: String?
+    public var error: String?
     public private(set) var isBusy = false
     /// La fenêtre a fini son travail : elle peut se fermer sans rien enregistrer.
     public private(set) var isDone = false

@@ -25,6 +25,20 @@ case $1 in
     done ;;
   photo)
     id=${3:-$("$0" dis etat | awk '/^fenêtre/ {if (!f) f=$2; if (/clé/) k=$2} END {print k ? k : f}')}
-    screencapture -x -o -l"$id" "$2" && echo "$2" ;;
+    # Écran verrouillé : l'app dessine sa fenêtre elle-même.
+    screencapture -x -o -l"$id" "$2" 2>/dev/null || "$0" dis image | tail -n +2 | base64 -d > "$2"
+    echo "$2" ;;
+  planche) shift
+    # Plusieurs photos côte à côte : planche sortie.png a.png b.png…
+    python3 - "$@" <<'P'
+import sys
+from PIL import Image
+images = [Image.open(f).convert("RGB") for f in sys.argv[2:]]
+sheet = Image.new("RGB", (sum(i.width for i in images) + 12 * (len(images) - 1), max(i.height for i in images)), "#888")
+x = 0
+for i in images: sheet.paste(i, (x, 0)); x += i.width + 12
+sheet.save(sys.argv[1])
+P
+    ;;
   stop) touch "$dir/fin"; [ -s "$dir/pid" ] && kill "$(cat "$dir/pid")" 2>/dev/null; rm -f "$dir/pid"; true ;;
 esac

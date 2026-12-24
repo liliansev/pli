@@ -67,11 +67,11 @@ struct ConversationList: View {
                     }
                 }.scrollIndicators(.never).frame(height: 24)
             } else if !showsDrafts {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     ForEach(ListFilter.allCases) { filter in
                         let on = box.filter == filter
                         Button { box.filter = filter } label: {
-                            Text(filter.title).font(.pli(12, on ? 600 : 500)).lineLimit(1).padding(.horizontal, 10).frame(height: 24)
+                            Text(filter.title).font(.pli(12, on ? 600 : 500)).lineLimit(1).fixedSize().padding(.horizontal, 8.5).frame(height: 24)
                                 .foregroundStyle(on ? Theme.onPrimary : Theme.muted).background(on ? Theme.primary : Theme.fill, in: .capsule).contentShape(.capsule)
                         }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                     }

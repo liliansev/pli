@@ -2,6 +2,7 @@ import PliKit
 import SwiftUI
 
 struct InfoPanel: View {
+    static let width: CGFloat = 290
     @Environment(AppModel.self) private var app
     var box: Mailbox
 
@@ -33,13 +34,13 @@ struct InfoPanel: View {
                         if files.isEmpty { Text("Les pièces jointes échangées s'afficheront ici.").font(.pli(12.5)).foregroundStyle(Theme.muted) }
                     }
                 }.padding(.bottom, 20)
-            }.background { Theme.background.ignoresSafeArea() }
+            }
         } else { EmptyState(title: "Rien à montrer", text: "Ouvre une discussion pour voir ses sujets et ses fichiers.", plain: true) }
     }
 
     /// Même calcul que la mosaïque, pour la largeur habituelle du panneau.
     private func height(_ count: Int) -> CGFloat {
-        let width = 256.0
+        let width = Self.width - 32
         if count == 1 { return width * 0.75 }
         return CGFloat(count / 2) * ((width - 3) / 2 * 0.75 + 3) + (count % 2 == 1 ? width * 0.56 : 0)
     }

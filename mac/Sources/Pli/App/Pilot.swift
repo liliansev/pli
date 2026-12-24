@@ -29,7 +29,10 @@ import PliKit
     }
 
     private var windows: [NSWindow] { NSApp.windows.filter { $0.isVisible && $0.canBecomeKey } }
-    private var window: NSWindow? { windows.first { $0.windowNumber == target } ?? NSApp.keyWindow ?? NSApp.mainWindow ?? windows.first }
+    private var window: NSWindow? {
+        let front = windows.first { $0.windowNumber == target } ?? NSApp.keyWindow ?? NSApp.mainWindow ?? windows.first
+        return front?.attachedSheet ?? front
+    }
 
     private func run(_ line: String) async -> String {
         let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
@@ -37,6 +40,7 @@ import PliKit
         let numbers = rest.split(separator: " ").compactMap { Double($0) }
         switch parts.first ?? "" {
         case "etat": return state()
+        case "image": return picture()
         case "devant": front(rest != "non"); return "ok"
         case "attends": try? await Task.sleep(for: .seconds(numbers.first ?? 0.5)); return "ok"
         case "vise": window?.resignKey(); target = Int(rest); Self.key = window; window?.becomeKey(); return "ok"
@@ -60,6 +64,7 @@ import PliKit
             if let event = NSEvent(cgEvent: wheel) { window.contentView?.hitTest(point(numbers))?.scrollWheel(with: event) }
             return "ok"
         case "touche": return key(rest)
+        case "tape": rest.forEach { _ = key(String($0)) }; try? await Task.sleep(for: .milliseconds(150)); return "ok"
         case "texte":
             guard let client = window?.firstResponder as? NSTextInputClient else { return "aucun champ actif : \(String(describing: window?.firstResponder))" }
             client.insertText(rest.replacingOccurrences(of: "\\n", with: "\n"), replacementRange: NSRange(location: NSNotFound, length: 0)); return "ok"
@@ -71,6 +76,13 @@ import PliKit
         case "ouvre": app?.open([URL(string: rest)!]); return "ok"
         default: return "consigne inconnue"
         }
+    }
+
+    /// La fenêtre dessinée par l'app elle-même : marche écran verrouillé, mais sans les pages web.
+    private func picture() -> String {
+        guard let view = window?.contentView?.superview, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return "" }
+        view.cacheDisplay(in: view.bounds, to: image)
+        return image.representation(using: .png, properties: [:])?.base64EncodedString() ?? ""
     }
 
     /// L'app se croit devant, sans passer devant les fenêtres de personne.
@@ -93,7 +105,7 @@ import PliKit
 
     private func state() -> String {
         var lines = windows.map { "fenêtre \($0.windowNumber) « \($0.title) » \(Int($0.frame.width))×\(Int($0.frame.height)) \($0.isKeyWindow ? "clé" : "")\($0.isMainWindow ? " principale" : "")" }
-        lines.append("active \(NSApp.isActive), pastille \(NSApp.dockTile.badgeLabel ?? "aucune"), focus \(window?.firstResponder.map { String(describing: type(of: $0)) } ?? "aucun")")
+        lines.append("infos \(app?.showsInfo ?? false), active \(NSApp.isActive), pastille \(NSApp.dockTile.badgeLabel ?? "aucune"), focus \(window?.firstResponder.map { String(describing: type(of: $0)) } ?? "aucun")")
         if let box = app?.box {
             lines.append("vue \(box.view), ouverte \(box.openKey ?? "aucune"), sélection \(box.selection.count), \(box.conversations.count) discussions, envois \(box.outbox.count), composeurs \(box.composers.count), avis \(box.notice.map { String(describing: $0) } ?? "aucun")")
         } else { lines.append("séance \(String(describing: app?.session.phase))") }
@@ -146,7 +158,8 @@ import PliKit
             if window.performKeyEquivalent(with: event) { return "fenêtre" }
             if NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return "menu" }
         }
-        window.sendEvent(event)
+        // Par la file : une liste de suggestions ouverte y attend elle-même ses touches.
+        NSApp.postEvent(event, atStart: false)
         return "ok"
     }
 
@@ -228,9 +241,12 @@ import PliKit
     private func drop(_ text: String) -> String {
         let parts = text.split(separator: " ", maxSplits: 2).map(String.init)
         guard parts.count == 3, let window, let x = Double(parts[0]), let y = Double(parts[1]) else { return "?" }
+        // Écrit dans le bac à sable de l'app : un fichier d'ailleurs lui serait interdit sans un vrai glisser.
+        let file = FileManager.default.temporaryDirectory.appending(path: parts[2])
+        if parts[2].hasSuffix("/") { try? FileManager.default.createDirectory(at: file, withIntermediateDirectories: true) } else { try? Data("Essai de Pli".utf8).write(to: file) }
         let board = NSPasteboard(name: .init("pli.pilote"))
         board.clearContents()
-        board.writeObjects([URL(fileURLWithPath: parts[2]) as NSURL])
+        board.writeObjects([file as NSURL])
         let drag = Drag(window: window, point: point([x, y]), board: board)
         var place = window.contentView?.hitTest(drag.draggingLocation)
         while let view = place {

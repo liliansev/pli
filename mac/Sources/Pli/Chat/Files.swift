@@ -18,10 +18,11 @@ extension LocalFile {
             return LocalFile(name: url.lastPathComponent, mime: UTType.of("", url.lastPathComponent).preferredMIMEType ?? "application/octet-stream", data: data)
         }
     }
-    /// Ce que contient le presse-papiers : des fichiers copiés, ou une image.
-    static func pasted(_ board: NSPasteboard) -> [LocalFile] {
+    static let refused = "Ce fichier ne peut pas être joint. Un dossier doit d'abord être compressé."
+    /// Ce que contient le presse-papiers : des fichiers copiés, ou une image. `nil` : du texte, ou rien.
+    static func pasted(_ board: NSPasteboard) -> [LocalFile]? {
         if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty { return read(urls) }
-        guard board.string(forType: .string) == nil, let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return [] }
+        guard board.string(forType: .string) == nil, let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return nil }
         return [LocalFile(name: "Image collée.png", mime: "image/png", data: png)]
     }
     @MainActor static func choose() -> [LocalFile] {

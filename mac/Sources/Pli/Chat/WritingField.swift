@@ -32,13 +32,11 @@ struct WritingField: NSViewRepresentable {
             (placeholder as NSString).draw(at: NSPoint(x: textContainerInset.width, y: textContainerInset.height), withAttributes: [.font: font ?? .systemFont(ofSize: 14), .foregroundColor: Theme.Ink.muted])
         }
         override func paste(_ sender: Any?) {
-            let files = LocalFile.pasted(.general)
-            if files.isEmpty { pasteAsPlainText(sender) } else { onFiles(files) }
+            if let files = LocalFile.pasted(.general) { onFiles(files) } else { pasteAsPlainText(sender) }
         }
         // Un fichier déposé devient une pièce jointe, pas son chemin écrit dans le texte.
         override func performDragOperation(_ info: any NSDraggingInfo) -> Bool {
-            let files = LocalFile.pasted(info.draggingPasteboard)
-            if files.isEmpty { return super.performDragOperation(info) }
+            guard let files = LocalFile.pasted(info.draggingPasteboard) else { return super.performDragOperation(info) }
             onFiles(files)
             return true
         }

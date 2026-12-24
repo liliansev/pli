@@ -85,7 +85,7 @@ struct ChatView: View {
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
                 guard let url else { return }
                 let files = LocalFile.read([url])
-                Task { @MainActor in box.addFiles(files, conversationKey) }
+                Task { @MainActor in if files.isEmpty { box.say(LocalFile.refused) } else { box.addFiles(files, conversationKey) } }
             }
         }
         write()

@@ -36,17 +36,17 @@ private struct ComposeForm: View {
     var body: some View {
         let contacts = model.box?.contacts ?? []
         VStack(spacing: 0) {
-            line("À") {
+            line("À", rank: 3) {
                 RecipientField(list: $model.to, typed: $model.typedTo, contacts: contacts, label: "Destinataires", startsFocused: model.to.isEmpty)
-                if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.plain).foregroundStyle(Theme.muted).font(.pli(12, 500)) }
+                if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.plain).foregroundStyle(Theme.muted).font(.pli(12, 500)).frame(height: 24) }
             }
             if copies {
-                line("Cc") { RecipientField(list: $model.cc, typed: $model.typedCc, contacts: contacts, label: "Copie") }
-                line("Cci") { RecipientField(list: $model.bcc, typed: $model.typedBcc, contacts: contacts, label: "Copie cachée") }
+                line("Cc", rank: 2) { RecipientField(list: $model.cc, typed: $model.typedCc, contacts: contacts, label: "Copie") }
+                line("Cci", rank: 1) { RecipientField(list: $model.bcc, typed: $model.typedBcc, contacts: contacts, label: "Copie cachée") }
             }
-            line("Objet") { TextField("", text: $model.subject).textFieldStyle(.plain).font(.pli(13.5, 600)).focused($onSubject).accessibilityLabel("Objet") }
+            line("Objet") { TextField("", text: $model.subject).textFieldStyle(.plain).font(.pli(13.5, 600)).focused($onSubject).frame(height: 24).accessibilityLabel("Objet") }
             if let error = model.error { Label(error, systemImage: "exclamationmark.circle").font(.pli(12.5, 500)).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.top, 9) }
-            WritingField(text: $model.text, placeholder: "Écris ton message", inset: NSSize(width: 18, height: 14), focus: focus, label: "Message") { model.add($0) } onSend: { send() } onReady: { ready in Task { field = ready; if !model.to.isEmpty { focus += 1 } } }
+            WritingField(text: $model.text, placeholder: "Écris ton message", inset: NSSize(width: 18, height: 14), focus: focus, label: "Message") { add($0) } onSend: { send() } onReady: { ready in Task { field = ready; if !model.to.isEmpty { focus += 1 } } }
             if !model.signature.isEmpty { Text(model.signature).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.vertical, 8).accessibilityLabel("Ta signature sera ajoutée : \(model.signature)") }
             if let forward = model.forward { transferred(forward) }
             if !model.kept.isEmpty || !model.files.isEmpty { chips }
@@ -68,7 +68,7 @@ private struct ComposeForm: View {
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
                     guard let url else { return }
                     let files = LocalFile.read([url])
-                    Task { @MainActor in model.add(files) }
+                    Task { @MainActor in add(files) }
                 }
             }
             return true
@@ -76,13 +76,15 @@ private struct ComposeForm: View {
         .overlay { if dropping { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.primary, style: StrokeStyle(lineWidth: 2, dash: [7, 5])).padding(6).allowsHitTesting(false) } }
     }
 
+    private func add(_ files: [LocalFile]) { if files.isEmpty { model.error = LocalFile.refused } else { model.add(files) } }
     private func send() { Task { if await model.send(), app.box?.openKey != nil { app.showMain() } } }
 
-    private func line(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(title).font(.pli(12.5)).foregroundStyle(Theme.muted).frame(width: 40, alignment: .leading).accessibilityHidden(true)
+    /// Les suggestions d'un champ passent par-dessus les lignes du dessous.
+    private func line(_ title: String, rank: Double = 0, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(title).font(.pli(12.5)).foregroundStyle(Theme.muted).frame(width: 40, height: 24, alignment: .leading).accessibilityHidden(true)
             content()
-        }.padding(.horizontal, 18).padding(.vertical, 8).frame(minHeight: 38).overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
+        }.padding(.horizontal, 18).padding(.vertical, 7).frame(minHeight: 38).overlay(alignment: .bottom) { Theme.border.frame(height: 1) }.zIndex(rank)
     }
     private func transferred(_ message: Message) -> some View {
         HStack(spacing: 10) {
