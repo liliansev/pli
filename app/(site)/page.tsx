@@ -47,7 +47,7 @@ const MAC: [string, string][] = [
 
 const MAC_LIMITS = [
   "Il faut macOS 14 ou plus récent.",
-  "Elle marche avec la boîte de démonstration. On ne l'a pas encore essayée avec un vrai compte Gmail.",
+  "Elle marche avec la boîte de démonstration. Les essais avec un vrai compte Gmail viennent de commencer.",
   "Pas encore de téléchargement : pour l'ouvrir, il faut l'assembler soi-même avec Xcode.",
 ]
 
@@ -117,7 +117,7 @@ export default function Home() {
           <section aria-labelledby="mac" className="pb-[var(--spacing-section)]">
             <Question id="mac" lines={["Et sur mon Mac ?"]} />
             <figure className="mt-8 md:mt-12 xl:-mx-16">
-              <Image src={mac} sizes="(min-width: 1280px) 1216px, (min-width: 768px) 100vw, 175vw" alt="L'app Mac de Pli, ouverte sur la discussion avec Léa. La moitié gauche est en clair, la moitié droite en sombre." className="aspect-[23/25] w-full rounded-xl object-cover object-right shadow-2xl shadow-[oklch(0.3_0.06_264/0.3)] md:aspect-auto md:rounded-2xl" />
+              <Image src={mac} sizes="(min-width: 1280px) 1216px, (min-width: 768px) 100vw, 175vw" alt="L'app Mac de Pli, ouverte sur la discussion avec Léa. La moitié gauche est en clair, la moitié droite en sombre." className="aspect-[23/25] w-full rounded-xl object-cover object-right shadow-2xl shadow-[oklch(0.3_0.06_264/0.3)] md:aspect-[8/5] md:rounded-2xl" />
               <figcaption className="mt-5 text-[0.9375rem] text-muted-foreground max-md:text-center">L&apos;app Mac avec la boîte de démonstration. Elle suit l&apos;apparence de ton Mac, claire ou sombre.</figcaption>
             </figure>
             <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-4 md:mt-10 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-8">
