@@ -19,7 +19,7 @@ assets=.build/assets
 if [ ! -f "$assets/Assets.car" ] || [ -n "$(find Resources/AppIcon.icon Resources/Assets.xcassets -newer "$assets/Assets.car" -type f)" ]; then
   mkdir -p "$assets"
   xcrun actool Resources/AppIcon.icon Resources/Assets.xcassets --compile "$assets" --platform macosx --minimum-deployment-target 14.0 \
-    --app-icon AppIcon --accent-color AccentColor --output-partial-info-plist "$assets/partial.plist" > "$assets/actool.log"
+    --app-icon AppIcon --output-partial-info-plist "$assets/partial.plist" > "$assets/actool.log"
 fi
 cp "$assets/Assets.car" "$assets/AppIcon.icns" "$app/Contents/Resources/"
 

@@ -8,7 +8,7 @@ import SwiftUI
     var body: some Scene {
         let app = delegate.app
         Window("Pli", id: "main") {
-            RootView().environment(app)
+            RootView().environment(app).tint(Theme.primary)
                 .onChange(of: appearance, initial: true) { NSApp.appearance = appearance.nsAppearance }
         }
         .defaultSize(width: 1180, height: 760)
@@ -16,18 +16,18 @@ import SwiftUI
         .commands { PliCommands(app: app) }
 
         WindowGroup("Nouveau message", id: "compose", for: UUID.self) { $id in
-            ComposeWindow(id: id).environment(app)
+            ComposeWindow(id: id).environment(app).tint(Theme.primary)
         }
         .defaultSize(width: 640, height: 560)
         .commandsRemoved()
 
         WindowGroup("E-mail", id: "email", for: String.self) { $id in
-            EmailWindow(id: id).environment(app)
+            EmailWindow(id: id).environment(app).tint(Theme.primary)
         }
         .defaultSize(width: 760, height: 720)
         .commandsRemoved()
 
-        Settings { SettingsView().environment(app) }
+        Settings { SettingsView().environment(app).tint(Theme.primary) }
     }
 }
 
