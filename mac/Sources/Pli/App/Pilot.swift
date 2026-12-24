@@ -224,6 +224,7 @@ import PliKit
     private func words(_ element: NSObject) -> String {
         ["accessibilityLabel", "accessibilityTitle", "accessibilityValue", "accessibilityPlaceholderValue", "accessibilityHelp"].compactMap { element.value(forAccessibility: $0) }
             .map { String(describing: $0) }.filter { !$0.isEmpty }.joined(separator: " | ")
+            + ((element.value(forAccessibility: "accessibilityTitleUIElement") as? NSObject).map { " ← " + words($0) } ?? "")
     }
     private func tree(_ filter: String) -> String {
         guard let window else { return "" }
