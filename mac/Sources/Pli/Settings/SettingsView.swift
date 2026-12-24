@@ -207,7 +207,7 @@ private struct FilterSettings: View {
         Form {
             Section {
                 if creating { form } else { Button("Nouveau filtre", systemImage: "plus") { creating = true } }
-            } footer: { Text("Un filtre range les nouveaux messages dès leur arrivée, même quand Pli est fermé.").foregroundStyle(.secondary) }
+            } footer: { Text("Un filtre range les nouveaux messages dès leur arrivée, même quand Pli est fermé.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
             if let error { Text(error).foregroundStyle(Theme.destructive) }
             if !rules.isEmpty {
                 Section("Tes filtres") {
@@ -340,7 +340,7 @@ private struct AccountSettings: View {
                         Avatar(kind: .person, people: [Address(name: box.me.name, email: box.me.email)], size: 44)
                         VStack(alignment: .leading) { Text(box.me.name.isEmpty ? box.me.email : box.me.name).font(.headline); if !box.me.name.isEmpty { Text(box.me.email).foregroundStyle(.secondary) } }
                     }
-                } footer: { Text(box.me.demo ? "Boîte de démonstration : personnes et messages sont inventés, rien ne quitte ce Mac." : "Pli parle directement à Gmail. L'accès est dans le Trousseau, et les messages déjà lus sont gardés sur ce Mac seulement.").foregroundStyle(.secondary) }
+                } footer: { Text(box.me.demo ? "Boîte de démonstration : personnes et messages sont inventés, rien ne quitte ce Mac." : "Pli parle directement à Gmail. L'accès est dans le Trousseau, et les messages déjà lus sont gardés sur ce Mac seulement.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
                 Section { Button(box.me.demo ? "Quitter la démo" : "Se déconnecter…", role: .destructive) { if box.me.demo { leave() } else { asks = true } } }
             } else { Text("Aucune boîte ouverte.").foregroundStyle(.secondary) }
         }
