@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, type CSSProperties } from "react"
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { ChevronDownIcon, ForwardIcon, ReplyIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -74,6 +74,13 @@ function Reading({ message }: { message: Message }) {
   const letter = useMemo(() => readLetter(message), [message])
   const [unfolded, setUnfolded] = useState(false)
   const [original, setOriginal] = useState(false)
+  const past = useRef<HTMLDivElement>(null)
+  // Sur un petit écran, l'historique s'ouvrirait sous le bord : on l'amène dans la vue.
+  useEffect(() => {
+    if (!unfolded) return
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    past.current?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" })
+  }, [unfolded])
   if (!letter) return <Original message={message} />
   const { segments, history } = letter
   return (
@@ -84,7 +91,7 @@ function Reading({ message }: { message: Message }) {
         <div className="px-4 py-5 duo:px-6">
           {segments.some((s) => s.text.trim()) ? <MessageText segments={segments} className="max-w-[68ch] text-base leading-relaxed" /> : <p className="text-muted-foreground italic">Message sans texte</p>}
           {history.length ? (
-            <div className="mt-6">
+            <div ref={past} className="mt-6 scroll-my-3">
               <Button variant="secondary" size="touch" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
                 {history.length > 1 ? `${history.length} messages précédents` : "Message précédent"}
                 <ChevronDownIcon aria-hidden className={cn("transition-transform", unfolded && "rotate-180")} />
@@ -141,7 +148,7 @@ export function FullEmail({ message, onClose, onReply }: { message: Message | nu
                 {files.map((file) => <FileRow key={file.id} file={file} />)}
               </div>
             ) : null}
-            <div className="flex shrink-0 justify-end gap-2 border-t p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] flat:py-1.5 flat:pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+            <div className="flex shrink-0 justify-end gap-2 border-t p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] flat:py-1.5 flat:pb-[max(0.375rem,env(safe-area-inset-bottom))] duo:pb-3">
               <Button variant="outline" size="touch" onClick={() => { onClose(); compose({ forward: message }) }}><ForwardIcon aria-hidden /> Transférer</Button>
               {onReply ? <Button size="touch" onClick={() => { onClose(); onReply(message) }}><ReplyIcon aria-hidden /> Répondre</Button> : null}
             </div>

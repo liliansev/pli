@@ -95,7 +95,7 @@ function LabelPicker({ threads }: { threads: ThreadSummary[] }) {
           {name && !exists ? (
             <CommandItem forceMount value={`creer-${name}`} disabled={creating} onSelect={() => void create()} className="min-h-11 gap-3 mouse:min-h-10 [&>svg:last-child]:hidden">
               <span className="flex size-3 items-center justify-center"><PlusIcon aria-hidden className="size-4" /></span>
-              <span className="truncate">Créer « {name} »</span>
+              <span className="truncate">Créer « {name} »</span>
             </CommandItem>
           ) : null}
         </CommandGroup>

@@ -130,7 +130,7 @@
     --muted-foreground: oklch(0.73 0.025 262);
     --accent: oklch(0.31 0.035 264);
     --accent-foreground: oklch(0.97 0.008 260);
-    --destructive: oklch(0.72 0.17 24);
+    --destructive: oklch(0.76 0.145 24);
     --border: oklch(0.33 0.028 264);
     --input: oklch(0.4 0.032 264);
     --ring: oklch(0.72 0.1 262);

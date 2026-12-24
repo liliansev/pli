@@ -72,7 +72,7 @@ export default function Home() {
             <Question lines={["Montre-moi en vrai."]} />
             <div className="relative mt-8 md:mt-12 md:pb-16">
               <Image src={desk} sizes="(min-width: 1152px) 1024px, 100vw" alt="Pli sur ordinateur : les dossiers, la liste des personnes et une discussion ouverte en bulles." className="w-full rounded-xl shadow-2xl shadow-[oklch(0.3_0.06_264/0.25)] md:w-[92%] md:rounded-2xl" />
-              <Image src={phone} sizes="(min-width: 768px) 260px, 60vw" alt="La même discussion sur téléphone, en plein écran." className="ml-auto w-[58%] rounded-[2rem] border-4 border-signal-foreground shadow-2xl shadow-[oklch(0.3_0.06_264/0.4)] max-md:relative max-md:-mt-10 md:absolute md:right-0 md:bottom-0 md:w-60" />
+              <Image src={phone} sizes="(min-width: 768px) 260px, 60vw" alt="La même discussion sur téléphone, en plein écran." className="ml-auto w-[58%] rounded-[2rem] border-4 border-signal-foreground shadow-2xl shadow-[oklch(0.3_0.06_264/0.4)] max-md:relative max-md:-mt-10 md:absolute md:right-0 md:bottom-0 md:w-[clamp(10rem,26%,15rem)]" />
             </div>
           </section>
 

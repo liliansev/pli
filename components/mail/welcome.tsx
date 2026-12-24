@@ -54,8 +54,8 @@ export function Welcome({ googleReady, expired }: { googleReady: boolean; expire
             <summary className="flex min-h-11 list-none items-center justify-center rounded-lg font-semibold underline decoration-primary/40 underline-offset-4 [&::-webkit-details-marker]:hidden">Brancher mon vrai Gmail</summary>
             <ol className="mt-2 flex list-decimal flex-col gap-2 pl-5 text-pretty text-muted-foreground marker:font-semibold marker:text-foreground">
               <li>Sur console.cloud.google.com, crée un projet et active l&apos;API Gmail.</li>
-              <li>Dans l&apos;écran de consentement, choisis « Externe » et ajoute ton adresse comme utilisateur test.</li>
-              <li>Crée un ID client OAuth « Application Web » avec l&apos;URI de redirection <code className="font-mono text-xs break-all text-foreground">{origin}/api/auth/callback/google</code></li>
+              <li>Dans l&apos;écran de consentement, choisis « Externe » et ajoute ton adresse comme utilisateur test.</li>
+              <li>Crée un ID client OAuth « Application Web » avec l&apos;URI de redirection <code className="font-mono text-xs break-all text-foreground">{origin}/api/auth/callback/google</code></li>
               <li>Copie <code className="font-mono text-xs text-foreground">.env.example</code> vers <code className="font-mono text-xs text-foreground">.env.local</code>, remplis les clés et relance l&apos;app.</li>
             </ol>
           </details>

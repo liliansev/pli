@@ -42,7 +42,7 @@ export function SiteFooter() {
           <p className="flex items-center gap-2.5 font-display text-2xl font-extrabold tracking-tight text-sidebar-primary [--mark-line:var(--sidebar)]"><Mark /> {SITE_NAME}</p>
           <p className="mt-3 max-w-[46ch] text-sm text-pretty">{PUBLISHER ? `Proposé par ${PUBLISHER}. ` : ""}Logiciel libre sous licence AGPL-3.0. {SITE_NAME} est indépendant de Google. Gmail et Google Workspace sont des marques de Google LLC.</p>
         </div>
-        <ul className="flex flex-wrap gap-x-1 text-sm font-medium max-md:-ml-3">
+        <ul className="flex shrink-0 flex-wrap gap-x-1 text-sm font-medium max-md:-ml-3">
           {([["/confidentialite", "Confidentialité"], ["/conditions", "Conditions"], [REPO_URL, "GitHub"]] as const).map(([href, title]) => (
             <li key={href}><Link href={href} className="flex h-11 items-center rounded-lg px-3 underline-offset-4 hover:text-sidebar-accent-foreground hover:underline">{title}</Link></li>
           ))}

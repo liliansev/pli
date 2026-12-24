@@ -504,7 +504,7 @@ function ElsewhereBar({ conversation }: { conversation: Conversation }) {
         onClick={() =>
           confirm({
             title: "Supprimer définitivement ?",
-            description: `Les messages de « ${conversation.title} » dans ce dossier seront effacés de Gmail. Impossible de revenir en arrière.`,
+            description: `Les messages de « ${conversation.title} » dans ce dossier seront effacés de Gmail. Impossible de revenir en arrière.`,
             action: "Supprimer définitivement",
             onConfirm: () => { close(); void actions.destroy(conversation.threads) },
           })
@@ -517,7 +517,7 @@ function ElsewhereBar({ conversation }: { conversation: Conversation }) {
 }
 
 /** Bouton réduit à son icône quand la colonne est étroite. */
-const SHORT = "@max-xl:w-11 @max-xl:rounded-full @max-xl:px-0 mouse:@max-xl:w-9"
+const SHORT = "@max-[38.5rem]:w-11 @max-[38.5rem]:rounded-full @max-[38.5rem]:px-0 mouse:@max-[38.5rem]:w-9"
 
 /** Une newsletter ne se lit pas comme une conversation : on propose les gestes utiles à la place du clavier. */
 function ChannelBar({ bodies, conversation, onReply, onArchive }: {
@@ -556,14 +556,14 @@ function ChannelBar({ bodies, conversation, onReply, onArchive }: {
     // La place dépend de la colonne, pas de l'écran : le panneau d'infos peut la réduire.
     <div className="@container relative z-10 shrink-0">
     <div className={BAR}>
-      {onArchive ? <Button variant="outline" size="touch" className="hidden @xl:inline-flex" onClick={onArchive}><ArchiveIcon aria-hidden /> Archiver</Button> : null}
+      {onArchive ? <Button variant="outline" size="touch" className="hidden @[38.5rem]:inline-flex" onClick={onArchive}><ArchiveIcon aria-hidden /> Archiver</Button> : null}
       {unsubscribe ? <Button variant="outline" size="touch" onClick={leave}><BellOffIcon aria-hidden /> Se désabonner</Button> : null}
       {sender ? (
         <Button variant="outline" size="touch" className={SHORT} aria-label="Créer un filtre pour cet expéditeur" onClick={() => openSettings({ tab: "filters", filterFrom: sender.email })}>
-          <FilterIcon aria-hidden /> <span className="hidden @xl:inline">Créer un filtre</span>
+          <FilterIcon aria-hidden /> <span className="hidden @[38.5rem]:inline">Créer un filtre</span>
         </Button>
       ) : null}
-      <Button variant="ghost" size="touch" className={SHORT} aria-label="Répondre" onClick={onReply}><ReplyIcon aria-hidden /> <span className="hidden @xl:inline">Répondre</span></Button>
+      <Button variant="ghost" size="touch" className={SHORT} aria-label="Répondre" onClick={onReply}><ReplyIcon aria-hidden /> <span className="hidden @[38.5rem]:inline">Répondre</span></Button>
     </div>
     </div>
   )

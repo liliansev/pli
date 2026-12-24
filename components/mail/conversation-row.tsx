@@ -39,7 +39,7 @@ export function useConversationMenu(conversation: Conversation, extra?: { select
         label: "Supprimer définitivement", icon: Trash2Icon, destructive: true,
         onSelect: () => confirm({
           title: "Supprimer définitivement ?",
-          description: `Les messages de « ${conversation.title} » dans ce dossier seront effacés de Gmail. Impossible de revenir en arrière.`,
+          description: `Les messages de « ${conversation.title} » dans ce dossier seront effacés de Gmail. Impossible de revenir en arrière.`,
           action: "Supprimer définitivement",
           onConfirm: () => void actions.destroy(threads),
         }),

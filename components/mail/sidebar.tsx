@@ -169,11 +169,11 @@ export function Folders({ onPick }: { onPick?: () => void }) {
 export function Sidebar() {
   const { compose, openSettings, me } = useMail()
   return (
-    <aside className="hidden w-18 shrink-0 flex-col bg-sidebar text-sidebar-foreground duo:flex xl:w-60 min-[1800px]:w-72">
+    <aside className="hidden w-18 shrink-0 flex-col bg-sidebar pt-safe text-sidebar-foreground duo:flex xl:w-60 min-[1800px]:w-72">
       <div className="flex h-16 shrink-0 items-center justify-center px-3 xl:justify-start xl:px-5">
         <span className="text-xl font-bold tracking-tight text-sidebar-primary">{SITE_NAME}</span>
       </div>
-      <div className="px-3 pb-4">
+      <div className="px-3 pb-3">
         <Button
           onClick={() => compose()}
           aria-label="Nouveau message"
@@ -183,10 +183,10 @@ export function Sidebar() {
           <span className="hidden xl:inline">Nouveau message</span>
         </Button>
       </div>
-      <nav aria-label="Dossiers" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 scrollbar-none">
+      <nav aria-label="Dossiers" className="min-h-0 flex-1 overflow-y-auto mask-b-from-[calc(100%-1.5rem)] px-3 pt-1 pb-6 scrollbar-none">
         <Folders />
       </nav>
-      <div className="border-t border-sidebar-border p-3">
+      <div className="border-t border-sidebar-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <Button
           variant="ghost"
           onClick={() => openSettings()}

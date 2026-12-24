@@ -66,7 +66,7 @@ function SettingsTabs({ request }: { request: SettingsRequest }) {
           </TabsTrigger>
         ))}
       </TabsList>
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] duo:px-6 duo:pt-2">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] duo:px-6 duo:pt-2 duo:pb-6">
         <TabsContent value="general"><General /></TabsContent>
         <TabsContent value="signature"><WithSettings>{(s) => <Signature settings={s} />}</WithSettings></TabsContent>
         <TabsContent value="vacation"><WithSettings>{(s) => <VacationForm settings={s} />}</WithSettings></TabsContent>
@@ -239,12 +239,12 @@ const ACTIONS = [
 
 function describe({ criteria, action }: FilterRule, labels: MailLabel[]) {
   const when = [
-    criteria.from && `de ${criteria.from}`, criteria.to && `à ${criteria.to}`, criteria.subject && `objet « ${criteria.subject} »`,
-    criteria.query && `contient « ${criteria.query} »`, criteria.hasAttachment && "avec pièce jointe",
+    criteria.from && `de ${criteria.from}`, criteria.to && `à ${criteria.to}`, criteria.subject && `objet « ${criteria.subject} »`,
+    criteria.query && `contient « ${criteria.query} »`, criteria.hasAttachment && "avec pièce jointe",
   ].filter(Boolean).join(", ")
   const then = [
     ...ACTIONS.filter((a) => ("remove" in a ? action.removeLabelIds?.includes(a.remove) : action.addLabelIds?.includes(a.add))).map((a) => a.title.toLowerCase()),
-    ...(action.addLabelIds ?? []).flatMap((id) => labels.find((l) => l.id === id && l.type === "user")?.name ?? []).map((n) => `libellé « ${n} »`),
+    ...(action.addLabelIds ?? []).flatMap((id) => labels.find((l) => l.id === id && l.type === "user")?.name ?? []).map((n) => `libellé « ${n} »`),
   ].join(", ")
   return { when: when || "Critère créé dans Gmail", then: then || "Action créée dans Gmail" }
 }
@@ -373,7 +373,7 @@ function Labels() {
             </li>
           ))}
         </ul>
-      ) : <p className="text-sm text-muted-foreground">Crée ton premier libellé : un client, un projet, « À payer »…</p>}
+      ) : <p className="text-sm text-muted-foreground">Crée ton premier libellé : un client, un projet, « À payer »…</p>}
     </div>
   )
 }
@@ -399,7 +399,7 @@ function LabelLine({ label, onEdit }: { label: MailLabel; onEdit: () => void }) 
         variant="ghost"
         size="icon-touch"
         aria-label={`Supprimer ${label.name}`}
-        onClick={() => confirm({ title: `Supprimer « ${label.name} » ?`, description: "Le libellé disparaît de Gmail et de tous les messages. Les messages, eux, restent.", action: "Supprimer le libellé", onConfirm: () => void remove() })}
+        onClick={() => confirm({ title: `Supprimer « ${label.name} » ?`, description: "Le libellé disparaît de Gmail et de tous les messages. Les messages, eux, restent.", action: "Supprimer le libellé", onConfirm: () => void remove() })}
       >
         <Trash2Icon />
       </Button>
