@@ -126,12 +126,13 @@ struct Bubble: View {
     @ViewBuilder private func content(_ message: Message, _ parsed: MessageBody, _ bare: String?, _ most: CGFloat) -> some View {
         let shown = pictures(message, parsed)
         let files = message.attachments.filter { !$0.inline && !$0.isPicture }
-        if !shown.isEmpty { Pictures(box: box, files: shown, width: min(most, 340) - 8).padding(4) }
+        if !shown.isEmpty, parsed != .rich { Pictures(box: box, files: shown, width: min(most, 340) - 8).padding(4) }
         switch parsed {
         case .rich:
-            // L'e-mail est la bulle : il va d'un bord à l'autre.
-            let first = shown.isEmpty && item.quoted == nil && !(isGroup && !fromMe && item.head)
-            MailWeb(box: box, message: message).frame(width: most).clipShape(.rect(topLeadingRadius: first ? 18 : 0, topTrailingRadius: first ? 18 : 0, style: .continuous))
+            // L'e-mail est la bulle : il va d'un bord à l'autre, et ses photos jointes viennent après lui.
+            let first = item.quoted == nil && !(isGroup && !fromMe && item.head)
+            MailWeb(box: box, message: message, over: over).frame(width: most).clipShape(.rect(topLeadingRadius: first ? 18 : 0, topTrailingRadius: first ? 18 : 0, style: .continuous))
+            if !shown.isEmpty { Pictures(box: box, files: shown, width: min(most, 340) - 8).padding(4) }
         case .text(let text):
             if let bare { Text(bare).font(.system(size: 44)).padding(.horizontal, 4) }
             else if !text.plain.isEmpty {
@@ -149,17 +150,11 @@ struct Bubble: View {
         }
     }
 
-    private var colorsTitle: String { app.plainMails.contains(item.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d'origine" }
     private func footer(_ parsed: MessageBody?, _ bare: Bool) -> some View {
         HStack(spacing: 4) {
             if case .text(let text) = parsed, text.hasMore, !text.forwarded, !fromMe, let message = item.message {
                 Button { app.view(message) } label: { Image(systemName: "ellipsis").font(.system(size: 9, weight: .bold)).frame(width: 22, height: 14).background(.primary.opacity(0.1), in: .capsule).contentShape(.capsule) }
                     .buttonStyle(.plain).help("Voir l'e-mail complet").accessibilityLabel("Voir l'e-mail complet")
-            }
-            if parsed == .rich, scheme == .dark, Look.shared.darkensMail {
-                let title = colorsTitle
-                Button { app.toggleColors(item.id) } label: { Image(systemName: "circle.lefthalf.filled").font(.system(size: 11)).frame(width: 20, height: 16).contentShape(.rect) }
-                    .buttonStyle(.plain).help(title).accessibilityLabel(title)
             }
             if isPrivate { Label("en privé", systemImage: "lock.fill").labelStyle(.titleAndIcon).font(.pli(10.5, 600)).help(fromMe ? "Seulement à \(others.map(displayName).joined(separator: ", "))" : "Seulement à toi") }
             if starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
@@ -219,6 +214,9 @@ struct Bubble: View {
         })
         var second = [Entry(starred ? "Retirer des favoris" : "Ajouter aux favoris", starred ? "star.slash" : "star") { box.star(id, !starred) }]
         if !fromMe, !trashed { second.append(Entry("Marquer comme non lu", "envelope.badge") { box.markUnread(message: id) }) }
+        if Reader.body(message) == .rich, scheme == .dark, Look.shared.darkensMail {
+            second.append(Entry(app.plainMails.contains(id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d'origine", "circle.lefthalf.filled") { app.toggleColors(id) })
+        }
         second.append(Entry("Voir l'e-mail complet", "envelope.open") { app.view(message) })
         return [first, second, [
             trashed ? Entry("Restaurer ce message", "arrow.uturn.backward") { box.trashMessage(id, restore: true) }

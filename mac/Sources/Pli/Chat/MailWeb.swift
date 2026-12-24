@@ -2,13 +2,21 @@ import PliKit
 import SwiftUI
 import WebKit
 
+/// La hauteur de la page, et le vide qu'on peut rogner en haut et en bas.
+private struct MailSize: Equatable {
+    var height: CGFloat = 0
+    var top: CGFloat = 0
+    var bottom: CGFloat = 0
+    var shown: CGFloat { height - top - bottom }
+}
+
 /// Un e-mail mis en page par son auteur. Aucun script ne s'exécute, et les liens s'ouvrent dans le navigateur.
 private struct WebPage: NSViewRepresentable {
     var html: String
     /// Les couleurs du sombre, ou rien pour laisser l'e-mail tel quel.
     var paint: MailPaint?
     var hidesBlanks: Bool
-    @Binding var height: CGFloat
+    @Binding var size: MailSize
 
     /// Le défilement traverse l'e-mail : c'est la discussion qui bouge.
     final class Page: WKWebView {
@@ -86,22 +94,27 @@ private struct WebPage: NSViewRepresentable {
             let script = """
                 const body = document.body, root = document.documentElement; if (!body) return 0;
                 const styled = !document.querySelector('link[rel~=stylesheet]');
+                { const all = \(parent.hidesBlanks); \(MailPaint.blanks) }
                 if (!root.dataset.pli) {
                     if (document.readyState !== 'complete' && !late && !(document.readyState === 'interactive' && styled)) return 0;
                     root.dataset.pli = 1;
-                    \(parent.hidesBlanks ? "{ \(MailPaint.blanks) }" : "")
+                    { \(MailPaint.margins) }
                     \(paint == nil ? "" : "{ \(MailPaint.script) }")
                 }
                 \(paint == nil ? "" : MailPaint.halo)
                 body.style.zoom = 1;
                 const zoom = Math.min(1, root.clientWidth / Math.max(body.scrollWidth, root.scrollWidth));
                 body.style.zoom = zoom;
-                return Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight * zoom));
+                const height = Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight * zoom));
+                \(MailPaint.hollow)
+                return [height, hollow[0] * height, hollow[1] * height];
                 """
             Task {
                 let values: [String: Any] = ["late": late, "paper": paint?.paper ?? [], "ink": paint?.ink ?? []]
-                guard let height = try? await page.callAsyncJavaScript(script, arguments: values, contentWorld: .defaultClient) as? Double, height > 0, loaded == current else { return }
-                if abs(parent.height - height) > 1 { parent.height = height }
+                guard let found = try? await page.callAsyncJavaScript(script, arguments: values, contentWorld: .defaultClient) as? [Double], found.count == 3, found[0] > 0, loaded == current else { return }
+                // On garde une marge : le texte ne touche pas le bord de la bulle.
+                let size = MailSize(height: found[0], top: max(0, found[1] - 18).rounded(), bottom: max(0, found[2] - 18).rounded())
+                if abs(parent.size.height - size.height) > 1 || abs(parent.size.shown - size.shown) > 1 { parent.size = size }
             }
         }
     }
@@ -114,13 +127,15 @@ struct MailWeb: View {
     var box: Mailbox
     var message: Message
     var full = false
-    @State private var height: CGFloat = 0
+    /// Le pointeur est sur le message : tous les outils se montrent.
+    var over = false
+    @State private var size = MailSize()
     @State private var pictures: [String: String]?
     @State private var showsImages = false
     @State private var expanded = false
     /// On ne replie que les e-mails vraiment longs : une confirmation ou un reçu se lit d'un coup.
-    private static let folded: CGFloat = 600
-    private static let long: CGFloat = 960
+    private static let folded: CGFloat = 480
+    private static let long: CGFloat = 720
 
     private var sender: String { message.from.email }
     private var images: Bool { !box.preferences.blockImages || showsImages || box.preferences.imageSenders.contains(sender) }
@@ -136,7 +151,7 @@ struct MailWeb: View {
         let policy = "default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:\(images ? " https: http:" : ""); style-src 'unsafe-inline'\(images ? " https:" : ""); font-src data:\(images ? " https:" : "")"
         return """
             <!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="\(policy)"><meta name="referrer" content="no-referrer">
-            <style>html{overflow:hidden}body{margin:0;padding:16px;background:#fff;color:#1a2036;font:14px/1.5 -apple-system,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head>\(html)</html>
+            <style>html{overflow:hidden}body{margin:0;background:#fff;color:#1a2036;font:14px/1.5 -apple-system,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head>\(html)</html>
             """
     }
 
@@ -151,32 +166,53 @@ struct MailWeb: View {
     }
 
     var body: some View {
-        let long = height > Self.long
-        let cut = !full && !expanded && long
+        let top = full ? 0 : size.top
+        let height = full ? size.height : size.shown
+        let long = !full && height > Self.long
+        let cut = long && !expanded
         let paint = paint
         let paper = paint == nil ? Color.white : full ? Theme.background : Theme.bubble
+        let shown = cut ? Self.folded : max(height, full ? 120 : 40)
         VStack(spacing: 0) {
             if !images, hasRemote { blocked }
             ZStack(alignment: .top) {
                 paper
-                if let pictures { WebPage(html: page(pictures), paint: paint, hidesBlanks: !images, height: $height).frame(height: max(height, 60)).opacity(height > 0 ? 1 : 0) }
-                if height == 0 { ProgressView().controlSize(.small).environment(\.colorScheme, paint == nil ? .light : .dark).frame(height: 120) }
+                if let pictures { WebPage(html: page(pictures), paint: paint, hidesBlanks: !images, size: $size).frame(height: max(size.height, 60)).offset(y: -top).opacity(size.height > 0 ? 1 : 0) }
+                if size.height == 0 { ProgressView().controlSize(.small).environment(\.colorScheme, paint == nil ? .light : .dark).frame(height: 120) }
             }
-            .frame(height: cut ? Self.folded : max(height, full ? 120 : 60), alignment: .top).clipped()
-            .overlay(alignment: .bottom) { if cut { LinearGradient(colors: [paper.opacity(0), paper], startPoint: .top, endPoint: .bottom).frame(height: 90).allowsHitTesting(false) } }
-            if long, !full {
-                Button { scroll?.unfold(message.id, !expanded); expanded.toggle() } label: {
-                    HStack(spacing: 6) {
-                        Text(expanded ? "Réduire" : "Lire la suite")
-                        Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .bold)).rotationEffect(.degrees(expanded ? 180 : 0))
-                    }
-                    .font(.pli(12.5, 600)).foregroundStyle(paint == nil ? Theme.ink : Theme.primary).padding(.horizontal, 14).frame(height: 28)
-                    .background((paint == nil ? Theme.ink : Theme.primary).opacity(0.1), in: .capsule).frame(maxWidth: .infinity).frame(height: 42).background(paper).contentShape(.rect)
-                }.buttonStyle(.plain)
-            }
+            .frame(height: size.height == 0 ? 120 : shown, alignment: .top).clipped()
+            // La suite se devine sous un voile. Cliquer dessus déplie aussi.
+            .overlay(alignment: .bottom) { if cut { LinearGradient(colors: [paper.opacity(0), paper.opacity(0.85), paper], startPoint: .top, endPoint: .bottom).frame(height: 110).contentShape(.rect).onTapGesture(perform: toggle).accessibilityHidden(true) } }
+            .overlay(alignment: .topTrailing) { if !full, size.height > 0 { tools(long: long, room: shown) } }
         }
         .task { await readPictures() }
         .accessibilityElement(children: .contain).accessibilityLabel("E-mail : \(message.subject.isEmpty ? "sans objet" : message.subject)")
+    }
+
+    private func toggle() { scroll?.unfold(message.id, !expanded); expanded.toggle() }
+
+    /// Les outils de l'e-mail, dans son coin en haut à droite. Ils suivent la lecture d'un long e-mail déplié.
+    private func tools(long: Bool, room: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            if over {
+                if scheme == .dark, Look.shared.darkensMail {
+                    let title = app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d'origine"
+                    tool(title, "circle.lefthalf.filled") { app.toggleColors(message.id) }
+                }
+                tool("Ouvrir dans une fenêtre", "macwindow") { app.view(message) }
+            }
+            if long { tool(expanded ? "Réduire" : "Afficher en entier", expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", action: toggle) }
+        }
+        .background(Theme.background.opacity(0.94), in: .capsule).overlay { Capsule().stroke(Theme.border, lineWidth: 1) }
+        .shadow(color: .black.opacity(0.14), radius: 5, y: 1).opacity(over || long ? 1 : 0).padding(8)
+        .visualEffect { [expanded] content, place in
+            let hidden = place.bounds(of: .scrollView(axis: .vertical))?.minY ?? 0
+            return content.offset(y: expanded ? min(max(0, hidden), max(0, room - 60)) : 0)
+        }
+    }
+    private func tool(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 30, height: 28).contentShape(.rect) }
+            .buttonStyle(.plain).help(title).accessibilityLabel(title)
     }
 
     private var blocked: some View {

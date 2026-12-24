@@ -65,7 +65,7 @@ import PliKit
             let own = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
             return (own.map { "\($0.key) = \($0.value)" }.filter { rest.isEmpty || $0.localizedCaseInsensitiveContains(rest) }.sorted() + windows.map { "fenêtre \($0.title) : identifiant \($0.identifier?.rawValue ?? "aucun")" }).joined(separator: "\n")
         case "clic", "clicdroit", "double": return await click(numbers, right: parts[0] == "clicdroit", choice: Array(rest.components(separatedBy: " > ").dropFirst()), count: parts[0] == "double" ? 2 : 1)
-        case "survol": send(.mouseMoved, at: point(numbers)); return "ok"
+        case "survol": return hover(point(numbers))
         case "defile":
             guard let window, numbers.count == 3, let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(numbers[2]), wheel2: 0, wheel3: 0) else { return "?" }
             let spot = window.convertPoint(toScreen: point(numbers))
@@ -132,6 +132,22 @@ import PliKit
         // Le relâchement attend dans la file : les contrôles d'AppKit l'y cherchent eux-mêmes.
         if type == .leftMouseUp { NSApp.postEvent(event, atStart: false) } else { window.sendEvent(event) }
         return true
+    }
+    /// La vraie souris reste libre : on prévient nous-mêmes les zones de survol.
+    private func hover(_ spot: CGPoint) -> String {
+        guard let window, let root = window.contentView?.superview, let event = NSEvent.mouseEvent(with: .mouseMoved, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return "?" }
+        var told = 0
+        func tell(_ view: NSView) {
+            for area in view.trackingAreas where view.convert(area.rect.intersection(view.visibleRect), to: nil).contains(spot) || area.options.contains(.inVisibleRect) {
+                if let owner = area.owner as? NSResponder { 
+                    if let enter = NSEvent.enterExitEvent(with: .mouseEntered, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: unsafeBitCast(area, to: Int.self), userData: nil) { owner.mouseEntered(with: enter) }
+                    owner.mouseMoved(with: event); told += 1
+                }
+            }
+            view.subviews.forEach(tell)
+        }
+        tell(root)
+        return "ok, \(told) zones"
     }
     private func click(_ numbers: [Double], right: Bool, choice: [String], count: Int) async -> String {
         let spot = point(numbers)

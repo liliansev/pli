@@ -85,10 +85,11 @@ struct MailPaint: Equatable {
         }
         """
 
-    /// Images bloquées : leur nom en petit, plutôt qu'un cadre vide.
+    /// Images bloquées ou introuvables : leur nom en petit, plutôt qu'un cadre vide. `all` vaut vrai quand aucune image distante ne viendra.
     static let blanks = """
         for (const img of [...document.images]) {
-            if (/^(data|cid):/i.test(img.getAttribute('src') || '')) continue;
+            const source = img.getAttribute('src') || '';
+            if (all ? /^(data|cid):/i.test(source) : !img.complete || img.naturalWidth || /svg/i.test(source)) continue;
             const name = (img.alt || '').trim(), width = parseInt(img.getAttribute('width') || '99');
             if (!name || name.length > 90 || width < 4) { img.style.setProperty('display', 'none', 'important'); continue; }
             const label = document.createElement('span');
@@ -96,5 +97,48 @@ struct MailPaint: Equatable {
             label.style.cssText = 'font:600 13px/1.4 -apple-system,sans-serif;opacity:.75';
             img.replaceWith(label);
         }
+        """
+
+    /// Un texte collé au bord reçoit une marge. Une mise en page qui a déjà les siennes garde toute la largeur.
+    static let margins = """
+        const range = document.createRange(), walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+        let left = Infinity;
+        for (let node; (node = walker.nextNode()) && left >= 12;) {
+            // Beaucoup de newsletters cachent une phrase d'accroche en blanc sur blanc : elle ne compte pas.
+            const style = getComputedStyle(node.parentElement);
+            if (!node.data.trim() || style.color === getComputedStyle(body).backgroundColor || style.opacity === '0' || parseFloat(style.fontSize) < 4) continue;
+            range.selectNodeContents(node);
+            const box = range.getBoundingClientRect();
+            if (box.width > 3 && box.height > 3) left = Math.min(left, box.left);
+        }
+        body.style.setProperty('padding', left < 12 ? '16px' : '0', 'important');
+        body.style.setProperty('margin', '0', 'important');
+        """
+
+    /// Le vide laissé en haut et en bas par l'auteur, en part de la hauteur : `[haut, bas]`. Dans une bulle, il ne sert à rien.
+    static let hollow = """
+        const frame = body.getBoundingClientRect(), clear = 'rgba(0, 0, 0, 0)';
+        let first = Infinity, last = -Infinity;
+        const see = r => { if (r.width > 3 && r.height > 3) { first = Math.min(first, r.top); last = Math.max(last, r.bottom); } };
+        const range = document.createRange();
+        const look = (el, under) => {
+            const style = getComputedStyle(el);
+            if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return;
+            const box = el.getBoundingClientRect(), own = style.backgroundColor;
+            if (own !== clear && own !== under) {
+                // Un fond qui couvre toute la page n'est que du papier.
+                if (el !== body && (box.width < frame.width * .95 || box.height < frame.height * .9)) see(box);
+                under = own;
+            }
+            if (style.backgroundImage !== 'none' || el.tagName === 'IMG') see(box);
+            for (const side of ['Top', 'Bottom']) if (style[`border${side}Style`] !== 'none' && parseFloat(style[`border${side}Width`]) > 0) { see(box); break; }
+            for (const child of el.childNodes) {
+                if (child.nodeType === 1) look(child, under);
+                else if (child.nodeType === 3 && child.data.replace(/[\\s\u{200B}-\u{200D}\u{FEFF}\u{00AD}\u{034F}\u{2007}]/g, '') && style.color !== under && parseFloat(style.fontSize) > 3) { range.selectNodeContents(child); see(range.getBoundingClientRect()); }
+            }
+        };
+        let hollow = [0, 0];
+        if (document.getElementsByTagName('*').length < 5000) look(body, clear);
+        if (last > first && frame.height > 0) hollow = [Math.max(0, (first - frame.top) / frame.height), Math.max(0, (frame.bottom - last) / frame.height)];
         """
 }
