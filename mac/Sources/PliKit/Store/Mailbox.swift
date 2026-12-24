@@ -25,15 +25,15 @@ public enum ListFilter: String, CaseIterable, Identifiable, Sendable {
         case .all: "Tout"
         case .unread: "Non lus"
         case .people: "Personnes"
-        case .channels: "Canaux"
+        case .channels: "Notifications"
         }
     }
-    func accepts(_ conversation: Conversation) -> Bool {
+    func accepts(_ conversation: Conversation, _ shelf: Shelf) -> Bool {
         switch self {
         case .all: true
         case .unread: conversation.unread > 0
-        case .people: conversation.kind != .channel
-        case .channels: conversation.kind == .channel
+        case .people: shelf == .people
+        case .channels: shelf == .news
         }
     }
 }
@@ -81,6 +81,14 @@ public struct Notice: Identifiable, Sendable {
     /* --- Ce que l'écran lit --- */
 
     public private(set) var view = Folder.inbox.rawValue
+    /// La moitié de la boîte affichée, quand elle est séparée en deux.
+    public private(set) var shelf = Shelf.people
+    /// Discussions non lues de chaque côté de la boîte.
+    public private(set) var waiting: [Shelf: Int] = [:]
+    /// Il reste dans Gmail des non lus qu'on n'a pas encore vus : le compte des notifications est un minimum.
+    public private(set) var waitsForMore = false
+    /// Combien de fils la liste a lus, qu'ils soient affichés ou non.
+    public private(set) var loaded = 0
     public internal(set) var labels: [MailLabel] = []
     public private(set) var conversations: [Conversation] = []
     /// Les discussions après filtre, dans l'ordre affiché.
@@ -189,20 +197,74 @@ public struct Notice: Identifiable, Sendable {
         async let names: Void = loadLabels()
         _ = await (list, names)
         if draftCount > 0 { await loadDrafts() }
+        await loadUnread()
     }
 
     /* --- Naviguer --- */
 
-    public var title: String { search.isEmpty ? Folder.title(of: view, labels: labels) : "Recherche" }
+    public var title: String { isSearching ? "Recherche" : splits ? shelf.title : Folder.title(of: view, labels: labels) }
+    /// La liste affichée est une moitié de la boîte.
+    public var splits: Bool { preferences.splitsInbox && view == Folder.inbox.rawValue && !isSearching }
     public var isElsewhere: Bool { search.isEmpty && Folder.isElsewhere(view) }
     public var isSearching: Bool { !search.isEmpty }
 
-    public func setView(_ next: String) {
-        guard next != view || isSearching || !searchText.isEmpty else { return }
+    public func setView(_ next: String, _ side: Shelf = .people) {
+        guard next != view || side != shelf || isSearching || !searchText.isEmpty else { return }
         searchTask?.cancel()
+        shelf = side
         (view, searchText, search, filter, selection) = (next, "", "", .all, [])
         rebuild()
         refreshIfOld()
+    }
+
+    /* --- Personnes et notifications --- */
+
+    public func shelf(of conversation: Conversation) -> Shelf { Shelf.of(conversation, mine: mine, choices: preferences.shelves) }
+    private var inbox: [Conversation] {
+        Conversations.group(summaries.values.filter { belongs($0, to: "INBOX") }, mine: mine, grouping: preferences.grouping, view: "INBOX")
+    }
+    /// De quel côté se trouve cette discussion de la boîte.
+    public func shelf(of key: String) -> Shelf { inbox.first { $0.key == key }.map(shelf) ?? (key.hasPrefix("c:") ? .news : .people) }
+
+    /// Ouvre une discussion de la boîte, du bon côté.
+    public func reveal(_ key: String) {
+        setView(Folder.inbox.rawValue, preferences.splitsInbox ? shelf(of: key) : .people)
+        open(key)
+    }
+    public func split(_ on: Bool) {
+        guard on != preferences.splitsInbox else { return }
+        (preferences.splitsInbox, shelf, filter, selection) = (on, .people, .all, [])
+        rebuild()
+        if on { Task { await loadUnread() } }
+    }
+    /// Non lus d'une vue de la barre latérale.
+    public func unread(_ view: String, _ side: Shelf = .people) -> Int {
+        view == Folder.inbox.rawValue && preferences.splitsInbox ? waiting[side] ?? 0 : labels.first { $0.id == view }?.unread ?? 0
+    }
+    /// Ce qui mérite la pastille du Dock : les personnes d'abord, quand la boîte est séparée.
+    public var alerting: Int { unread(Folder.inbox.rawValue) }
+    /// Range un expéditeur de l'autre côté, pour ses messages passés et à venir.
+    public func sort(_ conversation: Conversation, _ side: Shelf) {
+        let (name, before) = (Shelf.name(conversation), preferences.shelves)
+        preferences.shelves[name] = side.rawValue
+        if splits { selection.remove(conversation.key) }
+        rebuild()
+        show("\(conversation.title) ira dans \(side.title)") { [weak self] in
+            self?.preferences.shelves[name] = before[name]
+            self?.rebuild()
+        }
+    }
+
+    /// Les non lus plus anciens que la première page : sans eux, le compte de chaque côté serait faux.
+    private func loadUnread() async {
+        guard preferences.splitsInbox, let total = labels.first(where: { $0.id == "INBOX" })?.unread else { return }
+        let known = summaries.values.count { thread in belongs(thread, to: "INBOX") && thread.messages.contains { $0.has("INBOX") && $0.has("UNREAD") } }
+        guard total > known else { return waitsForMore = false }
+        let started = epoch
+        guard let page = try? await loader.page(label: "INBOX", q: "is:unread", page: nil, max: 100, .background) else { return }
+        receive(page.threads, since: started)
+        waitsForMore = page.next != nil
+        rebuild()
     }
 
     private var listKey: ListKey { ListKey(view: isSearching ? "ALL" : view, search: search) }
@@ -452,7 +514,17 @@ public struct Notice: Identifiable, Sendable {
         if !hits.isEmpty {
             for i in groups.indices { groups[i].hit = groups[i].threads.flatMap(\.messages).filter { hits.contains($0.id) }.max { $0.date < $1.date } }
         }
-        let visible = groups.filter(filter.accepts)
+        let splits = splits
+        let visible = groups.filter { conversation in
+            guard splits || filter == .people || filter == .channels else { return filter.accepts(conversation, .people) }
+            let side = shelf(of: conversation)
+            return (!splits || side == shelf) && filter.accepts(conversation, side)
+        }
+        if loaded != listing.ids.count { loaded = listing.ids.count }
+        if preferences.splitsInbox {
+            let counts = inbox.reduce(into: [Shelf: Int]()) { if $1.unread > 0 { $0[shelf(of: $1), default: 0] += 1 } }
+            if counts != waiting { waiting = counts }
+        }
         if groups != conversations { conversations = groups }
         if visible != shown { shown = visible }
         if status != listing.status { status = listing.status }

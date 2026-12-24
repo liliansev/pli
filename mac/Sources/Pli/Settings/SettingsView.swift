@@ -69,6 +69,7 @@ private struct GeneralSettings: View {
     var body: some View {
         Form {
             Section {
+                Toggle(isOn: Binding { app.session.preferences.splitsInbox } set: { app.split($0) }) { Text("Séparer les personnes et les notifications"); Text("Newsletters, reçus et alertes vont à part. La pastille du Dock et les alertes du Mac ne signalent plus que les personnes.") }
                 Picker(selection: Binding { preferences.grouping } set: { grouping in if let box = app.box { box.regroup(grouping) } else { preferences.grouping = grouping } }) {
                     Text("Par personne").tag(Grouping.person); Text("Par sujet").tag(Grouping.subject)
                 } label: { Text("Regrouper les discussions"); Text("Par personne, comme une messagerie. Par sujet, comme Gmail.") }
@@ -177,7 +178,7 @@ private struct FilterStep: Identifiable, Hashable {
     var add: String?
     var remove: String?
     static let all = [
-        FilterStep(title: "Ne pas afficher dans Discussions", remove: "INBOX"), FilterStep(title: "Marquer comme lu", remove: "UNREAD"), FilterStep(title: "Ajouter aux favoris", add: "STARRED"),
+        FilterStep(title: "Ne pas afficher dans la boîte de réception", remove: "INBOX"), FilterStep(title: "Marquer comme lu", remove: "UNREAD"), FilterStep(title: "Ajouter aux favoris", add: "STARRED"),
         FilterStep(title: "Mettre à la corbeille", add: "TRASH"), FilterStep(title: "Ne jamais classer en spam", remove: "SPAM"),
     ]
 }

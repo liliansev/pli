@@ -57,6 +57,7 @@ enum SettingsTab: Hashable { case general, look, signature, vacation, filters, l
 
     /* --- Fenêtres --- */
 
+    func split(_ on: Bool) { box?.split(on) }
     func showMain() {
         openWindow?(id: "main")
         NSApp.activate()
@@ -137,10 +138,11 @@ enum SettingsTab: Hashable { case general, look, signature, vacation, filters, l
         let unread = list.contains { $0.unread > 0 }
         return [
             [
-                list.contains(where: \.inInbox) ? Entry("Archiver", "archivebox") { box.dismiss(list, .archive) } : Entry("Remettre dans Discussions", "tray.and.arrow.down") { box.unarchive(threads) },
+                list.contains(where: \.inInbox) ? Entry("Archiver", "archivebox") { box.dismiss(list, .archive) } : Entry("Remettre dans la boîte de réception", "tray.and.arrow.down") { box.unarchive(threads) },
                 unread ? Entry("Marquer comme lu", "envelope.open") { box.markRead(threads) } : Entry("Marquer comme non lu", "envelope.badge") { list.forEach(box.markUnread) },
                 Entry("Libellés…", "tag") { [weak self] in self?.labelling = LabelRequest(threads: list.flatMap(box.scope)) },
             ],
+            list.count == 1 && box.preferences.splitsInbox && !first.people.isEmpty ? [box.shelf(of: first).other].map { side in Entry("Ranger dans \(side.title)", side == .news ? "bell" : "bubble.left.and.bubble.right") { box.sort(first, side) } } : [],
             list.count == 1 && !first.people.isEmpty ? [Entry("Nouveau message à \(first.kind == .group ? "ce groupe" : first.title)", "square.and.pencil") { [weak self] in self?.compose(to: first.people) }] : [],
             [
                 Entry("Signaler comme spam", "exclamationmark.shield") { box.dismiss(list, .spam) },

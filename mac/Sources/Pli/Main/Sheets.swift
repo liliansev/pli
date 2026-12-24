@@ -80,7 +80,7 @@ struct ShortcutsView: View {
     @Environment(\.dismiss) private var dismiss
     private let groups: [(String, [(String, String)])] = [
         ("Dans la liste", [("↑ ↓", "Discussion précédente, suivante"), ("E", "Archiver"), ("L", "Libellés"), ("U", "Marquer comme non lue"), ("⌫", "Mettre à la corbeille"), ("R ou ↩", "Répondre"), ("/", "Rechercher")]),
-        ("Partout", [("⌘N", "Nouveau message"), ("⌘F", "Rechercher"), ("⌘Z", "Revenir sur la dernière action"), ("⌘1 à ⌘7", "Changer de dossier"), ("⌘I", "Infos de la discussion"), ("⌘R", "Répondre"), ("⇧⌘N", "Relever le courrier")]),
+        ("Partout", [("⌘N", "Nouveau message"), ("⌘F", "Rechercher"), ("⌘Z", "Revenir sur la dernière action"), ("⌘1 à ⌘8", "Changer de dossier"), ("⌘I", "Infos de la discussion"), ("⌘R", "Répondre"), ("⇧⌘N", "Relever le courrier")]),
         ("Pendant l'écriture", [("↩", "Envoyer"), ("⇧↩", "Aller à la ligne"), ("Échap", "Revenir à la liste")]),
     ]
     var body: some View {

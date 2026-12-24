@@ -35,9 +35,11 @@ struct PliCommands: Commands {
             Button("Rechercher") { app.showMain(); app.focusSearch += 1 }.keyboardShortcut("f").disabled(box == nil)
         } }
         CommandGroup(before: .toolbar) { Live {
+            let split = app.session.preferences.splitsInbox
             ForEach(Array(Folder.allCases.enumerated()), id: \.element) { i, folder in
-                Button(folder.title) { app.showMain(); box?.setView(folder.rawValue) }.keyboardShortcut(KeyEquivalent(Character(String(i + 1)))).disabled(box == nil)
+                Button(split && folder == .inbox ? Shelf.people.title : folder.title) { app.showMain(); box?.setView(folder.rawValue) }.keyboardShortcut(KeyEquivalent(Character(String(i + 1)))).disabled(box == nil)
             }
+            if split { Button(Shelf.news.title) { app.showMain(); box?.setView(Folder.inbox.rawValue, .news) }.keyboardShortcut("8").disabled(box == nil) }
             Divider()
             Picker("Liste des discussions", selection: Binding { look.density } set: { look.density = $0 }) { ForEach(Density.allCases) { Text($0.title).tag($0) } }
             Picker("Thème", selection: Binding { look.theme } set: { look.theme = $0 }) { ForEach(ThemeChoice.allCases) { Text($0.title).tag($0) } }

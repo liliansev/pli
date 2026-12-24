@@ -427,7 +427,7 @@ extension Mailbox {
                 box.show("Message envoyé", seconds: Double(max(box.preferences.undoSeconds, 3))) { [weak box] in
                     if box?.recall(pending) != nil { box?.reopen(self) } else { box?.say("Le message est déjà parti.") }
                 }
-            } else { box.setView(Folder.inbox.rawValue); box.open(key) }
+            } else { box.reveal(key) }
             return true
         } catch {
             self.error = explain(error)

@@ -35,6 +35,22 @@ let mine: Set = ["moi@x.fr"]
         #expect(Conversations.group([lea], mine: mine, grouping: .person, view: "SENT")[0].last.id == "b")
     }
 
+    @Test func personnesEtNotifications() {
+        func side(_ messages: MessageMeta..., choices: [String: String] = [:]) -> Shelf {
+            Shelf.of(Conversations.group([ThreadSummary(id: "1", messages: messages)], mine: mine, grouping: .person, view: "INBOX")[0], mine: mine, choices: choices)
+        }
+        for email in ["lea@x.fr", "noemie@x.fr", "norbert.reply@x.fr", "contact@x.fr", "alertine@x.fr"] { #expect(side(meta("a", from: email)) == .people, "\(email)") }
+        for email in ["noreply@x.fr", "no-reply@x.fr", "ne-pas-repondre@x.fr", "donotreply@x.fr", "compte.noreply@x.fr", "notifications@x.fr", "alerts+12@x.fr", "mailer-daemon@x.fr"] {
+            #expect(side(meta("a", from: email)) == .news, "\(email)")
+        }
+        #expect(side(meta("a", from: "news@x.fr", bulk: true)) == .news)
+        #expect(side(meta("a", from: "bonjour@boutique.fr", labels: ["INBOX", "CATEGORY_PROMOTIONS"])) == .news)
+        // Une vraie personne que Gmail range mal, ou à qui on a répondu.
+        #expect(side(meta("a", from: "lea@gmail.com", labels: ["INBOX", "CATEGORY_UPDATES"])) == .people)
+        #expect(side(meta("a", from: "aide@x.fr", labels: ["INBOX", "CATEGORY_UPDATES"]), meta("b", from: "moi@x.fr", to: ["aide@x.fr"], at: 2)) == .people)
+        #expect(side(meta("a", from: "noreply@x.fr"), choices: ["noreply@x.fr": "people"]) == .people)
+    }
+
     @Test func dossiers() {
         let archive = ThreadSummary(id: "1", messages: [meta("a", from: "lea@x.fr", labels: [])])
         let corbeille = ThreadSummary(id: "2", messages: [meta("b", from: "lea@x.fr", labels: ["TRASH", "INBOX"])])

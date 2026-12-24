@@ -35,7 +35,7 @@ import UserNotifications
     /* --- Pastille du Dock --- */
 
     private func watchBadge() {
-        let unread = withObservationTracking { app.box?.labels.first { $0.id == "INBOX" }?.unread ?? 0 } onChange: { [weak self] in
+        let unread = withObservationTracking { app.box?.alerting ?? 0 } onChange: { [weak self] in
             Task { @MainActor in self?.watchBadge() }
         }
         badge(unread)
@@ -45,6 +45,8 @@ import UserNotifications
     /* --- Notifications --- */
 
     private func announce(_ message: MessageMeta, _ key: String) {
+        // Boîte séparée : seules les personnes dérangent.
+        if let box = app.box, box.preferences.splitsInbox, box.shelf(of: key) == .news { return }
         // Ce qui est déjà sous les yeux ne s'annonce pas.
         guard let center, app.session.preferences.notifications, !(NSApp.isActive && app.isFront && app.box?.openKey == key) else { return }
         let content = UNMutableNotificationContent()
@@ -70,8 +72,7 @@ import UserNotifications
     private func openFromNotification(_ key: String) {
         guard let box = app.box else { return }
         app.showMain()
-        box.setView(Folder.inbox.rawValue)
-        box.open(key)
+        box.reveal(key)
     }
 
     /* --- Vie de l'app --- */

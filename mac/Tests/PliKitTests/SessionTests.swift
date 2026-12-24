@@ -76,7 +76,10 @@ private final class FakeGoogle: URLProtocol, @unchecked Sendable {
         await session.start()
         guard case .welcome(false) = session.phase else { Issue.record("accueil attendu"); return }
         await session.startDemo()
-        #expect(session.mailbox?.shown.count == 13)
+        let people = try #require(session.mailbox?.shown.count)
+        session.mailbox?.setView("INBOX", .news)
+        let news = try #require(session.mailbox?.shown.count)
+        #expect(people > 0 && news > 0 && people + news == 13)
         let again = Session(client: nil, defaults: defaults)
         await again.start()
         #expect(again.mailbox != nil)
@@ -88,6 +91,7 @@ private final class FakeGoogle: URLProtocol, @unchecked Sendable {
         let session = Session(client: nil, defaults: UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!, readsOnly: true)
         await session.startDemo()
         let box = session.mailbox!
+        box.split(false)
         let first = box.shown[0]
         box.open(first.key)
         try await Task.sleep(for: .milliseconds(400))

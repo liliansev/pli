@@ -12,7 +12,7 @@ private func emptiness(_ view: String) -> (title: String, text: String) {
     case .starred: ("Aucun favori", "Ajoute une étoile à un message pour le retrouver ici.")
     case .sent: ("Rien d'envoyé", "Tes messages envoyés s'afficheront ici.")
     case .draft: ("Aucun brouillon", "Un message commencé puis fermé est gardé ici.")
-    case .archive: ("Archives vides", "Archive une discussion pour la ranger ici. Elle revient dans Discussions si on te répond.")
+    case .archive: ("Archives vides", "Archive une discussion pour la ranger ici. Elle revient dans la boîte de réception si on te répond.")
     case .spam: ("Pas de spam", "Gmail efface les spams après 30 jours.")
     case .trash: ("Corbeille vide", "Gmail efface son contenu après 30 jours.")
     case nil: ("Aucune discussion ici", "Ajoute ce libellé à une discussion pour la retrouver ici.")
@@ -25,6 +25,15 @@ struct ConversationList: View {
     @State private var searching = false
     @FocusState private var focused: Bool
 
+    /// Pages lues d'affilée sans rien trouver à montrer. Au bout de quelques-unes, on ne lit pas toute la boîte pour rien : on demande.
+    @State private var barren = 0
+    private static let patience = 6
+    private func seek() async {
+        let before = box.shown.count
+        await box.loadMore()
+        barren = box.shown.count > before ? 0 : barren + 1
+    }
+
     private var showsDrafts: Bool { box.view == Folder.draft.rawValue && !box.isSearching }
 
     var body: some View {
@@ -36,11 +45,12 @@ struct ConversationList: View {
         .navigationTitle(box.title).navigationSubtitle(unread)
         .onChange(of: app.focusList) { focusList() }
         .onAppear { focused = true }
+        .onChange(of: [box.view, box.shelf.rawValue, box.filter.rawValue, box.search]) { barren = 0 }
     }
 
     private var unread: String {
-        let count = box.isSearching || showsDrafts ? 0 : box.labels.first { $0.id == box.view }?.unread ?? 0
-        return count > 0 ? plural(count, "message non lu", "messages non lus") : ""
+        let count = box.isSearching || showsDrafts ? 0 : box.unread(box.view, box.shelf)
+        return count > 0 ? plural(count, "discussion non lue", "discussions non lues") : ""
     }
 
     private func focusList() {
@@ -67,15 +77,16 @@ struct ConversationList: View {
                     }
                 }.scrollIndicators(.never).frame(height: 24)
             } else if !showsDrafts {
-                HStack(spacing: 4) {
-                    ForEach(ListFilter.allCases) { filter in
+                // Quatre filtres dépassent dans une fenêtre étroite : la rangée défile au lieu d'élargir la colonne.
+                ScrollView(.horizontal) { HStack(spacing: 4) {
+                    ForEach(box.splits ? [.all, .unread] : ListFilter.allCases) { filter in
                         let on = box.filter == filter
                         Button { box.filter = filter } label: {
                             Text(filter.title).font(.pli(12, on ? 600 : 500)).lineLimit(1).fixedSize().padding(.horizontal, 8.5).frame(height: 24)
                                 .foregroundStyle(on ? Theme.onPrimary : Theme.muted).background(on ? Theme.primary : Theme.fill, in: .capsule).contentShape(.capsule)
                         }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                     }
-                }.accessibilityElement(children: .contain).accessibilityLabel("Filtrer les discussions")
+                } }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal).frame(height: 24).padding(.trailing, -14).accessibilityElement(children: .contain).accessibilityLabel("Filtrer les discussions")
             }
         }
         .padding(.horizontal, 14).padding(.bottom, 10)
@@ -97,12 +108,13 @@ struct ConversationList: View {
     @ViewBuilder private var conversations: some View {
         if case .failed(let message) = box.status, box.conversations.isEmpty {
             centered { LoadError(message: message) { Task { await box.refresh() } } }
-        } else if box.shown.isEmpty, box.status == .loading || box.hasMore {
-            RowSkeletons().task(id: box.hasMore) { if box.hasMore, box.status == .ready { await box.loadMore() } }
+        } else if box.shown.isEmpty, box.status == .loading || (box.hasMore && barren < Self.patience) {
+            RowSkeletons().task(id: "\(box.loaded) \(box.status == .ready)") { if box.hasMore, box.status == .ready { await seek() } }
         } else if box.shown.isEmpty {
             centered {
                 if box.isSearching { EmptyState(title: "Aucun résultat", text: "Essaie un nom, un mot du message, ou une recherche Gmail comme from:marie has:attachment.", plain: true) }
                 else if box.filter != .all { EmptyState(title: "Rien avec ce filtre", text: "Reviens sur Tout pour voir toutes tes discussions.") { Button("Tout afficher") { box.filter = .all }.padding(.top, 12) } }
+                else if box.splits, box.shelf == .news { EmptyState(title: "Aucune notification", text: "Newsletters, reçus et alertes arriveront ici, à l'écart de tes conversations.") }
                 else { EmptyState(title: emptiness(box.view).title, text: emptiness(box.view).text) }
             }
         } else { list }
@@ -119,9 +131,11 @@ struct ConversationList: View {
                         .swipeActions(edge: .trailing) { trailing(conversation) }
                         .swipeActions(edge: .leading) { leading(conversation) }
                 }
-                if box.hasMore {
+                if box.hasMore, barren >= Self.patience {
+                    Button("Chercher plus loin") { barren = 0 }.controlSize(.small).frame(maxWidth: .infinity).frame(height: 50).listRowSeparator(.hidden)
+                } else if box.hasMore {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 50).listRowSeparator(.hidden)
-                        .task(id: box.shown.count) { await box.loadMore() }.accessibilityLabel("Chargement de la suite")
+                        .task(id: box.loaded) { await seek() }.accessibilityLabel("Chargement de la suite")
                 }
             }
             .listStyle(.inset).scrollContentBackground(.hidden).focused($focused)

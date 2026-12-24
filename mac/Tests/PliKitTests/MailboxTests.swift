@@ -21,6 +21,7 @@ private final class Flaky: GmailTransport, @unchecked Sendable {
     let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
     let preferences = Preferences(defaults)
     preferences.undoSeconds = 0
+    preferences.splitsInbox = false
     let box = Mailbox(me: try await api.me(), api: api, library: library, preferences: preferences)
     await box.start()
     return box
@@ -34,6 +35,31 @@ private final class Flaky: GmailTransport, @unchecked Sendable {
 private let lea = "p:lea.marchand@courriel.example"
 
 @MainActor @Suite struct MailboxTests {
+    @Test func splitsPeopleAndNews() async throws {
+        let box = try await open()
+        let all = box.shown
+        box.split(true)
+        let people = box.shown
+        #expect(box.title == "Personnes" && people.contains { $0.key == lea } && !people.contains { $0.kind == .channel })
+        box.setView("INBOX", .news)
+        #expect(box.title == "Notifications" && box.shown.contains { $0.kind == .channel } && Set((people + box.shown).map(\.key)) == Set(all.map(\.key)))
+        #expect(people.count + box.shown.count == all.count)
+        #expect(box.unread("INBOX", .people) == people.count { $0.unread > 0 } && box.unread("INBOX", .news) == box.shown.count { $0.unread > 0 })
+
+        // Le choix de la personne l'emporte, et se défait.
+        let moved = try #require(box.shown.first)
+        box.sort(moved, .people)
+        #expect(!box.shown.contains { $0.key == moved.key } && box.shelf(of: moved) == .people)
+        box.undoLast()
+        #expect(box.shown.contains { $0.key == moved.key })
+
+        // Une discussion s'ouvre du bon côté.
+        box.reveal(lea)
+        #expect(box.shelf == .people && box.openKey == lea)
+        box.reveal(moved.key)
+        #expect(box.shelf == .news && box.openKey == moved.key)
+    }
+
     @Test func opensAndReads() async throws {
         let box = try await open()
         #expect(box.shown.count == 13 && box.shown.first?.title == "Léa Marchand" && box.shown.first?.unread == 2)

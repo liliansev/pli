@@ -23,10 +23,17 @@ struct Sidebar: View {
 
     var body: some View {
         let own = box.labels.filter(\.isUser)
-        List(selection: Binding { box.isSearching ? nil : box.view } set: { if let view = $0 { box.setView(view) } }) {
+        List(selection: Binding { box.isSearching ? nil : box.splits && box.shelf == .news ? Self.news : box.view } set: { view in
+            if view == Self.news { box.setView(Folder.inbox.rawValue, .news) } else if let view { box.setView(view) }
+        }) {
             ForEach(Folder.allCases, id: \.rawValue) { folder in
-                row(folder.rawValue, folder.title, count: folder == .draft ? box.draftCount : folder == .trash || folder == .sent ? 0 : unread(folder.rawValue), loud: folder == .inbox) {
-                    Image(systemName: folder.symbol).font(.system(size: 13))
+                if folder == .inbox, box.preferences.splitsInbox {
+                    row(folder.rawValue, Shelf.people.title, count: box.unread(folder.rawValue), loud: true) { Image(systemName: folder.symbol).font(.system(size: 13)) }
+                    row(Self.news, Shelf.news.title, count: box.unread(folder.rawValue, .news), more: box.waitsForMore, loud: false) { Image(systemName: "bell").font(.system(size: 13)) }
+                } else {
+                    row(folder.rawValue, folder.title, count: folder == .draft ? box.draftCount : folder == .trash || folder == .sent ? 0 : box.unread(folder.rawValue), loud: folder == .inbox) {
+                        Image(systemName: folder.symbol).font(.system(size: 13))
+                    }
                 }
             }
             Section {
@@ -51,15 +58,15 @@ struct Sidebar: View {
         .background { side.background.ignoresSafeArea() }
     }
 
-    private func unread(_ id: String) -> Int { box.labels.first { $0.id == id }?.unread ?? 0 }
+    private static let news = "INBOX/NEWS"
 
-    private func row(_ id: String, _ title: String, count: Int, loud: Bool, @ViewBuilder icon: () -> some View) -> some View {
-        let active = box.view == id && !box.isSearching
+    private func row(_ id: String, _ title: String, count: Int, more: Bool = false, loud: Bool, @ViewBuilder icon: () -> some View) -> some View {
+        let active = !box.isSearching && id == (box.splits && box.shelf == .news ? Self.news : box.view)
         return HStack(spacing: 9) {
             icon().frame(width: 18)
             Text(title).font(.pli(13, active ? 600 : 500)).lineLimit(1)
             Spacer(minLength: 4)
-            if count > 0 { Text(count, format: .number).font(.pli(11.5, loud ? 700 : 500)).monospacedDigit().foregroundStyle(loud ? Theme.signal : side.text.opacity(0.8)) }
+            if count > 0 { Text("\(count)\(more ? "+" : "")").font(.pli(11.5, loud ? 700 : 500)).monospacedDigit().foregroundStyle(loud ? Theme.signal : side.text.opacity(0.8)) }
         }
         .foregroundStyle(active ? .white : side.text).frame(height: Look.shared.density.side).tag(id)
         .listRowBackground(RoundedRectangle(cornerRadius: 8).fill(active ? side.accent : .clear).padding(.horizontal, 10))

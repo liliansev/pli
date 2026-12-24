@@ -199,12 +199,16 @@ struct ChatView: View {
 
     /// Une newsletter ne se lit pas comme une conversation : on propose les gestes utiles à la place du clavier.
     private var channelBar: some View {
-        bar {
-            if let conversation = box.current, conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) } }
-            if let leave = unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { askLeave(leave) } }
+        // À l'étroit, les icônes seules : leur nom reste dans l'infobulle et pour VoiceOver.
+        ViewThatFits(in: .horizontal) { channelButtons.fixedSize(); channelButtons.labelStyle(.iconOnly) }.frame(maxWidth: .infinity)
+    }
+    private var channelButtons: some View {
+        HStack(spacing: 8) {
+            if let conversation = box.current, conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver") }
+            if let leave = unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { askLeave(leave) }.help("Se désabonner…") }
             if let sender = box.identity?.people.first { Button("Filtrer…", systemImage: "line.3.horizontal.decrease") { app.settings(.filters, filterFrom: sender.email) }.help("Créer un filtre pour cet expéditeur") }
-            Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }
-        }
+            Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }.help("Répondre")
+        }.controlSize(.large).padding(.vertical, 12)
     }
     private var unsubscribe: Unsubscribe? {
         let sender = box.identity?.people.first?.email
@@ -250,12 +254,12 @@ struct TopicMark: View {
     }
 
     static func entries(_ app: AppModel, _ box: Mailbox, _ thread: ThreadSummary, _ reply: (() -> Void)? = nil) -> [[Entry]] {
-        if box.isElsewhere { return [[Entry("Remettre dans Discussions", "tray.and.arrow.down") { if box.view == "SPAM" { box.notSpam([thread]) } else { box.untrash([thread]) } }]] }
+        if box.isElsewhere { return [[Entry("Remettre dans la boîte de réception", "tray.and.arrow.down") { if box.view == "SPAM" { box.notSpam([thread]) } else { box.untrash([thread]) } }]] }
         let inbox = thread.messages.contains { $0.has("INBOX") }
         return [
             (reply.map { run in [Entry("Écrire dans ce sujet", "arrowshape.turn.up.left") { run() }] } ?? []) + [
                 Entry("Libellés du sujet…", "tag") { app.labelling = LabelRequest(threads: [thread]) },
-                inbox ? Entry("Archiver ce sujet", "archivebox") { box.archive([thread]) } : Entry("Remettre dans Discussions", "tray.and.arrow.down") { box.unarchive([thread]) },
+                inbox ? Entry("Archiver ce sujet", "archivebox") { box.archive([thread]) } : Entry("Remettre dans la boîte de réception", "tray.and.arrow.down") { box.unarchive([thread]) },
             ],
             [Entry("Mettre ce sujet à la corbeille", "trash", destructive: true) { box.trash([thread]) }],
         ]
