@@ -1,0 +1,284 @@
+import Foundation
+
+private struct Empty: Decodable {}
+
+/// Exécute des tâches avec un parallélisme borné, pour rester sous le quota Gmail. L'ordre est gardé.
+func pool<T: Sendable, R: Sendable>(_ items: [T], _ size: Int, _ task: @escaping @Sendable (T) async throws -> R) async throws -> [R] {
+    try await withThrowingTaskGroup(of: (Int, R).self) { group in
+        var results = [R?](repeating: nil, count: items.count)
+        var next = 0
+        func add() {
+            guard next < items.count else { return }
+            let (index, item) = (next, items[next])
+            next += 1
+            group.addTask { (index, try await task(item)) }
+        }
+        for _ in 0..<min(size, items.count) { add() }
+        while let (index, result) = try await group.next() { results[index] = result; add() }
+        return results.compactMap { $0 }
+    }
+}
+
+struct Listing: Sendable { var threads: [ThreadRef]; var next: String? }
+
+/// Tout ce que Pli demande à Gmail, au rythme que Gmail accepte.
+struct GmailAPI: Sendable {
+    let transport: any GmailTransport
+    let pace: Pace
+
+    /// Toute demande passe ici : un refus de débit se retente tout seul, car Gmail n'a alors rien traité.
+    private func paced<T: Sendable>(_ units: Int, _ priority: Pace.Priority = .action, _ work: @Sendable () async throws -> T) async throws -> T {
+        for attempt in 0... {
+            try await pace.reserve(units, priority)
+            do { return try await work() }
+            catch let error as GmailError where error.status == 429 && attempt < 3 { await pace.coolDown(attempt) }
+        }
+        throw GmailError.offline
+    }
+    private func fetch<T: Decodable>(_ type: T.Type, _ request: GmailRequest) async throws -> T {
+        try JSONDecoder().decode(T.self, from: try await transport.send(request))
+    }
+    private func fetch<T: Decodable>(_ request: GmailRequest) async throws -> T { try await fetch(T.self, request) }
+
+    /* --- Lire --- */
+
+    func me() async throws -> Me {
+        struct Profile: Decodable { var emailAddress: String; var historyId: String }
+        return try await paced(10) {
+            async let profile = fetch(Profile.self, GmailRequest(.get, "profile"))
+            async let senders = sendAs()
+            let (who, aliases) = try await (profile, senders)
+            let email = who.emailAddress.lowercased()
+            let name = aliases.first { $0.isPrimary == true }?.displayName ?? ""
+            return Me(email: email, name: name.isEmpty ? transport.fallbackName : name, historyId: who.historyId,
+                      aliases: ([email] + aliases.map { $0.sendAsEmail.lowercased() }).unique, demo: transport.isDemo)
+        }
+    }
+
+    private func sendAs() async throws -> [SendAs] {
+        struct List: Decodable { var sendAs: [SendAs] }
+        return try await fetch(List.self, GmailRequest(.get, "settings", "sendAs")).sendAs
+    }
+
+    /// Seulement quels fils, et leur version : on ne redemande que ceux qu'on ne connaît pas.
+    func threads(label: String? = nil, q: String? = nil, page: String? = nil, max: Int = 25, priority: Pace.Priority) async throws -> Listing {
+        struct List: Decodable { var threads: [ThreadRef]?; var nextPageToken: String? }
+        let hidden = label.map(Folder.isElsewhere) ?? false
+        return try await paced(10, priority) {
+            let list = try await fetch(List.self, GmailRequest(.get, "threads", query: [
+                ("maxResults", String(max)), ("labelIds", label), ("q", q), ("pageToken", page), ("includeSpamTrash", hidden ? "true" : nil),
+            ]))
+            return Listing(threads: list.threads ?? [], next: list.nextPageToken)
+        }
+    }
+
+    /// Les messages précis qui répondent à une recherche.
+    func matches(_ q: String) async throws -> [String] {
+        struct List: Decodable { struct Ref: Decodable { var id: String }; var messages: [Ref]? }
+        return try await paced(5, .reading) {
+            try await fetch(List.self, GmailRequest(.get, "messages", query: [("q", q), ("maxResults", "100")])).messages?.map(\.id) ?? []
+        }
+    }
+
+    /// Lit une série d'éléments. Un élément supprimé entre-temps est ignoré.
+    private func each<T: Sendable>(_ ids: [String], cost: Int, _ priority: Pace.Priority, _ read: @escaping @Sendable (String) async throws -> T) async throws -> [T] {
+        try await pool(ids, 10) { id in
+            do { return try await paced(cost, priority) { try await read(id) } }
+            catch let error as GmailError where error.status == 404 { return nil }
+        }.compactMap { (item: T?) in item }
+    }
+
+    func summaries(_ ids: [String], priority: Pace.Priority) async throws -> [ThreadSummary] {
+        try await each(ids, cost: 40, priority) { id in
+            let query = [("format", "metadata" as String?)] + Parse.metaHeaders.map { ("metadataHeaders", $0) }
+            return Parse.summary(try await fetch(RawThread.self, GmailRequest(.get, "threads", id, query: query)))
+        }.filter { !$0.messages.isEmpty }
+    }
+    func messages(_ ids: [String], priority: Pace.Priority) async throws -> [Message] {
+        try await each(ids, cost: 60, priority) { Parse.message(try await rawMessage($0)) }
+    }
+    func thread(_ id: String, priority: Pace.Priority) async throws -> [Message] {
+        try await paced(120, priority) {
+            (try await fetch(RawThread.self, GmailRequest(.get, "threads", id, query: [("format", "full")])).messages ?? []).map(Parse.message)
+        }
+    }
+    private func rawMessage(_ id: String) async throws -> RawMessage { try await fetch(GmailRequest(.get, "messages", id, query: [("format", "full")])) }
+
+    func attachment(_ file: Attachment) async throws -> Data {
+        struct Content: Decodable { var data: String }
+        return try await paced(20) {
+            guard let data = Data(base64url: try await fetch(Content.self, GmailRequest(.get, "messages", file.messageId, "attachments", file.id)).data) else {
+                throw GmailError(status: 500, message: "« \(file.name) » est illisible.")
+            }
+            return data
+        }
+    }
+
+    func labels() async throws -> [MailLabel] {
+        struct List: Decodable { var labels: [RawLabel] }
+        let counted: Set = ["INBOX", "SPAM", "DRAFT"]
+        return try await paced(20) {
+            let wanted = try await fetch(List.self, GmailRequest(.get, "labels")).labels.filter { $0.type == "user" || counted.contains($0.id) }
+            // La liste ne donne ni compteur ni couleur : il faut relire chaque libellé.
+            return try await pool(wanted, 10) { try await fetch(RawLabel.self, GmailRequest(.get, "labels", $0.id)) }
+                .map { MailLabel(id: $0.id, name: $0.name, isUser: $0.type == "user", color: $0.color, unread: $0.threadsUnread ?? 0, total: $0.id == "DRAFT" ? $0.messagesTotal ?? 0 : 0) }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
+    }
+
+    /// Ce qui a changé dans la boîte depuis le dernier passage.
+    func sync(since: String) async throws -> SyncResult {
+        struct Page: Decodable {
+            struct Entry: Decodable { struct Ref: Decodable { var threadId: String }; var messages: [Ref]? }
+            var history: [Entry]?
+            var historyId: String
+            var nextPageToken: String?
+        }
+        struct Profile: Decodable { var historyId: String }
+        let most = 40
+        return try await paced(5) {
+            var ids: [String] = []
+            var latest = since
+            var token: String?
+            do {
+                repeat {
+                    let page = try await fetch(Page.self, GmailRequest(.get, "history", query: [("startHistoryId", since), ("maxResults", "500"), ("pageToken", token)]))
+                    (latest, token) = (page.historyId, page.nextPageToken)
+                    ids = (ids + (page.history ?? []).flatMap { ($0.messages ?? []).map(\.threadId) }).unique
+                } while token != nil && ids.count <= most
+            } catch let error as GmailError where error.status == 404 { token = "expiré" } // Historique trop ancien : Gmail demande de tout relire.
+            guard token == nil, ids.count <= most else {
+                return SyncResult(historyId: try await fetch(Profile.self, GmailRequest(.get, "profile")).historyId, changed: [], reset: true)
+            }
+            return SyncResult(historyId: latest, changed: ids, reset: false)
+        }
+    }
+
+    /* --- Ranger --- */
+
+    private struct Relabel: Encodable { var ids: [String]?; var addLabelIds: [String]; var removeLabelIds: [String] }
+
+    func modify(threads: [String] = [], messages: [String] = [], add: [String], remove: [String]) async throws {
+        try await paced(50 + 10 * threads.count) {
+            _ = try await pool(threads, 8) {
+                try await transport.send(GmailRequest(.post, "threads", $0, "modify").with(Relabel(addLabelIds: add, removeLabelIds: remove)))
+            }
+            if !messages.isEmpty {
+                _ = try await transport.send(GmailRequest(.post, "messages", "batchModify").with(Relabel(ids: messages, addLabelIds: add, removeLabelIds: remove)))
+            }
+        }
+    }
+
+    enum Move: String, Sendable { case trash, untrash, delete }
+    func move(_ move: Move, _ ids: [String], messages: Bool = false) async throws {
+        let root = messages ? "messages" : "threads"
+        try await paced(20 * ids.count) {
+            _ = try await pool(ids, 8) {
+                try await transport.send(move == .delete ? GmailRequest(.delete, root, $0) : GmailRequest(.post, root, $0, move.rawValue))
+            }
+        }
+    }
+
+    /* --- Écrire --- */
+
+    struct Sent: Decodable, Sendable { var id: String; var threadId: String }
+
+    func send(_ input: Outgoing, files: [LocalFile]) async throws -> Sent {
+        guard !(input.to + input.cc + input.bcc).isEmpty else { throw GmailError(status: 400, message: "Ajoute au moins un destinataire.") }
+        return try await paced(160) {
+            var envelope = try await compose(input, files)
+            if let draft = input.draftId {
+                envelope.kind = .sendDraft(draft)
+                return try await fetch(GmailRequest(.post, "drafts", "send").with(envelope))
+            }
+            return try await fetch(GmailRequest(.post, "messages", "send").with(envelope))
+        }
+    }
+
+    func saveDraft(_ input: Outgoing, files: [LocalFile], id: String?) async throws -> String {
+        struct Saved: Decodable { var id: String }
+        return try await paced(20) {
+            var envelope = try await compose(input, files)
+            envelope.kind = .draft
+            let request = id.map { GmailRequest(.put, "drafts", $0) } ?? GmailRequest(.post, "drafts")
+            return try await fetch(Saved.self, request.with(envelope)).id
+        }
+    }
+    func deleteDraft(_ id: String) async throws { try await paced(10) { _ = try await transport.send(GmailRequest(.delete, "drafts", id)) } }
+
+    private struct RawDraft: Decodable, Sendable { var id: String; var message: RawMessage }
+    func draft(_ id: String) async throws -> Draft {
+        try await paced(60) {
+            let raw = try await fetch(RawDraft.self, GmailRequest(.get, "drafts", id, query: [("format", "full")]))
+            return Draft(id: raw.id, message: Parse.message(raw.message))
+        }
+    }
+    func drafts(page: String?) async throws -> (drafts: [DraftSummary], next: String?) {
+        struct List: Decodable { struct Ref: Decodable { var id: String }; var drafts: [Ref]?; var nextPageToken: String? }
+        let list = try await paced(5, .reading) { try await fetch(List.self, GmailRequest(.get, "drafts", query: [("maxResults", "20"), ("pageToken", page)])) }
+        let found = try await each((list.drafts ?? []).map(\.id), cost: 20, .reading) { id in
+            let raw = try await fetch(RawDraft.self, GmailRequest(.get, "drafts", id, query: [("format", "metadata")]))
+            return DraftSummary(id: raw.id, message: Parse.meta(raw.message))
+        }
+        return (found.sorted { $0.message.date > $1.message.date }, list.nextPageToken)
+    }
+
+    private func compose(_ input: Outgoing, _ files: [LocalFile]) async throws -> GmailRequest.Envelope {
+        async let origin = input.replyToId == nil ? nil : Parse.message(rawMessage(input.replyToId!))
+        async let forward = input.forwardId == nil ? nil : Parse.message(rawMessage(input.forwardId!))
+        async let senders = sendAs()
+        let forwarded = try await forward
+        let carried = try await pool(forwarded?.attachments ?? [], 4) { file in
+            Compose.Carried(file: LocalFile(name: file.name, mime: file.mime, data: try await attachment(file)), cid: file.inline ? file.cid : nil)
+        }
+        let list = try await senders
+        return Compose.build(input, files: files, sender: list.first { $0.isDefault == true } ?? list.first, fallbackName: transport.fallbackName,
+                             origin: try await origin, forward: forwarded, carried: carried)
+    }
+
+    /* --- Réglages --- */
+
+    private struct LabelBody: Encodable { var name: String; var color: LabelColor?; var labelListVisibility: String?; var messageListVisibility: String? }
+    func createLabel(_ name: String, _ color: LabelColor?) async throws -> MailLabel {
+        try await paced(5) {
+            let raw = try await fetch(RawLabel.self, GmailRequest(.post, "labels").with(LabelBody(name: name, color: color, labelListVisibility: "labelShow", messageListVisibility: "show")))
+            return MailLabel(id: raw.id, name: raw.name, isUser: true, color: raw.color ?? color)
+        }
+    }
+    func updateLabel(_ id: String, _ name: String, _ color: LabelColor?) async throws {
+        try await paced(5) { _ = try await transport.send(GmailRequest(.patch, "labels", id).with(LabelBody(name: name, color: color))) }
+    }
+    func deleteLabel(_ id: String) async throws { try await paced(5) { _ = try await transport.send(GmailRequest(.delete, "labels", id)) } }
+
+    func settings() async throws -> MailSettings {
+        struct Away: Decodable {
+            var enableAutoReply: Bool?, responseSubject: String?, responseBodyPlainText: String?, responseBodyHtml: String?
+            var restrictToContacts: Bool?, startTime: String?, endTime: String?
+        }
+        struct Filters: Decodable { var filter: [FilterRule]? }
+        return try await paced(10) {
+            async let away = fetch(Away.self, GmailRequest(.get, "settings", "vacation"))
+            async let filters = fetch(Filters.self, GmailRequest(.get, "settings", "filters"))
+            async let senders = sendAs()
+            let raw = try await away
+            var vacation = Vacation()
+            vacation.enableAutoReply = raw.enableAutoReply ?? false
+            vacation.responseSubject = raw.responseSubject ?? ""
+            vacation.responseBodyPlainText = raw.responseBodyPlainText ?? Reader.plainSignature(raw.responseBodyHtml ?? "")
+            vacation.restrictToContacts = raw.restrictToContacts ?? false
+            (vacation.startTime, vacation.endTime) = (raw.startTime, raw.endTime)
+            return MailSettings(vacation: vacation, sendAs: try await senders, filters: try await filters.filter ?? [])
+        }
+    }
+    func saveVacation(_ vacation: Vacation) async throws {
+        try await paced(5) { _ = try await transport.send(GmailRequest(.put, "settings", "vacation").with(vacation)) }
+    }
+    func saveSignature(_ email: String, _ html: String) async throws {
+        try await paced(5) { _ = try await transport.send(GmailRequest(.patch, "settings", "sendAs", email).with(["signature": html])) }
+    }
+    func createFilter(_ criteria: FilterCriteria, _ action: FilterAction) async throws {
+        struct Rule: Encodable { var criteria: FilterCriteria; var action: FilterAction }
+        try await paced(5) { _ = try await transport.send(GmailRequest(.post, "settings", "filters").with(Rule(criteria: criteria, action: action))) }
+    }
+    func deleteFilter(_ id: String) async throws { try await paced(5) { _ = try await transport.send(GmailRequest(.delete, "settings", "filters", id)) } }
+}
