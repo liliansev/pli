@@ -1,0 +1,124 @@
+import PliKit
+import SwiftUI
+
+struct RootView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.controlActiveState) private var activity
+
+    var body: some View {
+        @Bindable var app = app
+        Group {
+            switch app.session.phase {
+            case .starting: ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background)
+            case .welcome(let expired): WelcomeView(expired: expired)
+            case .failed(let message): LoadError(message: message) { Task { await app.session.start() } }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background)
+            case .ready(let box): MailboxView(box: box).id(ObjectIdentifier(box))
+            }
+        }
+        .frame(minWidth: 780, minHeight: 480)
+        .font(.pli(13)).foregroundStyle(Theme.foreground)
+        .onAppear {
+            (app.openWindow, app.dismissWindow, app.openSettings) = (openWindow, dismissWindow, openSettings)
+            app.openWaitingMail()
+        }
+        .onChange(of: activity, initial: true) { _, now in
+            app.isFront = now == .key
+            app.box?.isActive = now == .key
+        }
+        .confirmationDialog(app.question?.title ?? "", isPresented: Binding { app.question != nil } set: { if !$0 { app.question = nil } }, presenting: app.question) { question in
+            Button(question.action, role: question.destructive ? .destructive : nil, action: question.run)
+            Button("Annuler", role: .cancel) {}
+        } message: { Text($0.text) }
+        .sheet(item: $app.labelling) { LabelPicker(threads: $0.threads) }
+        .sheet(isPresented: $app.showsShortcuts) { ShortcutsView() }
+    }
+}
+
+struct MailboxView: View {
+    @Environment(AppModel.self) private var app
+    @Bindable var box: Mailbox
+    @SceneStorage("columns") private var columns = "all"
+
+    var body: some View {
+        @Bindable var app = app
+        NavigationSplitView(columnVisibility: Binding { columns == "all" ? .all : .doubleColumn } set: { columns = $0 == .all || $0 == .automatic ? "all" : "two" }) {
+            Sidebar(box: box).navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 300)
+        } content: {
+            ConversationList(box: box).navigationSplitViewColumnWidth(min: 270, ideal: 330, max: 460)
+        } detail: {
+            detail.frame(minWidth: 320).inspector(isPresented: $app.showsInfo) {
+                InfoPanel(box: box).inspectorColumnWidth(min: 240, ideal: 280, max: 360)
+            }
+        }
+        .overlay(alignment: .bottom) { NoticeBar(box: box) }
+    }
+
+    @ViewBuilder private var detail: some View {
+        if let key = box.openKey {
+            // Une discussion neuve à chaque fois : ni son défilement ni son champ ne passent à la suivante.
+            ChatView(box: box, conversationKey: key).id(key)
+        } else {
+            ZStack {
+                Theme.chat
+                Lining(seed: "pli")
+                Group {
+                    if box.selection.count > 1 {
+                        SelectionCard(box: box)
+                    } else {
+                        EmptyState(title: "Ouvre une discussion", text: "Flèches haut et bas pour passer d'une discussion à l'autre, N pour écrire, / pour chercher, ? pour tout voir.", seed: "pli")
+                    }
+                }.background(Theme.background, in: .rect(cornerRadius: 22))
+            }
+            .ignoresSafeArea().navigationTitle(box.title).navigationSubtitle("")
+        }
+    }
+}
+
+/// Plusieurs discussions choisies dans la liste : ce qu'on peut en faire d'un coup.
+private struct SelectionCard: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var body: some View {
+        let list = box.selected
+        VStack(spacing: 14) {
+            Text("\(list.count) discussions sélectionnées").font(.pli(15, 700))
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(app.entries(list).joined().map { $0 }) { entry in
+                    Button(role: entry.destructive ? .destructive : nil, action: entry.run) {
+                        Label(entry.title, systemImage: entry.symbol).frame(maxWidth: .infinity, alignment: .leading)
+                    }.controlSize(.large)
+                }
+            }.fixedSize()
+        }.padding(26)
+    }
+}
+
+/// Message bref en bas de la fenêtre, avec de quoi revenir en arrière.
+private struct NoticeBar: View {
+    @Environment(\.accessibilityReduceMotion) private var still
+    var box: Mailbox
+    var body: some View {
+        VStack(spacing: 8) {
+            if box.isSlowed {
+                Text("Gmail demande une petite pause. La suite arrive toute seule.").padding(.horizontal, 14).frame(height: 34).background(Theme.bubble, in: .capsule).bubbleShadow()
+            }
+            if let notice = box.notice {
+                HStack(spacing: 10) {
+                    if notice.isError { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.signal) }
+                    Text(notice.text).lineLimit(2)
+                    if let action = notice.action { Button(action) { box.runNoticeAction() }.buttonStyle(.plain).font(.pli(13, 700)).foregroundStyle(Theme.signal) }
+                }
+                .foregroundStyle(.white).padding(.horizontal, 16).frame(minHeight: 38)
+                .background(Color(nsColor: OKLCH(0.29, 0.085, 266).nsColor), in: .capsule)
+                .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
+                .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+                .transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity)).id(notice.id)
+                .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
+            }
+        }
+        .font(.pli(13, 500)).padding(.bottom, 84).animation(.snappy(duration: 0.2), value: box.notice?.id)
+    }
+}

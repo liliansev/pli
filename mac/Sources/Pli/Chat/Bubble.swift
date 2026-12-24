@@ -1,0 +1,246 @@
+import PliKit
+import SwiftUI
+
+private struct Fills: LayoutValueKey { static let defaultValue = false }
+private struct Trailing: LayoutValueKey { static let defaultValue = false }
+extension View {
+    /// Prend toute la largeur de la bulle, sans la forcer à s'élargir.
+    fileprivate func fillsBubble() -> some View { layoutValue(key: Fills.self, value: true) }
+    fileprivate func trailingInBubble() -> some View { layoutValue(key: Trailing.self, value: true) }
+}
+
+/// Empile le contenu d'une bulle, aussi étroite que son texte le permet.
+private struct BubbleLayout: Layout {
+    private func width(_ proposal: ProposedViewSize, _ views: Subviews) -> CGFloat {
+        let most = proposal.width ?? 560
+        return min(most, views.map { $0.sizeThatFits($0[Fills.self] ? .init(width: 0, height: nil) : .init(width: most, height: nil)).width }.max() ?? 0)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = width(proposal, subviews)
+        return CGSize(width: width, height: subviews.reduce(0) { $0 + $1.sizeThatFits(.init(width: width, height: nil)).height })
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for view in subviews {
+            let inside = ProposedViewSize(width: bounds.width, height: nil)
+            let size = view.sizeThatFits(inside)
+            view.place(at: CGPoint(x: view[Trailing.self] ? bounds.maxX - size.width : bounds.minX, y: y), proposal: inside)
+            y += size.height
+        }
+    }
+}
+
+struct BubbleShape: Shape {
+    var fromMe: Bool
+    var tail: Bool
+    func path(in rect: CGRect) -> Path {
+        UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: tail && !fromMe ? 5 : 18, bottomTrailingRadius: tail && fromMe ? 5 : 18, topTrailingRadius: 18, style: .continuous).path(in: rect)
+    }
+}
+
+private let emojis = ["👍", "❤️", "😂", "😮", "🙏", "🎉"]
+
+struct Bubble: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var item: TimelineItem
+    var isGroup: Bool
+    /// Largeur disponible dans la discussion.
+    var room: CGFloat
+    var size: CGFloat
+    var isFlashing: Bool
+    var reply: (Message, Bool) -> Void
+    var jump: (String) -> Void
+    @State private var over = false
+
+    private var fromMe: Bool { box.mine.contains(item.meta.from.email) }
+    private var trashed: Bool { box.view == "TRASH" && !box.isSearching }
+    private var starred: Bool { item.meta.has("STARRED") }
+
+    var body: some View {
+        let parsed = item.message.map(Reader.body)
+        HStack(alignment: .bottom, spacing: 4) {
+            if fromMe { Spacer(minLength: 0); chevron }
+            bubble(parsed)
+            if !fromMe { chevron; Spacer(minLength: 0) }
+        }
+        .padding(.bottom, item.reactions.isEmpty ? 0 : 18).contentShape(.rect).onHover { over = $0 }
+    }
+
+    /* --- Contenu --- */
+
+    private func pictures(_ message: Message, _ parsed: MessageBody) -> [Attachment] {
+        message.attachments.filter { file in
+            guard file.isPicture else { return false }
+            // Une image « en ligne » d'un simple texte n'apparaît nulle part ailleurs : on la montre.
+            if case .text = parsed { return !file.inline || file.size > 12_000 }
+            return !file.inline
+        }
+    }
+
+    @ViewBuilder private func bubble(_ parsed: MessageBody?) -> some View {
+        let isRich = parsed == .rich
+        let bare: String? = if case .text(let text) = parsed, text.emojiOnly, item.message?.attachments.isEmpty == true, item.quoted == nil { text.plain } else { nil }
+        let most = isRich ? min(room * 0.94, 660) : min(room * 0.8, 560)
+        BubbleLayout {
+            if isGroup, !fromMe, item.head {
+                Text(displayName(item.meta.from)).font(.pli(12.5, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 7)
+            }
+            if let quoted = item.quoted { quote(quoted) }
+            if let message = item.message, let parsed { content(message, parsed, bare, most) } else {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(item.meta.snippet).font(.pli(size)).lineLimit(3)
+                    Capsule().fill(.primary.opacity(0.1)).frame(width: 120, height: 9)
+                }.padding(.horizontal, 12).padding(.top, 8).accessibilityLabel("\(item.meta.snippet), chargement")
+            }
+            footer(parsed, bare != nil).trailingInBubble()
+        }
+        .frame(maxWidth: most, alignment: fromMe ? .trailing : .leading).fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(fromMe && bare == nil ? Theme.onMine : Theme.foreground)
+        .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: item.tail).fill(fromMe ? Theme.mine : Theme.bubble).bubbleShadow() } }
+        .overlay(alignment: fromMe ? .bottomTrailing : .bottomLeading) { reactions }
+        .brightness(isFlashing ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isFlashing)
+        .contextMenu { if let message = item.message { reactMenu(message); EntryList(groups: entries(message)) } }
+        .accessibilityElement(children: .contain).accessibilityLabel("\(fromMe ? "Toi" : displayName(item.meta.from)), \(Dates.full(item.meta.date))")
+        .accessibilityActions { if let message = item.message { ForEach(entries(message).joined().map { $0 }) { entry in Button(entry.title, action: entry.run) } } }
+    }
+
+    private func quote(_ quoted: MessageMeta) -> some View {
+        Button { jump(quoted.id) } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(displayName(quoted.from)).font(.pli(12, 600))
+                Text(quoted.snippet).font(.pli(12)).opacity(0.8).lineLimit(2).multilineTextAlignment(.leading)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 6).background(.primary.opacity(0.08), in: .rect(cornerRadius: 11)).contentShape(.rect)
+        }.buttonStyle(.plain).frame(minWidth: 170).padding([.horizontal, .top], 6).fillsBubble().accessibilityLabel("Répond à \(displayName(quoted.from)) : \(quoted.snippet)")
+    }
+
+    @ViewBuilder private func content(_ message: Message, _ parsed: MessageBody, _ bare: String?, _ most: CGFloat) -> some View {
+        let shown = pictures(message, parsed)
+        let files = message.attachments.filter { !$0.inline && !$0.isPicture }
+        if !shown.isEmpty { Pictures(box: box, files: shown, width: min(most, 340) - 8).padding(4) }
+        switch parsed {
+        case .rich:
+            MailWeb(box: box, message: message).frame(width: most - 8).clipShape(.rect(cornerRadius: 14)).padding([.horizontal, .top], 4)
+        case .text(let text):
+            if let bare { Text(bare).font(.system(size: 44)).padding(.horizontal, 4) }
+            else if !text.plain.isEmpty {
+                BubbleText(text: BubbleText.render(text.segments, size: size, color: fromMe ? Theme.Ink.mine : Theme.Ink.bubble, link: fromMe ? nil : Theme.Ink.link), entries: entries(message))
+                    .padding(.horizontal, 12).padding(.top, 8)
+            } else if message.attachments.isEmpty, !text.forwarded { Text("Message sans texte").font(.pli(size)).italic().opacity(0.75).padding(.horizontal, 12).padding(.top, 8) }
+            if text.forwarded {
+                Button { app.view(message) } label: {
+                    Label("Lire le message transféré", systemImage: "arrowshape.turn.up.right").font(.pli(12.5, 600)).padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 34).background(.primary.opacity(0.08), in: .rect(cornerRadius: 11)).contentShape(.rect)
+                }.buttonStyle(.plain).frame(minWidth: 210).padding([.horizontal, .top], 6).fillsBubble()
+            }
+        }
+        if !files.isEmpty {
+            VStack(spacing: 4) { ForEach(files, id: \.stableKey) { FileRow(box: box, file: $0) } }.frame(minWidth: 250).padding([.horizontal, .top], 5).fillsBubble()
+        }
+    }
+
+    private func footer(_ parsed: MessageBody?, _ bare: Bool) -> some View {
+        HStack(spacing: 4) {
+            if case .text(let text) = parsed, text.hasMore, !text.forwarded, !fromMe, let message = item.message {
+                Button { app.view(message) } label: { Image(systemName: "ellipsis").font(.system(size: 9, weight: .bold)).frame(width: 22, height: 14).background(.primary.opacity(0.1), in: .capsule).contentShape(.capsule) }
+                    .buttonStyle(.plain).help("Voir l'e-mail complet").accessibilityLabel("Voir l'e-mail complet")
+            }
+            if starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
+            Text(Dates.timeOf(item.meta.date)).font(.pli(10.5)).monospacedDigit().help(Dates.full(item.meta.date))
+            if fromMe { Image(systemName: "checkmark").font(.system(size: 8.5, weight: .bold)).accessibilityLabel("Envoyé") }
+        }
+        .foregroundStyle(bare ? Theme.foreground : fromMe ? Theme.mineMuted : Theme.muted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6)
+    }
+
+    @ViewBuilder private var reactions: some View {
+        if !item.reactions.isEmpty {
+            HStack(spacing: 4) {
+                ForEach(item.reactions, id: \.emoji) { reaction in
+                    HStack(spacing: 3) {
+                        Text(reaction.emoji).font(.system(size: 13))
+                        if reaction.names.count > 1 { Text(reaction.names.count, format: .number).font(.pli(11, 600)).foregroundStyle(Theme.foreground) }
+                    }
+                    .padding(.horizontal, 6).frame(height: 23).background(Theme.background, in: .capsule).overlay { Capsule().stroke(Theme.chat, lineWidth: 2) }
+                    .opacity(reaction.pending ? 0.6 : 1).help(reaction.names.joined(separator: ", ")).accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(reaction.emoji) de \(reaction.names.joined(separator: ", "))")
+                }
+            }.offset(x: fromMe ? -8 : 8, y: 16)
+        }
+    }
+
+    /* --- Actions --- */
+
+    private var chevron: some View {
+        Menu {
+            if let message = item.message { reactMenu(message); EntryList(groups: entries(message)) }
+        } label: { Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted).frame(width: 24, height: 24).background(Theme.background.opacity(0.85), in: .circle) }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().opacity(over && item.message != nil ? 1 : 0).padding(.bottom, 4)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func reactMenu(_ message: Message) -> some View {
+        if Replying.canReact(message), !trashed {
+            ControlGroup { ForEach(emojis, id: \.self) { emoji in Button(emoji) { box.react(message, emoji) }.accessibilityLabel("Réagir avec \(emoji)") } }.controlGroupStyle(.palette)
+            Divider()
+        }
+    }
+
+    private func entries(_ message: Message) -> [[Entry]] {
+        let id = message.id
+        var first: [Entry] = []
+        if !trashed {
+            first.append(Entry(isGroup ? "Répondre à tous" : "Répondre", "arrowshape.turn.up.left") { reply(message, true) })
+            if isGroup, !fromMe { first.append(Entry("Répondre en privé", "person") { reply(message, false) }) }
+        }
+        first.append(Entry("Transférer", "arrowshape.turn.up.right") { app.compose(forward: message) })
+        first.append(Entry("Copier le texte", "doc.on.doc") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(Reader.plain(message), forType: .string)
+            box.say("Texte copié")
+        })
+        var second = [Entry(starred ? "Retirer des favoris" : "Ajouter aux favoris", starred ? "star.slash" : "star") { box.star(id, !starred) }]
+        if !fromMe, !trashed { second.append(Entry("Marquer comme non lu", "envelope.badge") { box.markUnread(message: id) }) }
+        second.append(Entry("Voir l'e-mail complet", "envelope.open") { app.view(message) })
+        return [first, second, [
+            trashed ? Entry("Restaurer ce message", "arrow.uturn.backward") { box.trashMessage(id, restore: true) }
+                : Entry("Mettre à la corbeille", "trash", destructive: true) { box.trashMessage(id) },
+        ]]
+    }
+}
+
+/// Message en partance : on peut encore l'arrêter, ou le relancer s'il n'est pas passé.
+struct PendingBubble: View {
+    var box: Mailbox
+    var pending: Pending
+    var room: CGFloat
+    var size: CGFloat
+    var recall: () -> Void
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 5) {
+            BubbleLayout {
+                if !pending.input.text.isEmpty { BubbleText(text: BubbleText.render([Segment(pending.input.text)], size: size, color: Theme.Ink.mine)).padding(.horizontal, 12).padding(.top, 8) }
+                if !pending.files.isEmpty { Text(pending.files.map(\.name).joined(separator: ", ")).font(.pli(12.5, 600)).padding(.horizontal, 12).padding(.top, 8) }
+                HStack(spacing: 4) {
+                    Text(Dates.timeOf(pending.createdAt)).font(.pli(10.5)).monospacedDigit()
+                    Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 9.5))
+                }.foregroundStyle(Theme.mineMuted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6).trailingInBubble()
+            }
+            .frame(maxWidth: min(room * 0.8, 560), alignment: .trailing).fixedSize(horizontal: false, vertical: true).foregroundStyle(Theme.onMine)
+            .background { BubbleShape(fromMe: true, tail: true).fill(Theme.mine).bubbleShadow() }
+
+            HStack(spacing: 12) {
+                switch pending.status {
+                case .failed(let message):
+                    Text(message).foregroundStyle(Theme.destructive)
+                    Button("Réessayer") { box.sendNow(pending.id) }.font(.pli(12.5, 700))
+                    Button("Modifier", action: recall)
+                case .waiting:
+                    Button("Annuler l'envoi", systemImage: "arrow.uturn.backward", action: recall).font(.pli(12.5, 700))
+                    Button("Envoyer maintenant") { box.sendNow(pending.id) }.foregroundStyle(Theme.muted)
+                case .sending: Text("Envoi…").foregroundStyle(Theme.muted)
+                }
+            }.buttonStyle(.plain).font(.pli(12.5, 500)).chip()
+        }.frame(maxWidth: .infinity, alignment: .trailing)
+    }
+    private var isFailed: Bool { if case .failed = pending.status { true } else { false } }
+}

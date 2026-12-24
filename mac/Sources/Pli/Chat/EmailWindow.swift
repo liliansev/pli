@@ -1,0 +1,146 @@
+import PliKit
+import SwiftUI
+
+/// Un message en grand : qui, quand, et tout ce que la bulle abrège.
+struct EmailWindow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    var id: String?
+    @State private var message: Message?
+
+    var body: some View {
+        Group {
+            if let message, let box = app.box { FullEmail(box: box, message: message) } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity) }
+        }
+        .frame(minWidth: 420, minHeight: 320).background { Theme.background.ignoresSafeArea() }.font(.pli(13)).foregroundStyle(Theme.foreground)
+        .task {
+            guard let id, let box = app.box else { return dismiss() }
+            await box.loadFound(id)
+            message = box.bodies[id]
+            if message == nil { dismiss() }
+        }
+    }
+}
+
+private struct FullEmail: View {
+    @Environment(AppModel.self) private var app
+    @AppStorage("textSize") private var textSize = 14.0
+    var box: Mailbox
+    var message: Message
+    @State private var unfolded = false
+    @State private var original = false
+
+    private var rows: [(String, [Address])] { [("De", [message.from]), ("À", message.to), ("Cc", message.cc), ("Cci", message.bcc)].filter { !$0.1.isEmpty } }
+
+    var body: some View {
+        let letter = Reader.letter(message)
+        // Une image glissée dans un simple message n'a plus sa place dans le texte : elle rejoint les pièces jointes.
+        let pictures = message.attachments.filter { $0.isPicture && (!$0.inline || (letter != nil && $0.size > 12_000)) }
+        let files = message.attachments.filter { !$0.inline && !$0.isPicture }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                head.padding(.horizontal, 26).padding(.top, 18).padding(.bottom, 14)
+                Theme.border.frame(height: 1)
+                if let letter, !original { reading(letter) } else { page }
+                if letter != nil { Button(original ? "Revenir à la version lisible" : "Voir la mise en page d'origine") { original.toggle() }.buttonStyle(.plain).font(.pli(12.5, 500)).foregroundStyle(Theme.muted).padding(.horizontal, 26).padding(.vertical, 14) }
+                if !pictures.isEmpty || !files.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if !pictures.isEmpty { Pictures(box: box, files: pictures, width: 320) }
+                        ForEach(files, id: \.stableKey) { FileRow(box: box, file: $0).frame(maxWidth: 380) }
+                    }.padding(.horizontal, 26).padding(.vertical, 16)
+                }
+            }
+        }
+        .navigationTitle(message.subject.isEmpty ? "Sans objet" : message.subject)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("Transférer", systemImage: "arrowshape.turn.up.right") { app.compose(forward: message) }.help("Transférer")
+                if !box.isElsewhere { Button("Répondre", systemImage: "arrowshape.turn.up.left") { reply() }.help("Répondre dans la discussion") }
+            }
+        }
+    }
+
+    private func reply() {
+        guard let key = box.openKey, box.timeline.contains(where: { $0.id == message.id }) else {
+            let to = Replying.recipients(message, mine: box.mine)
+            return app.compose(to: to.to + to.cc, subject: "Re: \(stripSubjectPrefix(message.subject))")
+        }
+        var reply = box.reply(key)
+        (reply.target, reply.toAll) = (message, true)
+        box.setReply(reply, key)
+        app.showMain()
+        app.focusReply += 1
+    }
+
+    private var head: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(message.subject.isEmpty ? "Sans objet" : message.subject).font(.pli(18, 700)).tracking(-0.2).accessibilityAddTraits(.isHeader)
+            let date = Dates.full(message.date)
+            Text(date.prefix(1).uppercased() + date.dropFirst()).font(.pli(12.5)).foregroundStyle(Theme.muted)
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {
+                ForEach(rows, id: \.0) { name, list in
+                    GridRow { Text(name).foregroundStyle(Theme.muted); Text(people(name, list)) }
+                }
+            }.font(.pli(12.5)).padding(.top, 8)
+        }.textSelection(.enabled)
+    }
+    private func people(_ row: String, _ list: [Address]) -> AttributedString {
+        var out = AttributedString()
+        for (i, person) in list.enumerated() {
+            if i > 0 { out += AttributedString(", ") }
+            var name = AttributedString(person.name.isEmpty ? person.email : person.name)
+            if row == "De", !box.mine.contains(person.email) { name.foregroundColor = Theme.name(Hue.of(person.email)); name.font = .pli(12.5, 700) }
+            out += name
+            if !person.name.isEmpty { out += AttributedString(" <\(person.email)>") }
+        }
+        return out
+    }
+
+    @ViewBuilder private var page: some View {
+        if message.html.isEmpty { Text(message.text).font(.pli(textSize)).textSelection(.enabled).padding(26) } else { MailWeb(box: box, message: message, full: true) }
+    }
+
+    /// Le message et sa signature d'abord. Ce qu'il cite est replié : c'est déjà dans la discussion.
+    private func reading(_ letter: Letter) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if letter.segments.contains(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                BubbleText(text: BubbleText.render(letter.segments, size: textSize + 1, color: Theme.Ink.bubble, link: Theme.Ink.link)).frame(maxWidth: 640, alignment: .leading)
+            } else { Text("Message sans texte").italic().foregroundStyle(Theme.muted) }
+            if !letter.history.isEmpty {
+                Button { unfolded.toggle() } label: {
+                    HStack(spacing: 6) {
+                        Text(letter.history.count > 1 ? "\(letter.history.count) messages précédents" : "Message précédent")
+                        Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .bold)).rotationEffect(.degrees(unfolded ? 180 : 0))
+                    }.font(.pli(12.5, 600)).padding(.horizontal, 12).frame(height: 30).background(Theme.secondary, in: .rect(cornerRadius: 9)).contentShape(.rect)
+                }.buttonStyle(.plain).accessibilityValue(unfolded ? "ouvert" : "replié")
+                if unfolded { history(letter.history) }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 26).padding(.vertical, 20)
+    }
+
+    /// Les messages cités se lisent comme la discussion : les miens en jaune à droite, chacun des autres avec sa couleur.
+    private func history(_ list: [Quoted]) -> some View {
+        let known = [message.from] + message.to + message.cc + [Address(name: box.me.name, email: box.me.email)]
+        return VStack(spacing: 10) {
+            ForEach(Array(list.enumerated()), id: \.offset) { _, quoted in
+                let author = Reader.author(quoted, known: known)
+                let fromMe = box.mine.contains(author.email.lowercased())
+                VStack(alignment: .leading, spacing: 8) {
+                    if !quoted.who.isEmpty || !quoted.when.isEmpty {
+                        HStack(spacing: 9) {
+                            if !quoted.who.isEmpty, !fromMe { Avatar(kind: .person, people: [author], size: 28) }
+                            VStack(alignment: .leading, spacing: 0) {
+                                if !quoted.who.isEmpty { Text(fromMe ? "Toi" : displayName(author)).font(.pli(12.5, 700)).foregroundStyle(fromMe ? Theme.onMine : Theme.name(Hue.of(author.email))) }
+                                if !quoted.when.isEmpty { Text(quoted.when.prefix(1).uppercased() + quoted.when.dropFirst()).font(.pli(12)).foregroundStyle(fromMe ? Theme.mineMuted : Theme.muted) }
+                            }
+                        }
+                    }
+                    BubbleText(text: BubbleText.render(quoted.segments, size: textSize, color: fromMe ? Theme.Ink.mine : Theme.Ink.bubble, link: fromMe ? nil : Theme.Ink.link))
+                }
+                .padding(.horizontal, 14).padding(.vertical, 11)
+                .background { BubbleShape(fromMe: fromMe, tail: true).fill(fromMe ? Theme.mine : Theme.bubble).bubbleShadow() }
+                .frame(maxWidth: 560, alignment: fromMe ? .trailing : .leading).frame(maxWidth: .infinity, alignment: fromMe ? .trailing : .leading)
+            }
+        }.padding(12).background(Theme.chat, in: .rect(cornerRadius: 16))
+    }
+}

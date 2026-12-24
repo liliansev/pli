@@ -1,0 +1,160 @@
+import AppKit
+import AuthenticationServices
+import Observation
+import PliKit
+import SwiftUI
+
+/// Une question posée avant un geste sans retour.
+struct Question: Identifiable {
+    let id = UUID()
+    var title: String
+    var text: String
+    var action: String
+    var destructive = true
+    var run: @MainActor () -> Void
+}
+
+struct LabelRequest: Identifiable {
+    let id = UUID()
+    var threads: [ThreadSummary]
+}
+
+enum SettingsTab: Hashable { case general, signature, vacation, filters, labels, account }
+
+/// Ce que les fenêtres partagent : la séance, les feuilles ouvertes et les demandes de focus.
+@MainActor @Observable final class AppModel {
+    let session: Session
+    var question: Question?
+    var labelling: LabelRequest?
+    var showsInfo = false
+    var showsShortcuts = false
+    var settingsTab = SettingsTab.general
+    var filterFrom: String?
+    /// La fenêtre principale est devant.
+    var isFront = false
+    /// Chaque incrément demande le focus.
+    var focusSearch = 0
+    var focusReply = 0
+    var focusList = 0
+
+    @ObservationIgnored var openWindow: OpenWindowAction?
+    @ObservationIgnored var dismissWindow: DismissWindowAction?
+    @ObservationIgnored var openSettings: OpenSettingsAction?
+    @ObservationIgnored private var openedComposers: Set<UUID> = []
+    @ObservationIgnored private var web: ASWebAuthenticationSession?
+    @ObservationIgnored private let anchor = Anchor()
+    @ObservationIgnored private var waitingMail: [URL] = []
+
+    init(_ session: Session) { self.session = session }
+    var box: Mailbox? { session.mailbox }
+
+    func ask(_ title: String, _ text: String, _ action: String, destructive: Bool = true, _ run: @escaping @MainActor () -> Void) {
+        question = Question(title: title, text: text, action: action, destructive: destructive, run: run)
+    }
+
+    /* --- Fenêtres --- */
+
+    func showMain() {
+        openWindow?(id: "main")
+        NSApp.activate()
+    }
+    func compose(to: [Address] = [], forward: Message? = nil, subject: String = "", text: String = "") {
+        guard let box else { return }
+        open(box.compose(to: to, forward: forward, subject: subject, text: text))
+    }
+    func resume(_ draft: DraftSummary) async {
+        if let id = await box?.compose(draft: draft.id) { open(id) }
+    }
+    func open(_ composer: UUID) {
+        openedComposers.insert(composer)
+        openWindow?(id: "compose", value: composer)
+    }
+    func view(_ message: Message) { openWindow?(id: "email", value: message.id) }
+    func settings(_ tab: SettingsTab, filterFrom: String? = nil) {
+        (settingsTab, self.filterFrom) = (tab, filterFrom)
+        openSettings?()
+    }
+    func closeAll() {
+        openedComposers.forEach { dismissWindow?(id: "compose", value: $0) }
+        openedComposers = []
+        dismissWindow?(id: "email")
+        (question, labelling, showsInfo) = (nil, nil, false)
+    }
+
+    /* --- Adresses « mailto: » cliquées ailleurs --- */
+
+    func open(_ urls: [URL]) {
+        waitingMail += urls.filter { $0.scheme?.lowercased() == "mailto" }
+        openWaitingMail()
+    }
+    func openWaitingMail() {
+        guard box != nil, openWindow != nil else { return }
+        for url in waitingMail {
+            guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { continue }
+            func field(_ name: String) -> String { parts.queryItems?.first { $0.name.lowercased() == name }?.value ?? "" }
+            compose(to: readTypedAddresses(parts.path).valid, subject: field("subject"), text: field("body"))
+        }
+        waitingMail = []
+    }
+
+    /* --- Connexion --- */
+
+    private final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
+        func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+            MainActor.assumeIsolated { NSApp.keyWindow ?? NSApp.windows.first ?? ASPresentationAnchor() }
+        }
+    }
+    func connect() async {
+        await session.connect { [weak self] page, scheme in
+            try await withCheckedThrowingContinuation { (done: CheckedContinuation<URL, any Error>) in
+                // Le système répond depuis son propre fil : la réponse ne doit rien supposer du fil principal.
+                let web = ASWebAuthenticationSession(url: page, callbackURLScheme: scheme) { @Sendable answer, error in
+                    if let answer { done.resume(returning: answer) }
+                    else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin { done.resume(throwing: CancellationError()) }
+                    else { done.resume(throwing: error ?? CancellationError()) }
+                }
+                web.presentationContextProvider = self?.anchor
+                self?.web = web
+                web.start()
+            }
+        }
+    }
+
+    /* --- Actions d'une discussion, identiques dans la liste, l'en-tête et la barre de menus --- */
+
+    func entries(_ list: [Conversation]) -> [[Entry]] {
+        guard let box, let first = list.first else { return [] }
+        let threads = list.flatMap(\.threads)
+        if box.isElsewhere {
+            return [
+                [box.view == "TRASH" ? Entry("Restaurer", "arrow.uturn.backward") { box.untrash(threads) } : Entry("Ce n'est pas un spam", "checkmark.shield") { box.notSpam(threads) }],
+                [Entry("Supprimer définitivement…", "trash", destructive: true) { [weak self] in self?.askDestroy(list) }],
+            ]
+        }
+        let unread = list.contains { $0.unread > 0 }
+        return [
+            [
+                list.contains(where: \.inInbox) ? Entry("Archiver", "archivebox") { box.dismiss(list, .archive) } : Entry("Remettre dans Discussions", "tray.and.arrow.down") { box.unarchive(threads) },
+                unread ? Entry("Marquer comme lu", "envelope.open") { box.markRead(threads) } : Entry("Marquer comme non lu", "envelope.badge") { list.forEach(box.markUnread) },
+                Entry("Libellés…", "tag") { [weak self] in self?.labelling = LabelRequest(threads: list.flatMap(box.scope)) },
+            ],
+            list.count == 1 && !first.people.isEmpty ? [Entry("Nouveau message à \(first.kind == .group ? "ce groupe" : first.title)", "square.and.pencil") { [weak self] in self?.compose(to: first.people) }] : [],
+            [
+                Entry("Signaler comme spam", "exclamationmark.shield") { box.dismiss(list, .spam) },
+                Entry("Mettre à la corbeille", "trash", destructive: true) { box.dismiss(list, .trash) },
+            ],
+        ]
+    }
+    func askDestroy(_ list: [Conversation]) {
+        guard let box, let first = list.first else { return }
+        let what = list.count == 1 ? "Les messages de « \(first.title) »" : "Les messages de ces \(list.count) discussions"
+        ask("Supprimer définitivement ?", "\(what) dans ce dossier seront effacés de Gmail. Impossible de revenir en arrière.", "Supprimer définitivement") { box.destroy(list.flatMap(\.threads)) }
+    }
+    func askEmpty() {
+        guard let box else { return }
+        let trash = box.view == "TRASH"
+        ask(trash ? "Vider la corbeille ?" : "Supprimer tous les spams ?", "Tous les messages de ce dossier seront effacés de Gmail. Impossible de revenir en arrière.", trash ? "Vider la corbeille" : "Supprimer les spams") {
+            Task { await box.emptyFolder() }
+        }
+    }
+}

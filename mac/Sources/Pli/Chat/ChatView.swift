@@ -1,0 +1,255 @@
+import PliKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ChatView: View {
+    @Environment(AppModel.self) private var app
+    @AppStorage("textSize") private var textSize = 14.0
+    var box: Mailbox
+    var conversationKey: String
+    @State private var scroll = ChatScroll()
+    @State private var room: CGFloat = 600
+    @State private var viewport: CGFloat = 400
+    @State private var writing = false
+    @State private var focus = 0
+    @State private var dropping = false
+    @State private var flash: String?
+
+    private var kind: ConversationKind { box.identity?.kind ?? .person }
+    private var canWrite: Bool { !box.isElsewhere && (kind != .channel || writing) }
+    private var outgoing: [Pending] { box.outbox.filter { $0.key == conversationKey && $0.input.reaction == nil } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            messages
+            bottom.background { Theme.background.ignoresSafeArea() }.overlay(alignment: .top) { Theme.border.frame(height: 1) }
+        }
+        .background { ZStack { Theme.chat; Lining(seed: conversationKey) }.ignoresSafeArea() }
+        .overlay { if dropping { dropHint } }
+        .onDrop(of: canWrite ? [.fileURL] : [], isTargeted: $dropping, perform: drop)
+        .navigationTitle(box.identity?.title ?? "").navigationSubtitle(subtitle)
+        .toolbar { toolbar }
+        .onAppear {
+            scroll.start(at: box.aim)
+            scroll.firstNew = box.firstUnread
+            // À la souris on écrit tout de suite. Au clavier on parcourt : E, L et les flèches doivent répondre.
+            if let event = NSApp.currentEvent?.type, event == .leftMouseDown || event == .leftMouseUp, canWrite { focus += 1 }
+        }
+        .onChange(of: box.firstUnread) { _, id in scroll.firstNew = id; scroll.settle() }
+        .onChange(of: app.focusReply) { write() }
+        .onChange(of: outgoing.count) { old, now in if now > old { scroll.toBottom() } }
+        .task(id: box.aim.flatMap { id in box.timeline.first { $0.id == id }?.message?.id }) {
+            if let aim = box.aim, box.timeline.contains(where: { $0.id == aim && $0.message != nil }) { await blink(aim) }
+        }
+    }
+
+    private var subtitle: String {
+        switch kind {
+        case .group: "\((box.identity?.people.count ?? 0) + 1) participants"
+        case .me: "Les messages que tu t'envoies"
+        default: box.identity?.people.first?.email ?? ""
+        }
+    }
+
+    private func write() {
+        guard !box.isElsewhere else { return }
+        writing = true
+        Task { focus += 1 }
+    }
+    private func blink(_ id: String) async {
+        try? await Task.sleep(for: .milliseconds(300))
+        flash = id
+        try? await Task.sleep(for: .milliseconds(450))
+        flash = nil
+    }
+    private func drop(_ providers: [NSItemProvider]) -> Bool {
+        for provider in providers {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url else { return }
+                let files = LocalFile.read([url])
+                Task { @MainActor in box.addFiles(files, conversationKey) }
+            }
+        }
+        write()
+        return true
+    }
+    private var dropHint: some View {
+        RoundedRectangle(cornerRadius: 16).fill(Theme.background.opacity(0.94)).strokeBorder(Theme.primary, style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
+            .overlay { Label("Dépose tes fichiers pour les joindre", systemImage: "paperclip").font(.pli(16, 700)) }.padding(10).allowsHitTesting(false)
+    }
+
+    /* --- Barre d'outils --- */
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            if let conversation = box.current {
+                if conversation.inInbox, !box.isElsewhere { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver (E)") }
+                if !box.isElsewhere { Button("Libellés", systemImage: "tag") { app.labelling = LabelRequest(threads: box.scope(conversation)) }.help("Libellés (L)") }
+                Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).help("Autres actions")
+            }
+            Button("Infos", systemImage: "info.circle") { app.showsInfo.toggle() }.help("Infos, sujets et fichiers (⌘I)")
+        }
+    }
+
+    /* --- Messages --- */
+
+    private var messages: some View {
+        ScrollView {
+            content.frame(maxWidth: 980).padding(.horizontal, 18).padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: viewport, alignment: .bottom)
+                .background(ScrollMark(scroll: scroll))
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            (viewport, room) = (size.height, min(size.width, 1016) - 36 - 28)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Button { scroll.toBottom() } label: { Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36).background(Theme.background, in: .circle).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
+                .buttonStyle(.plain).help("Aller au dernier message").accessibilityLabel("Aller au dernier message").padding(16)
+                .opacity(scroll.isAway ? 1 : 0).disabled(!scroll.isAway).animation(.easeOut(duration: 0.15), value: scroll.isAway)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        let items = box.timeline
+        if let error = box.conversationError, items.isEmpty {
+            LoadError(message: error) { box.retryConversation() }.background(Theme.background, in: .rect(cornerRadius: 18)).frame(maxWidth: .infinity, minHeight: viewport - 24)
+        } else if box.isLoadingConversation, items.isEmpty {
+            ChatSkeleton()
+        } else {
+            VStack(spacing: 0) {
+                if box.hasOlder {
+                    Button(box.loadingOlder ? "Chargement…" : "Voir les échanges plus anciens") { scroll.holdPlace(); Task { await box.showOlder() } }.buttonStyle(.plain).font(.pli(12.5, 600)).disabled(box.loadingOlder).chip().padding(.vertical, 8)
+                }
+                if items.isEmpty, outgoing.isEmpty { firstMessage }
+                ForEach(items) { item in row(item) }
+                ForEach(outgoing) { pending in
+                    PendingBubble(box: box, pending: pending, room: room, size: textSize) { box.recallToReply(pending.id); write() }.padding(.top, 10)
+                }
+                if box.hasFailedBodies {
+                    HStack(spacing: 10) { Text("Certains messages ne se chargent pas."); Button("Réessayer") { box.retryConversation() }.buttonStyle(.plain).fontWeight(.bold) }.font(.pli(12.5)).chip().padding(.top, 12)
+                }
+            }
+        }
+    }
+
+    private func row(_ item: TimelineItem) -> some View {
+        VStack(spacing: 0) {
+            if let day = item.day { Text(day.prefix(1).uppercased() + day.dropFirst()).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).chip().padding(.vertical, 10).accessibilityAddTraits(.isHeader) }
+            if item.id == box.firstUnread {
+                HStack(spacing: 10) {
+                    Theme.primary.opacity(0.35).frame(height: 1)
+                    Text("Nouveaux messages").font(.pli(12, 700)).foregroundStyle(Theme.onSignal).fixedSize().padding(.horizontal, 11).padding(.vertical, 3).background(Theme.signal, in: .capsule)
+                    Theme.primary.opacity(0.35).frame(height: 1)
+                }.padding(.vertical, 10)
+            }
+            if let topic = item.topic { TopicMark(box: box, thread: topic, onReply: canWrite ? { var reply = box.reply(conversationKey); (reply.topic, reply.target) = (.thread(topic.id), nil); box.setReply(reply, conversationKey); write() } : nil).padding(.vertical, 7) }
+            Bubble(box: box, item: item, isGroup: kind == .group, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
+                var reply = box.reply(conversationKey)
+                (reply.target, reply.toAll) = (message, all)
+                box.setReply(reply, conversationKey)
+                write()
+            } jump: { id in scroll.show(id); Task { await blink(id) } }
+        }
+        .padding(.top, item.head ? 10 : 2).background(ScrollMark(scroll: scroll, id: item.id))
+    }
+
+    private var firstMessage: some View {
+        VStack(spacing: 4) {
+            Text(kind == .me ? "Ton bloc-notes" : "Premier message").font(.pli(13.5, 700))
+            Text(kind == .me ? "Envoie-toi un lien, une idée ou un fichier : il arrivera dans ta boîte." : "Écris à \(box.identity?.title ?? "") : le message partira par e-mail.").font(.pli(12.5)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+        }.padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: 290).background(Theme.background, in: .rect(cornerRadius: 16)).bubbleShadow().frame(maxWidth: .infinity, minHeight: viewport - 24)
+    }
+
+    /* --- Bas de la discussion --- */
+
+    @ViewBuilder private var bottom: some View {
+        if box.isElsewhere {
+            if let conversation = box.current {
+                bar {
+                    Button(box.view == "SPAM" ? "Ce n'est pas un spam" : "Restaurer") { if box.view == "SPAM" { box.notSpam(conversation.threads) } else { box.untrash(conversation.threads) } }
+                    Button("Supprimer définitivement…", role: .destructive) { app.askDestroy([conversation]) }
+                }
+            }
+        } else if canWrite {
+            VStack(spacing: 0) {
+                if let conversation = box.current, let draft = box.draft(for: conversation) ?? box.draft(key: conversationKey) { DraftBar(draft: draft) }
+                ReplyBar(box: box, key: conversationKey, focus: focus, size: textSize) { scroll.toBottom() }.frame(maxWidth: .infinity)
+            }
+        } else { channelBar }
+    }
+    private func bar(@ViewBuilder _ content: () -> some View) -> some View { HStack(spacing: 8, content: content).controlSize(.large).padding(.vertical, 12).frame(maxWidth: .infinity) }
+
+    /// Une newsletter ne se lit pas comme une conversation : on propose les gestes utiles à la place du clavier.
+    private var channelBar: some View {
+        bar {
+            if let conversation = box.current, conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) } }
+            if let leave = unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { askLeave(leave) } }
+            if let sender = box.identity?.people.first { Button("Filtrer…", systemImage: "line.3.horizontal.decrease") { app.settings(.filters, filterFrom: sender.email) }.help("Créer un filtre pour cet expéditeur") }
+            Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }
+        }
+    }
+    private var unsubscribe: Unsubscribe? {
+        let sender = box.identity?.people.first?.email
+        return box.timeline.last { $0.message?.unsubscribe != nil && $0.meta.from.email == sender }?.message?.unsubscribe
+    }
+    private func askLeave(_ leave: Unsubscribe) {
+        let name = box.identity?.title ?? "ce canal"
+        if let url = leave.url.flatMap(URL.init(string:)) {
+            app.ask("Se désabonner de \(name) ?", "La page de désabonnement de l'expéditeur va s'ouvrir dans ton navigateur (\(url.host() ?? "")).", "Ouvrir la page", destructive: false) { NSWorkspace.shared.open(url) }
+        } else if let mailto = leave.mailto {
+            app.ask("Se désabonner de \(name) ?", "Un e-mail de désabonnement partira à \(URLComponents(string: mailto)?.path ?? "l'expéditeur").", "Envoyer la demande", destructive: false) { Task { await box.unsubscribe(mailto: mailto) } }
+        }
+    }
+}
+
+/// Un brouillon commencé ici ou dans Gmail attend sa suite, sans qu'on aille le chercher dans son dossier.
+private struct DraftBar: View {
+    @Environment(AppModel.self) private var app
+    var draft: DraftSummary
+    @State private var busy = false
+    var body: some View {
+        let bare = stripSubjectPrefix(draft.message.subject)
+        HStack {
+            (Text("Brouillon : ").fontWeight(.semibold).foregroundStyle(Theme.destructive) + Text(draft.message.snippet.isEmpty ? (bare.isEmpty ? "vide" : bare) : draft.message.snippet)).font(.pli(12.5)).lineLimit(1)
+            Spacer()
+            Button(busy ? "Ouverture…" : "Reprendre") { busy = true; Task { await app.resume(draft); busy = false } }.buttonStyle(.plain).font(.pli(12.5, 700)).disabled(busy)
+        }.padding(.horizontal, 12).frame(height: 32).background(Theme.fill, in: .rect(cornerRadius: 10)).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
+    }
+}
+
+/// Repère de sujet : l'objet de l'e-mail, posé dans la discussion comme une étiquette.
+struct TopicMark: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var thread: ThreadSummary
+    var onReply: (() -> Void)?
+    var body: some View {
+        Menu { EntryList(groups: Self.entries(app, box, thread, onReply)) } label: {
+            Label(subjectOf(thread), systemImage: "envelope").labelStyle(.titleAndIcon).font(.pli(12, 700)).lineLimit(1).foregroundStyle(Theme.foreground)
+                .padding(.horizontal, 11).frame(height: 27).background(Theme.bubble, in: .rect(cornerRadius: 8)).bubbleShadow().contentShape(.rect)
+        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 30)
+            .accessibilityLabel("Sujet : \(subjectOf(thread))").accessibilityAddTraits(.isHeader)
+    }
+
+    static func entries(_ app: AppModel, _ box: Mailbox, _ thread: ThreadSummary, _ reply: (() -> Void)? = nil) -> [[Entry]] {
+        if box.isElsewhere { return [[Entry("Remettre dans Discussions", "tray.and.arrow.down") { if box.view == "SPAM" { box.notSpam([thread]) } else { box.untrash([thread]) } }]] }
+        let inbox = thread.messages.contains { $0.has("INBOX") }
+        return [
+            (reply.map { run in [Entry("Écrire dans ce sujet", "arrowshape.turn.up.left") { run() }] } ?? []) + [
+                Entry("Libellés du sujet…", "tag") { app.labelling = LabelRequest(threads: [thread]) },
+                inbox ? Entry("Archiver ce sujet", "archivebox") { box.archive([thread]) } : Entry("Remettre dans Discussions", "tray.and.arrow.down") { box.unarchive([thread]) },
+            ],
+            [Entry("Mettre ce sujet à la corbeille", "trash", destructive: true) { box.trash([thread]) }],
+        ]
+    }
+}
+
+private struct ChatSkeleton: View {
+    var body: some View {
+        VStack(spacing: 12) {
+            ForEach([(250.0, 60.0, false), (190, 42, true), (290, 88, false), (220, 52, true)], id: \.0) { width, height, mine in
+                RoundedRectangle(cornerRadius: 18).fill(Theme.background).frame(width: width, height: height).frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+            }
+        }.accessibilityElement(children: .ignore).accessibilityLabel("Chargement des messages")
+    }
+}

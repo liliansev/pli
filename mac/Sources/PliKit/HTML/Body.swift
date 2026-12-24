@@ -6,7 +6,7 @@ public struct Segment: Hashable, Sendable {
     public var bold = false
     public var italic = false
     public var strike = false
-    init(_ text: String) { self.text = text }
+    public init(_ text: String) { self.text = text }
     func sameStyle(_ other: Segment) -> Bool { href == other.href && bold == other.bold && italic == other.italic && strike == other.strike }
 }
 

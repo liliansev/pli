@@ -1,0 +1,66 @@
+import PliKit
+import SwiftUI
+
+struct PliCommands: Commands {
+    var app: AppModel
+    @AppStorage("textSize") private var textSize = 14.0
+
+    private var box: Mailbox? { app.box }
+    /// Une fenêtre d'écriture ou de lecture devant : les actions de tri ne la concernent pas.
+    private var list: [Conversation] { app.isFront ? box?.selected ?? [] : [] }
+    private var canSort: Bool { !list.isEmpty && box?.isElsewhere == false }
+
+    /// ⌘Z revient d'abord sur ce qu'on tape, puis sur la dernière action.
+    private var typing: UndoManager? { (NSApp.keyWindow?.firstResponder as? NSTextView).flatMap { $0.isEditable ? $0.undoManager : nil } }
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Nouveau message") { app.compose() }.keyboardShortcut("n").disabled(box == nil)
+            Button("Relever le courrier") { Task { await box?.sync(); await box?.refresh() } }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(box == nil)
+        }
+        CommandGroup(replacing: .undoRedo) {
+            Button(box?.undoTitle.map { "Annuler : \($0)" } ?? "Annuler") {
+                if let typing, typing.canUndo { typing.undo() } else { box?.undoLast() }
+            }.keyboardShortcut("z")
+            Button("Rétablir") { typing?.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
+        }
+        CommandGroup(after: .textEditing) {
+            Button("Rechercher") { app.showMain(); app.focusSearch += 1 }.keyboardShortcut("f").disabled(box == nil)
+        }
+        CommandGroup(before: .toolbar) {
+            ForEach(Array(Folder.allCases.enumerated()), id: \.element) { i, folder in
+                Button(folder.title) { app.showMain(); box?.setView(folder.rawValue) }.keyboardShortcut(KeyEquivalent(Character(String(i + 1)))).disabled(box == nil)
+            }
+            Divider()
+            Button("Agrandir le texte") { textSize = min(textSize + 1, 22) }.keyboardShortcut("+")
+            Button("Réduire le texte") { textSize = max(textSize - 1, 11) }.keyboardShortcut("-")
+            Button("Taille normale") { textSize = 14 }.keyboardShortcut("0")
+            Divider()
+        }
+        CommandMenu("Discussion") {
+            Button("Répondre") { app.focusReply += 1 }.keyboardShortcut("r").disabled(!canSort || list.count > 1)
+            Button("Transférer le dernier message") {
+                if let last = box?.timeline.last(where: { $0.message != nil })?.message { app.compose(forward: last) }
+            }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!canSort || list.count > 1)
+            Divider()
+            Button("Archiver") { box?.dismiss(list, .archive) }.keyboardShortcut("a", modifiers: [.command, .control]).disabled(!canSort || !list.contains(where: \.inInbox))
+            Button("Libellés…") { if let box { app.labelling = LabelRequest(threads: list.flatMap(box.scope)) } }.keyboardShortcut("l").disabled(!canSort)
+            Button(list.contains { $0.unread > 0 } ? "Marquer comme lu" : "Marquer comme non lu") {
+                guard let box else { return }
+                if list.contains(where: { $0.unread > 0 }) { box.markRead(list.flatMap(\.threads)) } else { list.forEach(box.markUnread) }
+            }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(!canSort)
+            Button("Signaler comme spam") { box?.dismiss(list, .spam) }.keyboardShortcut("j", modifiers: [.command, .shift]).disabled(!canSort)
+            Divider()
+            Button("Mettre à la corbeille") { box?.dismiss(list, .trash) }.keyboardShortcut(.delete).disabled(!canSort)
+            Button("Supprimer définitivement…") { app.askDestroy(list) }.disabled(list.isEmpty || box?.isElsewhere != true)
+            Divider()
+            Button("Discussion précédente") { box?.step(-1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(box == nil)
+            Button("Discussion suivante") { box?.step(1) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(box == nil)
+            Divider()
+            Button(app.showsInfo ? "Masquer les infos" : "Afficher les infos") { app.showsInfo.toggle() }.keyboardShortcut("i").disabled(box?.openKey == nil)
+        }
+        CommandGroup(replacing: .help) {
+            Button("Raccourcis clavier") { app.showMain(); app.showsShortcuts = true }.keyboardShortcut("/").disabled(box == nil)
+        }
+    }
+}

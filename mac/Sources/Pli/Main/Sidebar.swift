@@ -1,0 +1,100 @@
+import PliKit
+import SwiftUI
+
+private extension Folder {
+    var symbol: String {
+        switch self {
+        case .inbox: "bubble.left.and.bubble.right"
+        case .starred: "star"
+        case .sent: "paperplane"
+        case .draft: "doc.text"
+        case .archive: "archivebox"
+        case .spam: "exclamationmark.shield"
+        case .trash: "trash"
+        }
+    }
+}
+
+struct Sidebar: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+
+    var body: some View {
+        let own = box.labels.filter(\.isUser)
+        List(selection: Binding { box.isSearching ? nil : box.view } set: { if let view = $0 { box.setView(view) } }) {
+            ForEach(Folder.allCases, id: \.rawValue) { folder in
+                row(folder.rawValue, folder.title, count: folder == .draft ? box.draftCount : folder == .trash || folder == .sent ? 0 : unread(folder.rawValue), loud: folder == .inbox) {
+                    Image(systemName: folder.symbol).font(.system(size: 13))
+                }
+            }
+            Section {
+                ForEach(own) { label in
+                    let place = label.place(in: own)
+                    row(label.id, place.title, count: label.unread, loud: false) { LabelDot(label: label) }
+                        .padding(.leading, CGFloat(min(place.depth, 3)) * 14).help(label.name)
+                }
+            } header: {
+                HStack {
+                    Text("Libellés").font(.pli(11.5, 600)).foregroundStyle(Theme.sidebarText.opacity(0.75))
+                    Spacer()
+                    Button { app.settings(.labels) } label: { Image(systemName: "plus") }.buttonStyle(.plain).foregroundStyle(Theme.sidebarText.opacity(0.75))
+                        .help("Gérer les libellés").accessibilityLabel("Gérer les libellés")
+                }.padding(.trailing, 6)
+            }
+        }
+        .listStyle(.sidebar).scrollContentBackground(.hidden)
+        .safeAreaInset(edge: .top, spacing: 0) { write }
+        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .background { Theme.sidebar.ignoresSafeArea() }
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func unread(_ id: String) -> Int { box.labels.first { $0.id == id }?.unread ?? 0 }
+
+    private func row(_ id: String, _ title: String, count: Int, loud: Bool, @ViewBuilder icon: () -> some View) -> some View {
+        let active = box.view == id && !box.isSearching
+        return HStack(spacing: 9) {
+            icon().frame(width: 18)
+            Text(title).font(.pli(13, active ? 600 : 500)).lineLimit(1)
+            Spacer(minLength: 4)
+            if count > 0 { Text(count, format: .number).font(.pli(11.5, loud ? 700 : 500)).monospacedDigit().foregroundStyle(loud ? Theme.signal : Theme.sidebarText.opacity(0.8)) }
+        }
+        .foregroundStyle(active ? .white : Theme.sidebarText).frame(height: 24).tag(id)
+        .listRowBackground(RoundedRectangle(cornerRadius: 8).fill(active ? Theme.sidebarAccent : .clear).padding(.horizontal, 10))
+        .accessibilityElement(children: .ignore).accessibilityLabel(title)
+        .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : plural(count, "non lu", "non lus")) : "")
+        .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var write: some View {
+        Button { app.compose() } label: {
+            Label("Écrire", systemImage: "square.and.pencil").font(.pli(13.5, 700)).frame(maxWidth: .infinity).frame(height: 34)
+                .foregroundStyle(Theme.onSignal).background(Theme.signal, in: .rect(cornerRadius: 10)).contentShape(.rect)
+        }
+        .buttonStyle(.plain).help("Nouveau message (⌘N)").padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
+    }
+
+    private var footer: some View {
+        VStack(spacing: 8) {
+            if box.me.demo {
+                Button { Task { await app.session.signOut() } } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Boîte de démonstration").font(.pli(12, 600)).foregroundStyle(.white)
+                        Text("Quitter la démo").font(.pli(11.5)).foregroundStyle(Theme.sidebarText)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Theme.sidebarAccent.opacity(0.7), in: .rect(cornerRadius: 10)).contentShape(.rect)
+                }.buttonStyle(.plain)
+            }
+            HStack(spacing: 9) {
+                Avatar(kind: .person, people: [Address(name: box.me.name, email: box.me.email)], size: 26)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(box.me.name.isEmpty ? box.me.email : box.me.name).font(.pli(12.5, 600)).foregroundStyle(.white).lineLimit(1)
+                    if !box.me.name.isEmpty { Text(box.me.email).font(.pli(11)).foregroundStyle(Theme.sidebarText.opacity(0.85)).lineLimit(1).truncationMode(.middle) }
+                }
+                Spacer(minLength: 0)
+                Button { app.settings(.general) } label: { Image(systemName: "gearshape").font(.system(size: 14)).frame(width: 26, height: 26).contentShape(.rect) }
+                    .buttonStyle(.plain).foregroundStyle(Theme.sidebarText).help("Réglages (⌘,)").accessibilityLabel("Réglages")
+            }
+        }.padding(.horizontal, 12).padding(.vertical, 10)
+    }
+}
