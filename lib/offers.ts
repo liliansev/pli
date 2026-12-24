@@ -13,19 +13,24 @@ export type Offer = {
   pitch: string
   points: string[]
   details: Record<(typeof CRITERIA)[number], string>
-  /** Dit pourquoi l'offre n'est pas encore achetable. */
-  status?: string
+  /** Offre pas encore achetable, et pourquoi. */
+  closed?: { label: string; reason: string }
   action: { label: string; href: string }
 }
 
 export const OFFERS_SUMMARY = "Les trois offres ouvrent exactement le même Pli. Ce qui change : qui l'installe, et où il tourne."
+
+/** Prix de l'offre Hébergé, en euros et par compte Gmail connecté. L'année revient au prix de dix mois. */
+export const HOSTED = { month: 9, year: 90 }
+
+export const euros = (value: number) => `${value.toLocaleString("fr-FR", { minimumFractionDigits: value % 1 ? 2 : 0 })}\u00a0€`
 
 /** Source unique des tarifs : l'accueil, la page Tarifs et les conditions lisent cette liste. */
 export const OFFERS: Offer[] = [
   {
     id: "libre",
     name: "Libre",
-    price: "0 €",
+    price: euros(0),
     unit: "pour toujours",
     note: "Licence AGPL-3.0",
     pitch: "Tu installes Pli sur ta machine ou ton serveur, avec ta propre clé Google.",
@@ -44,27 +49,27 @@ export const OFFERS: Offer[] = [
   {
     id: "heberge",
     name: "Hébergé",
-    price: "6 €",
-    unit: "par mois",
-    note: "Ou 60 € par an, par boîte Gmail",
+    price: euros(HOSTED.month),
+    unit: "par mois et par compte",
+    note: `Ou ${euros(HOSTED.year)} par an et par compte`,
     pitch: "Tu connectes ta boîte et c'est tout. Le serveur et les mises à jour sont pour nous.",
-    points: ["Exactement les mêmes fonctions que Libre", "Rien à installer, sur ordinateur et téléphone", "Tu arrêtes quand tu veux, tes messages restent dans Gmail"],
+    points: ["Toutes les fonctions, sur ordinateur et téléphone", "Rien à installer, mises à jour comprises", "Tu arrêtes quand tu veux, tes messages restent dans Gmail"],
     details: {
       "Pour qui": "Toi, si tu veux juste ouvrir ta boîte",
       "Disponible": "Pas encore",
       "Qui installe": "Personne, rien à installer",
       "Trajet des e-mails": "Gmail, puis notre serveur, qui n'enregistre pas tes messages",
       "Clé Google": "La nôtre",
-      "Boîtes Gmail": "Une par abonnement",
+      "Boîtes Gmail": `Autant que tu veux, ${euros(HOSTED.month)} chacune`,
       "Mises à jour": "Comprises, tu n'as rien à faire",
     },
-    status: "Pas encore ouvert : Google doit d'abord valider l'application.",
+    closed: { label: "Pas encore ouvert", reason: "Google doit d'abord valider l'application." },
     action: { label: "Suivre l'ouverture", href: `${REPO_URL}/issues/1` },
   },
   {
     id: "equipe",
     name: "Équipe",
-    price: "490 €",
+    price: euros(490),
     unit: "une seule fois",
     note: "Hors taxes, quel que soit le nombre de boîtes",
     pitch: "On installe Pli sur le serveur de ton entreprise, réservé à ton domaine Google Workspace.",

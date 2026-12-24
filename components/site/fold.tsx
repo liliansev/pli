@@ -86,7 +86,7 @@ export function Fold() {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <div className="h-[32rem] overflow-hidden rounded-3xl bg-background text-foreground shadow-2xl shadow-[oklch(0.35_0.09_80/0.35)] md:h-[29rem]">
+      <div className="@container h-[32rem] overflow-hidden rounded-3xl bg-background text-foreground shadow-2xl shadow-[oklch(0.35_0.09_80/0.35)]">
         {mode === "mail" ? <Rows /> : <Talk />}
       </div>
     </div>
@@ -98,13 +98,13 @@ function Rows() {
     <ol className="flex h-full flex-col">
       {MAILS.map((m) => (
         <li key={m.id} className="min-h-0 flex-1 border-b last:border-0" style={m.ours ? motion(m.id) : undefined}>
-          <div className={cn("flex h-full flex-col justify-center bg-background px-4 md:flex-row md:items-center md:justify-start md:gap-4 md:px-6", m.mine && "text-muted-foreground")}>
-            <p className="flex justify-between gap-3 text-[0.9375rem] font-semibold md:w-52 md:shrink-0">
-              <span className="truncate">{m.from}</span><span className="text-xs font-normal text-muted-foreground tabular-nums md:hidden">{m.time}</span>
+          <div className={cn("flex h-full flex-col justify-center bg-background px-4 @2xl:flex-row @2xl:items-center @2xl:justify-start @2xl:gap-4 @2xl:px-6", m.mine && "text-muted-foreground")}>
+            <p className="flex justify-between gap-3 text-[0.9375rem] font-semibold @2xl:w-52 @2xl:shrink-0">
+              <span className="truncate">{m.from}</span><span className="text-xs font-normal text-muted-foreground tabular-nums @2xl:hidden">{m.time}</span>
             </p>
-            <p className="min-w-0 truncate text-sm md:flex-1 md:text-[0.9375rem]"><span className="font-medium">{m.subject}</span> <span className="text-muted-foreground">: {m.text}</span></p>
-            {m.file ? <PaperclipIcon aria-label="Pièce jointe" className="hidden size-4 text-muted-foreground md:block" /> : null}
-            <span className="hidden text-sm text-muted-foreground tabular-nums md:block">{m.time}</span>
+            <p className="min-w-0 truncate text-sm @2xl:flex-1 @2xl:text-[0.9375rem]"><span className="font-medium">{m.subject}</span> <span className="text-muted-foreground">: {m.text}</span></p>
+            {m.file ? <PaperclipIcon aria-label="Pièce jointe" className="hidden size-4 text-muted-foreground @2xl:block" /> : null}
+            <span className="hidden text-sm text-muted-foreground tabular-nums @2xl:block">{m.time}</span>
           </div>
         </li>
       ))}
@@ -118,7 +118,7 @@ function Talk() {
   const people = [{ from: "Karim Benali", email: KARIM, text: MAILS[0].text, time: MAILS[0].time }, ...others]
   return (
     <div className="flex h-full">
-      <ul className="hidden w-72 shrink-0 border-r pt-3 md:block">
+      <ul className="hidden w-72 shrink-0 border-r pt-3 @2xl:block">
         {people.map((p, i) => (
           <li key={p.email} className={cn("flex h-19 items-center gap-3 px-4", !i && "bg-accent")}>
             <MailAvatar kind={i ? "channel" : "person"} people={[{ name: p.from, email: p.email }]} className="size-11" />
@@ -135,9 +135,9 @@ function Talk() {
           <MailAvatar kind="person" people={[{ name: "Karim Benali", email: KARIM }]} className="size-9 text-sm" />
           <p className="font-semibold">Karim Benali</p>
         </div>
-        <ol className="relative flex flex-1 flex-col justify-center gap-2 px-3 md:px-6">
+        <ol className="relative flex flex-1 flex-col justify-center gap-2 px-3 @2xl:px-6">
           {ours.map((m) => (
-            <li key={m.id} style={motion(m.id)} className={cn("max-w-[85%] rounded-[1.125rem] px-3.5 py-2 text-[0.9375rem] leading-snug shadow-bubble md:max-w-[75%]", m.mine ? "self-end rounded-br-[0.3rem] bg-mine text-mine-foreground" : "self-start rounded-bl-[0.3rem] bg-bubble text-bubble-foreground")}>
+            <li key={m.id} style={motion(m.id)} className={cn("max-w-[85%] rounded-[1.125rem] px-3.5 py-2 text-[0.9375rem] leading-snug shadow-bubble @2xl:max-w-[75%]", m.mine ? "self-end rounded-br-[0.3rem] bg-mine text-mine-foreground" : "self-start rounded-bl-[0.3rem] bg-bubble text-bubble-foreground")}>
               {m.file ? <span className="mb-0.5 flex items-center gap-1.5 text-sm font-semibold"><PaperclipIcon aria-hidden className="size-3.5" /> {m.file}</span> : null}
               {m.text} <span className={cn("ml-1.5 text-[0.6875rem] tabular-nums", m.mine ? "text-mine-muted" : "text-muted-foreground")}>{m.time}</span>
             </li>

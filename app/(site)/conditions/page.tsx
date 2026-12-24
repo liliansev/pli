@@ -24,7 +24,7 @@ export default function Terms() {
 
       <h2>Tarifs</h2>
       <ul>
-        {OFFERS.map((o) => <li key={o.id}><strong>{o.name}</strong> : {o.price} {o.unit}. {o.note}.{o.status ? ` ${o.status}` : ""}</li>)}
+        {OFFERS.map((o) => <li key={o.id}><strong>{o.name}</strong> : {o.price} {o.unit}. {o.note}.{o.closed ? ` ${o.closed.label} : ${o.closed.reason.toLowerCase().replace("google", "Google")}` : ""}</li>)}
       </ul>
       <p>L&apos;offre Équipe comprend un an de mises à jour à partir de l&apos;installation. Ensuite, {SITE_NAME} continue de tourner sur ton serveur et son code reste libre.</p>
       <p>Le détail est sur <Link href="/tarifs">la page Tarifs</Link>. Rien n&apos;est facturé tant que l&apos;offre hébergée n&apos;est pas ouverte. Ses conditions de vente seront présentées avant tout paiement.</p>

@@ -23,6 +23,9 @@
     --font-heading: var(--font-madefor);
     --font-display: var(--font-madefor-display);
     --text-hero: clamp(2.75rem, 6.6vw + 0.6rem, 6rem);
+    --text-split: clamp(2.75rem, 5.3vw, 5.25rem);
+    --text-answer: clamp(2.125rem, 3.6vw + 1rem, 4rem);
+    --text-price: clamp(4rem, 5vw + 2rem, 6.5rem);
     --text-question: clamp(1.5rem, 2.2vw + 0.9rem, 2.5rem);
     --text-lead: clamp(1.0625rem, 0.5vw + 0.95rem, 1.3125rem);
     --spacing-section: clamp(4rem, 9vw, 8rem);
@@ -276,32 +279,6 @@
     /* La croix de fermeture suit : elle est posée par rapport au bord, pas au contenu. */
     --close-top: env(safe-area-inset-top);
     --close-right: env(safe-area-inset-right);
-  }
-}
-
-/* Bords dentelés d'un timbre. */
-@utility stamp {
-  --r: 5px;
-  padding: calc(2.6 * var(--r));
-  mask:
-    radial-gradient(var(--r), #0000 97%, #000) round calc(-1.5 * var(--r)) calc(-1.5 * var(--r)) / calc(3 * var(--r)) calc(3 * var(--r)),
-    linear-gradient(#000 0 0) no-repeat 50% / calc(100% - 3 * var(--r)) calc(100% - 3 * var(--r));
-}
-
-/* Trous entre deux timbres d'une même planche : au-dessus quand ils s'empilent, à gauche côte à côte. */
-@utility perforated {
-  &:not(:first-child)::before {
-    content: "";
-    position: absolute;
-    inset: -4px 0 auto;
-    height: 8px;
-    background: radial-gradient(circle, var(--chat) 2.75px, #0000 3.25px) 0 0 / 12px 8px round;
-    @variant lg {
-      inset: 0 auto 0 -4px;
-      width: 8px;
-      height: auto;
-      background-size: 8px 12px;
-    }
   }
 }
 

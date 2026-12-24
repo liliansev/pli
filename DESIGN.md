@@ -383,12 +383,14 @@ Six motifs au trait : croisillons, vagues, anneaux, chevrons, tirets, écailles,
 Encre de colonne, coins de 14 px, action en jaune à droite. Sur ordinateur, elle se pose au pied de la liste ; au téléphone, en haut. Elle ne couvre jamais le champ où l'on écrit.
 
 ### Site public
-La page d'accueil est une conversation : les questions sont des bulles jaunes, les réponses occupent la page. Elle reste en clair, même quand la messagerie est en sombre. Fonds pleins : jaune postal pour l'ouverture et la fin, encre de colonne pour les données, bleu de doublure ailleurs, toujours avec leur motif. Les prix sont imprimés sur des timbres dentelés (`stamp`). Textes à 1.0625rem, prix à 2.75rem.
+La page d'accueil est une conversation : le visiteur demande dans une bulle jaune, à droite, et le site répond en grand à gauche (`Exchange`, taille `answer`). Elle reste en clair, même quand la messagerie est en sombre. Les fonds alternent : jaune postal pour l'ouverture et la fin, blanc pour les fonctions et les tarifs, bleu de doublure pour les captures et les questions, encre de colonne pour les données. Textes à 1.0625rem.
 
-- **Tarifs** (`OfferSheet`) : une seule planche de trois timbres, séparée par ses perforations (`perforated`), jamais trois cartes. Côte à côte, les lignes s'alignent par `subgrid`. L'accueil en montre le résumé, `/tarifs` la comparaison.
-- **Captures** : toujours la boîte de démonstration, et la légende le dit. L'app Mac est coupée en biais, moitié claire, moitié sombre, comme un rabat. Au téléphone, elle est recadrée sur la discussion.
+- **Ouverture** : texte et animation du pli côte à côte dès 1024 px, visibles ensemble sans défiler. `Fold` s'adapte à sa boîte, pas à l'écran.
+- **Fonctions** (`Gestures`) : chaque geste est montré avec les pièces de Pli (bulles, ligne qui glisse, recherche), jamais avec une icône seule. Tailles et fonds varient.
+- **Tarifs** (`Pricing`) : Hébergé mène, en jaune, avec le nombre de comptes et le rythme de paiement ; Libre à côté ; Équipe en bande. Les montants viennent de `lib/offers.ts`. La comparaison ligne par ligne (`OfferTable`) est sur `/tarifs`.
+- **Captures** : toujours la boîte de démonstration, et la légende ou le texte alternatif le dit. L'app Mac est coupée en biais, moitié claire, moitié sombre, comme un rabat.
 - **Questions courtes** (`Answers`) : tout est lisible sans clic, bulle jaune puis bulle blanche.
-- **Pas encore prêt** : bord en pointillés, sans remplissage, pour distinguer ce qui arrive de ce qui existe.
+- **Pas encore prêt** : trait en pointillés, pour distinguer ce qui arrive de ce qui existe.
 
 ### Mouvement
 Des mouvements courts qui expliquent un déplacement : 100 ms pour menus et fenêtres, 150 à 200 ms pour les apparitions, 220 ms avec `cubic-bezier(0.22, 1, 0.36, 1)` pour le retour d'un glissement. La discussion entre par la droite au téléphone. Avec « réduire les animations », tout devient immédiat.
