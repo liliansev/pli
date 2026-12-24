@@ -3,14 +3,15 @@ import SwiftUI
 
 struct WelcomeView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var scheme
     var expired: Bool
     @State private var opensDemo = false
 
     var body: some View {
         let session = app.session
         ZStack {
-            Theme.sidebar
-            Lining(seed: "pli", color: Theme.sidebarLining)
+            Theme.Side.of(scheme).background
+            Lining(seed: "pli", color: Theme.Side.of(scheme).lining)
             VStack(spacing: 0) {
                 OpenEnvelope(width: 150)
                 Text("Pli").font(.pliDisplay(34)).tracking(-1).padding(.top, 22)
@@ -34,7 +35,7 @@ struct WelcomeView: View {
             .frame(width: 300).padding(.horizontal, 40).padding(.vertical, 36)
             .background(Theme.background, in: .rect(cornerRadius: 26)).shadow(color: .black.opacity(0.3), radius: 30, y: 12)
         }
-        .ignoresSafeArea().navigationTitle("Pli")
+        .ignoresSafeArea().navigationTitle("Pli").toolbarBackground(.hidden, for: .windowToolbar)
     }
 }
 

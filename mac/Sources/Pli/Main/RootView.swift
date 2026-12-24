@@ -41,19 +41,32 @@ struct MailboxView: View {
     @Environment(AppModel.self) private var app
     @Bindable var box: Mailbox
     @SceneStorage("columns") private var columns = "all"
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         @Bindable var app = app
         NavigationSplitView(columnVisibility: Binding { columns == "all" ? .all : .doubleColumn } set: { columns = $0 == .all || $0 == .automatic ? "all" : "two" }) {
-            Sidebar(box: box).navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 300)
+            Sidebar(box: box)
+                .toolbar(removing: .sidebarToggle)
+                .toolbar { ToolbarItem { sidebarButton.buttonStyle(.plain).foregroundStyle(Theme.Side.of(scheme).text) } }
+                .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 300)
         } content: {
-            ConversationList(box: box).navigationSplitViewColumnWidth(min: 270, ideal: 330, max: 460)
+            ConversationList(box: box)
+                .toolbar { if columns != "all" { ToolbarItem(placement: .navigation) { sidebarButton } } }
+                .navigationSplitViewColumnWidth(min: 270, ideal: 330, max: 460)
         } detail: {
             detail.frame(minWidth: 320).inspector(isPresented: $app.showsInfo) {
                 InfoPanel(box: box).inspectorColumnWidth(min: 240, ideal: 280, max: 360)
             }
         }
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .overlay(alignment: .bottom) { NoticeBar(box: box) }
+    }
+
+    private var sidebarButton: some View {
+        let shown = columns == "all"
+        return Button { withAnimation { columns = shown ? "two" : "all" } } label: { Image(systemName: "sidebar.left") }
+            .help(shown ? "Masquer la barre latérale" : "Afficher la barre latérale").accessibilityLabel(shown ? "Masquer la barre latérale" : "Afficher la barre latérale")
     }
 
     @ViewBuilder private var detail: some View {
@@ -72,7 +85,7 @@ struct MailboxView: View {
                     }
                 }.background(Theme.background, in: .rect(cornerRadius: 22))
             }
-            .ignoresSafeArea().navigationTitle(box.title).navigationSubtitle("")
+            .ignoresSafeArea()
         }
     }
 }

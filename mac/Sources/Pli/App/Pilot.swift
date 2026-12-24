@@ -2,9 +2,291 @@
 import AppKit
 import PliKit
 
-/// Conduit l'app pendant les essais, sans prendre la main sur le Mac. Absent des versions livrées.
+/// Conduit l'app pendant les essais, sans prendre la main sur le Mac : une consigne par ligne sur l'entrée standard,
+/// une réponse sur la sortie. Absent des versions livrées. Voir scripts/pilote.sh.
 @MainActor final class Pilot {
     static let shared = Pilot()
-    func start(_ app: AppModel) {}
+    private weak var app: AppModel?
+    private var target: Int?
+
+    func start(_ app: AppModel) {
+        guard UserDefaults.standard.bool(forKey: "pilote") else { return }
+        self.app = app
+        // SwiftUI ne construit ce que lit VoiceOver que si quelqu'un écoute.
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        setvbuf(stdout, nil, _IOLBF, 0)
+        Thread.detachNewThread {
+            while let line = readLine() {
+                let done = DispatchSemaphore(value: 0)
+                Task { @MainActor in
+                    print(await self.run(line))
+                    print("—")
+                    done.signal()
+                }
+                done.wait()
+            }
+        }
+    }
+
+    private var windows: [NSWindow] { NSApp.windows.filter { $0.isVisible && $0.canBecomeKey } }
+    private var window: NSWindow? { windows.first { $0.windowNumber == target } ?? NSApp.keyWindow ?? NSApp.mainWindow ?? windows.first }
+
+    private func run(_ line: String) async -> String {
+        let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+        let rest = parts.count > 1 ? parts[1] : ""
+        let numbers = rest.split(separator: " ").compactMap { Double($0) }
+        switch parts.first ?? "" {
+        case "etat": return state()
+        case "devant": front(rest != "non"); return "ok"
+        case "attends": try? await Task.sleep(for: .seconds(numbers.first ?? 0.5)); return "ok"
+        case "vise": window?.resignKey(); target = Int(rest); Self.key = window; window?.becomeKey(); return "ok"
+        case "taille":
+            guard let window, numbers.count == 2 else { return "?" }
+            var frame = window.frame
+            frame.origin.y += frame.height - numbers[1]
+            frame.size = CGSize(width: numbers[0], height: numbers[1])
+            window.setFrame(frame, display: true)
+            return "\(window.frame.size)"
+        case "apparence": UserDefaults.standard.set(rest, forKey: "appearance"); return "ok"
+        case "reglage":
+            let pair = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            UserDefaults.standard.set(Double(pair[1]).map { $0 as Any } ?? pair[1], forKey: pair[0]); return "ok"
+        case "clic", "clicdroit", "double": return await click(numbers, right: parts[0] == "clicdroit", count: parts[0] == "double" ? 2 : 1)
+        case "survol": send(.mouseMoved, at: point(numbers)); return "ok"
+        case "defile":
+            guard let window, numbers.count == 3, let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(numbers[2]), wheel2: 0, wheel3: 0) else { return "?" }
+            let spot = window.convertPoint(toScreen: point(numbers))
+            wheel.location = CGPoint(x: spot.x, y: (NSScreen.screens.first?.frame.height ?? 0) - spot.y)
+            if let event = NSEvent(cgEvent: wheel) { window.contentView?.hitTest(point(numbers))?.scrollWheel(with: event) }
+            return "ok"
+        case "touche": return key(rest)
+        case "texte":
+            guard let client = window?.firstResponder as? NSTextInputClient else { return "aucun champ actif : \(String(describing: window?.firstResponder))" }
+            client.insertText(rest.replacingOccurrences(of: "\\n", with: "\n"), replacementRange: NSRange(location: NSNotFound, length: 0)); return "ok"
+        case "menu": return menu(rest)
+        case "menus": return menus()
+        case "axe": return tree(rest)
+        case "appuie": return press(rest)
+        case "depose": return drop(rest)
+        case "ouvre": app?.open([URL(string: rest)!]); return "ok"
+        default: return "consigne inconnue"
+        }
+    }
+
+    /// L'app se croit devant, sans passer devant les fenêtres de personne.
+    fileprivate static var pretends = false
+    fileprivate static weak var key: NSWindow?
+    private static let trick: Void = {
+        for (type, real, fake): (AnyClass, Selector, Selector) in [(NSWindow.self, #selector(getter: NSWindow.isKeyWindow), #selector(getter: NSWindow.pilotKey)),
+            (NSWindow.self, #selector(getter: NSWindow.isMainWindow), #selector(getter: NSWindow.pilotMain)), (NSApplication.self, #selector(getter: NSApplication.isActive), #selector(getter: NSApplication.pilotActive)),
+            (NSApplication.self, #selector(getter: NSApplication.keyWindow), #selector(getter: NSApplication.pilotKeyWindow))] {
+            if let a = class_getInstanceMethod(type, real), let b = class_getInstanceMethod(type, fake) { method_exchangeImplementations(a, b) }
+        }
+    }()
+    private func front(_ on: Bool) {
+        _ = Self.trick
+        Self.key = window
+        Self.pretends = on
+        NotificationCenter.default.post(name: on ? NSApplication.didBecomeActiveNotification : NSApplication.didResignActiveNotification, object: NSApp)
+        if on { window?.becomeMain(); window?.becomeKey() } else { window?.resignKey(); window?.resignMain() }
+    }
+
+    private func state() -> String {
+        var lines = windows.map { "fenêtre \($0.windowNumber) « \($0.title) » \(Int($0.frame.width))×\(Int($0.frame.height)) \($0.isKeyWindow ? "clé" : "")\($0.isMainWindow ? " principale" : "")" }
+        lines.append("active \(NSApp.isActive), pastille \(NSApp.dockTile.badgeLabel ?? "aucune"), focus \(window?.firstResponder.map { String(describing: type(of: $0)) } ?? "aucun")")
+        if let box = app?.box {
+            lines.append("vue \(box.view), ouverte \(box.openKey ?? "aucune"), sélection \(box.selection.count), \(box.conversations.count) discussions, envois \(box.outbox.count), composeurs \(box.composers.count), avis \(box.notice.map { String(describing: $0) } ?? "aucun")")
+        } else { lines.append("séance \(String(describing: app?.session.phase))") }
+        return lines.joined(separator: "\n")
+    }
+
+    /* --- Souris et clavier. Les points partent du coin haut gauche de la fenêtre. --- */
+
+    private func point(_ numbers: [Double]) -> CGPoint {
+        CGPoint(x: numbers.first ?? 0, y: (window?.frame.height ?? 0) - (numbers.count > 1 ? numbers[1] : 0))
+    }
+    @discardableResult private func send(_ type: NSEvent.EventType, at point: CGPoint, count: Int = 1) -> Bool {
+        guard let window, let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1) else { return false }
+        // Le relâchement attend dans la file : les contrôles d'AppKit l'y cherchent eux-mêmes.
+        if type == .leftMouseUp { NSApp.postEvent(event, atStart: false) } else { window.sendEvent(event) }
+        return true
+    }
+    private func click(_ numbers: [Double], right: Bool, count: Int) async -> String {
+        let spot = point(numbers)
+        if right {
+            guard let view = window?.contentView?.superview?.hitTest(spot), let event = NSEvent.mouseEvent(with: .rightMouseDown, location: spot, modifierFlags: [], timestamp: 0, windowNumber: window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return "rien ici" }
+            var place: NSView? = view
+            while let here = place { if let menu = here.menu(for: event) { return describe(menu) }; place = here.superview }
+            return "pas de menu"
+        }
+        for number in 1...count {
+            send(.leftMouseUp, at: spot, count: number)
+            send(.leftMouseDown, at: spot, count: number)
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        return "ok"
+    }
+
+    private static let keys: [String: (String, UInt16)] = [
+        "entree": ("\r", 36), "echap": ("\u{1b}", 53), "tab": ("\t", 48), "espace": (" ", 49), "suppr": ("\u{7f}", 51),
+        "haut": ("\u{F700}", 126), "bas": ("\u{F701}", 125), "gauche": ("\u{F702}", 123), "droite": ("\u{F703}", 124),
+    ]
+    private func key(_ text: String) -> String {
+        var flags: NSEvent.ModifierFlags = []
+        var name = text
+        for (prefix, flag) in [("cmd+", NSEvent.ModifierFlags.command), ("maj+", .shift), ("alt+", .option), ("ctrl+", .control)] where name.contains(prefix) {
+            flags.insert(flag); name = name.replacingOccurrences(of: prefix, with: "")
+        }
+        let (characters, code) = Self.keys[name] ?? (name, 0)
+        guard let window, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { return "?" }
+        if flags.contains(.command) || flags.contains(.control) {
+            NSApp.mainMenu?.items.compactMap(\.submenu).forEach(refresh)
+            if window.performKeyEquivalent(with: event) { return "fenêtre" }
+            if NSApp.mainMenu?.performKeyEquivalent(with: event) == true { return "menu" }
+        }
+        window.sendEvent(event)
+        return "ok"
+    }
+
+    /* --- Barre de menus --- */
+
+    private func menu(_ path: String) -> String {
+        var menu = NSApp.mainMenu
+        let names = path.components(separatedBy: " > ")
+        for (index, name) in names.enumerated() {
+            menu.map(refresh)
+            guard let menu_ = menu, let position = menu_.items.firstIndex(where: { $0.title == name }) else { return "introuvable : \(name)" }
+            if index == names.count - 1 {
+                guard menu_.items[position].isEnabled else { return "grisé" }
+                menu_.performActionForItem(at: position)
+                return "ok"
+            }
+            menu = menu_.items[position].submenu
+        }
+        return "?"
+    }
+    private func refresh(_ menu: NSMenu) {
+        menu.delegate?.menuNeedsUpdate?(menu)
+        menu.update()
+    }
+    private func describe(_ menu: NSMenu, _ depth: Int = 0) -> String {
+        refresh(menu)
+        return menu.items.map { item in
+            if item.isSeparatorItem { return String(repeating: "  ", count: depth) + "--" }
+            let flags = item.keyEquivalentModifierMask
+            let shortcut = item.keyEquivalent.isEmpty ? "" : " [\(flags.contains(.control) ? "⌃" : "")\(flags.contains(.option) ? "⌥" : "")\(flags.contains(.shift) ? "⇧" : "")\(flags.contains(.command) ? "⌘" : "")\(item.keyEquivalent.debugDescription)]"
+            return String(repeating: "  ", count: depth) + item.title + shortcut + (item.isEnabled ? "" : " (grisé)") + (item.submenu.map { "\n" + describe($0, depth + 1) } ?? "")
+        }.joined(separator: "\n")
+    }
+    private func menus() -> String { NSApp.mainMenu.map { describe($0) } ?? "" }
+
+    /* --- Ce que VoiceOver lit --- */
+
+    private func walk(_ element: Any, _ depth: Int, _ visit: (NSObject, Int) -> Bool) {
+        guard let element = element as? NSObject, depth < 60 else { return }
+        guard visit(element, depth) else { return }
+        for child in (element.value(forAccessibility: "accessibilityChildren") as? [Any]) ?? [] { walk(child, depth + 1, visit) }
+    }
+    private func words(_ element: NSObject) -> String {
+        ["accessibilityLabel", "accessibilityTitle", "accessibilityValue", "accessibilityHelp"].compactMap { element.value(forAccessibility: $0) }
+            .map { String(describing: $0) }.filter { !$0.isEmpty }.joined(separator: " | ")
+    }
+    private func tree(_ filter: String) -> String {
+        guard let window else { return "" }
+        var lines: [String] = []
+        walk(window, 0) { element, depth in
+            let role = element.value(forAccessibility: "accessibilityRole") as? String ?? "?"
+            let text = words(element)
+            let box = (element.value(forAccessibility: "accessibilityFrame") as? NSValue)?.rectValue ?? .zero
+            let place = "\(Int(box.minX - window.frame.minX)),\(Int(window.frame.maxY - box.maxY)) \(Int(box.width))×\(Int(box.height))"
+            if !text.isEmpty || role == "AXButton" || role.contains("Text") {
+                let line = String(repeating: " ", count: min(depth, 20)) + role.replacingOccurrences(of: "AX", with: "") + " " + text.replacingOccurrences(of: "\n", with: "⏎").prefix(160) + "  @" + place
+                if filter.isEmpty || line.localizedCaseInsensitiveContains(filter) { lines.append(line) }
+            }
+            return true
+        }
+        return lines.joined(separator: "\n")
+    }
+    /// Actionne le premier élément dont le nom correspond, comme le ferait VoiceOver.
+    private func press(_ name: String) -> String {
+        guard let window else { return "?" }
+        var found: NSObject?
+        walk(window, 0) { element, _ in
+            guard found == nil else { return false }
+            let role = element.value(forAccessibility: "accessibilityRole") as? String ?? ""
+            if ["AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXLink"].contains(role), words(element).components(separatedBy: " | ").contains(where: { $0.hasPrefix(name) }) { found = element }
+            return found == nil
+        }
+        guard let found else { return "introuvable : \(name)" }
+        return found.accessibilityPress() ? "ok" : "refusé"
+    }
+
+    /* --- Glisser-déposer de fichiers --- */
+
+    private func drop(_ text: String) -> String {
+        let parts = text.split(separator: " ", maxSplits: 2).map(String.init)
+        guard parts.count == 3, let window, let x = Double(parts[0]), let y = Double(parts[1]) else { return "?" }
+        let board = NSPasteboard(name: .init("pli.pilote"))
+        board.clearContents()
+        board.writeObjects([URL(fileURLWithPath: parts[2]) as NSURL])
+        let drag = Drag(window: window, point: point([x, y]), board: board)
+        var place = window.contentView?.hitTest(drag.draggingLocation)
+        while let view = place {
+            if !view.registeredDraggedTypes.isEmpty, view.draggingEntered(drag) != [] {
+                _ = view.draggingUpdated(drag)
+                guard view.prepareForDragOperation(drag), view.performDragOperation(drag) else { return "refusé par \(type(of: view))" }
+                view.concludeDragOperation(drag)
+                return "ok, reçu par \(type(of: view))"
+            }
+            place = view.superview
+        }
+        return "personne n'accepte"
+    }
+    private final class Drag: NSObject, NSDraggingInfo {
+        let window: NSWindow, point: CGPoint, board: NSPasteboard
+        init(window: NSWindow, point: CGPoint, board: NSPasteboard) { (self.window, self.point, self.board) = (window, point, board) }
+        var draggingDestinationWindow: NSWindow? { window }
+        var draggingSourceOperationMask: NSDragOperation { .copy }
+        var draggingLocation: NSPoint { point }
+        var draggedImageLocation: NSPoint { point }
+        var draggedImage: NSImage? { nil }
+        var draggingPasteboard: NSPasteboard { board }
+        var draggingSource: Any? { nil }
+        var draggingSequenceNumber: Int { 1 }
+        var draggingFormation: NSDraggingFormation = .default
+        var animatesToDestination = false
+        var numberOfValidItemsForDrop = 1
+        var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+        func slideDraggedImage(to screenPoint: NSPoint) {}
+        func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+        func resetSpringLoading() {}
+    }
+}
+
+private extension NSWindow {
+    @objc dynamic var pilotKey: Bool { Pilot.pretends ? self === Pilot.key : self.pilotKey }
+    @objc dynamic var pilotMain: Bool { Pilot.pretends ? self === Pilot.key : self.pilotMain }
+}
+private extension NSApplication {
+    @objc dynamic var pilotActive: Bool { Pilot.pretends || self.pilotActive }
+    @objc dynamic var pilotKeyWindow: NSWindow? { Pilot.pretends ? Pilot.key : self.pilotKeyWindow }
+}
+private extension NSObject {
+    func value(forAccessibility name: String) -> Any? {
+        let selector = NSSelectorFromString(name)
+        guard responds(to: selector) else { return nil }
+        if name == "accessibilityFrame" { 
+            typealias Frame = @convention(c) (AnyObject, Selector) -> NSRect
+            return NSValue(rect: unsafeBitCast(method(for: selector), to: Frame.self)(self, selector))
+        }
+        return perform(selector)?.takeUnretainedValue()
+    }
+    func accessibilityPress() -> Bool {
+        typealias Press = @convention(c) (AnyObject, Selector) -> Bool
+        let selector = NSSelectorFromString("accessibilityPerformPress")
+        return responds(to: selector) && unsafeBitCast(method(for: selector), to: Press.self)(self, selector)
+    }
 }
 #endif

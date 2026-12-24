@@ -33,8 +33,14 @@ struct ConversationList: View {
             if showsDrafts { DraftList(box: box) } else { conversations }
         }
         .background { Theme.background.ignoresSafeArea() }
+        .navigationTitle(box.title).navigationSubtitle(unread)
         .onChange(of: app.focusList) { focusList() }
         .onAppear { focused = true }
+    }
+
+    private var unread: String {
+        let count = box.isSearching || showsDrafts ? 0 : box.labels.first { $0.id == box.view }?.unread ?? 0
+        return count > 0 ? plural(count, "message non lu", "messages non lus") : ""
     }
 
     private func focusList() {
@@ -46,14 +52,12 @@ struct ConversationList: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(box.title).font(.pli(20, 700)).tracking(-0.4).lineLimit(1).accessibilityAddTraits(.isHeader)
-                Spacer()
+            HStack(spacing: 8) {
+                SearchField(text: $box.searchText, focus: app.focusSearch) { searching = $0 } onDown: { focusList() }.frame(height: 28)
                 Menu { EntryList(groups: folderEntries) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)) }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted)
                     .help("Autres actions").accessibilityLabel("Autres actions")
             }
-            SearchField(text: $box.searchText, focus: app.focusSearch) { searching = $0 } onDown: { focusList() }.frame(height: 28)
             if searching, box.searchText.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
@@ -109,7 +113,8 @@ struct ConversationList: View {
             List(selection: $box.selection) {
                 ForEach(box.shown) { conversation in
                     ConversationRow(box: box, conversation: conversation).tag(conversation.key)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6)).listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
+                        .listRowBackground(RoundedRectangle(cornerRadius: 12).fill(box.selection.contains(conversation.key) ? Theme.selection : .clear).padding(.horizontal, 6))
                         .swipeActions(edge: .trailing) { trailing(conversation) }
                         .swipeActions(edge: .leading) { leading(conversation) }
                 }
@@ -129,7 +134,7 @@ struct ConversationList: View {
     @ViewBuilder private func trailing(_ conversation: Conversation) -> some View {
         if box.view == "TRASH" { Button("Restaurer", systemImage: "arrow.uturn.backward") { box.untrash(conversation.threads) } }
         else if box.view == "SPAM" { Button("Pas un spam", systemImage: "checkmark.shield") { box.notSpam(conversation.threads) } }
-        else if conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.tint(Theme.sidebarAccent) }
+        else if conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.tint(Theme.Side.of(.light).accent) }
         else { Button("Remettre", systemImage: "tray.and.arrow.down") { box.unarchive(conversation.threads) } }
     }
     @ViewBuilder private func leading(_ conversation: Conversation) -> some View {
@@ -163,15 +168,12 @@ struct ConversationList: View {
 
 struct ConversationRow: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.backgroundProminence) private var prominence
     var box: Mailbox
     var conversation: Conversation
     @State private var over = false
 
     private var last: MessageMeta { conversation.hit ?? conversation.last }
     private var words: [String] { conversation.hit == nil ? [] : Excerpt.words(box.search) }
-    private var isLoud: Bool { prominence == .increased }
-    private func ink(_ color: Color) -> Color { isLoud ? .white : color }
 
     /// Ce qu'on a commencé à écrire, ici ou dans Gmail.
     private var unfinished: String? {
@@ -188,7 +190,7 @@ struct ConversationRow: View {
     }
 
     private var preview: Text {
-        if let unfinished { return Text("Brouillon : ").fontWeight(.medium).foregroundStyle(ink(Theme.destructive)) + Text(unfinished) }
+        if let unfinished { return Text("Brouillon : ").fontWeight(.medium).foregroundStyle(Theme.destructive) + Text(unfinished) }
         let fromMe = box.mine.contains(last.from.email)
         let text = excerpt.isEmpty ? "Message sans texte" : excerpt
         if fromMe { return Text("Toi : ") + Text(marked(text, words)) }
@@ -204,19 +206,19 @@ struct ConversationRow: View {
             Avatar(kind: conversation.kind, people: conversation.people)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(marked(conversation.title, words)).font(.pli(13.5, unread > 0 ? 700 : 600)).foregroundStyle(ink(Theme.foreground))
+                    Text(marked(conversation.title, words)).font(.pli(13.5, unread > 0 ? 700 : 600)).foregroundStyle(Theme.foreground)
                     Spacer(minLength: 4)
-                    Text(Dates.list(last.date)).font(.pli(11.5, unread > 0 ? 600 : 400)).monospacedDigit().foregroundStyle(ink(unread > 0 ? Theme.foreground : Theme.muted)).help(Dates.full(last.date))
+                    Text(Dates.list(last.date)).font(.pli(11.5, unread > 0 ? 600 : 400)).monospacedDigit().foregroundStyle(unread > 0 ? Theme.foreground : Theme.muted).help(Dates.full(last.date))
                 }
-                Text(marked(subject, words)).font(.pli(12.5, unread > 0 ? 600 : 400)).foregroundStyle(ink(Theme.foreground).opacity(unread > 0 ? 1 : 0.88))
+                Text(marked(subject, words)).font(.pli(12.5, unread > 0 ? 600 : 400)).foregroundStyle(Theme.foreground.opacity(unread > 0 ? 1 : 0.88))
                 HStack(spacing: 5) {
-                    preview.font(.pli(12.5)).foregroundStyle(ink(Theme.muted)).frame(maxWidth: .infinity, alignment: .leading)
+                    preview.font(.pli(12.5)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
                     if over, canArchive {
-                        Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12)).foregroundStyle(ink(Theme.muted)).frame(width: 20, height: 16).contentShape(.rect) }
+                        Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12)).foregroundStyle(Theme.muted).frame(width: 20, height: 16).contentShape(.rect) }
                             .buttonStyle(.plain).help("Archiver (E)").accessibilityHidden(true)
                     } else {
                         ForEach(labels) { LabelDot(label: $0, size: 8) }
-                        if conversation.starred { Image(systemName: "star.fill").font(.system(size: 9.5)).foregroundStyle(ink(Theme.star)) }
+                        if conversation.starred { Image(systemName: "star.fill").font(.system(size: 9.5)).foregroundStyle(Theme.star) }
                         if unread > 0 { Text(unread, format: .number).font(.pli(10.5, 700)).monospacedDigit().foregroundStyle(Theme.onSignal).padding(.horizontal, 5).frame(minWidth: 17, minHeight: 17).background(Theme.signal, in: .capsule) }
                     }
                 }.frame(height: 17)

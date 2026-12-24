@@ -21,13 +21,20 @@ struct ChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // La bande du titre reste pleine : les messages passent dessous sans la brouiller.
+            Theme.border.frame(height: 1)
             messages
             bottom.background { Theme.background.ignoresSafeArea() }.overlay(alignment: .top) { Theme.border.frame(height: 1) }
         }
         .background { ZStack { Theme.chat; Lining(seed: conversationKey) }.ignoresSafeArea() }
         .overlay { if dropping { dropHint } }
+        .overlay(alignment: .top) {
+            GeometryReader { area in
+                let band = area.safeAreaInsets.top
+                heading.padding(.leading, 16).padding(.trailing, 172).frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
+            }
+        }
         .onDrop(of: canWrite ? [.fileURL] : [], isTargeted: $dropping, perform: drop)
-        .navigationTitle(box.identity?.title ?? "").navigationSubtitle(subtitle)
         .toolbar { toolbar }
         .onAppear {
             scroll.start(at: box.aim)
@@ -41,6 +48,17 @@ struct ChatView: View {
         .task(id: box.aim.flatMap { id in box.timeline.first { $0.id == id }?.message?.id }) {
             if let aim = box.aim, box.timeline.contains(where: { $0.id == aim && $0.message != nil }) { await blink(aim) }
         }
+    }
+
+    /// Avec qui on parle, dans la bande du titre. Les boutons de la barre d'outils occupent la droite.
+    private var heading: some View {
+        HStack(spacing: 10) {
+            Avatar(kind: kind, people: box.identity?.people ?? [], size: 32)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(box.identity?.title ?? "").font(.pli(14, 700))
+                Text(subtitle).font(.pli(11.5)).foregroundStyle(Theme.muted)
+            }.lineLimit(1)
+        }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
 
     private var subtitle: String {

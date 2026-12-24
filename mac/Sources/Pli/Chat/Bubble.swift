@@ -11,8 +11,9 @@ extension View {
 
 /// Empile le contenu d'une bulle, aussi étroite que son texte le permet.
 private struct BubbleLayout: Layout {
+    var most: CGFloat
     private func width(_ proposal: ProposedViewSize, _ views: Subviews) -> CGFloat {
-        let most = proposal.width ?? 560
+        let most = min(proposal.width ?? most, most)
         return min(most, views.map { $0.sizeThatFits($0[Fills.self] ? .init(width: 0, height: nil) : .init(width: most, height: nil)).width }.max() ?? 0)
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -81,8 +82,10 @@ struct Bubble: View {
     @ViewBuilder private func bubble(_ parsed: MessageBody?) -> some View {
         let isRich = parsed == .rich
         let bare: String? = if case .text(let text) = parsed, text.emojiOnly, item.message?.attachments.isEmpty == true, item.quoted == nil { text.plain } else { nil }
-        let most = isRich ? min(room * 0.94, 660) : min(room * 0.8, 560)
-        BubbleLayout {
+        // Sous une photo, le texte garde la largeur de la photo.
+        let hasPictures = item.message.flatMap { message in parsed.map { !pictures(message, $0).isEmpty } } ?? false
+        let most = isRich ? min(room * 0.94, 660) : min(room * 0.8, hasPictures ? 340 : 560)
+        BubbleLayout(most: most) {
             if isGroup, !fromMe, item.head {
                 Text(displayName(item.meta.from)).font(.pli(12.5, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 7)
             }
@@ -95,7 +98,7 @@ struct Bubble: View {
             }
             footer(parsed, bare != nil).trailingInBubble()
         }
-        .frame(maxWidth: most, alignment: fromMe ? .trailing : .leading).fixedSize(horizontal: false, vertical: true)
+        .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(fromMe && bare == nil ? Theme.onMine : Theme.foreground)
         .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: item.tail).fill(fromMe ? Theme.mine : Theme.bubble).bubbleShadow() } }
         .overlay(alignment: fromMe ? .bottomTrailing : .bottomLeading) { reactions }
@@ -217,7 +220,7 @@ struct PendingBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 5) {
-            BubbleLayout {
+            BubbleLayout(most: min(room * 0.8, 560)) {
                 if !pending.input.text.isEmpty { BubbleText(text: BubbleText.render([Segment(pending.input.text)], size: size, color: Theme.Ink.mine)).padding(.horizontal, 12).padding(.top, 8) }
                 if !pending.files.isEmpty { Text(pending.files.map(\.name).joined(separator: ", ")).font(.pli(12.5, 600)).padding(.horizontal, 12).padding(.top, 8) }
                 HStack(spacing: 4) {
@@ -225,7 +228,7 @@ struct PendingBubble: View {
                     Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 9.5))
                 }.foregroundStyle(Theme.mineMuted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6).trailingInBubble()
             }
-            .frame(maxWidth: min(room * 0.8, 560), alignment: .trailing).fixedSize(horizontal: false, vertical: true).foregroundStyle(Theme.onMine)
+            .fixedSize(horizontal: false, vertical: true).foregroundStyle(Theme.onMine)
             .background { BubbleShape(fromMe: true, tail: true).fill(Theme.mine).bubbleShadow() }
 
             HStack(spacing: 12) {

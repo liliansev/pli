@@ -49,6 +49,7 @@ enum Theme {
     static let muted = Color(nsColor: Ink.muted)
     static let fill = color(.init(0.96, 0.01, 260), .init(0.27, 0.026, 264))
     static let accent = color(.init(0.948, 0.017, 262), .init(0.31, 0.035, 264))
+    static let selection = color(.init(0.915, 0.035, 262), .init(0.33, 0.05, 264))
     static let secondary = color(.init(0.95, 0.014, 262), .init(0.3, 0.03, 264))
     static let border = color(.init(0.905, 0.014, 262), .init(0.33, 0.028, 264))
     static let primary = color(.init(0.36, 0.12, 264), .init(0.83, 0.065, 262))
@@ -66,10 +67,14 @@ enum Theme {
     static let onSignal = color(.init(0.27, 0.07, 266), .init(0.25, 0.06, 266))
     static let shadow = color(.init(0.3, 0.06, 264, 0.13), .init(0, 0, 0, 0.35))
 
-    static let sidebar = color(.init(0.29, 0.085, 266), .init(0.17, 0.03, 264))
-    static let sidebarText = color(.init(0.9, 0.025, 262), .init(0.84, 0.02, 262))
-    static let sidebarAccent = color(.init(0.38, 0.095, 266), .init(0.27, 0.04, 264))
-    static let sidebarLining = color(.init(0.36, 0.09, 266), .init(0.21, 0.032, 264))
+    /// La barre latérale reste sombre dans les deux apparences, mais pas du même bleu : ses couleurs suivent celle de la fenêtre.
+    struct Side {
+        let background, text, accent, lining: Color
+        static func of(_ scheme: ColorScheme) -> Side { scheme == .dark ? night : day }
+        private static func fixed(_ l: Double, _ c: Double, _ h: Double) -> Color { Color(nsColor: OKLCH(l, c, h).nsColor) }
+        private static let day = Side(background: fixed(0.29, 0.085, 266), text: fixed(0.9, 0.025, 262), accent: fixed(0.4, 0.1, 266), lining: fixed(0.36, 0.09, 266))
+        private static let night = Side(background: fixed(0.17, 0.03, 264), text: fixed(0.84, 0.02, 262), accent: fixed(0.28, 0.045, 264), lining: fixed(0.21, 0.032, 264))
+    }
 
     /// Chaque personne garde sa teinte : fond de pastille et nom dans les groupes.
     static func tint(_ hue: Double) -> Color { color(.init(0.87, 0.075, hue), .init(0.4, 0.075, hue)) }

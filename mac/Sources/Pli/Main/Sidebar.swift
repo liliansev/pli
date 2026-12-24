@@ -17,7 +17,9 @@ private extension Folder {
 
 struct Sidebar: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var scheme
     var box: Mailbox
+    private var side: Theme.Side { .of(scheme) }
 
     var body: some View {
         let own = box.labels.filter(\.isUser)
@@ -35,9 +37,9 @@ struct Sidebar: View {
                 }
             } header: {
                 HStack {
-                    Text("Libellés").font(.pli(11.5, 600)).foregroundStyle(Theme.sidebarText.opacity(0.75))
+                    Text("Libellés").font(.pli(11.5, 600)).foregroundStyle(side.text.opacity(0.75))
                     Spacer()
-                    Button { app.settings(.labels) } label: { Image(systemName: "plus") }.buttonStyle(.plain).foregroundStyle(Theme.sidebarText.opacity(0.75))
+                    Button { app.settings(.labels) } label: { Image(systemName: "plus") }.buttonStyle(.plain).foregroundStyle(side.text.opacity(0.75))
                         .help("Gérer les libellés").accessibilityLabel("Gérer les libellés")
                 }.padding(.trailing, 6)
             }
@@ -45,8 +47,8 @@ struct Sidebar: View {
         .listStyle(.sidebar).scrollContentBackground(.hidden)
         .safeAreaInset(edge: .top, spacing: 0) { write }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
-        .background { Theme.sidebar.ignoresSafeArea() }
         .environment(\.colorScheme, .dark)
+        .background { side.background.ignoresSafeArea() }
     }
 
     private func unread(_ id: String) -> Int { box.labels.first { $0.id == id }?.unread ?? 0 }
@@ -57,10 +59,10 @@ struct Sidebar: View {
             icon().frame(width: 18)
             Text(title).font(.pli(13, active ? 600 : 500)).lineLimit(1)
             Spacer(minLength: 4)
-            if count > 0 { Text(count, format: .number).font(.pli(11.5, loud ? 700 : 500)).monospacedDigit().foregroundStyle(loud ? Theme.signal : Theme.sidebarText.opacity(0.8)) }
+            if count > 0 { Text(count, format: .number).font(.pli(11.5, loud ? 700 : 500)).monospacedDigit().foregroundStyle(loud ? Theme.signal : side.text.opacity(0.8)) }
         }
-        .foregroundStyle(active ? .white : Theme.sidebarText).frame(height: 24).tag(id)
-        .listRowBackground(RoundedRectangle(cornerRadius: 8).fill(active ? Theme.sidebarAccent : .clear).padding(.horizontal, 10))
+        .foregroundStyle(active ? .white : side.text).frame(height: 24).tag(id)
+        .listRowBackground(RoundedRectangle(cornerRadius: 8).fill(active ? side.accent : .clear).padding(.horizontal, 10))
         .accessibilityElement(children: .ignore).accessibilityLabel(title)
         .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : plural(count, "non lu", "non lus")) : "")
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
@@ -80,20 +82,20 @@ struct Sidebar: View {
                 Button { Task { await app.session.signOut() } } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Boîte de démonstration").font(.pli(12, 600)).foregroundStyle(.white)
-                        Text("Quitter la démo").font(.pli(11.5)).foregroundStyle(Theme.sidebarText)
+                        Text("Quitter la démo").font(.pli(11.5)).foregroundStyle(side.text)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(Theme.sidebarAccent.opacity(0.7), in: .rect(cornerRadius: 10)).contentShape(.rect)
+                        .background(side.accent.opacity(0.7), in: .rect(cornerRadius: 10)).contentShape(.rect)
                 }.buttonStyle(.plain)
             }
             HStack(spacing: 9) {
                 Avatar(kind: .person, people: [Address(name: box.me.name, email: box.me.email)], size: 26)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(box.me.name.isEmpty ? box.me.email : box.me.name).font(.pli(12.5, 600)).foregroundStyle(.white).lineLimit(1)
-                    if !box.me.name.isEmpty { Text(box.me.email).font(.pli(11)).foregroundStyle(Theme.sidebarText.opacity(0.85)).lineLimit(1).truncationMode(.middle) }
+                    if !box.me.name.isEmpty { Text(box.me.email).font(.pli(11)).foregroundStyle(side.text.opacity(0.85)).lineLimit(1).truncationMode(.middle) }
                 }
                 Spacer(minLength: 0)
                 Button { app.settings(.general) } label: { Image(systemName: "gearshape").font(.system(size: 14)).frame(width: 26, height: 26).contentShape(.rect) }
-                    .buttonStyle(.plain).foregroundStyle(Theme.sidebarText).help("Réglages (⌘,)").accessibilityLabel("Réglages")
+                    .buttonStyle(.plain).foregroundStyle(side.text).help("Réglages (⌘,)").accessibilityLabel("Réglages")
             }
         }.padding(.horizontal, 12).padding(.vertical, 10)
     }

@@ -1,6 +1,12 @@
 import PliKit
 import SwiftUI
 
+/// Un menu ne suit ce qui change dans l'app que si une vue le dessine.
+private struct Live<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+    var body: some View { content() }
+}
+
 struct PliCommands: Commands {
     var app: AppModel
     @AppStorage("textSize") private var textSize = 14.0
@@ -14,20 +20,20 @@ struct PliCommands: Commands {
     private var typing: UndoManager? { (NSApp.keyWindow?.firstResponder as? NSTextView).flatMap { $0.isEditable ? $0.undoManager : nil } }
 
     var body: some Commands {
-        CommandGroup(replacing: .newItem) {
+        CommandGroup(replacing: .newItem) { Live {
             Button("Nouveau message") { app.compose() }.keyboardShortcut("n").disabled(box == nil)
             Button("Relever le courrier") { Task { await box?.sync(); await box?.refresh() } }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(box == nil)
-        }
-        CommandGroup(replacing: .undoRedo) {
+        } }
+        CommandGroup(replacing: .undoRedo) { Live {
             Button(box?.undoTitle.map { "Annuler : \($0)" } ?? "Annuler") {
                 if let typing, typing.canUndo { typing.undo() } else { box?.undoLast() }
             }.keyboardShortcut("z")
             Button("Rétablir") { typing?.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
-        }
-        CommandGroup(after: .textEditing) {
+        } }
+        CommandGroup(after: .textEditing) { Live {
             Button("Rechercher") { app.showMain(); app.focusSearch += 1 }.keyboardShortcut("f").disabled(box == nil)
-        }
-        CommandGroup(before: .toolbar) {
+        } }
+        CommandGroup(before: .toolbar) { Live {
             ForEach(Array(Folder.allCases.enumerated()), id: \.element) { i, folder in
                 Button(folder.title) { app.showMain(); box?.setView(folder.rawValue) }.keyboardShortcut(KeyEquivalent(Character(String(i + 1)))).disabled(box == nil)
             }
@@ -36,8 +42,8 @@ struct PliCommands: Commands {
             Button("Réduire le texte") { textSize = max(textSize - 1, 11) }.keyboardShortcut("-")
             Button("Taille normale") { textSize = 14 }.keyboardShortcut("0")
             Divider()
-        }
-        CommandMenu("Discussion") {
+        } }
+        CommandMenu("Discussion") { Live {
             Button("Répondre") { app.focusReply += 1 }.keyboardShortcut("r").disabled(!canSort || list.count > 1)
             Button("Transférer le dernier message") {
                 if let last = box?.timeline.last(where: { $0.message != nil })?.message { app.compose(forward: last) }
@@ -58,9 +64,9 @@ struct PliCommands: Commands {
             Button("Discussion suivante") { box?.step(1) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(box == nil)
             Divider()
             Button(app.showsInfo ? "Masquer les infos" : "Afficher les infos") { app.showsInfo.toggle() }.keyboardShortcut("i").disabled(box?.openKey == nil)
-        }
-        CommandGroup(replacing: .help) {
+        } }
+        CommandGroup(replacing: .help) { Live {
             Button("Raccourcis clavier") { app.showMain(); app.showsShortcuts = true }.keyboardShortcut("/").disabled(box == nil)
-        }
+        } }
     }
 }
