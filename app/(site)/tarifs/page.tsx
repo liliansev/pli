@@ -18,8 +18,8 @@ const ANSWERS: [string, React.ReactNode][] = [
   ["Il y a un piège avec Libre ?", "Une contrainte, et elle vient de Google : avec une adresse en @gmail.com, tu dois te reconnecter tous les 7 jours. Avec une adresse Google Workspace, un réglage du guide l'évite."],
   ["Quand ouvre l'offre Hébergé ?", <>Quand Google aura validé l&apos;application. On n&apos;a pas de date à te donner. Tu peux <a href={`${REPO_URL}/issues/1`}>suivre l&apos;ouverture sur GitHub</a>. Rien n&apos;est facturé d&apos;ici là.</>],
   ["Et si j'arrête de payer ?", "Tu rouvres Gmail : tes messages, tes libellés et tes brouillons n'en sont jamais partis. Tu peux aussi passer à Libre, c'est le même Pli."],
-  ["Il faut quoi pour l'offre Équipe ?", "Google Workspace, et un serveur avec une adresse en https. On règle le projet Google et on installe Pli dessus. Comme il est réservé à ton domaine, Google n'a rien à valider."],
-  ["Et l'app Mac ?", "Elle n'est pas en vente. C'est une première version, dont le code est public comme le reste, et elle se passe de serveur."],
+  ["Il faut quoi pour l'offre Équipe ?", "Google Workspace, et un serveur avec une adresse en https. On règle le projet Google et on installe Pli dessus. Comme il est réservé à ton domaine, Google n'a rien à valider. Les mises à jour sont incluses pendant un an. Ensuite, Pli continue de tourner et son code reste libre."],
+  ["Et l'app Mac ?", "Elle est gratuite. C'est une première version, dont le code est public comme le reste, et elle se passe de serveur."],
 ]
 
 export default function Pricing() {

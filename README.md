@@ -36,7 +36,7 @@ Il faut créer ta propre clé chez Google. C'est gratuit et ça prend une dizain
 
 ## L'app Mac
 
-Une première version pour macOS 14 et plus récent, écrite en Swift, avance dans [son propre dossier](https://github.com/liliansev/pli/tree/claude/mac/mac). Elle parle directement à Gmail, sans serveur. Elle marche avec la boîte de démonstration, les essais avec un vrai compte Gmail viennent de commencer, et il n'y a pas de téléchargement pour l'instant.
+Une première version gratuite pour macOS 14 et plus récent, écrite en Swift, avance dans [son propre dossier](https://github.com/liliansev/pli/tree/claude/mac/mac). Elle parle directement à Gmail, sans serveur. Elle marche avec la boîte de démonstration, les essais avec un vrai compte Gmail viennent de commencer, et il n'y a pas de téléchargement pour l'instant.
 
 ![L'app Mac de Pli, moitié en clair, moitié en sombre](public/apercu-mac.webp)
 

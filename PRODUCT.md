@@ -26,7 +26,7 @@ Une discussion = un correspondant. Tous ses échanges s'enchaînent en bulles, l
 ## Offres
 Logiciel libre (AGPL-3.0). Trois offres, source unique dans `lib/offers.ts` : Libre (gratuit, à installer), Hébergé (abonnement, ouvert seulement après la validation de Google), Équipe (installation sur le serveur de l'entreprise, prix unique). Résumé sur l'accueil, comparaison ligne par ligne sur `/tarifs`.
 
-L'app Mac n'est pas en vente : première version, code public, sans téléchargement. Le site le dit tel quel, sans bouton « Télécharger », tant qu'il n'y a pas de version signée.
+L'app Mac est gratuite : première version, code public, sans téléchargement. Le site le dit tel quel, sans bouton « Télécharger », tant qu'il n'y a pas de version signée.
 
 ## Brand Commitments
 Interface « à la WhatsApp ou Telegram », « belle », « mobile friendly ».

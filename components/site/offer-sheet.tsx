@@ -18,7 +18,7 @@ export function OfferSheet({ compare = false, heading: Heading = "h3" }: { /** R
   return (
     <ul className="rounded-[1.75rem] bg-bubble shadow-bubble lg:grid lg:grid-cols-3">
       {OFFERS.map((offer) => (
-        <li key={offer.id} className={cn("perforated relative grid content-start gap-y-5 px-5 py-8 sm:px-8 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-x-10 lg:grid-cols-1 lg:grid-rows-subgrid lg:gap-y-6 lg:py-10", compare ? "lg:row-span-9" : "lg:row-span-4")}>
+        <li key={offer.id} className={cn("perforated relative grid content-start gap-y-5 px-5 py-8 sm:px-8 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-x-10 lg:grid-cols-1 lg:grid-rows-subgrid lg:gap-y-6 lg:py-10", compare ? "lg:row-span-10" : "lg:row-span-4")}>
           <div className="md:row-span-3 lg:row-span-1">
             <div className={cn("stamp relative w-44", STAMPS[offer.id])}>
               <Lining seed={offer.id} className="bg-(--ink)" />
@@ -40,7 +40,7 @@ export function OfferSheet({ compare = false, heading: Heading = "h3" }: { /** R
             {offer.status ? <p className="max-w-[40ch] text-[0.9375rem] text-pretty text-muted-foreground">{offer.status}</p> : null}
           </div>
           {compare ? (
-            <dl className="mt-1 md:col-start-2 lg:col-start-auto lg:row-span-6 lg:grid lg:grid-rows-subgrid lg:gap-y-0">
+            <dl className="mt-1 md:col-start-2 lg:col-start-auto lg:row-span-7 lg:grid lg:grid-rows-subgrid lg:gap-y-0">
               {CRITERIA.map((name) => (
                 <div key={name} className="border-t py-3.5">
                   <dt className="text-sm text-muted-foreground">{name}</dt>

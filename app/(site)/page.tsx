@@ -133,7 +133,7 @@ export default function Home() {
                 </dl>
               </div>
               <div className="rounded-[1.75rem] border-2 border-dashed border-primary/45 bg-chat px-6 py-7 md:px-8">
-                <h3 className="text-[1.0625rem] font-bold">C&apos;est une première version</h3>
+                <h3 className="text-[1.0625rem] font-bold">C&apos;est une première version, gratuite</h3>
                 <ul className="mt-3 flex list-disc flex-col gap-2 pl-5 text-[1.0625rem] text-pretty marker:text-primary/60">
                   {MAC_LIMITS.map((limit) => <li key={limit}>{limit}</li>)}
                 </ul>
