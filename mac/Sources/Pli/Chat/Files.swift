@@ -25,10 +25,18 @@ extension LocalFile {
         guard board.string(forType: .string) == nil, let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return nil }
         return [LocalFile(name: "Image collée.png", mime: "image/png", data: png)]
     }
-    @MainActor static func choose() -> [LocalFile] {
+    @MainActor static func choose() async -> [LocalFile] {
         let panel = NSOpenPanel()
         (panel.allowsMultipleSelection, panel.canChooseDirectories, panel.prompt) = (true, false, "Joindre")
-        return panel.runModal() == .OK ? read(panel.urls) : []
+        return await panel.ask() ? read(panel.urls) : []
+    }
+}
+
+private extension NSSavePanel {
+    /// Attaché à la fenêtre, sans bloquer le reste de l'app : le courrier continue d'arriver derrière.
+    func ask() async -> Bool {
+        if let window = NSApp.keyWindow, window.attachedSheet == nil { return await beginSheetModal(for: window) == .OK }
+        return await begin() == .OK
     }
 }
 
@@ -46,7 +54,7 @@ extension LocalFile {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = file.name
         panel.directoryURL = .downloadsDirectory
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard await panel.ask(), let url = panel.url else { return }
         do { try await box.content(file).write(to: url, options: .atomic); box.say("Enregistré : \(url.lastPathComponent)") }
         catch { box.say(explain(error)) }
     }

@@ -142,7 +142,7 @@ struct Bubble: View {
             }
         }
         if !files.isEmpty {
-            VStack(spacing: 4) { ForEach(files, id: \.stableKey) { FileRow(box: box, file: $0) } }.frame(minWidth: 250).padding([.horizontal, .top], 5).fillsBubble()
+            VStack(spacing: 4) { ForEach(files, id: \.stableKey) { FileRow(box: box, file: $0) } }.frame(minWidth: 250).padding(.horizontal, 5).padding(.top, 8).fillsBubble()
         }
     }
 

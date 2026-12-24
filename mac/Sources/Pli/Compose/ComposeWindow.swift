@@ -51,7 +51,7 @@ private struct ComposeForm: View {
             if let forward = model.forward { transferred(forward) }
             if !model.kept.isEmpty || !model.files.isEmpty { chips }
             HStack(spacing: 4) {
-                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 32) { model.add(LocalFile.choose()) }
+                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 32) { Task { model.add(await LocalFile.choose()) } }
                 EmojiButton { field }
                 IconButton(title: "Supprimer ce message", symbol: "trash", size: 32) { model.discard() }
                 Spacer()
