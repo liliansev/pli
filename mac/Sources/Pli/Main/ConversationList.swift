@@ -281,7 +281,8 @@ private struct DraftList: View {
                         }.lineLimit(1)
                     }
                     .padding(.horizontal, 8).frame(height: 70).tag(draft.id).listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6)).accessibilityElement(children: .combine)
+                    .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4))
+                    .listRowBackground(RoundedRectangle(cornerRadius: 12).fill(picked == draft.id ? Theme.selection : .clear).padding(.horizontal, 6)).accessibilityElement(children: .combine)
                 }
                 if box.draftsNext != nil { Button("Voir les brouillons plus anciens") { Task { await box.loadMoreDrafts() } }.frame(maxWidth: .infinity) }
             }

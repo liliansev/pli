@@ -22,6 +22,11 @@ struct EmailWindow: View {
     }
 }
 
+private extension View {
+    /// L'objet est déjà écrit en grand dessous : la fenêtre garde son nom pour le menu Fenêtre, sans le répéter à l'écran.
+    @ViewBuilder func hidesWindowTitle() -> some View { if #available(macOS 15, *) { toolbar(removing: .title) } else { self } }
+}
+
 private struct FullEmail: View {
     @Environment(AppModel.self) private var app
     @AppStorage("textSize") private var textSize = 14.0
@@ -51,7 +56,7 @@ private struct FullEmail: View {
                 }
             }
         }
-        .navigationTitle(message.subject.isEmpty ? "Sans objet" : message.subject)
+        .navigationTitle(message.subject.isEmpty ? "Sans objet" : message.subject).hidesWindowTitle()
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button("Transférer", systemImage: "arrowshape.turn.up.right") { app.compose(forward: message) }.help("Transférer")

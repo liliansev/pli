@@ -39,7 +39,8 @@ struct EntryList: View {
     @objc private func run() { entry.run() }
 
     static func items(_ groups: [[Entry]]) -> [NSMenuItem] {
-        Array(groups.filter { !$0.isEmpty }.map { $0.map(EntryItem.init) as [NSMenuItem] }.joined(separator: [.separator()]))
+        // Un séparateur neuf à chaque fois : le même ne peut pas figurer deux fois dans un menu.
+        groups.filter { !$0.isEmpty }.enumerated().flatMap { i, group in (i > 0 ? [.separator()] : []) + group.map(EntryItem.init) }
     }
 }
 

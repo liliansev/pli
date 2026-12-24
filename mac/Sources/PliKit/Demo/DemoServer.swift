@@ -91,6 +91,13 @@ actor DemoServer: GmailTransport {
         return out.data(using: .isoLatin1) ?? Data()
     }
 
+    private static func quoted(_ message: RawMessage) -> String {
+        func body(_ type: String) -> String? { message.flat.first { $0.mimeType == type && ($0.filename ?? "").isEmpty }?.body?.data.flatMap(Data.init(base64url:)).map { String(decoding: $0, as: UTF8.self) } }
+        let from = message.payload?.headers?.first { $0.name == "From" }?.value ?? ""
+        let line = "Le \(Dates.quoted(Date(timeIntervalSince1970: message.date / 1000))), \(from) a écrit :"
+        return "<div class=\"gmail_quote\"><div dir=\"ltr\" class=\"gmail_attr\">\(escapeHtml(line))<br></div><blockquote class=\"gmail_quote\">\(body("text/html") ?? chatToHtml(body("text/plain") ?? ""))</blockquote></div>"
+    }
+
     private static func write(_ mail: Seed.Mail, subject: String, me: Address, thread: String?, labels: [String], previous: [RawMessage],
                               number: inout Int, now: Date) -> (RawMessage, [String: Data]) {
         number += 1
@@ -104,6 +111,10 @@ actor DemoServer: GmailTransport {
         if var html = mail.html {
             for match in betweenTags.matches(html).reversed() { html.replaceSubrange(match.range, with: french(match[0])) }
             parts.append(RawPart(mimeType: "text/html", filename: "", body: RawBody(data: Data(html.utf8).base64url)))
+        }
+        // Comme un vrai logiciel de messagerie : une réponse traîne tout ce qui la précède.
+        if mail.html == nil, mail.emoji == nil, let last = previous.last(where: { message in !message.flat.contains { $0.mimeType == Parse.reactionType } }) {
+            parts.append(RawPart(mimeType: "text/html", filename: "", body: RawBody(data: Data("<div dir=\"ltr\">\(chatToHtml(text))</div><br>\(quoted(last))".utf8).base64url)))
         }
         for file in mail.files ?? [] {
             number += 1

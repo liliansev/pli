@@ -55,7 +55,7 @@ import PliKit
         case "reglage":
             let pair = rest.split(separator: " ", maxSplits: 1).map(String.init)
             UserDefaults.standard.set(Double(pair[1]).map { $0 as Any } ?? pair[1], forKey: pair[0]); return "ok"
-        case "clic", "clicdroit", "double": return await click(numbers, right: parts[0] == "clicdroit", count: parts[0] == "double" ? 2 : 1)
+        case "clic", "clicdroit", "double": return await click(numbers, right: parts[0] == "clicdroit", choice: rest.components(separatedBy: " > ").dropFirst().first, count: parts[0] == "double" ? 2 : 1)
         case "survol": send(.mouseMoved, at: point(numbers)); return "ok"
         case "defile":
             guard let window, numbers.count == 3, let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(numbers[2]), wheel2: 0, wheel3: 0) else { return "?" }
@@ -124,12 +124,17 @@ import PliKit
         if type == .leftMouseUp { NSApp.postEvent(event, atStart: false) } else { window.sendEvent(event) }
         return true
     }
-    private func click(_ numbers: [Double], right: Bool, count: Int) async -> String {
+    private func click(_ numbers: [Double], right: Bool, choice: String? = nil, count: Int) async -> String {
         let spot = point(numbers)
         if right {
             guard let view = window?.contentView?.superview?.hitTest(spot), let event = NSEvent.mouseEvent(with: .rightMouseDown, location: spot, modifierFlags: [], timestamp: 0, windowNumber: window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return "rien ici" }
             var place: NSView? = view
-            while let here = place { if let menu = here.menu(for: event) { return describe(menu) }; place = here.superview }
+            while let here = place { if let menu = here.menu(for: event) {
+                guard let choice else { return describe(menu) }
+                guard let at = menu.items.firstIndex(where: { $0.title == choice }) else { return "introuvable : \(choice)" }
+                menu.performActionForItem(at: at)
+                return "ok"
+            }; place = here.superview }
             return "pas de menu"
         }
         for number in 1...count {

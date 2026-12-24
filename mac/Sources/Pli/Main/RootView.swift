@@ -88,6 +88,8 @@ struct MailboxView: View {
                 Group {
                     if box.selection.count > 1 {
                         SelectionCard(box: box)
+                    } else if box.view == Folder.draft.rawValue {
+                        EmptyState(title: "Reprends un brouillon", text: "Clique sur un brouillon : il se rouvre dans sa fenêtre, là où tu l'as laissé.", seed: "pli")
                     } else {
                         EmptyState(title: "Ouvre une discussion", text: "Flèches haut et bas pour passer d'une discussion à l'autre, N pour écrire, / pour chercher, ? pour tout voir.", seed: "pli")
                     }
