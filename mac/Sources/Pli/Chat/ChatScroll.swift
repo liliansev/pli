@@ -95,6 +95,14 @@ import SwiftUI
         glide(to: center(frame))
     }
     func start(at aim: String?) { pin = aim.map(Pin.message) ?? .start }
+    /// Un e-mail se déplie sous les yeux : la lecture reprend où elle en était. Avant de le replier, on remonte à son début, qui ne bougera pas.
+    func unfold(_ id: String, _ open: Bool) {
+        pin = .free
+        guard !open, let scroller, let top = frame(id)?.minY, top - 60 < y else { return }
+        scroller.contentView.scroll(to: NSPoint(x: 0, y: max(0, top - 60)))
+        scroller.reflectScrolledClipView(scroller.contentView)
+        moved()
+    }
     /// Avant d'ajouter des messages au-dessus : ce qu'on lit ne doit pas bouger.
     func holdPlace() { pin = .fromBottom(sizes.width - y) }
 }

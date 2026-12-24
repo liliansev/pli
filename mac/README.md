@@ -40,6 +40,10 @@ L'interface repose sur Observation, arrivé avec macOS 14. Remonter plus haut é
 
 Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`.
 
+## Personnes et notifications
+
+La boîte de réception est séparée en deux : `Sources/PliKit/Rules/Shelf.swift` décide du côté. Dans l'ordre : le choix fait par clic droit, puis les newsletters et listes, puis les gens à qui on a déjà écrit, enfin les adresses automatiques et les catégories de Gmail. Rien n'est changé dans Gmail. Réglages > Général permet de tout remettre ensemble.
+
 ## Scripts
 
 | Commande | Rôle |

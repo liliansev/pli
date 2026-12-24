@@ -8,7 +8,8 @@ app=build/Pli.app
 swift build -c "$mode" --product Pli > .build/app.log 2>&1 || { grep -E '(error|warning): ' .build/app.log | sort -u; exit 1; }
 bin=$(swift build -c "$mode" --show-bin-path)
 
-rm -rf "$app"
+# Si cette app est ouverte, l'ancienne version est mise de côté au lieu d'être effacée sous elle : elle tourne jusqu'à ce qu'on la quitte.
+if pgrep -f "$PWD/$app/Contents/MacOS/Pli" > /dev/null; then old=.build/anciennes/$(date +%s); mkdir -p "$old"; mv "$app" "$old/"; else rm -rf "$app"; fi
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/fr.lproj"
 cp "$bin/Pli" "$app/Contents/MacOS/Pli"
 cp -R "$bin/Pli_Pli.bundle" "$bin/Pli_PliKit.bundle" "$app/Contents/Resources/"

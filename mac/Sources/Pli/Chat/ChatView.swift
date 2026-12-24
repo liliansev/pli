@@ -115,7 +115,7 @@ struct ChatView: View {
         ScrollView {
             content.frame(maxWidth: 980).padding(.horizontal, 18).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, minHeight: viewport, alignment: .bottom)
-                .background(ScrollMark(scroll: scroll))
+                .background(ScrollMark(scroll: scroll)).environment(scroll)
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             (viewport, room) = (size.height, min(size.width, 1016) - 36 - 28)

@@ -109,6 +109,7 @@ private struct WebPage: NSViewRepresentable {
 
 struct MailWeb: View {
     @Environment(AppModel.self) private var app
+    @Environment(ChatScroll.self) private var scroll: ChatScroll?
     @Environment(\.colorScheme) private var scheme
     var box: Mailbox
     var message: Message
@@ -164,7 +165,7 @@ struct MailWeb: View {
             .frame(height: cut ? Self.folded : max(height, full ? 120 : 60), alignment: .top).clipped()
             .overlay(alignment: .bottom) { if cut { LinearGradient(colors: [paper.opacity(0), paper], startPoint: .top, endPoint: .bottom).frame(height: 90).allowsHitTesting(false) } }
             if long, !full {
-                Button { expanded.toggle() } label: {
+                Button { scroll?.unfold(message.id, !expanded); expanded.toggle() } label: {
                     HStack(spacing: 6) {
                         Text(expanded ? "Réduire" : "Lire la suite")
                         Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .bold)).rotationEffect(.degrees(expanded ? 180 : 0))
