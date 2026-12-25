@@ -120,6 +120,35 @@ let mine: Set = ["moi@x.fr"]
         #expect(LabelRow.visible(all, folded: ["Clients/Dupont"]).map(\.title) == ["Clients", "Dupont", "Nord/Lille", "Clients bis", "Seul/Enfant"])
     }
 
+    @Test func manageNestedLabels() throws {
+        let labels = ["Clients", "Clients/Devis", "Clients/Devis/Signés", "Clients/Nord/Lille", "Devis", "Clients bis"]
+            .map { MailLabel(id: $0, name: $0, isUser: true) } + [MailLabel(id: "INBOX", name: "Inbox", isUser: false)]
+        let rows = LabelRow.settings(labels, search: "")
+        #expect(rows.count == 6)
+        #expect(LabelRow.settings(labels, search: "  signes ").map(\.title) == ["Signés"])
+        #expect(LabelRow.settings(labels, search: "clients/devis").map(\.title) == ["Devis", "Signés"])
+        for row in rows {
+            let draft = LabelDraft(row)
+            #expect(draft.path == row.label.name && !draft.changed)
+            #expect(draft.problem(in: labels) == nil)
+        }
+        let parentRow = try #require(rows.first)
+        let parent = LabelDraft(parentRow)
+        #expect(parent.parents(in: labels).map(\.name) == ["Devis", "Clients bis"])
+        let child = try #require(rows.first { $0.id == "Clients/Devis" })
+        var draft = LabelDraft(child)
+        #expect(draft.name == "Devis" && draft.parent == "Clients")
+        draft.name = "   "
+        #expect(!draft.changed)
+        draft.name = "  deVIS "
+        draft.parent = ""
+        #expect(draft.problem(in: labels) != nil)
+        draft.parent = "Clients bis"
+        #expect(draft.changed && draft.path == "Clients bis/deVIS" && draft.problem(in: labels) == nil)
+        #expect(draft.problem(in: labels.filter { $0.name != "Clients bis" }) != nil)
+        #expect(draft.problem(in: labels.filter { $0.name != "Clients/Devis" }) != nil)
+    }
+
     @Test func dates() {
         let now = Date()
         #expect(Dates.list(now, now: now).contains(":"))

@@ -91,6 +91,7 @@ import PliKit
         case "menus": return menus()
         case "axe": return tree(rest)
         case "appuie": return press(rest)
+        case "choisis": return choose(rest)
         case "depose": return drop(rest)
         case "ouvre": app?.open([URL(string: rest)!]); return "ok"
         default: return "consigne inconnue"
@@ -318,7 +319,9 @@ import PliKit
             let role = element.value(forAccessibility: "accessibilityRole") as? String ?? "?"
             let text = words(element)
             let box = (element.value(forAccessibility: "accessibilityFrame") as? NSValue)?.rectValue ?? .zero
-            let place = "\(Int(box.minX - window.frame.minX)),\(Int(window.frame.maxY - box.maxY)) \(Int(box.width))×\(Int(box.height))"
+            // Une zone de défilement vide peut avoir un cadre nul à l'origine infinie.
+            func point(_ n: CGFloat) -> String { Int(exactly: n.rounded(.towardZero)).map(String.init) ?? "?" }
+            let place = "\(point(box.minX - window.frame.minX)),\(point(window.frame.maxY - box.maxY)) \(point(box.width))×\(point(box.height))"
             if !text.isEmpty || role == "AXButton" || role.contains("Text") {
                 let line = String(repeating: " ", count: min(depth, 20)) + role.replacingOccurrences(of: "AX", with: "") + " " + text.replacingOccurrences(of: "\n", with: "⏎").prefix(160) + "  @" + place
                 if filter.isEmpty || line.localizedCaseInsensitiveContains(filter) { lines.append(line) }
@@ -339,6 +342,23 @@ import PliKit
         }
         guard let found else { return "introuvable : \(name)" }
         return found.accessibilityPress() ? "ok" : "refusé"
+    }
+
+    /// Choisir dans un sélecteur natif sans ouvrir le menu devant la fenêtre de travail.
+    private func choose(_ title: String) -> String {
+        guard app?.box?.me.demo == true, let root = window?.contentView else { return "?" }
+        func select(_ view: NSView) -> Bool {
+            if let picker = view as? NSPopUpButton, picker.isEnabled, let menu = picker.menu {
+                refresh(menu)
+                if let index = menu.items.firstIndex(where: { $0.title == title && $0.isEnabled }) {
+                    picker.selectItem(at: index)
+                    menu.performActionForItem(at: index)
+                    return true
+                }
+            }
+            return view.subviews.contains { select($0) }
+        }
+        return select(root) ? "ok" : "introuvable"
     }
 
     /* --- Glisser-déposer de fichiers --- */

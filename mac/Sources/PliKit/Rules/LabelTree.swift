@@ -1,13 +1,21 @@
 import Foundation
 
-/// Une ligne de la barre latérale. Le menu d'attribution garde toujours tous les libellés.
+/// Une ligne de la barre latérale ou des réglages.
 public struct LabelRow: Identifiable, Sendable {
     public let label: MailLabel
     public let title: String
     public let depth: Int
-    public let hasChildren: Bool
+    public let childCount: Int
+    public var hasChildren: Bool { childCount > 0 }
     public let folded: Bool
     public var id: String { label.id }
+
+    /// La recherche porte aussi sur les parents, même repliés dans la barre latérale.
+    public static func settings(_ labels: [MailLabel], search: String) -> [LabelRow] {
+        let rows = visible(labels, folded: [])
+        let query = search.trimmed
+        return query.isEmpty ? rows : rows.filter { $0.label.name.localizedStandardContains(query) }
+    }
 
     static func visible(_ labels: [MailLabel], folded: Set<String>) -> [LabelRow] {
         let own = labels.filter(\.isUser)
@@ -31,14 +39,55 @@ public struct LabelRow: Identifiable, Sendable {
         var rows: [LabelRow] = []
         func append(_ parent: String?, _ depth: Int) {
             for (label, title) in children[parent] ?? [] {
-                let branch = children[label.id] != nil
-                let closed = branch && folded.contains(label.id)
-                rows.append(LabelRow(label: label, title: title, depth: depth, hasChildren: branch, folded: closed))
-                if branch && !closed { append(label.id, depth + 1) }
+                let count = children[label.id]?.count ?? 0
+                let closed = count > 0 && folded.contains(label.id)
+                rows.append(LabelRow(label: label, title: title, depth: depth, childCount: count, folded: closed))
+                if count > 0 && !closed { append(label.id, depth + 1) }
             }
         }
         append(nil, 0)
         return rows
+    }
+}
+
+/// Gmail conserve le chemin entier. Séparer le nom de son parent dans l'éditeur,
+/// sans perdre les segments dont le libellé parent n'existe plus.
+public struct LabelDraft: Identifiable {
+    public let id = UUID()
+    public let original: MailLabel?
+    public var name: String
+    public var parent: String
+    public var color: LabelColor
+
+    public init(_ row: LabelRow? = nil, name: String = "") {
+        original = row?.label
+        self.name = row?.title ?? name
+        parent = row.map { String($0.label.name.dropLast($0.title.count + 1)) } ?? ""
+        color = row?.label.shownColor ?? LabelColors.all[5].color
+    }
+
+    public var path: String { parent.isEmpty ? name.trimmed : parent + "/" + name.trimmed }
+    public var changed: Bool { !name.trimmed.isEmpty && (path != original?.name || color != original?.shownColor) }
+
+    public func parents(in labels: [MailLabel]) -> [MailLabel] {
+        labels.filter { label in
+            guard label.isUser else { return false }
+            guard let original else { return true }
+            return label.id != original.id && !label.name.hasPrefix(original.name + "/")
+        }
+    }
+
+    public func problem(in labels: [MailLabel]) -> String? {
+        if let original, !labels.contains(where: { $0.id == original.id && $0.name == original.name }) {
+            return "Ce libellé a changé dans Gmail. Rouvre la liste pour le retrouver."
+        }
+        if !parent.isEmpty && !parents(in: labels).contains(where: { $0.name == parent }) {
+            return "Choisis un autre libellé parent."
+        }
+        if !name.trimmed.isEmpty, labels.contains(where: { $0.id != original?.id && $0.name.localizedCaseInsensitiveCompare(path) == .orderedSame }) {
+            return "Ce nom existe déjà à cet emplacement."
+        }
+        return nil
     }
 }
 
