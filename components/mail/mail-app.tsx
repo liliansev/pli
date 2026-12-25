@@ -7,7 +7,6 @@ import { useQueryClient } from "@tanstack/react-query"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { ChatPane, NoConversation } from "@/components/mail/chat-pane"
 import { ComposeDialog, type ComposeState } from "@/components/mail/compose-dialog"
@@ -17,22 +16,26 @@ import { DemoStrip } from "@/components/mail/demo-strip"
 import { InfoPanel } from "@/components/mail/info-panel"
 import { LabelDialog } from "@/components/mail/label-dialog"
 import { ShortcutsDialog } from "@/components/mail/shortcuts-dialog"
-import { Folders, MobileTabs, Sidebar } from "@/components/mail/sidebar"
+import { MobileMenu, MobileTabs, Sidebar } from "@/components/mail/sidebar"
 import { AppSkeleton } from "@/components/mail/skeletons"
+import { ViewDialog, type ViewDraft } from "@/components/mail/view-dialog"
 import { Welcome } from "@/components/mail/welcome"
 import { useDebounced } from "@/hooks/use-debounced"
 import { fromKey, keys, upsertThreads, useDraftsByConversation, useLabels, useMailActions, useMe, useOpenConversation, useSearchHits, useThreads } from "@/hooks/use-mailbox"
 import { SOLO, useIsMobile, useMedia } from "@/hooks/use-media"
 import { useSync } from "@/hooks/use-sync"
+import { useViews } from "@/hooks/use-views"
 import { useVisibleHeight } from "@/hooks/use-visible-height"
 import { ApiError } from "@/lib/api"
 import { loadSummaries } from "@/lib/mail/library"
 import { slowed } from "@/lib/pace"
 import type { Me, ThreadSummary } from "@/lib/gmail/types"
 import { groupThreads, isSystemView, peopleTitle, threadInView, viewTitle, type Conversation } from "@/lib/mail/conversations"
+import { canPreview, criteriaRequest, fits, isEmpty, needsReading, tidy } from "@/lib/mail/criteria"
 import { configureOutbox, outbox } from "@/lib/mail/outbox"
 import { APP_PATH, SITE_NAME } from "@/lib/site"
 import { preferences } from "@/lib/store"
+import type { Criteria } from "@/lib/validations/views"
 import { cn } from "@/lib/utils"
 
 const SettingsDialog = dynamic(() => import("@/components/mail/settings-dialog").then((m) => m.SettingsDialog), { ssr: false })
@@ -46,6 +49,7 @@ export function MailApp({ googleReady, likelySignedIn }: { googleReady: boolean;
 }
 
 const NO_LABELS: never[] = []
+const NO_CRITERIA: Criteria = {}
 
 /** Gmail limite les lectures à la minute : mieux vaut le dire que laisser croire à un blocage. */
 function Slowed() {
@@ -71,7 +75,12 @@ function Mailbox({ me }: { me: Me }) {
   /* --- Navigation : l'adresse porte le dossier et la discussion, le bouton retour du téléphone fonctionne. --- */
 
   const params = useSearchParams()
-  const view = params.get("v") ?? "INBOX"
+  const { views, save: saveView, remove: removeView } = useViews(me)
+  const place = params.get("v") ?? "INBOX"
+  const saved = views.find((v) => v.id === place)
+  // Le libellé où cherchait une vue peut avoir été supprimé : elle ne trouve alors plus rien.
+  const homeless = Boolean(saved && labels.length && saved.scope !== "ALL" && !isSystemView(saved.scope) && !labels.some((l) => l.id === saved.scope))
+  const view = homeless ? "ALL" : (saved?.scope ?? place)
   const openKey = params.get("c")
   const pushed = useRef(false)
   const go = useCallback((next: { v?: string; c?: string | null }, how: "push" | "replace") => {
@@ -86,13 +95,25 @@ function Mailbox({ me }: { me: Me }) {
     window.history[how === "push" ? "pushState" : "replaceState"](null, "", query ? `${APP_PATH}?${query}` : APP_PATH)
   }, [])
 
+  /** Critères changés à la main. Ils valent pour l'endroit où on est, pas pour le suivant. */
+  const [edited, setEdited] = useState<{ place: string; criteria: Criteria } | null>(null)
+  const criteria = useMemo(() => tidy(edited?.place === place ? edited.criteria : (saved?.criteria ?? NO_CRITERIA)), [edited, place, saved])
+  /** La discussion ouverte depuis cette liste : elle y reste, même si la lire la fait sortir du filtre. */
+  const [held, setHeld] = useState<string | null>(null)
+  const changeCriteria = useCallback((next: Criteria | null) => {
+    setHeld(null)
+    setEdited(next && { place, criteria: next })
+  }, [place])
+
   const quiet = useRef(false)
   /** Résultat de recherche ouvert : la discussion se cale sur ce message, pas sur le dernier. */
   const [aim, setAim] = useState<{ key: string; message: string } | null>(null)
   const listed = useRef<Conversation[]>([])
   const open = useCallback((key: string, silently = false) => {
     quiet.current = silently
-    const hit = listed.current.find((c) => c.key === key)?.hit
+    const row = listed.current.find((c) => c.key === key)
+    const hit = row?.hit
+    setHeld(row ? key : null)
     setAim(hit ? { key, message: hit.id } : null)
     const already = new URLSearchParams(window.location.search).has("c")
     if (!already) pushed.current = true
@@ -108,7 +129,8 @@ function Mailbox({ me }: { me: Me }) {
   const setView = useCallback((v: string) => {
     pushed.current = false
     setSearchText("")
-    go({ v, c: null }, "push")
+    setEdited(null)
+    go({ v, c: null }, new URLSearchParams(window.location.search).get("v") === v ? "replace" : "push")
   }, [go])
   useEffect(() => {
     const onPop = () => { pushed.current = false }
@@ -121,16 +143,23 @@ function Mailbox({ me }: { me: Me }) {
   const [searchText, setSearchText] = useState("")
   const settled = useDebounced(searchText.trim(), 350)
   const search = searchText.trim() ? settled : ""
-  const list = useThreads(view, search)
+  // On attend la fin de la frappe pour interroger Gmail ; une pastille, elle, agit tout de suite.
+  const typing = JSON.stringify([place, criteria.who, criteria.words, criteria.without])
+  const calm = useDebounced(typing, 350) === typing || edited?.place !== place
+  const wanted = useMemo(() => (homeless ? { q: "label:pli-libelle-supprime" } : criteriaRequest(search ? "ALL" : view, criteria, labels)), [homeless, search, view, criteria, labels])
+  const [asked, setAsked] = useState(wanted)
+  if (calm && asked !== wanted) setAsked(wanted)
+  const list = useThreads(view, search, calm ? wanted : asked, canPreview(criteria))
   const hits = useSearchHits(search)
   const conversations = useMemo(() => {
     const groups = groupThreads(list.threads, mine, grouping, search ? "ALL" : view)
+      .filter((group) => (held === group.key && openKey === held) || fits(group, criteria, mine))
     if (!hits.size) return groups
     return groups.map((group) => {
       const hit = group.threads.flatMap((t) => t.messages).filter((m) => hits.has(m.id)).sort((a, b) => b.date - a.date)[0]
       return hit ? { ...group, hit } : group
     })
-  }, [list.threads, mine, grouping, search, view, hits])
+  }, [list.threads, mine, grouping, search, view, hits, criteria, held, openKey])
   useEffect(() => { listed.current = conversations }, [conversations])
   const draftOf = useDraftsByConversation(mine)
   const current = useOpenConversation(openKey, conversations, mine, search ? "INBOX" : view)
@@ -147,13 +176,13 @@ function Mailbox({ me }: { me: Me }) {
 
   const inboxUnread = labels.find((l) => l.id === "INBOX")?.unread ?? 0
   useEffect(() => {
-    document.title = `${inboxUnread ? `(${inboxUnread}) ` : ""}${search ? "Recherche" : viewTitle(view, labels)} · ${SITE_NAME}`
-  }, [inboxUnread, view, labels, search])
+    document.title = `${inboxUnread ? `(${inboxUnread}) ` : ""}${search ? "Recherche" : (saved?.name ?? viewTitle(place, labels))} · ${SITE_NAME}`
+  }, [inboxUnread, place, saved, labels, search])
 
-  // Un dossier inconnu (libellé supprimé, vieux lien) ramène aux discussions.
+  // Un dossier inconnu (libellé ou vue supprimés, vieux lien) ramène aux discussions.
   useEffect(() => {
-    if (labels.length && !isSystemView(view) && !labels.some((l) => l.id === view)) go({ v: "INBOX", c: null }, "replace")
-  }, [labels, view, go])
+    if (labels.length && !saved && !isSystemView(place) && !labels.some((l) => l.id === place)) go({ v: "INBOX", c: null }, "replace")
+  }, [labels, place, saved, go])
 
   useEffect(() => {
     configureOutbox(async (pending, result) => {
@@ -170,7 +199,8 @@ function Mailbox({ me }: { me: Me }) {
   const [composing, setComposing] = useState<ComposeState | null>(null)
   const [labelling, setLabelling] = useState<ThreadSummary[] | null>(null)
   const [settings, setSettings] = useState<SettingsRequest | null>(null)
-  const [folders, setFolders] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [viewDraft, setViewDraft] = useState<ViewDraft | null>(null)
   const [question, setQuestion] = useState<ConfirmRequest | null>(null)
   const [asking, setAsking] = useState(false)
   const [info, setInfo] = useState(false)
@@ -184,11 +214,12 @@ function Mailbox({ me }: { me: Me }) {
   openRef.current = openKey
 
   const scope = useCallback((conversation: Conversation) => {
-    const here = search
-      ? (listed.current.find((c) => c.key === conversation.key)?.threads ?? [])
-      : conversation.threads.filter((t) => threadInView(t, view))
+    // Filtrée ou cherchée, la liste ne montre qu'une partie des sujets : on ne trie que ceux-là.
+    const shown = search || !isEmpty(criteria) ? (listed.current.find((c) => c.key === conversation.key)?.threads ?? []) : []
+    if (shown.length) return shown
+    const here = conversation.threads.filter((t) => threadInView(t, view))
     return here.length ? here : conversation.threads
-  }, [search, view])
+  }, [search, view, criteria])
 
   const dismiss = useCallback((conversation: Conversation, how: "archive" | "trash" | "spam") => {
     if (openRef.current === conversation.key) {
@@ -205,15 +236,17 @@ function Mailbox({ me }: { me: Me }) {
 
   const context = useMemo<MailContextValue>(
     () => ({
-      me, mine, labels, actions, view, setView, search, openKey, open, quiet, draftOf, close, dismiss, scope, isMobile,
+      me, mine, labels, actions, view, place, setView, views, saved, saveView, removeView, search, openKey, open, quiet, draftOf, close, dismiss, scope, isMobile,
       openShortcuts: () => setShortcuts(true),
       compose: (request = {}) => startCompose({ request }),
       openLabels: setLabelling,
       openSettings: (request = { tab: "general" }) => setSettings(request),
-      openFolders: () => setFolders(true),
+      openMenu: () => setMenu(true),
+      // Un filtre en cours est un bon point de départ.
+      openView: (draft) => setViewDraft(draft ?? (saved || search || isEmpty(criteria) ? {} : { scope: view, criteria })),
       confirm: (request) => { setQuestion(request); setAsking(true) },
     }),
-    [me, mine, labels, actions, view, setView, search, openKey, open, draftOf, close, dismiss, scope, isMobile, startCompose],
+    [me, mine, labels, actions, view, place, setView, views, saved, saveView, removeView, search, openKey, open, draftOf, close, dismiss, scope, isMobile, startCompose, criteria],
   )
 
   /* --- Raccourcis --- */
@@ -298,6 +331,10 @@ function Mailbox({ me }: { me: Me }) {
               conversations={conversations}
               status={list.status}
               error={list.error}
+              criteria={criteria}
+              onCriteria={changeCriteria}
+              waiting={list.isPlaceholderData || !calm}
+              slowPages={needsReading(criteria) ? (list.data?.pages.length ?? 0) : 0}
               hasMore={list.hasNextPage}
               loadingMore={list.isFetchingNextPage}
               loadMore={loadMore}
@@ -340,13 +377,9 @@ function Mailbox({ me }: { me: Me }) {
           {panel}
         </SheetContent>
       </Sheet>
-      <Drawer open={folders} onOpenChange={setFolders}>
-        <DrawerContent aria-describedby={undefined}>
-          <DrawerTitle className="edge-6 pt-3 pb-2 text-lg font-bold">Dossiers</DrawerTitle>
-          <div className="overflow-y-auto edge-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]"><Folders onPick={() => setFolders(false)} /></div>
-        </DrawerContent>
-      </Drawer>
+      <MobileMenu open={menu && isMobile} onOpenChange={setMenu} />
       <ComposeDialog state={composing} onClose={() => setComposing(null)} reopen={startCompose} />
+      <ViewDialog draft={viewDraft} onClose={() => setViewDraft(null)} />
       <ShortcutsDialog open={shortcuts} onClose={() => setShortcuts(false)} />
       <LabelDialog threads={labelling} onClose={() => setLabelling(null)} />
       {settings ? <SettingsDialog request={settings} onClose={() => setSettings(null)} /> : null}

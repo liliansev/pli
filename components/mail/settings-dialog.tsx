@@ -35,7 +35,7 @@ const TABS = [
   { id: "general", title: "Général", icon: SlidersHorizontalIcon },
   { id: "signature", title: "Signature", icon: SignatureIcon },
   { id: "vacation", title: "Absence", icon: PlaneIcon },
-  { id: "filters", title: "Filtres", icon: FilterIcon },
+  { id: "filters", title: "Règles", icon: FilterIcon },
   { id: "labels", title: "Libellés", icon: TagIcon },
   { id: "account", title: "Compte", icon: UserIcon },
 ] as const
@@ -55,8 +55,11 @@ export function SettingsDialog({ request, onClose }: { request: SettingsRequest 
 
 function SettingsTabs({ request }: { request: SettingsRequest }) {
   const [tab, setTab] = useState<SettingsTab>(request.tab)
+  // Changer d'onglet ne jette pas une réponse d'absence ou une signature en cours.
+  const [seen, setSeen] = useState<SettingsTab[]>([request.tab])
+  const kept = (id: SettingsTab) => ({ value: id, forceMount: seen.includes(id) || undefined, className: "data-[state=inactive]:hidden" }) as const
   return (
-    <Tabs value={tab} onValueChange={(v) => setTab(v as SettingsTab)} className="min-h-0 flex-1 gap-0 data-horizontal:flex-col duo:data-horizontal:flex-row">
+    <Tabs value={tab} onValueChange={(v) => { setTab(v as SettingsTab); setSeen((all) => [...all, v as SettingsTab]) }} className="min-h-0 flex-1 gap-0 data-horizontal:flex-col duo:data-horizontal:flex-row">
       <TabsList className="grid h-auto! w-full shrink-0 grid-cols-3 gap-1 rounded-none flat:grid-cols-6 border-b bg-transparent px-3 pb-2 duo:flex duo:h-full! duo:justify-start duo:w-48 duo:flex-col duo:border-0 duo:pt-1">
         {TABS.map(({ id, title, icon: Icon }) => (
           <TabsTrigger
@@ -70,8 +73,8 @@ function SettingsTabs({ request }: { request: SettingsRequest }) {
       </TabsList>
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] duo:px-6 duo:pt-2 duo:pb-6">
         <TabsContent value="general"><General /></TabsContent>
-        <TabsContent value="signature"><WithSettings>{(s) => <Signature settings={s} />}</WithSettings></TabsContent>
-        <TabsContent value="vacation"><WithSettings>{(s) => <VacationForm settings={s} />}</WithSettings></TabsContent>
+        <TabsContent {...kept("signature")}><WithSettings>{(s) => <Signature settings={s} />}</WithSettings></TabsContent>
+        <TabsContent {...kept("vacation")}><WithSettings>{(s) => <VacationForm key={JSON.stringify(s.vacation)} settings={s} />}</WithSettings></TabsContent>
         <TabsContent value="filters"><WithSettings>{(s) => <Filters settings={s} from={request.filterFrom} />}</WithSettings></TabsContent>
         <TabsContent value="labels"><Labels /></TabsContent>
         <TabsContent value="account"><Account /></TabsContent>
@@ -132,6 +135,12 @@ function General() {
       {touch ? null : <Line id="enter" title="Entrée envoie le message" text="Sur ordinateur. Maj + Entrée passe à la ligne."><Switch id="enter" checked={prefs.enterSends} onCheckedChange={(enterSends) => set({ enterSends })} /></Line>}
       <Line id="images" title="Bloquer les images distantes" text="Empêche les expéditeurs de savoir que tu as ouvert leur e-mail."><Switch id="images" checked={prefs.blockImages} onCheckedChange={(blockImages) => set({ blockImages })} /></Line>
       <Line id="notifications" title="Notifications" text="Tant que l'app est ouverte dans un onglet."><Switch id="notifications" checked={prefs.notifications} onCheckedChange={(on) => void setNotifications(on)} /></Line>
+      {touch ? (
+        <div className="py-3">
+          <p className="text-[0.9375rem] leading-snug font-medium">Gestes dans la liste</p>
+          <p className="mt-0.5 text-sm text-pretty text-muted-foreground">Glisse une discussion vers la gauche pour l&apos;archiver, vers la droite pour la marquer lue ou non lue. Garde le doigt dessus pour les autres actions.</p>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -233,6 +242,19 @@ const toDay = (ms?: string, shift = 0) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
+/**
+ * iOS donne à un champ de date sa propre largeur, qui déborde de la colonne, et n'écrit rien quand il est vide.
+ * On lui retire son habillage, et un mot dit quoi faire.
+ */
+function DateInput(props: Omit<React.ComponentProps<typeof Input>, "type" | "className">) {
+  return (
+    <span className="relative block min-w-0">
+      <Input type="date" {...props} className="flex h-11 appearance-none items-center text-left mouse:h-9 [&::-webkit-date-and-time-value]:min-h-[1.5em] [&::-webkit-date-and-time-value]:text-left" />
+      {props.value ? null : <span aria-hidden className="pointer-events-none absolute inset-y-0 left-2.5 hidden items-center text-base text-muted-foreground supports-[-webkit-touch-callout:none]:flex">Choisir</span>}
+    </span>
+  )
+}
+
 function VacationForm({ settings }: { settings: Settings }) {
   const client = useQueryClient()
   const { vacation } = settings
@@ -245,18 +267,24 @@ function VacationForm({ settings }: { settings: Settings }) {
   const [end, setEnd] = useState(toDay(vacation.endTime, -DAY / 2))
   const [busy, setBusy] = useState(false)
   const wrongDates = Boolean(start && end && end < start)
+  const changed = on !== vacation.enableAutoReply || subject !== vacation.responseSubject || text !== vacation.responseBodyPlainText
+    || contacts !== vacation.restrictToContacts || start !== toDay(vacation.startTime) || end !== toDay(vacation.endTime, -DAY / 2)
+  const silent = on && !text.trim() && !subject.trim()
 
   const save = async () => {
     setBusy(true)
     const last = end ? new Date(`${end}T00:00:00`) : null
     last?.setDate(last.getDate() + 1)
+    const next = {
+      enableAutoReply: on, responseSubject: subject, responseBodyPlainText: text, restrictToContacts: contacts,
+      startTime: start ? String(new Date(`${start}T00:00:00`).getTime()) : undefined,
+      endTime: last ? String(last.getTime()) : undefined,
+    }
     try {
-      await api.saveVacation({
-        enableAutoReply: on, responseSubject: subject, responseBodyPlainText: text, restrictToContacts: contacts,
-        startTime: start ? String(new Date(`${start}T00:00:00`).getTime()) : undefined,
-        endTime: last ? String(last.getTime()) : undefined,
-      })
-      await client.invalidateQueries({ queryKey: keys.settings })
+      await api.saveVacation(next)
+      // Une lecture partie avant l'enregistrement ne doit pas ramener l'ancienne réponse.
+      await client.cancelQueries({ queryKey: keys.settings })
+      client.setQueryData<Settings>(keys.settings, (known) => known && { ...known, vacation: next })
       toast(on ? "Réponse d'absence activée" : "Réponse d'absence désactivée")
     } catch (error) {
       fail(error, "La réponse d'absence n'a pas pu être enregistrée.")
@@ -268,14 +296,17 @@ function VacationForm({ settings }: { settings: Settings }) {
     <div className="flex flex-col gap-4">
       <Line id="vacation" title="Répondre automatiquement" text="Gmail répond une fois par personne, tous les 4 jours au plus."><Switch id="vacation" checked={on} onCheckedChange={setOn} /></Line>
       <div className="grid grid-cols-2 gap-3">
-        <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="start">Premier jour</Label><Input id="start" type="date" value={start} onChange={(e) => setStart(e.target.value)} className="h-11 mouse:h-9" /></div>
-        <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="end">Dernier jour</Label><Input id="end" type="date" value={end} min={start} aria-invalid={wrongDates} onChange={(e) => setEnd(e.target.value)} className="h-11 mouse:h-9" /></div>
+        <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="start">Premier jour</Label><DateInput id="start" value={start} onChange={(e) => setStart(e.target.value)} /></div>
+        <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="end">Dernier jour</Label><DateInput id="end" value={end} min={start} aria-invalid={wrongDates} onChange={(e) => setEnd(e.target.value)} /></div>
       </div>
       {wrongDates ? <p role="alert" className="text-sm text-destructive">Le dernier jour doit suivre le premier.</p> : null}
       <div className="flex flex-col gap-2"><Label htmlFor="vacation-subject">Objet</Label><Input id="vacation-subject" value={subject} onChange={(e) => setSubject(e.target.value)} className="h-11 mouse:h-9" /></div>
       <div className="flex flex-col gap-2"><Label htmlFor="vacation-text">Message</Label><Textarea id="vacation-text" className="min-h-32" value={text} onChange={(e) => setText(e.target.value)} /></div>
       <Label className="min-h-11 gap-3 font-normal"><Checkbox checked={contacts} onCheckedChange={(v) => setContacts(v === true)} /> Répondre seulement à mes contacts</Label>
-      <Button size="touch" className="self-start" disabled={busy || wrongDates || (on && !text.trim() && !subject.trim())} onClick={() => void save()}>{busy ? "Enregistrement…" : "Enregistrer"}</Button>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button size="touch" disabled={busy || wrongDates || silent || !changed} onClick={() => void save()}>{busy ? "Enregistrement…" : "Enregistrer"}</Button>
+        <p role="status" className="text-sm text-muted-foreground">{busy || !changed ? null : silent ? "Écris un objet ou un message." : "Pas encore enregistré."}</p>
+      </div>
     </div>
   )
 }
@@ -329,9 +360,9 @@ function Filters({ settings, from }: { settings: Settings; from?: string }) {
       setCriteria({ from: "", subject: "", query: "", hasAttachment: false })
       setChecked([])
       setLabel("none")
-      toast("Filtre créé. Il s'applique aux prochains messages.")
+      toast("Règle créée. Elle s'applique aux prochains messages.")
     } catch (error) {
-      fail(error, "Le filtre n'a pas pu être créé.")
+      fail(error, "La règle n'a pas pu être créée.")
     } finally {
       setBusy(false)
     }
@@ -340,15 +371,15 @@ function Filters({ settings, from }: { settings: Settings; from?: string }) {
     try {
       await api.deleteFilter(id)
       await client.invalidateQueries({ queryKey: keys.settings })
-      toast("Filtre supprimé")
+      toast("Règle supprimée")
     } catch (error) {
-      fail(error, "Le filtre n'a pas pu être supprimé.")
+      fail(error, "La règle n'a pas pu être supprimée.")
     }
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="max-w-[60ch] text-sm text-pretty text-muted-foreground">Un filtre range les nouveaux messages dès leur arrivée, même quand l&apos;app est fermée.</p>
+      <p className="max-w-[60ch] text-sm text-pretty text-muted-foreground">Une règle range les nouveaux messages dès leur arrivée, même quand l&apos;app est fermée. Ce sont les filtres de ton compte Gmail.</p>
       {creating ? (
         <form className="flex flex-col gap-4 rounded-2xl bg-muted p-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
           <p className="font-semibold">Quand un message arrive</p>
@@ -358,7 +389,7 @@ function Filters({ settings, from }: { settings: Settings; from?: string }) {
               <Input id={`filter-${key}`} placeholder={hint} value={criteria[key]} onChange={(e) => setCriteria((c) => ({ ...c, [key]: e.target.value }))} className="h-11 bg-background mouse:h-9" />
             </div>
           ))}
-          <Label className="min-h-9 gap-3 font-normal"><Checkbox checked={criteria.hasAttachment} onCheckedChange={(v) => setCriteria((c) => ({ ...c, hasAttachment: v === true }))} className="bg-background" /> Avec une pièce jointe</Label>
+          <Label className="min-h-11 gap-3 font-normal mouse:min-h-9"><Checkbox checked={criteria.hasAttachment} onCheckedChange={(v) => setCriteria((c) => ({ ...c, hasAttachment: v === true }))} className="bg-background" /> Pièce jointe</Label>
           <p className="border-t pt-4 font-semibold">Faire ceci</p>
           <div className="flex flex-col">
             {ACTIONS.map((a) => (
@@ -375,12 +406,12 @@ function Filters({ settings, from }: { settings: Settings; from?: string }) {
             </div>
           ) : null}
           <div className="flex gap-2">
-            <Button type="submit" size="touch" disabled={!ready || busy}>{busy ? "Création…" : "Créer le filtre"}</Button>
+            <Button type="submit" size="touch" disabled={!ready || busy}>{busy ? "Création…" : "Créer la règle"}</Button>
             <Button type="button" variant="ghost" size="touch" onClick={() => setCreating(false)}>Annuler</Button>
           </div>
         </form>
       ) : (
-        <Button variant="outline" size="touch" className="self-start" onClick={() => setCreating(true)}><PlusIcon aria-hidden /> Nouveau filtre</Button>
+        <Button variant="outline" size="touch" className="self-start" onClick={() => setCreating(true)}><PlusIcon aria-hidden /> Nouvelle règle</Button>
       )}
       {settings.filters.length ? (
         <ul>
@@ -395,8 +426,8 @@ function Filters({ settings, from }: { settings: Settings; from?: string }) {
                 <Button
                   variant="ghost"
                   size="icon-touch"
-                  aria-label={`Supprimer le filtre ${when}`}
-                  onClick={() => confirm({ title: "Supprimer ce filtre ?", description: `Les prochains messages (${when}) ne seront plus rangés tout seuls. Ceux déjà rangés ne bougent pas.`, action: "Supprimer le filtre", onConfirm: () => void remove(rule.id) })}
+                  aria-label={`Supprimer la règle : ${when}`}
+                  onClick={() => confirm({ title: "Supprimer cette règle ?", description: `Les prochains messages (${when}) ne seront plus rangés tout seuls. Ceux déjà rangés ne bougent pas.`, action: "Supprimer la règle", onConfirm: () => void remove(rule.id) })}
                 >
                   <Trash2Icon />
                 </Button>
@@ -404,7 +435,7 @@ function Filters({ settings, from }: { settings: Settings; from?: string }) {
             )
           })}
         </ul>
-      ) : creating ? null : <p className="text-sm text-muted-foreground">Aucun filtre pour l&apos;instant.</p>}
+      ) : creating ? null : <p className="text-sm text-muted-foreground">Aucune règle pour l&apos;instant.</p>}
     </div>
   )
 }
@@ -430,12 +461,12 @@ function Labels() {
 }
 
 function LabelLine({ label, onEdit }: { label: MailLabel; onEdit: () => void }) {
-  const { confirm, view, setView } = useMail()
+  const { confirm, place, setView } = useMail()
   const client = useQueryClient()
   const remove = async () => {
     try {
       await api.deleteLabel(label.id)
-      if (view === label.id) setView("INBOX")
+      if (place === label.id) setView("INBOX")
       await client.invalidateQueries({ queryKey: keys.labels })
       toast("Libellé supprimé")
     } catch (error) {

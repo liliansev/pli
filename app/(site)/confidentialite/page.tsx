@@ -22,7 +22,7 @@ export default function Privacy() {
       <ul>
         <li>Une copie des messages déjà affichés, pour ne pas les redemander à Google. Elle est effacée quand tu te déconnectes.</li>
         <li>Les réponses commencées dans une discussion, effacées elles aussi à la déconnexion.</li>
-        <li>Tes préférences d&apos;affichage.</li>
+        <li>Tes préférences d&apos;affichage et tes vues, avec les noms ou les mots que tu y as mis. Elles restent sur cet appareil après une déconnexion, pour que tu les retrouves.</li>
         <li>Deux cookies chiffrés : ta session et l&apos;accès donné par Google. Ils servent à te garder connecté, au plus huit semaines.</li>
       </ul>
       <p>Il n&apos;y a ni publicité, ni mesure d&apos;audience, ni cookie d&apos;un autre site.</p>

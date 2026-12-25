@@ -111,12 +111,27 @@ export function useDraftCount() {
 
 export const useSettings = (enabled = true) => useQuery({ queryKey: keys.settings, queryFn: api.settings, enabled })
 
-/** Fils d'un dossier (ou d'une recherche), déjà filtrés selon leurs libellés du moment. */
-export function useThreads(view: string, search: string) {
+/** La réponse automatique de Gmail, si elle part en ce moment. Un rappel : s'il ne se charge pas, on n'en fait pas une erreur. */
+export function useAway() {
+  const { data } = useQuery({ queryKey: keys.settings, queryFn: api.settings, staleTime: 10 * 60_000, retry: false })
+  const { enableAutoReply, startTime, endTime } = data?.vacation ?? {}
+  const now = Date.now()
+  if (!enableAutoReply || (startTime && Number(startTime) > now) || (endTime && Number(endTime) <= now)) return null
+  // Gmail s'arrête au début du jour indiqué : le dernier jour d'absence est la veille.
+  return { last: endTime ? Number(endTime) - 43_200_000 : undefined }
+}
+
+export type Asked = { label?: string; q?: string }
+
+/** Fils d'un dossier, d'une recherche ou d'un filtre, triés selon leurs libellés du moment. */
+export function useThreads(view: string, search: string, asked: Asked | null = null, preview = false) {
+  const client = useQueryClient()
+  const request: Asked = search ? { label: asked?.label, q: [search, asked?.q].filter(Boolean).join(" ") } : (asked ?? viewQuery(view))
+  const special = search || asked ? [request.label, request.q].filter(Boolean).join(" · ") : ""
   const query = useInfiniteQuery({
-    queryKey: keys.threads(view, search),
-    queryFn: ({ pageParam, signal }) =>
-      loadPage({ ...(search ? { q: search } : viewQuery(view)), pageToken: pageParam }, { priority: "reading", signal }),
+    queryKey: keys.threads(view, special),
+    queryFn: ({ pageParam, signal }) => loadPage({ ...request, pageToken: pageParam }, { priority: "reading", signal }),
+    placeholderData: (): InfiniteData<ThreadPage, string> | undefined => (asked && !search && preview ? client.getQueryData(keys.threads(view, "")) : undefined),
     initialPageParam: "",
     getNextPageParam: (page) => page.nextPageToken,
     enabled: view !== "DRAFT" || Boolean(search),
@@ -231,6 +246,8 @@ export function upsertThreads(client: QueryClient, threads: ThreadSummary[], me:
       pages: data.pages.map((p, i) => (i ? p : { ...p, threads: [...missing, ...p.threads] })),
     })
   }
+  // Seul Gmail sait si une nouveauté répond à une recherche ou à un filtre : on lui redemande.
+  void client.invalidateQueries({ queryKey: ["threads"], predicate: (q) => Boolean(q.queryKey[2]) })
   // L'historique d'une discussion ouverte n'a pas de règle simple d'appartenance : on le relit.
   const people = new Set(threads.flatMap((t) => t.messages.flatMap((m) => [m.from, ...m.to, ...m.cc].map((a) => a.email))))
   me.aliases.forEach((a) => people.delete(a))

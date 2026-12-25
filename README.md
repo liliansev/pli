@@ -32,7 +32,8 @@ Il faut créer ta propre clé chez Google. C'est gratuit et ça prend une dizain
 - **Discuter** : réponses dans le bon fil, réponse à tous ou en privé, réactions emoji, pièces jointes, transfert, brouillons, annulation d'envoi.
 - **Trier** : archives, favoris, libellés et sous-libellés, lu et non lu, spam, corbeille, sélection multiple. Au pouce ou au clavier (`?` affiche les raccourcis).
 - **Retrouver** : la recherche de Gmail, avec le passage trouvé surligné et la discussion ouverte au bon message.
-- **Régler** : signature, réponse d'absence, filtres, regroupement par personne ou par sujet, blocage des images distantes, clair et sombre.
+- **Filtrer** : à répondre, en attente de réponse, pièce jointe, type de correspondant, date, libellés, mots. Un filtre utile se garde comme vue, à côté des dossiers.
+- **Régler** : signature, réponse d'absence, règles, regroupement par personne ou par sujet, blocage des images distantes, clair et sombre.
 
 ## L'app Mac
 

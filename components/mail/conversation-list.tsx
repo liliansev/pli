@@ -1,17 +1,18 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react"
+import { useEffect, useRef, useState, type RefObject } from "react"
 import {
-  ArchiveIcon, CheckCheckIcon, CheckIcon, EllipsisVerticalIcon, KeyboardIcon, ListChecksIcon, MailOpenIcon, RefreshCwIcon, SearchIcon, TagIcon, Trash2Icon, XIcon,
+  ArchiveIcon, BookmarkPlusIcon, CheckCheckIcon, CheckIcon, EllipsisVerticalIcon, KeyboardIcon, ListChecksIcon, MailOpenIcon, PencilIcon, RefreshCwIcon, SearchIcon, TagIcon, Trash2Icon, XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useMail } from "@/components/mail/context"
+import { AwayStrip } from "@/components/mail/away-strip"
 import { ConversationRow } from "@/components/mail/conversation-row"
+import { FilterBar } from "@/components/mail/filters"
 import { OpenEnvelope } from "@/components/mail/lining"
 import { MenuItems } from "@/components/mail/menu"
 import { DENSITIES, ROW_HEIGHT, ROW_PLACE, RowContent } from "@/components/mail/row-content"
@@ -19,32 +20,19 @@ import { ListSkeleton, RowSkeleton } from "@/components/mail/skeletons"
 import { useDrafts } from "@/hooks/use-mailbox"
 import { api } from "@/lib/api"
 import { viewTitle, type Conversation } from "@/lib/mail/conversations"
+import { isEmpty, sameCriteria } from "@/lib/mail/criteria"
 import { listDate } from "@/lib/mail/dates"
 import { displayName } from "@/lib/mail/format"
 import { preferences, unsent } from "@/lib/store"
+import type { Criteria } from "@/lib/validations/views"
 import { useTouch } from "@/hooks/use-media"
 import { cn } from "@/lib/utils"
 
-const FILTERS = [
-  { id: "all", title: "Tout" },
-  { id: "unread", title: "Non lus" },
-  { id: "people", title: "Personnes" },
-  { id: "channel", title: "Canaux" },
-] as const
-type Filter = (typeof FILTERS)[number]["id"]
-
-const matches: Record<Filter, (c: Conversation) => boolean> = {
-  all: () => true,
-  unread: (c) => c.unread > 0,
-  people: (c) => c.kind !== "channel",
-  channel: (c) => c.kind === "channel",
-}
-
 /** Recherches toutes prêtes : elles montrent aussi la syntaxe de Gmail. */
 const SEARCHES = [
-  { title: "Avec pièce jointe", q: "has:attachment" },
+  { title: "Pièce jointe", q: "has:attachment" },
   { title: "Non lus", q: "is:unread" },
-  { title: "Ces 7 derniers jours", q: "newer_than:7d" },
+  { title: "7 jours", q: "newer_than:7d" },
   { title: "Envoyés par moi", q: "from:me" },
   { title: "Gros fichiers", q: "larger:5M" },
 ]
@@ -79,8 +67,17 @@ export function LoadError({ message, onRetry }: { message: string; onRetry: () =
   )
 }
 
+/** Pages lues d'affilée avant de demander s'il faut continuer : les critères que Gmail ignore obligent à tout lire. */
+const STRETCH = 6
+
 type Props = {
   conversations: Conversation[]
+  criteria: Criteria
+  onCriteria: (criteria: Criteria | null) => void
+  /** Première réponse tirée de ce qui est déjà chargé : la vraie arrive. */
+  waiting: boolean
+  /** Pages déjà lues quand il faut lire les discussions pour les filtrer, sinon 0. */
+  slowPages: number
   status: "pending" | "error" | "success"
   error: Error | null
   hasMore: boolean
@@ -94,35 +91,37 @@ type Props = {
   onOrder: (keys: string[]) => void
 }
 
-export function ConversationList({ conversations, status, error, hasMore, loadingMore, loadMore, retry, searchText, onSearch, searchRef, onOrder }: Props) {
-  const { actions, view, labels, open, openKey, search, openLabels, openShortcuts, confirm, me } = useMail()
+export function ConversationList({ conversations: shown, criteria, onCriteria, waiting, slowPages, status, error, hasMore, loadingMore, loadMore, retry, searchText, onSearch, searchRef, onOrder }: Props) {
+  const { actions, view, place, saved, openView, labels, open, openKey, search, openLabels, openShortcuts, confirm, me } = useMail()
   const touch = useTouch()
   const client = useQueryClient()
   const texts = unsent.use()
   const { density } = preferences.use()
-  const [filter, setFilter] = useState<Filter>("all")
   const [selection, setSelection] = useState<Set<string> | null>(null)
   const [focused, setFocused] = useState(false)
-  const [previousView, setPreviousView] = useState(view)
-  if (previousView !== view) {
-    setPreviousView(view)
-    setFilter("all")
+  const [previousPlace, setPreviousPlace] = useState(place)
+  if (previousPlace !== place) {
+    setPreviousPlace(place)
     setSelection(null)
   }
 
   const isDrafts = view === "DRAFT" && !search
   const elsewhere = view === "TRASH" || view === "SPAM"
-  const shown = useMemo(() => conversations.filter(matches[filter]), [conversations, filter])
+  const filtered = !isEmpty(criteria)
+  /** Jusqu'où lire sans redemander, quand presque rien ne passe le filtre. */
+  const [reach, setReach] = useState({ place, pages: STRETCH })
+  const limit = reach.place === place ? reach.pages : STRETCH
+  const paused = hasMore && !waiting && slowPages >= limit && shown.length < slowPages * 3
   useEffect(() => onOrder(shown.map((c) => c.key)), [shown, onOrder])
 
   const sentinel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const element = sentinel.current
-    if (!element || !hasMore || loadingMore) return
+    if (!element || !hasMore || loadingMore || paused) return
     const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && loadMore(), { rootMargin: "400px" })
     observer.observe(element)
     return () => observer.disconnect()
-  }, [hasMore, loadingMore, loadMore, shown.length])
+  }, [hasMore, loadingMore, loadMore, paused, shown.length])
 
   const toggle = (key: string) =>
     setSelection((current) => {
@@ -133,7 +132,10 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
 
   const picked = selection ? shown.filter((c) => selection.has(c.key)).flatMap((c) => c.threads) : []
   const unreadThreads = shown.filter((c) => c.unread).flatMap((c) => c.threads)
-  const title = search ? "Recherche" : viewTitle(view, labels)
+  const title = search ? "Recherche" : (saved?.name ?? viewTitle(view, labels))
+  const count = `${shown.length}${hasMore || waiting ? "+" : ""}`
+  const found = !shown.length ? (hasMore || waiting ? "Recherche en cours…" : "Aucune discussion") : `Voir ${shown.length > 1 ? `les ${count} discussions` : hasMore ? "les discussions" : "1 discussion"}`
+  const modified = Boolean(saved && !search && !sameCriteria(criteria, saved.criteria))
 
   const emptyFolder = () =>
     confirm({
@@ -159,6 +161,10 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
 
   const groups = [
     [
+      saved && !search && { label: "Modifier la vue", icon: PencilIcon, onSelect: () => openView({ ...saved, criteria }) },
+      !saved && filtered && !search && { label: "Créer une vue", icon: BookmarkPlusIcon, onSelect: () => openView({ scope: view, criteria }) },
+    ],
+    [
       unreadThreads.length > 0 && { label: "Tout marquer comme lu", icon: CheckCheckIcon, onSelect: () => actions.markRead(unreadThreads) },
       shown.length > 0 && !isDrafts && { label: "Sélectionner", icon: ListChecksIcon, onSelect: () => setSelection(new Set()) },
       { label: "Actualiser", icon: RefreshCwIcon, onSelect: () => void client.invalidateQueries({ queryKey: isDrafts ? ["drafts"] : ["threads"] }) },
@@ -169,7 +175,7 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
       onSelect: () => preferences.set((p) => ({ ...p, density: id })),
     })),
     [
-      elsewhere && !search && conversations.length > 0 && {
+      elsewhere && !search && !filtered && shown.length > 0 && {
         label: view === "TRASH" ? "Vider la corbeille" : "Supprimer tous les spams", icon: Trash2Icon, destructive: true, onSelect: emptyFolder,
       },
     ],
@@ -211,7 +217,7 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
         </div>
       ) : (
         <header className="flex h-16 shrink-0 items-center gap-1 pr-2 pl-4 flat:contents">
-          <h1 className="min-w-0 flex-1 truncate text-[1.375rem] font-bold tracking-tight flat:max-w-48 flat:flex-none">{title}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-[1.375rem] font-bold tracking-tight flat:max-w-48 flat:flex-none">{title}{modified ? <span className="text-sm font-normal tracking-normal text-muted-foreground"> · modifiée</span> : null}</h1>
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-touch" aria-label="Autres actions" className="flat:order-last"><EllipsisVerticalIcon /></Button>
@@ -249,7 +255,7 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
         </InputGroup>
       </search>
 
-      <div className={cn("scrollbar-none flex h-13 shrink-0 empty:h-3 items-center overflow-x-auto pl-3 flat:h-auto flat:min-w-0 flat:shrink flat:pl-0 flat:empty:hidden [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)]", selection && "flat:hidden")}>
+      <div className={cn("scrollbar-none flex h-13 shrink-0 empty:h-3 items-center overflow-x-auto pl-3 flat:h-11 flat:min-w-0 flat:shrink flat:pl-0 flat:empty:hidden [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)]", selection && "flat:hidden")}>
         {focused && !searchText ? (
           <div role="group" aria-label="Recherches rapides" className="flex gap-1.5">
             {SEARCHES.filter(({ q }) => !me.demo || !q.startsWith("larger")).map(({ title: name, q }) => (
@@ -257,28 +263,19 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
             ))}
           </div>
         ) : isDrafts ? null : (
-          <ToggleGroup type="single" value={filter} onValueChange={(v) => v && setFilter(v as Filter)} aria-label="Filtrer les discussions" spacing={1.5}>
-            {FILTERS.map(({ id, title: name }) => (
-              <ToggleGroupItem
-                key={id}
-                value={id}
-                className="relative h-9 rounded-full bg-muted px-3.5 text-muted-foreground before:absolute before:-inset-y-1 before:inset-x-0 duo:max-lg:px-2.5 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary data-[state=on]:hover:text-primary-foreground mouse:h-8 dark:data-[state=on]:bg-foreground dark:data-[state=on]:text-background dark:data-[state=on]:hover:bg-foreground dark:data-[state=on]:hover:text-background"
-              >
-                {name}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <FilterBar criteria={criteria} onChange={onCriteria} found={found} none={!shown.length} />
         )}
         {isDrafts && !focused ? null : <span aria-hidden className="w-5 shrink-0" />}
       </div>
       </div>
 
+      {place === "INBOX" && !search ? <AwayStrip /> : null}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">
         {isDrafts ? (
           <DraftList />
-        ) : status === "pending" ? (
+        ) : status === "pending" || (waiting && !shown.length) ? (
           <ListSkeleton />
-        ) : status === "error" && !conversations.length ? (
+        ) : status === "error" && !shown.length ? (
           <LoadError message={error?.message ?? "Impossible de lire ta boîte."} onRetry={retry} />
         ) : shown.length ? (
           <ul>
@@ -297,16 +294,29 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
               </li>
             ))}
           </ul>
-        ) : hasMore ? null : search ? (
-          <EmptyState plain title="Aucun résultat" text="Essaie un nom, un mot du message, ou une recherche Gmail comme from:marie has:attachment." />
-        ) : filter !== "all" ? (
-          <EmptyState title="Rien avec ce filtre" text="Reviens sur Tout pour voir toutes tes discussions.">
-            <Button variant="outline" size="touch" className="mt-5" onClick={() => setFilter("all")}>Tout afficher</Button>
+        ) : hasMore ? null : search && filtered ? (
+          <EmptyState plain title="Aucun résultat avec ces filtres" text="Un message correspond peut-être, mais tes filtres l'écartent.">
+            <Button variant="outline" size="touch" className="mt-5" onClick={() => onCriteria({})}>Chercher sans filtre</Button>
+          </EmptyState>
+        ) : search ? (
+          <EmptyState plain title="Aucun résultat" text="Essaie un autre mot, un nom ou une adresse. Les recherches de Gmail marchent aussi, comme from:marie." />
+        ) : saved ? (
+          <EmptyState title="Rien dans cette vue" text="Dès qu'une discussion répond à ses critères, elle apparaît ici.">
+            <Button variant="outline" size="touch" className="mt-5" onClick={() => openView({ ...saved, criteria })}>Modifier la vue</Button>
+          </EmptyState>
+        ) : filtered ? (
+          <EmptyState title="Rien avec ces filtres" text="Retires-en un, ou affiche tout.">
+            <Button variant="outline" size="touch" className="mt-5" onClick={() => onCriteria({})}>Tout afficher</Button>
           </EmptyState>
         ) : (
           <EmptyState {...(EMPTY[view] ?? { title: "Aucune discussion ici", text: "Ajoute ce libellé à une discussion pour la retrouver ici." })} />
         )}
-        {hasMore ? (
+        {paused ? (
+          <div className="flex flex-col items-center gap-3 px-8 py-6 text-center">
+            <p className="max-w-[36ch] text-sm text-pretty text-muted-foreground">{shown.length ? "Rien d'autre" : "Rien"} dans les {slowPages * 25} derniers échanges.</p>
+            <Button variant="outline" size="touch" onClick={() => { setReach({ place, pages: slowPages + STRETCH }); loadMore() }}>Chercher plus loin</Button>
+          </div>
+        ) : hasMore ? (
           <div ref={sentinel} role="status" aria-label="Chargement de la suite" ><RowSkeleton density={density} /></div>
         ) : null}
       </div>

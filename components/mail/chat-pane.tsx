@@ -288,13 +288,15 @@ export function ChatPane({ aim, conversationKey, conversation, kind, title, peop
       <header className="relative z-10 shrink-0 border-b bg-background pt-safe flat:in-data-keyboard:hidden">
         <div className="flex h-16 items-center gap-1 pr-[calc(0.5rem+env(safe-area-inset-right))] pl-[calc(0.25rem+env(safe-area-inset-left))] flat:h-13 duo:pl-4">
           <Button variant="ghost" size="icon-touch" aria-label="Revenir à la liste" className="duo:hidden" onClick={close}><ArrowLeftIcon /></Button>
-          <button type="button" onClick={onInfo} aria-expanded={infoOpen} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl pr-2 text-left">
+          <h2 className="min-w-0 flex-1">
+          <button type="button" onClick={onInfo} aria-expanded={infoOpen} className="flex min-h-12 w-full min-w-0 items-center gap-3 rounded-xl pr-2 text-left">
             <MailAvatar kind={kind} people={people} className="size-10 text-sm" />
             <span className="min-w-0">
               <span className="block truncate leading-5 font-semibold">{title}</span>
               <span className="block truncate text-sm leading-5 text-muted-foreground">{subtitle}</span>
             </span>
           </button>
+          </h2>
           {conversation ? <HeaderActions conversation={conversation} onInfo={onInfo} /> : null}
         </div>
       </header>
@@ -337,7 +339,7 @@ export function ChatPane({ aim, conversationKey, conversation, kind, title, peop
                     {item.day ? <p className="mx-auto my-3 w-fit rounded-full bg-bubble px-3 py-1 text-xs font-medium text-muted-foreground shadow-bubble first-letter:uppercase">{item.day}</p> : null}
                     {item.meta.id === firstUnread ? (
                       <p data-new className="my-3 flex items-center gap-3 text-sm font-semibold before:h-px before:flex-1 before:bg-primary/40 after:h-px after:flex-1 after:bg-primary/40">
-                        <span className="rounded-full bg-signal px-3 py-0.5 text-signal-foreground">Nouveaux messages</span>
+                        <span className="rounded-full bg-signal px-3 py-0.5 text-signal-foreground">Nouveau</span>
                       </p>
                     ) : null}
                     {item.thread ? <TopicMark thread={item.thread} onReply={canWrite ? () => composer.current?.topic(item.meta.threadId) : undefined} /> : null}
@@ -560,8 +562,8 @@ function ChannelBar({ bodies, conversation, onReply, onArchive }: {
       {onArchive ? <Button variant="outline" size="touch" className="hidden @[38.5rem]:inline-flex" onClick={onArchive}><ArchiveIcon aria-hidden /> Archiver</Button> : null}
       {unsubscribe ? <Button variant="outline" size="touch" onClick={leave}><BellOffIcon aria-hidden /> Se désabonner</Button> : null}
       {sender ? (
-        <Button variant="outline" size="touch" className={SHORT} aria-label="Créer un filtre pour cet expéditeur" onClick={() => openSettings({ tab: "filters", filterFrom: sender.email })}>
-          <FilterIcon aria-hidden /> <span className="hidden @[38.5rem]:inline">Créer un filtre</span>
+        <Button variant="outline" size="touch" className={SHORT} aria-label="Créer une règle pour cet expéditeur" onClick={() => openSettings({ tab: "filters", filterFrom: sender.email })}>
+          <FilterIcon aria-hidden /> <span className="hidden @[38.5rem]:inline">Créer une règle</span>
         </Button>
       ) : null}
       <Button variant="ghost" size="touch" className={SHORT} aria-label="Répondre" onClick={onReply}><ReplyIcon aria-hidden /> <span className="hidden @[38.5rem]:inline">Répondre</span></Button>

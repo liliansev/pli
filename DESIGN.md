@@ -293,7 +293,7 @@ Trois colonnes sur ordinateur : dossiers, liste, discussion. La page ne défile 
 
 La mise en page suit la place disponible, en largeur et en hauteur. Trois variantes la portent dans `app/globals.css` ; `SOLO`, dans `hooks/use-media.ts`, doit rester en accord avec elles.
 
-- **Un seul panneau (`solo`) :** moins de 768 px de large, ou moins de 1024 px de large sur moins de 480 px de haut. La liste prend tout l'écran avec quatre onglets et le bouton Écrire en bas (60 px). La discussion la remplace. Les dossiers s'ouvrent dans un tiroir du bas, les réglages et l'écriture en plein écran.
+- **Un seul panneau (`solo`) :** moins de 768 px de large, ou moins de 1024 px de large sur moins de 480 px de haut. La liste prend tout l'écran avec quatre onglets et le bouton Écrire en bas (60 px). La discussion la remplace. Dossiers, vues et libellés s'ouvrent dans un menu qui glisse depuis la gauche ; les filtres, les vues, les réglages et l'écriture en plein écran.
 - **Téléphone couché (`flat`) :** entre 576 et 1024 px de large, moins de 480 px de haut. Un seul panneau, resserré en hauteur : l'en-tête de la discussion passe de 64 à 52 px. Clavier ouvert, cet en-tête disparaît pour laisser voir le champ, et revient quand le clavier se ferme.
 - **Deux panneaux (`duo`) :** à partir de 768 px de large et 480 px de haut, ou de 1024 px de large. Colonne d'icônes de 72 px, liste de 320 px, discussion. Dans la colonne étroite, un libellé s'affiche en trois lettres sur sa couleur.
 - **À partir de 1024 px :** la liste passe à 360 px.
@@ -345,9 +345,13 @@ Discrets et précis : une seule action jaune par zone, le reste en contour ou sa
 - **Survol et focus :** le jaune s'assombrit de 5 %, les autres prennent le gris de champ. L'appui descend le bouton d'un pixel. L'anneau de clavier n'apparaît qu'avec un pointeur fin.
 
 ### Chips
-- **Filtres :** pastilles rondes de 36 px au téléphone et 32 px à l'ordinateur, sur gris de champ. L'actif suit la règle de l'état neutre.
+- **Filtres :** pastilles rondes de 36 px au téléphone et 32 px à l'ordinateur, sur gris de champ. L'actif suit la règle de l'état neutre. Dans une fenêtre, une pastille au repos prend un contour, car le gris de champ s'y perd. Un critère en cours porte une croix qui le retire.
+- **Vue modifiée :** le titre dit « modifiée » et une pastille en contour, « Rétablir », vient en premier.
 - **Non-lu :** pastille jaune de 20 px, chiffre en 700.
 - **Repères de discussion :** jour en pastille ronde ; sujet d'e-mail en étiquette à coins de 12 px, avec une petite enveloppe, qui ouvre un menu.
+
+### Filtres et vues
+Un filtre réunit tous ses critères dans un panneau : plein écran au téléphone, avec un bouton qui annonce le nombre de discussions, fenêtre de 400 px à côté de la liste sur ordinateur. Une vue est un filtre gardé, avec un nom. Elle est rangée entre les dossiers et les libellés, toujours à jour, et reste sur l'appareil. Tant qu'il n'y en a pas, trois exemples s'ajoutent d'un geste. On voit combien de discussions une vue donnera avant de la créer. Dans les réglages, les filtres de Gmail s'appellent « Règles ».
 
 ### Cards / Containers
 - **Coins :** fenêtres à 16.8 px, plein écran sans arrondi au téléphone pour l'écriture et les réglages.
@@ -362,8 +366,9 @@ Discrets et précis : une seule action jaune par zone, le reste en contour ou sa
 - **Erreur et désactivé :** rouge de rature, avec une phrase sous le champ ; désactivé à 50 %.
 
 ### Navigation
-- **Colonne :** lignes de 40 px (44 px dans le tiroir), texte clair sur encre. L'actif prend un fond bleu plus clair et la graisse 600. Seul le compteur de Discussions est jaune, car il compte du non-lu ; les autres restent pâles.
-- **Téléphone :** quatre onglets, et Écrire en jaune au milieu. L'actif a une capsule bleu de sélection, une icône épaissie et un texte en encre.
+- **Colonne :** lignes de 40 px (44 px dans le menu du téléphone), texte clair sur encre. L'actif prend un fond bleu plus clair et la graisse 600. Seul le compteur de Discussions est jaune, car il compte du non-lu ; les autres restent pâles.
+- **Menu du téléphone :** la même colonne, encre bleu nuit, 84 % de la largeur et 320 px au plus. Pli en jaune en haut, le compte en bas. Un geste vers la gauche la referme.
+- **Téléphone :** quatre onglets (Menu, Discussions, Favoris, Réglages), et Écrire en jaune au milieu. L'actif a une capsule bleu de sélection, une icône épaissie et un texte en encre.
 - **Réglages :** onglets sur deux rangées de trois au téléphone, tous visibles, en colonne à l'ordinateur ; l'actif est bleu de sélection.
 
 ### Ligne de discussion

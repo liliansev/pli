@@ -13,7 +13,7 @@ export const attachmentSchema = z.object({
 
 export const threadListSchema = z.object({
   label: id.optional(),
-  q: z.string().trim().max(500).optional(),
+  q: z.string().trim().max(1500).optional(),
   pageToken: z.string().max(200).optional(),
   max: z.coerce.number().int().min(1).max(100).default(25),
 })

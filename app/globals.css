@@ -40,6 +40,7 @@
     --color-sidebar: var(--sidebar);
     --color-ring: var(--ring);
     --color-input: var(--input);
+    --color-control: var(--control);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
     --color-accent-foreground: var(--accent-foreground);
@@ -95,6 +96,8 @@
     --destructive: oklch(0.53 0.2 25);
     --border: oklch(0.905 0.014 262);
     --input: oklch(0.87 0.02 262);
+    /* Cases et interrupteurs éteints : leur contour est tout leur dessin, il lui faut 3:1. */
+    --control: oklch(0.62 0.03 262);
     --ring: oklch(0.55 0.13 264);
     --radius: 0.75rem;
     --sidebar: oklch(0.29 0.085 266);
@@ -136,6 +139,7 @@
     --destructive: oklch(0.76 0.145 24);
     --border: oklch(0.33 0.028 264);
     --input: oklch(0.4 0.032 264);
+    --control: oklch(0.6 0.03 264);
     --ring: oklch(0.72 0.1 262);
     --sidebar: oklch(0.17 0.03 264);
     --sidebar-foreground: oklch(0.84 0.02 262);

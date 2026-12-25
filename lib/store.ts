@@ -1,14 +1,24 @@
 import { useSyncExternalStore } from "react"
 
 /** Petit magasin partagé entre composants, gardé dans le navigateur si une clé est donnée. */
-export function createStore<T>(initial: T, storageKey?: string) {
+export function createStore<T>(initial: T, storageKey?: string, { shared = false }: { /** Suivre ce que les autres onglets enregistrent. */ shared?: boolean } = {}) {
   let value = initial
   let loaded = !storageKey
   const listeners = new Set<() => void>()
 
+  let watching = false
   const load = () => {
     if (loaded || typeof window === "undefined" || !storageKey) return
     loaded = true
+    if (shared && !watching) {
+      watching = true
+      window.addEventListener("storage", (event) => {
+        if (event.key !== storageKey) return
+        value = initial
+        loaded = false
+        listeners.forEach((listener) => listener())
+      })
+    }
     try {
       const saved = window.localStorage.getItem(storageKey)
       if (saved) value = { ...initial, ...(JSON.parse(saved) as T) }

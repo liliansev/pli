@@ -6,7 +6,7 @@ import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon
 import { useIsMobile } from "@/hooks/use-media"
 
 /**
- * Au téléphone, en haut : le bas appartient au pouce et au clavier. Sur ordinateur, au pied de la liste,
+ * Au téléphone, sous l'en-tête : ses boutons restent libres, et le bas appartient au pouce et au clavier. Sur ordinateur, au pied de la liste,
  * pour ne jamais couvrir ni la discussion ni le champ où l'on écrit.
  */
 const Toaster = ({ ...props }: ToasterProps) => {
@@ -17,8 +17,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       position={mobile ? "top-center" : "bottom-left"}
-      offset={{ left: "calc(var(--rail, 0rem) + 1rem)", bottom: "3.75rem", top: "calc(env(safe-area-inset-top) + 0.5rem)" }}
-      mobileOffset={{ top: "calc(env(safe-area-inset-top) + 0.5rem)", left: "0.75rem", right: "0.75rem" }}
+      offset={{ left: "calc(var(--rail, 0rem) + 1rem)", bottom: "3.75rem", top: "calc(env(safe-area-inset-top) + 4.25rem)" }}
+      mobileOffset={{ top: "calc(env(safe-area-inset-top) + 4.25rem)", left: "0.75rem", right: "0.75rem" }}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,

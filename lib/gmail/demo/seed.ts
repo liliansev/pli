@@ -139,6 +139,7 @@ export const THREADS: SeedThread[] = [
       { from: hugo, to: [ME], ago: 3 * D, text: "Salut ! Je pars dix jours en février, tu pourrais garder Réglisse ? Promis, il ne mange plus les chaussures.", files: [{ name: "reglisse.jpg", mime: "image/jpeg", file: "chien.jpg" }] },
       { from: ME, to: [hugo], ago: 2 * D + 22 * H, text: "Comment refuser avec une tête pareille" },
       { from: hugo, to: [ME], ago: 2 * D + 21 * H, text: "🐶" },
+      { from: ME, to: [hugo], ago: 2 * D + 20 * H, text: "Tu me l'amènes quel jour ?" },
     ],
   },
   {

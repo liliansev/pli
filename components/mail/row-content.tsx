@@ -48,8 +48,8 @@ export function RowContent({ density, kind, people, name, date, subject, preview
         <span className="flex w-4 shrink-0 justify-center">
           {selected ? <CheckIcon aria-hidden className="size-4 text-primary" strokeWidth={3} /> : strong ? <span aria-hidden className="size-2 rounded-full bg-signal" /> : null}
         </span>
-        <span className={cn("w-[34%] max-w-40 shrink-0 truncate text-[0.9375rem]", strong ? "font-bold" : "font-medium")}>{name}</span>
-        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{urgent ? preview : subject}</span>
+        <span className={cn("w-[38%] max-w-44 shrink-0 truncate text-[0.9375rem]", strong ? "font-bold" : "font-medium")}>{name}</span>
+        <span className={cn("min-w-0 flex-1 truncate text-sm", strong && !urgent ? "text-foreground" : "text-muted-foreground")}>{urgent ? preview : subject}</span>
         <span className={cn("flex shrink-0 items-center gap-1.5", gone)}>{star}{date}</span>
         {strong ? <span className="sr-only">{unread}</span> : null}
         {covered ? <span aria-hidden className="hidden w-7 shrink-0 pointer-fine:group-hover/swipe:block" /> : null}
