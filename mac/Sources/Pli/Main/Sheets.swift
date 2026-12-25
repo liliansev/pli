@@ -20,11 +20,16 @@ struct LabelPicker: View {
             let found = own.filter { name.isEmpty || $0.name.localizedStandardContains(name) }
             let canCreate = !name.isEmpty && !own.contains { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
             VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Libellés").font(.pli(15, 700))
-                    Text(threads.count > 1 ? "Pour \(threads.count) sujets" : "Pour ce sujet").font(.pli(12.5)).foregroundStyle(Theme.muted)
-                }
-                TextField("Chercher ou créer un libellé", text: $search).textFieldStyle(.roundedBorder).focused($typing)
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Libellés").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
+                        Text(threads.count > 1 ? "Pour \(threads.count) sujets" : threads.first.map { "Pour « \(subjectOf($0)) »" } ?? "").font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                    }
+                    Spacer(minLength: 12)
+                    CloseButton(close: close)
+                }.padding(.bottom, 2)
+                TextField("Chercher ou créer un libellé", text: $search, prompt: Text("")).textFieldStyle(.plain).labelsHidden().focused($typing)
+                    .prompt("Chercher ou créer un libellé", when: search.isEmpty).fieldFrame(focused: typing)
                     .onKeyPress(.downArrow) { picked = min(picked + 1, found.count + (canCreate ? 0 : -1)); return .handled }
                     .onKeyPress(.upArrow) { picked = max(picked - 1, 0); return .handled }
                     .onSubmit { if found.indices.contains(picked) { toggle(found[picked], box) } else if canCreate { create(name, box) } }
@@ -36,7 +41,7 @@ struct LabelPicker: View {
                             let on = changed[label.id] ?? state.all
                             Button { toggle(label, box) } label: {
                                 HStack(spacing: 9) {
-                                    LabelDot(label: label, size: 10)
+                                    LabelDot(label: label, size: 11)
                                     Text(label.name).font(.pli(13)).lineLimit(1)
                                     Spacer()
                                     Image(systemName: on ? "checkmark.square.fill" : state.some && changed[label.id] == nil ? "minus.square.fill" : "square").font(.system(size: 15)).foregroundStyle(on || state.some ? Theme.primary : Theme.muted)
@@ -52,9 +57,9 @@ struct LabelPicker: View {
                     }
                 }.frame(height: 230)
                 if let error { Text(error).font(.pli(12)).foregroundStyle(Theme.destructive) }
-                HStack { Spacer(); Button("Terminé", action: close) }
+                HStack { Spacer(); Button("Terminé", action: close).buttonStyle(.pliPrimary) }
             }
-            .padding(18).frame(width: 340).onAppear { typing = true }
+            .padding(20).frame(width: 340).task { typing = true }
             .onDisappear {
                 Task {
                     if !app.isCovered, !(NSApp.keyWindow?.firstResponder is NSText) { app.focusList += 1 }
@@ -87,7 +92,7 @@ struct KeyHint: View {
     var body: some View {
         Text(text).font(.pli(11.5, 600)).foregroundStyle(Theme.muted)
             .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 20)
-            .background(Theme.fill, in: .rect(cornerRadius: 5)).fixedSize()
+            .background(Theme.fill, in: .rect(cornerRadius: 5)).overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.border) }.fixedSize()
     }
 }
 
@@ -95,16 +100,20 @@ struct ShortcutsView: View {
     @Environment(AppModel.self) private var app
     @FocusState private var focused: Bool
     @State private var target = ScrollTarget()
+    @State private var tall: CGFloat = 508
     var close: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Raccourcis clavier").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Raccourcis clavier").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
+                    Text("Les lettres seules sont inactives pendant la saisie.").font(.pli(12.5)).foregroundStyle(Theme.muted)
+                }
                 Spacer()
                 CloseButton(close: close)
-            }.padding(.horizontal, 20).padding(.vertical, 12)
-            Divider()
+            }.padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 14)
+            Theme.border.frame(height: 1)
             GeometryReader { area in
                 ScrollView {
                     let layout = area.size.width >= 622
@@ -112,6 +121,7 @@ struct ShortcutsView: View {
                         : AnyLayout(VStackLayout(spacing: 22))
                     layout { selection; other }.padding(20)
                         .background { target.allowsHitTesting(false) }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .focusable().focusEffectDisabled().focused($focused)
@@ -121,15 +131,8 @@ struct ShortcutsView: View {
                     target.move(y: press.key == .upArrow || press.key == .pageUp ? -step : step)
                     return .handled
                 }
-            }
-            Divider()
-            HStack {
-                Text("Les lettres seules sont inactives pendant la saisie.")
-                    .font(.pli(12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 10)
-                Button("Fermer", action: close).keyboardShortcut(.defaultAction)
-            }.padding(.horizontal, 20).padding(.vertical, 12)
-        }.frame(maxWidth: 690, maxHeight: 520)
+            }.frame(maxHeight: tall)
+        }.frame(maxWidth: 690)
     }
 
     private var selection: some View {
@@ -163,7 +166,7 @@ struct ShortcutsView: View {
 
     private func group(_ title: String, _ rows: [(String, String)]) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.pli(13, 700)).foregroundStyle(Theme.primary).padding(.bottom, 4)
+            Text(title).font(.pli(12, 600)).foregroundStyle(Theme.muted).padding(.bottom, 4)
                 .accessibilityAddTraits(.isHeader)
             ForEach(rows, id: \.1) { key, action in
                 HStack(spacing: 8) {

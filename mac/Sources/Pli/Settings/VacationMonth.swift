@@ -49,7 +49,7 @@ struct VacationDates: View {
             }
         }
         .buttonStyle(.plain)
-        .background(active ? Theme.selection : hovered == field ? Theme.accent : Theme.fill, in: .rect(cornerRadius: 10))
+        .background(active ? Theme.selection : hovered == field ? Theme.accent : Theme.background, in: .rect(cornerRadius: 10, style: .continuous))
         .onHover { hovered = $0 ? field : nil }
     }
 }
@@ -75,7 +75,7 @@ struct VacationMonth: View {
                 grid
             }
             .padding(.horizontal, 15).padding(.vertical, 9)
-            .background(Theme.background, in: .rect(cornerRadius: 14))
+            .background(Theme.fill, in: .rect(cornerRadius: 14, style: .continuous))
             footer
         }
         .onAppear { focus = .grid }
@@ -85,7 +85,7 @@ struct VacationMonth: View {
     private var header: some View {
         let month = selection.month.formatted(.dateTime.locale(.init(identifier: "fr_FR")).month(.wide).year())
         return HStack(spacing: 8) {
-            Text(month.prefix(1).uppercased() + month.dropFirst()).font(.pliDisplay(21, 700))
+            Text(month.prefix(1).uppercased() + month.dropFirst()).font(.pli(17, 700))
                 .accessibilityAddTraits(.isHeader).padding(.leading, 6)
             Spacer()
             if showInput {
@@ -94,9 +94,9 @@ struct VacationMonth: View {
                     .accessibilityLabel(selection.field == .start ? "Date de début" : "Date de fin")
                     .onSubmit { acceptInput() }
                     .padding(.horizontal, 10).frame(width: 128, height: 32)
-                    .background(Theme.fill, in: .rect(cornerRadius: 9))
+                    .background(Theme.background, in: .rect(cornerRadius: 9))
                     .task { await Task.yield(); focus = .input }
-                Button("Choisir", action: acceptInput).controlSize(.large).disabled(selection.typedDay(input) == nil)
+                Button("Choisir", action: acceptInput).buttonStyle(.pli).disabled(selection.typedDay(input) == nil)
                 tool("xmark", "Fermer la saisie", action: resetFocus)
             } else {
                 tool("keyboard", "Saisir une date") { showInput = true }
@@ -105,7 +105,7 @@ struct VacationMonth: View {
                     resetFocus()
                 } label: {
                     Text("Aujourd’hui").font(.pli(13, 600)).padding(.horizontal, 10).frame(height: 30)
-                        .background(Theme.fill, in: .capsule).contentShape(Rectangle())
+                        .background(Theme.background, in: .capsule).contentShape(Rectangle())
                 }.buttonStyle(.plain).help("Revenir au mois en cours")
                 tool("chevron.left", "Mois précédent") { moveMonth(-1) }
                 tool("chevron.right", "Mois suivant") { moveMonth(1) }
@@ -158,10 +158,10 @@ struct VacationMonth: View {
                 }
             }.font(.pli(13.5, 550)).foregroundStyle(Theme.muted)
             Spacer(minLength: 0)
-            Button("Annuler") { close(nil) }.keyboardShortcut(.cancelAction)
-            Button("Terminé") { close(selection) }.buttonStyle(.borderedProminent)
+            Button("Annuler") { close(nil) }.buttonStyle(.pli).keyboardShortcut(.cancelAction)
+            Button("Choisir ces dates") { close(selection) }.buttonStyle(.pliPrimary)
                 .keyboardShortcut(.return, modifiers: .command).disabled(!selection.inOrder || showInput)
-        }.controlSize(.large)
+        }
     }
 
     private func acceptInput() {

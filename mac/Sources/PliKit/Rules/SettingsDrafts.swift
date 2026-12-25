@@ -65,6 +65,8 @@ public struct VacationDraft: Sendable {
     }
 
     public var changed: Bool { value != saved }
+    /// Ce que Gmail fait en ce moment, avant tout enregistrement.
+    public var isActive: Bool { saved.enableAutoReply }
     public var problem: String? {
         if hasStart && hasEnd && calendar.compare(start, to: end, toGranularity: .day) == .orderedDescending {
             return "Le dernier jour ne peut pas précéder le premier."

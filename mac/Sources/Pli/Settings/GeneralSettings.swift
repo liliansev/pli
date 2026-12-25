@@ -10,14 +10,9 @@ struct GeneralSettings: View {
     var body: some View {
         SettingsPage {
             SettingsGroup(title: "Boîte de réception") {
-                SettingsRow(title: "Regrouper les discussions") {
-                    Picker("Regrouper les discussions", selection: Binding { preferences.grouping } set: { grouping in
-                        if let box = app.box { box.regroup(grouping) } else { preferences.grouping = grouping }
-                    }) {
-                        Text("Par personne").tag(Grouping.person)
-                        Text("Par sujet").tag(Grouping.subject)
-                    }.pickerStyle(.segmented).frame(width: 232)
-                }
+                SettingsChoice(title: "Regrouper", selection: Binding { preferences.grouping } set: { grouping in
+                    if let box = app.box { box.regroup(grouping) } else { preferences.grouping = grouping }
+                }, choices: [("Par personne", Grouping.person), ("Par sujet", .subject)])
                 Divider()
                 SettingsToggle(title: "Séparer Contacts et Notifications",
                                detail: preferences.splitsInbox ? "Les alertes et la pastille du Dock concernent uniquement les contacts." : "Tous les messages arrivent dans la même liste.",
@@ -30,12 +25,8 @@ struct GeneralSettings: View {
             }
 
             SettingsGroup(title: "Envoi") {
-                SettingsRow(title: "Délai pour annuler un envoi") {
-                    Picker("Délai pour annuler un envoi", selection: $preferences.undoSeconds) {
-                        Text("Aucun").tag(0)
-                        ForEach([5, 10, 30], id: \.self) { Text("\($0) s").tag($0).accessibilityLabel("\($0) secondes") }
-                    }.pickerStyle(.segmented).frame(width: 232)
-                }
+                SettingsChoice(title: "Annuler un envoi pendant", selection: $preferences.undoSeconds,
+                               choices: [("Jamais", 0), ("5 s", 5), ("10 s", 10), ("30 s", 30)])
                 Divider()
                 SettingsToggle(title: "Envoyer avec Entrée",
                                detail: preferences.enterSends ? "Maj + Entrée passe à la ligne." : "Entrée passe à la ligne. ⌘ + Entrée envoie le message.",

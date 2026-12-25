@@ -45,13 +45,14 @@ struct ViewCard: View {
     }
     private var name: String { typed ?? suggestion }
     private var isReady: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && !view.criteria.isEmpty }
-    private var examples: [SavedView] { request.isNew && request.view.criteria.isEmpty ? SavedView.examples.filter { one in !box.views.contains { $0.name == one.name } } : [] }
+    /// Un point de départ : ils laissent la place dès qu'on a commencé.
+    private var examples: [SavedView] { request.isNew && view.criteria.isEmpty && typed == nil ? SavedView.examples.filter { one in !box.views.contains { $0.name == one.name } } : [] }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(request.isNew ? "Nouvelle vue" : "Modifier la vue").font(.pli(16, 700)).accessibilityAddTraits(.isHeader)
+                    Text(request.isNew ? "Nouvelle vue" : "Modifier la vue").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
                     Text("Un filtre gardé à portée de main. Il se met à jour tout seul et ne change rien dans Gmail.").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 12)
@@ -60,35 +61,39 @@ struct ViewCard: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if !examples.isEmpty {
-                        FormGroup(title: "Partir d'un exemple") { PillFlow { ForEach(examples) { example in
-                            let on = typed == example.name && view.criteria == example.criteria
-                            Pill(title: example.name, on: on, outlined: true) { (typed, view.scope, view.criteria) = (example.name, example.scope, example.criteria) } mark: { Image(systemName: example.symbol).font(.system(size: 10)) }
-                        } } }
+                        FormGroup(title: "Partir d'un exemple") {
+                            VStack(spacing: 0) { ForEach(examples) { example in
+                                ExampleRow(example: example) { (typed, view.scope, view.criteria) = (example.name, example.scope, example.criteria) }
+                            } }.padding(4).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous))
+                        }
                     }
-                    FormGroup(title: "Nom") { TextField("Nom", text: Binding { name } set: { typed = String($0.prefix(60)) }, prompt: Text("Clients à relancer")).textFieldStyle(.roundedBorder).labelsHidden().focused($naming) }
+                    FormGroup(title: "Nom") { 
+                        TextField("Nom", text: Binding { name } set: { typed = String($0.prefix(60)) }, prompt: Text("")).textFieldStyle(.plain).labelsHidden().focused($naming)
+                            .prompt("Ex. Clients à relancer", when: name.isEmpty).fieldFrame(focused: naming)
+                    }
                     FormGroup(title: "Chercher dans") {
                         Picker("Chercher dans", selection: $view.scope) {
                             ForEach(SavedView.scopes, id: \.self) { Text(SavedView.title(of: $0, box.labels)).tag($0) }
                             if !SavedView.scopes.contains(view.scope) { Text(SavedView.title(of: view.scope, box.labels)).tag(view.scope) }
                         }.labelsHidden().fixedSize()
                     }
-                    CriteriaForm(labels: box.labels.filter(\.isUser), criteria: $view.criteria)
+                    CriteriaForm(labels: box.labels.filter(\.isUser), criteria: $view.criteria, folds: true)
                 }.padding(.horizontal, 20).padding(.vertical, 12)
             }.scrollBounceBehavior(.basedOnSize)
             Theme.border.frame(height: 1)
             HStack(spacing: 10) {
-                if !request.isNew { Button("Supprimer", role: .destructive) { close(); box.remove(request.view) }.buttonStyle(.plain).font(.pli(12.5, 600)).foregroundStyle(Theme.destructive) }
+                if !request.isNew { Button("Supprimer", role: .destructive) { close(); box.remove(request.view) }.buttonStyle(.pliQuiet) }
                 Text(status).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
                 Spacer(minLength: 8)
                 Button(request.isNew ? "Créer la vue" : "Enregistrer") {
                     view.name = name
                     close()
                     box.save(view)
-                }.keyboardShortcut(.defaultAction).controlSize(.large).disabled(!isReady)
+                }.buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(!isReady)
             }.padding(.horizontal, 20).padding(.vertical, 14)
         }
         .frame(maxWidth: 440, maxHeight: 700)
-        .onAppear { if !request.isNew || !request.view.criteria.isEmpty { naming = true } }
+        .task { if !request.isNew || !request.view.criteria.isEmpty { naming = true } }
         // Ce que la vue montrerait maintenant : on ne la crée pas à l'aveugle.
         .task(id: view) {
             guard !view.criteria.isEmpty else { return }
@@ -101,5 +106,21 @@ struct ViewCard: View {
         if view.criteria.isEmpty { return "Choisis au moins un critère." }
         guard let found = box.found(view), found.isReady else { return "Recherche…" }
         return foundText(found.count, more: found.more)
+    }
+}
+
+private struct ExampleRow: View {
+    var example: SavedView
+    var pick: () -> Void
+    @State private var over = false
+    var body: some View {
+        Button(action: pick) {
+            HStack(spacing: 10) {
+                Image(systemName: example.symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).frame(width: 20)
+                Text(example.name).font(.pli(13, 550))
+                Spacer(minLength: 8)
+                Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted).opacity(over ? 1 : 0.6)
+            }.padding(.horizontal, 10).frame(height: 32).background(over ? Theme.selection : .clear, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
+        }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 9)).onHover { over = $0 }.accessibilityLabel("Partir de l'exemple \(example.name)")
     }
 }

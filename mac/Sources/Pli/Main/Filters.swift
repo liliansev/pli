@@ -21,8 +21,9 @@ struct Pill<Mark: View>: View {
             }
             .font(.pli(12, lit || outlined ? 600 : 500)).padding(.horizontal, outlined ? 10 : 8.5).frame(height: outlined ? 26 : 24).frame(maxWidth: 220)
             .fixedSize(horizontal: true, vertical: false)
-            .foregroundStyle(lit ? Theme.onPrimary : outlined ? Theme.foreground : Theme.muted)
-            .background(lit ? Theme.primary : outlined ? .clear : Theme.fill, in: .capsule)
+            // Au-dessus de la liste, un état ne crie pas. Dans un formulaire, un choix pris doit sauter aux yeux.
+            .foregroundStyle(lit && outlined ? Theme.onPrimary : lit || outlined ? Theme.foreground : Theme.muted)
+            .background(lit ? (outlined ? Theme.primary : Theme.selection) : outlined ? .clear : Theme.fill, in: .capsule)
             .overlay { if outlined, !lit { Capsule().strokeBorder(Theme.border) } }
             .contentShape(.capsule)
         }
@@ -120,9 +121,14 @@ struct CriteriaForm: View {
     var labels: [MailLabel]
     @Binding var criteria: Criteria
     var shelf: Shelf?
+    /// Les critères rares attendent derrière un bouton, sauf s'ils servent déjà.
+    var folds = false
+    @State private var unfolded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            field("Nom, adresse ou domaine", "Léa, studio-lumen.fr", $criteria.who)
+            field("Contient les mots", "devis", $criteria.words)
             FormGroup(title: "État") { PillFlow {
                 Pill("Non lus", on: criteria.unread, outlined: true) { criteria.unread.toggle() }
                 Pill("Favoris", on: criteria.starred, outlined: true) { criteria.starred.toggle() }
@@ -134,15 +140,23 @@ struct CriteriaForm: View {
                     switch $0 { case .people: "Contacts et groupes"; case .group: "Groupes seulement"; default: $0.title }
                 }
             }
+            if !folds || unfolded || criteria.period != nil || !criteria.labels.isEmpty || !criteria.without.isEmpty { rare }
+            else {
+                Button { unfolded = true } label: { Label("Plus de critères", systemImage: "chevron.down").font(.pli(13, 600)).foregroundStyle(Theme.primary).frame(height: 24).contentShape(.rect) }
+                    .buttonStyle(.plain).help("Date, libellés et mots à exclure")
+            }
+        }
+    }
+
+    @ViewBuilder private var rare: some View {
+        Group {
             oneOf("Date", Criteria.Period.allCases, \.period) { $0.title }
             if !labels.isEmpty {
                 FormGroup(title: "Libellés") { PillFlow { ForEach(labels) { label in
                     let on = criteria.labels.contains(label.id)
-                    Pill(title: label.name, on: on, outlined: true) { if on { criteria.labels.remove(label.id) } else { criteria.labels.insert(label.id) } } mark: { LabelDot(label: label, size: 8) }
+                    Pill(title: label.name, on: on, outlined: true) { if on { criteria.labels.remove(label.id) } else { criteria.labels.insert(label.id) } } mark: { LabelDot(label: label) }
                 } } }
             }
-            field("Nom, adresse ou domaine", "Léa, studio-lumen.fr", $criteria.who)
-            field("Contient les mots", "devis", $criteria.words)
             field("Sans les mots", "facture, bon de commande", $criteria.without)
         }
     }
@@ -155,7 +169,7 @@ struct CriteriaForm: View {
         } } }
     }
     private func field(_ title: String, _ hint: String, _ text: Binding<String>) -> some View {
-        FormGroup(title: title) { TextField(title, text: text, prompt: Text(hint)).textFieldStyle(.roundedBorder).labelsHidden().autocorrectionDisabled() }
+        FormGroup(title: title) { PliField(title: title, hint: "Ex. \(hint)", text: text) }
     }
 }
 
@@ -181,7 +195,7 @@ struct FilterPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Filtres").font(.pli(15, 700)).accessibilityAddTraits(.isHeader)
+                Text("Filtres").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 CloseButton { app.showsFilters = false }
             }.padding(.horizontal, 16).padding(.top, 12)
@@ -191,17 +205,17 @@ struct FilterPanel: View {
                 Text(box.status == .loading ? "Recherche…" : foundText(box.shown.count, more: box.hasMore)).font(.pli(12.5)).foregroundStyle(Theme.muted)
                 HStack {
                     if let saved = box.saved {
-                        Button("Rétablir") { criteria = saved.criteria }.disabled(criteria.tidy == saved.criteria.tidy)
+                        Button("Rétablir") { criteria = saved.criteria }.buttonStyle(.pli).disabled(criteria.tidy == saved.criteria.tidy)
                         Spacer()
                         Button("Garder dans la vue") { settle(); app.showsFilters = false; box.save(SavedView(id: saved.id, name: saved.name, scope: saved.scope, criteria: criteria)) }
-                            .keyboardShortcut(.defaultAction).disabled(criteria.isEmpty || criteria.tidy == saved.criteria.tidy)
+                            .buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(criteria.isEmpty || criteria.tidy == saved.criteria.tidy)
                     } else {
-                        Button("Effacer") { criteria = Criteria() }.disabled(criteria.isEmpty)
+                        Button("Effacer") { criteria = Criteria() }.buttonStyle(.pli).disabled(criteria.isEmpty)
                         Spacer()
-                        Button("Créer une vue…") { settle(); app.showsFilters = false; app.newView(box.draftView) }.keyboardShortcut(.defaultAction).disabled(criteria.isEmpty && !box.isSearching)
+                        Button("Créer une vue…") { settle(); app.showsFilters = false; app.newView(box.draftView) }.buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(criteria.isEmpty && !box.isSearching)
                     }
                 }
-            }.padding(14)
+            }.padding(16)
         }
         .frame(maxWidth: 372).background(Theme.background, in: .rect(cornerRadius: 16, style: .continuous)).clipShape(.rect(cornerRadius: 16, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.border, lineWidth: 1) }
@@ -252,9 +266,9 @@ struct FilterBar: View {
                 HStack(spacing: 4) {
                     Image(systemName: "line.3.horizontal.decrease").font(.system(size: 11, weight: .semibold))
                     if !parts.isEmpty { Text("\(parts.count)").font(.pli(11.5, 700)).monospacedDigit() }
-                }.padding(.horizontal, 9).frame(height: 24).foregroundStyle(parts.isEmpty ? Theme.muted : Theme.foreground).background(Theme.fill, in: .capsule).contentShape(.capsule)
+                }.padding(.horizontal, 9).frame(height: 24).foregroundStyle(parts.isEmpty && !app.showsFilters ? Theme.muted : Theme.foreground).background(app.showsFilters ? Theme.selection : Theme.fill, in: .capsule).contentShape(.capsule)
             }
-            .buttonStyle(.plain).help("Filtres (⌥⌘F)").accessibilityLabel(parts.isEmpty ? "Filtres" : "Filtres, \(parts.count) en cours")
+            .buttonStyle(.plain).help("Filtres (⌥⌘F)").accessibilityLabel(parts.isEmpty ? "Filtres" : "Filtres, \(parts.count) en cours").accessibilityAddTraits(app.showsFilters ? .isSelected : [])
             // La rangée défile au lieu d'élargir la colonne.
             PillStrip { HStack(spacing: 4) {
                 if box.isChanged {
@@ -263,7 +277,8 @@ struct FilterBar: View {
                 }
                 ForEach(parts.filter { !usual($0.id) }) { part in Pill(part.text, removes: true) { box.filter(part.without) } }
                 if box.saved == nil { Pill("Tout", on: criteria.isEmpty) { box.filter(Criteria()) } }
-                if box.saved == nil || !criteria.unread { Pill("Non lus", on: criteria.unread) { box.filter(criteria.with { $0.unread.toggle() }) } }
+                // Ce que j'envoie est toujours lu.
+                if box.view != Folder.sent.rawValue, box.saved == nil || !criteria.unread { Pill("Non lus", on: criteria.unread) { box.filter(criteria.with { $0.unread.toggle() }) } }
                 if box.saved == nil, !box.splits { ForEach([Criteria.Kind.people, .channel], id: \.self) { kind in
                     Pill(kind.title, on: criteria.kind == kind) { box.filter(criteria.with { $0.kind = $0.kind == kind ? nil : kind }) }
                 } }

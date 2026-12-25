@@ -32,7 +32,7 @@ public enum Dates {
     public static func list(_ date: Date, now: Date = Date()) -> String {
         let days = daysAgo(date, now)
         if days <= 0 { return timeOf(date) }
-        if days == 1 { return "Hier" }
+        if days == 1 { return "hier" }
         if days < 7 { return weekday.string(from: date) }
         return (sameYear(date, now) ? short : digits).string(from: date)
     }

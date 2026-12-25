@@ -28,16 +28,18 @@ struct Avatar: View {
         let hue = Hue.of(person.email)
         return RoundedRectangle(cornerRadius: kind == .channel ? side * 0.28 : side / 2, style: kind == .channel ? .continuous : .circular)
             .fill(Theme.tint(hue)).frame(width: side, height: side)
-            .overlay { Text(initials(person).prefix(letters)).font(.pli(side * (letters == 1 ? 0.42 : 0.35), 600)).foregroundStyle(Theme.onTint(hue)) }
+            .overlay { Text(initials(person).prefix(letters)).font(.pli(letters == 1 ? max(side * 0.42, 10.5) : side * 0.35, 600)).foregroundStyle(Theme.onTint(hue)) }
     }
 }
 
+/// Le carré de couleur d'un libellé. Un rond, lui, est toujours une personne ou un message non lu.
 struct LabelDot: View {
     var label: MailLabel
     var size: CGFloat = 9
     var body: some View {
-        Circle().fill(Color(nsColor: NSColor(hex: label.shownColor.backgroundColor) ?? .gray))
-            .overlay { Circle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5) }
+        let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+        shape.fill(Color(nsColor: NSColor(hex: label.shownColor.backgroundColor) ?? .gray))
+            .overlay { shape.strokeBorder(.black.opacity(0.12), lineWidth: 0.5) }
             .frame(width: size, height: size).accessibilityHidden(true)
     }
 }
@@ -48,7 +50,7 @@ struct LabelDot: View {
     var out = AttributedString()
     for part in Excerpt.mark(text, words) {
         var piece = AttributedString(part.text)
-        if part.hit { piece.backgroundColor = Theme.signal.opacity(0.55); piece.foregroundColor = Theme.foreground }
+        if part.hit { piece.backgroundColor = Theme.signal; piece.foregroundColor = Theme.onSignal }
         out += piece
     }
     return out

@@ -78,6 +78,8 @@ struct BubbleText: NSViewRepresentable {
         return width > 0 ? nsView.size(for: min(width, 10_000)) : CGSize(width: 1, height: 1)
     }
 
+    private static let emptyLine = try! NSRegularExpression(pattern: "(?<=\\n)[ \\t\\u00A0]*\\n")
+
     static func render(_ segments: [Segment], size: CGFloat, color: NSColor, link: NSColor? = nil) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = 1.12
@@ -91,6 +93,10 @@ struct BubbleText: NSViewRepresentable {
             }
             out.append(NSAttributedString(string: segment.text, attributes: attributes))
         }
+        // Une ligne sautée sépare deux idées : une demi-ligne suffit, et le texte copié garde la sienne.
+        let gap = NSMutableParagraphStyle()
+        (gap.minimumLineHeight, gap.maximumLineHeight) = ((size * 0.6).rounded(), (size * 0.6).rounded())
+        for match in emptyLine.matches(in: out.string, range: NSRange(location: 0, length: out.length)) { out.addAttribute(.paragraphStyle, value: gap, range: match.range) }
         return out
     }
 }

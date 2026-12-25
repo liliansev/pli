@@ -38,7 +38,8 @@ private struct SettingsTabs: View {
             AccountSettings()
                 .tabItem { Label("Compte", systemImage: "person.crop.circle") }.tag(SettingsTab.account)
         }
-        .frame(width: 580, height: 520)
+        .frame(width: 580, height: 540)
+        .background { Theme.background.ignoresSafeArea() }
         .task(id: needsMail ? attempt : nil) {
             guard needsMail, edits == nil, let box = app.box else { return }
             error = nil
@@ -98,7 +99,7 @@ private struct AccountSettings: View {
                     } else {
                         Button("Se déconnecter…", role: .destructive) { asks = true }
                     }
-                }.controlSize(.large).disabled(leaving)
+                }.buttonStyle(.pli).disabled(leaving)
             }
             .alert("Se déconnecter de Gmail ?", isPresented: $asks) {
                 Button("Annuler", role: .cancel) {}

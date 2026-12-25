@@ -53,14 +53,16 @@ private struct SaveControls: View {
                 Text(problem).font(.pli(12)).foregroundStyle(Theme.destructive)
             } else if let done = state.done, !changed {
                 Label(done, systemImage: "checkmark").font(.pli(12.5, 550)).foregroundStyle(Theme.primary)
+            } else if changed {
+                Text("Modifications pas encore enregistrées").font(.pli(12.5, 550)).foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
             if state.busy { ProgressView().controlSize(.small) }
-            if changed { Button("Rétablir", action: reset).fixedSize() }
+            if changed { Button("Rétablir", action: reset).buttonStyle(.pli).fixedSize() }
             Button("Enregistrer", action: save)
-                .buttonStyle(.borderedProminent).keyboardShortcut("s").fixedSize()
+                .buttonStyle(.pliPrimary).keyboardShortcut("s").fixedSize()
                 .disabled(!changed || problem != nil)
-        }.controlSize(.large).disabled(state.busy)
+        }.disabled(state.busy)
     }
 }
 
@@ -76,7 +78,7 @@ private struct MailText: View {
             .focused($focused).focusEffectDisabled().font(.pli(13.5))
             .scrollContentBackground(.hidden).scrollIndicators(.never)
             .frame(height: height).padding(.horizontal, 10).padding(.vertical, 12)
-            .background(Theme.background, in: .rect(cornerRadius: 14))
+            .background(Theme.fill, in: .rect(cornerRadius: 14, style: .continuous))
             .overlay(alignment: .topLeading) {
                 if text.isEmpty {
                     Text(prompt).font(.pli(13.5)).foregroundStyle(Theme.muted)
@@ -84,7 +86,7 @@ private struct MailText: View {
                 }
             }
             .overlay {
-                if focused { RoundedRectangle(cornerRadius: 13).strokeBorder(Theme.primary.opacity(0.55), lineWidth: 1.5).padding(1) }
+                RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(focused ? Theme.primary.opacity(0.6) : Theme.border)
             }
             .accessibilityLabel(title)
     }
@@ -163,7 +165,7 @@ struct VacationSettings: View {
     var body: some View {
         SettingsPage {
             SettingsGroup {
-                SettingsToggle(title: "Réponse automatique", detail: "Gmail répond au plus une fois tous les quatre jours par personne.",
+                SettingsToggle(title: "Réponse automatique", detail: state,
                                isOn: $edits.vacation.reply.enableAutoReply)
                 Divider()
                 VacationDates(draft: $edits.vacation, editing: $dates)
@@ -181,6 +183,16 @@ struct VacationSettings: View {
         .disabled(edits.vacationSave.busy)
         .onChange(of: edits.vacation.value) {
             if !edits.vacationSave.busy && edits.vacation.changed { edits.vacationSave.clear() }
+        }
+    }
+
+    /// L'interrupteur seul ne suffit pas : rien ne change dans Gmail avant l'enregistrement.
+    private var state: String {
+        switch (edits.vacation.reply.enableAutoReply, edits.vacation.isActive) {
+        case (true, false): "Elle commencera une fois enregistrée."
+        case (false, true): "Encore active. Elle s’arrêtera une fois enregistrée."
+        case (true, true): "Active. Gmail répond au plus une fois tous les quatre jours par personne."
+        case (false, false): "Gmail répond au plus une fois tous les quatre jours par personne."
         }
     }
 
@@ -217,7 +229,7 @@ private struct SubjectField: View {
             Text("Objet").font(.pli(13.5, 600))
             TextField("", text: $text)
                 .textFieldStyle(.plain).focused($focused).accessibilityLabel("Objet")
-                .settingsPrompt("Absence jusqu’à lundi", when: text.isEmpty)
-        }.padding(.horizontal, 4).settingsField(focused: focused)
+                .prompt("Absence jusqu’à lundi", when: text.isEmpty)
+        }.padding(.horizontal, 4).fieldFrame(focused: focused)
     }
 }

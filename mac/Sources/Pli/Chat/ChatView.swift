@@ -40,6 +40,11 @@ struct ChatView: View {
         }
         .onChange(of: box.firstUnread) { _, id in scroll.firstNew = id; scroll.settle() }
         .onChange(of: app.focusReply) { write() }
+        .onChange(of: app.topicShown.count) {
+            guard let first = box.displayTimeline.first(where: { $0.meta.threadId == app.topicShown.thread }) else { return box.say("Ce sujet est plus ancien : affiche d'abord les échanges précédents.") }
+            scroll.show(first.id)
+            Task { await blink(first.id) }
+        }
         .onChange(of: outgoing.count) { old, now in if now > old { scroll.toBottom() } }
         .task(id: box.aim.flatMap { id in box.timeline.first { $0.id == id }?.message?.id }) {
             if let aim = box.aim, box.timeline.contains(where: { $0.id == aim && $0.message != nil }) { await blink(aim) }
@@ -106,7 +111,7 @@ struct ChatView: View {
                 if !threads.isEmpty, !box.isElsewhere { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.help("Libellés (L)").disabled(covered) }
                 Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).help("Autres actions").disabled(covered)
             }
-            Button("Infos", systemImage: "info.circle") { app.showsInfo.toggle() }.help("Infos, sujets et fichiers (⌘I)").disabled(covered)
+            Button("Infos", systemImage: app.showsInfo ? "info.circle.fill" : "info.circle") { app.showsInfo.toggle() }.help("Infos, sujets et fichiers (⌘I)").disabled(covered)
         }
     }
 
@@ -136,7 +141,7 @@ struct ChatView: View {
         let items = box.displayTimeline
         let loading = box.isLoadingConversation || items.count < box.timeline.count
         if let error = box.conversationError, box.timeline.isEmpty, outgoing.isEmpty {
-            LoadError(message: error) { box.retryConversation() }.background(Theme.background, in: .rect(cornerRadius: 18)).frame(maxWidth: .infinity, minHeight: height)
+            LoadError(message: error) { box.retryConversation() }.background(Theme.background, in: .rect(cornerRadius: 18, style: .continuous)).overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.border) }.frame(maxWidth: .infinity, minHeight: height)
         } else if items.isEmpty, outgoing.isEmpty {
             if loading { ChatLoading().frame(maxWidth: .infinity, minHeight: height) }
             else { firstMessage.frame(maxWidth: .infinity, minHeight: height) }
@@ -169,7 +174,7 @@ struct ChatView: View {
                 }.padding(.vertical, 10)
             }
             if let topic = item.topic { TopicMark(box: box, thread: topic, onReply: canWrite ? { var reply = box.reply(conversationKey); (reply.topic, reply.target) = (.thread(topic.id), nil); box.setReply(reply, conversationKey); write() } : nil).padding(.vertical, 7) }
-            Bubble(box: box, item: item, parsed: parsed, isGroup: kind == .group, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
+            Bubble(box: box, item: item, parsed: parsed, isGroup: kind == .group, isLast: item.id == box.displayTimeline.last?.id, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
                 var reply = box.reply(conversationKey)
                 (reply.target, reply.toAll) = (message, all)
                 box.setReply(reply, conversationKey)
@@ -194,7 +199,7 @@ struct ChatView: View {
             if let conversation = box.current {
                 bar {
                     Button(box.view == "SPAM" ? "Ce n'est pas un spam" : "Restaurer") { if box.view == "SPAM" { box.notSpam(box.scope(conversation)) } else { box.untrash(box.scope(conversation)) } }
-                    Button("Supprimer définitivement…", role: .destructive) { app.askDestroy([conversation]) }
+                    Button("Supprimer définitivement…", role: .destructive) { app.askDestroy([conversation]) }.buttonStyle(.pliQuiet)
                 }
             }
         } else if canWrite {
@@ -204,7 +209,7 @@ struct ChatView: View {
             }
         } else { channelBar }
     }
-    private func bar(@ViewBuilder _ content: () -> some View) -> some View { HStack(spacing: 8, content: content).controlSize(.large).padding(.vertical, 12).frame(maxWidth: .infinity) }
+    private func bar(@ViewBuilder _ content: () -> some View) -> some View { HStack(spacing: 8, content: content).buttonStyle(.pli).padding(.vertical, 10).frame(maxWidth: .infinity) }
 
     /// Une newsletter ne se lit pas comme une conversation : on propose les gestes utiles à la place du clavier.
     private var channelBar: some View {
@@ -212,12 +217,12 @@ struct ChatView: View {
         ViewThatFits(in: .horizontal) { channelButtons.fixedSize(); channelButtons.labelStyle(.iconOnly) }.frame(maxWidth: .infinity)
     }
     private var channelButtons: some View {
-        HStack(spacing: 8) {
-            if let conversation = box.current, box.scope(conversation).contains(where: \.inInbox) { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver") }
+        HStack(spacing: 4) {
+            if let conversation = box.current, box.scope(conversation).contains(where: \.inInbox) { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.buttonStyle(.pli).help("Archiver (E)") }
             if let leave = unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { askLeave(leave) }.help("Se désabonner…") }
-            if let sender = box.identity?.people.first { Button("Règle…", systemImage: "wand.and.stars") { app.rule(for: sender) }.help("Ranger tout seul les e-mails de cet expéditeur") }
+            if let sender = box.identity?.people.first { Button("Créer une règle…", systemImage: "wand.and.stars") { app.rule(for: sender) }.help("Ranger tout seul les e-mails de cet expéditeur") }
             Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }.help("Répondre")
-        }.controlSize(.large).padding(.vertical, 12)
+        }.buttonStyle(.pliQuiet).padding(.vertical, 10)
     }
     private var unsubscribe: Unsubscribe? {
         let sender = box.identity?.people.first?.email

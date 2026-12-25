@@ -35,7 +35,7 @@ struct BubbleShape: Shape {
     var fromMe: Bool
     var tail: Bool
     func path(in rect: CGRect) -> Path {
-        UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: tail && !fromMe ? 5 : 18, bottomTrailingRadius: tail && fromMe ? 5 : 18, topTrailingRadius: 18, style: .continuous).path(in: rect)
+        UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: tail && !fromMe ? 7 : 18, bottomTrailingRadius: tail && fromMe ? 7 : 18, topTrailingRadius: 18, style: .continuous).path(in: rect)
     }
 }
 
@@ -45,6 +45,8 @@ struct Bubble: View {
     var item: TimelineItem
     var parsed: MessageBody?
     var isGroup: Bool
+    /// Le dernier message se montre plus largement : c'est lui qu'on vient lire.
+    var isLast = false
     /// Largeur disponible dans la discussion.
     var room: CGFloat
     var size: CGFloat
@@ -129,7 +131,7 @@ struct Bubble: View {
         case .rich:
             // L'e-mail est la bulle : il va d'un bord à l'autre, et ses photos jointes viennent après lui.
             let first = item.quoted == nil && !(isGroup && !fromMe && item.head)
-            MailWeb(box: box, message: message, previewWidth: most, over: over).frame(width: most).clipShape(.rect(topLeadingRadius: first ? 18 : 0, topTrailingRadius: first ? 18 : 0, style: .continuous))
+            MailWeb(box: box, message: message, previewWidth: most, over: over, isLast: isLast, rounding: first ? 18 : 0).frame(width: most)
             if !shown.isEmpty { Pictures(box: box, files: shown, width: min(most, 340) - 8).padding(4) }
         case .text(let text):
             if let bare { Text(bare).font(.system(size: 44)).padding(.horizontal, 4) }
@@ -151,12 +153,12 @@ struct Bubble: View {
     private func footer(_ parsed: MessageBody?, _ bare: Bool) -> some View {
         HStack(spacing: 4) {
             if case .text(let text) = parsed, text.hasMore, !text.forwarded, !fromMe, let message = item.message {
-                Button { app.view(message) } label: { Image(systemName: "ellipsis").font(.system(size: 9, weight: .bold)).frame(width: 22, height: 14).background(.primary.opacity(0.1), in: .capsule).contentShape(.capsule) }
-                    .buttonStyle(.plain).help("Voir l'e-mail complet").accessibilityLabel("Voir l'e-mail complet")
+                Button { app.view(message) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 9.5, weight: .semibold)).frame(width: 20, height: 14).contentShape(.rect) }
+                    .buttonStyle(.plain).opacity(over ? 1 : 0).help("Voir l'e-mail complet, avec sa signature").accessibilityLabel("Voir l'e-mail complet")
             }
-            if isPrivate { Label("en privé", systemImage: "lock.fill").labelStyle(.titleAndIcon).font(.pli(10.5, 600)).help(fromMe ? "Seulement à \(others.map(displayName).joined(separator: ", "))" : "Seulement à toi") }
+            if isPrivate { Label("en privé", systemImage: "lock.fill").labelStyle(.titleAndIcon).font(.pli(11, 600)).help(fromMe ? "Seulement à \(others.map(displayName).joined(separator: ", "))" : "Seulement à toi") }
             if starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
-            Text(Dates.timeOf(item.meta.date)).font(.pli(10.5)).monospacedDigit().help(Dates.full(item.meta.date))
+            Text(Dates.timeOf(item.meta.date)).font(.pli(11)).monospacedDigit().help(Dates.full(item.meta.date))
             if fromMe { Image(systemName: "checkmark").font(.system(size: 8.5, weight: .bold)).accessibilityLabel("Envoyé") }
         }
         .foregroundStyle(bare ? Theme.foreground : fromMe ? Theme.mineMuted : Theme.muted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6)
@@ -238,7 +240,7 @@ struct PendingBubble: View {
                 if !pending.input.text.isEmpty { BubbleText(text: BubbleText.render([Segment(pending.input.text)], size: size, color: Theme.Ink.mine)).padding(.horizontal, 12).padding(.top, 8) }
                 if !pending.files.isEmpty { Text(pending.files.map(\.name).joined(separator: ", ")).font(.pli(12.5, 600)).padding(.horizontal, 12).padding(.top, 8) }
                 HStack(spacing: 4) {
-                    Text(Dates.timeOf(pending.createdAt)).font(.pli(10.5)).monospacedDigit()
+                    Text(Dates.timeOf(pending.createdAt)).font(.pli(11)).monospacedDigit()
                     Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 9.5))
                 }.foregroundStyle(Theme.mineMuted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6).trailingInBubble()
             }

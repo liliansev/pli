@@ -53,11 +53,11 @@ struct InfoPanel: View {
             if !people.isEmpty {
                 HStack {
                     Button("Écrire", systemImage: "square.and.pencil") { app.compose(to: people) }
-                    Button("Chercher", systemImage: "magnifyingglass") {
+                    Button("Rechercher", systemImage: "magnifyingglass") {
                         box.searchText = people.map { "{from:\($0.email) to:\($0.email)}" }.joined(separator: " ") + (kind == .group ? "" : " ")
                         app.search()
                     }
-                }.padding(.top, 10)
+                }.buttonStyle(.pli).padding(.top, 12)
             }
         }.frame(maxWidth: .infinity).padding(.horizontal, 14).padding(.vertical, 18)
     }
@@ -73,11 +73,10 @@ struct InfoPanel: View {
     private func topic(_ thread: ThreadSummary) -> some View {
         let inbox = thread.messages.contains { $0.has("INBOX") }
         return HStack {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(subjectOf(thread)).font(.pli(12.5, 600))
+            Button { app.topicShown = (thread.id, app.topicShown.count + 1) } label: { VStack(alignment: .leading, spacing: 1) {
+                Text(subjectOf(thread)).font(.pli(13, 600))
                 Text([plural(thread.messages.count, "message"), thread.messages.last.map { Dates.list($0.date) }, inbox || box.isElsewhere ? nil : "archivé"].compactMap { $0 }.joined(separator: " · ")).font(.pli(11.5)).foregroundStyle(Theme.muted)
-            }.lineLimit(1)
-            Spacer(minLength: 4)
+            }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain).help("Aller à ce sujet dans la discussion")
             Menu { EntryList(groups: TopicMark.entries(app, box, thread)) } label: { Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(.rect) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted).accessibilityLabel("Actions du sujet \(subjectOf(thread))")
         }
@@ -86,11 +85,11 @@ struct InfoPanel: View {
     private func section(_ title: String, action: (String, () -> Void)? = nil, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text(title).font(.pli(12.5, 700)).accessibilityAddTraits(.isHeader)
+                Text(title).font(.pli(12, 600)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if let action { Button(action.0, action: action.1).buttonStyle(.plain).font(.pli(12, 600)).foregroundStyle(Theme.primary) }
             }
             content()
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 13).overlay(alignment: .top) { Theme.border.frame(height: 1) }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 14).overlay(alignment: .top) { Theme.border.frame(height: 1) }
     }
 }

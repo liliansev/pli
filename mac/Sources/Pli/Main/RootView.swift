@@ -65,7 +65,7 @@ struct MailboxView: View {
     /// Combien de colonnes la fenêtre peut montrer sans les écraser.
     private enum Room: Int {
         case one, two, three
-        init(_ width: CGFloat) { self = width < 610 ? .one : width < 800 ? .two : .three }
+        init(_ width: CGFloat) { self = width < 640 ? .one : width < 940 ? .two : .three }
     }
 
     var body: some View {
@@ -99,7 +99,7 @@ struct MailboxView: View {
         } content: {
             ConversationList(box: box)
                 .toolbar { if !showsSidebar || room != .three { ToolbarItem(placement: .navigation) { sidebarButton } } }
-                .navigationSplitViewColumnWidth(min: 270, ideal: 330, max: 460)
+                .navigationSplitViewColumnWidth(min: 310, ideal: 340, max: 480)
         } detail: { chat.frame(minWidth: 320) }
     }
 
@@ -178,13 +178,25 @@ struct MailboxView: View {
                     } else if box.view == Folder.draft.rawValue {
                         EmptyState(title: "Reprends un brouillon", text: "Clique sur un brouillon : il se rouvre dans sa fenêtre, là où tu l'as laissé.", seed: "pli")
                     } else {
-                        EmptyState(title: "Ouvre une discussion", text: "Flèches haut et bas pour passer d'une discussion à l'autre, N pour écrire, / pour chercher, ? pour tout voir.", seed: "pli")
+                        EmptyState(title: "Ouvre une discussion", text: "Ou laisse les mains sur le clavier :", seed: "pli") {
+                            VStack(spacing: 6) {
+                                hint("Passer d'une discussion à l'autre", "↑ ↓")
+                                hint("Écrire un message", "N")
+                                hint("Chercher", "/")
+                                hint("Voir tous les raccourcis", "?")
+                            }.frame(width: 270).padding(.top, 14)
+                        }
                     }
-                }.background(Theme.background, in: .rect(cornerRadius: 22))
+                }.background(Theme.background, in: .rect(cornerRadius: 22, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.border) }
             }
             .ignoresSafeArea()
         }
     }
+}
+
+@MainActor private func hint(_ text: String, _ key: String) -> some View {
+    HStack { Text(text).font(.pli(13)); Spacer(minLength: 12); KeyHint(key) }.accessibilityElement(children: .combine)
 }
 
 /// La barre latérale par-dessus la liste. Un clic à côté, Échap ou un dossier choisi la referme.
@@ -222,8 +234,8 @@ private struct SelectionBar: View {
                     HStack(spacing: 7) {
                         Label("Archiver", systemImage: "archivebox")
                         KeyHint("E")
-                    }.padding(.horizontal, 4)
-                }.controlSize(.large).help("Archiver la sélection (E)")
+                    }
+                }.buttonStyle(.pli).help("Archiver la sélection (E)")
             }
             Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries(rows)) }
                 .menuIndicator(.hidden).labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.plain)
@@ -241,30 +253,37 @@ private struct SelectionCard: View {
     var body: some View {
         let list = box.selected
         let groups = app.entries(list)
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             HStack(spacing: 8) {
-                Text("\(list.count) discussions sélectionnées").font(.pli(14, 700)).accessibilityAddTraits(.isHeader)
+                Text("\(list.count) discussions sélectionnées").font(.pli(17, 700)).monospacedDigit().accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                IconButton(title: "Désélectionner tout (Échap)", symbol: "xmark", size: 24) { box.close() }
+                CloseButton(title: "Désélectionner tout") { box.close() }
             }
-            .padding(.leading, 8)
+            .padding(.leading, 10).padding(.bottom, 6)
             ForEach(groups.indices, id: \.self) { i in
-                if i > 0 { Divider() }
-                ForEach(groups[i]) { entry in
-                    Button(role: entry.destructive ? .destructive : nil, action: entry.run) {
-                        HStack(spacing: 9) {
-                            Image(systemName: entry.symbol).frame(width: 18)
-                            Text(entry.title).font(.pli(13, 500))
-                            Spacer(minLength: 0)
-                            if let key = entry.shortcut { KeyHint(key) }
-                        }
-                        .foregroundStyle(entry.destructive ? Theme.destructive : Theme.foreground)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).frame(height: 26).contentShape(.rect)
-                    }.controlSize(.large).accessibilityLabel(entry.title)
-                        .help(entry.shortcut.map { "\(entry.title) (\($0))" } ?? entry.title)
-                }
+                if i > 0 { Theme.border.frame(height: 1).padding(.horizontal, 10) }
+                VStack(spacing: 0) { ForEach(groups[i]) { SelectionAction(entry: $0) } }
             }
-        }.padding(16).frame(width: 284)
+        }.padding(14).frame(width: 350)
+    }
+}
+
+private struct SelectionAction: View {
+    var entry: Entry
+    @State private var over = false
+    var body: some View {
+        Button(role: entry.destructive ? .destructive : nil, action: entry.run) {
+            HStack(spacing: 10) {
+                Image(systemName: entry.symbol).font(.system(size: 13)).frame(width: 20)
+                Text(entry.title).font(.pli(13, 550)).lineLimit(1)
+                Spacer(minLength: 8)
+                if let key = entry.shortcut { KeyHint(key) }
+            }
+            .foregroundStyle(entry.destructive ? Theme.destructive : Theme.foreground)
+            .padding(.horizontal, 10).frame(height: 34)
+            .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
+        }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 9)).onHover { over = $0 }.accessibilityLabel(entry.title)
+            .help(entry.shortcut.map { "\(entry.title) (\($0))" } ?? entry.title)
     }
 }
 

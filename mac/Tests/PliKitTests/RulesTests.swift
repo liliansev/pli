@@ -120,6 +120,19 @@ let mine: Set = ["moi@x.fr"]
         #expect(LabelRow.visible(all, folded: ["Clients/Dupont"]).map(\.title) == ["Clients", "Dupont", "Nord/Lille", "Clients bis", "Seul/Enfant"])
     }
 
+    /// Sans couleur dans Gmail, chaque libellé reçoit la sienne, et un nouveau venu ne change pas celle des autres.
+    @Test func couleursDesLibelles() {
+        let red = LabelColors.all[0].color
+        var labels = (1...8).map { MailLabel(id: "Label_\($0)", name: "Libellé \($0)", isUser: true) }
+        labels[2].color = red
+        let shown = LabelColors.spread(labels)
+        #expect(Set(shown.map(\.shownColor.backgroundColor)).count == 8)
+        #expect(shown[2].shownColor == red && shown[2].tint == nil)
+        let more = LabelColors.spread([MailLabel(id: "Label_12", name: "Ajouté", isUser: true)] + labels)
+        #expect(more.dropFirst().map(\.shownColor) == shown.map(\.shownColor))
+        #expect(LabelColors.spread([MailLabel(id: "INBOX", name: "INBOX", isUser: false)])[0].tint == nil)
+    }
+
     @Test func manageNestedLabels() throws {
         let labels = ["Clients", "Clients/Devis", "Clients/Devis/Signés", "Clients/Nord/Lille", "Devis", "Clients bis"]
             .map { MailLabel(id: $0, name: $0, isUser: true) } + [MailLabel(id: "INBOX", name: "Inbox", isUser: false)]
@@ -152,7 +165,7 @@ let mine: Set = ["moi@x.fr"]
     @Test func dates() {
         let now = Date()
         #expect(Dates.list(now, now: now).contains(":"))
-        #expect(Dates.list(now.addingTimeInterval(-86_400), now: now) == "Hier")
+        #expect(Dates.list(now.addingTimeInterval(-86_400), now: now) == "hier")
         #expect(Dates.dayLabel(now, now: now) == "Aujourd'hui")
     }
 }

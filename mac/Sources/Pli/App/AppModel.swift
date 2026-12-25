@@ -61,6 +61,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// Chaque incrément demande le focus.
     var focusSearch = 0
     var focusReply = 0
+    /// Le sujet que la discussion ouverte doit montrer.
+    var topicShown: (thread: String, count: Int) = ("", 0)
     var focusList = 0
     @ObservationIgnored var searchWhenVisible = false
 

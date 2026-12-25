@@ -90,6 +90,9 @@ private struct RuleForm: View {
     @State private var matches: (criteria: FilterCriteria, count: Int, more: Bool)?
     @State private var failed = false
     @State private var everywhere = false
+    @State private var unfolded = false
+    /// Les réglages rares restent repliés, sauf si la règle s'en sert déjà.
+    private var showsRare: Bool { unfolded || draft.sparesSpam || draft.importance != RuleDraft().importance || !draft.category.isEmpty || !draft.forward.isEmpty }
     @FocusState private var fieldName: String?
 
     private var invalidSize: Bool {
@@ -128,16 +131,16 @@ private struct RuleForm: View {
             HStack(spacing: 8) {
                 if rule != nil {
                     Button("Supprimer…", role: .destructive) { deleting = true }
-                        .buttonStyle(.plain).foregroundStyle(Theme.destructive)
+                        .buttonStyle(.pliQuiet).padding(.leading, -10)
                 }
                 Spacer()
                 if saving.busy { ProgressView().controlSize(.small) }
-                Button("Annuler") { close(nil) }.keyboardShortcut(.cancelAction)
+                Button("Annuler") { close(nil) }.buttonStyle(.pli).keyboardShortcut(.cancelAction)
                 Button(rule == nil ? "Créer la règle" : "Enregistrer", action: save)
-                    .keyboardShortcut(.defaultAction).disabled(!canSave)
+                    .buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(!canSave)
             }.padding(.top, 4)
         }
-        .padding(.horizontal, 20).padding(.vertical, 16).frame(width: 548)
+        .padding(.horizontal, 20).padding(.vertical, 18).frame(width: 548).presentationBackground(Theme.background)
         .disabled(saving.busy).interactiveDismissDisabled(saving.busy)
         .onAppear { fieldName = "De" }
         .onChange(of: draft) { saving.clear() }
@@ -176,7 +179,8 @@ private struct RuleForm: View {
                     TextField("Taille", text: Binding {
                         draft.size == 0 ? "" : String(draft.size)
                     } set: { draft.size = Int($0) ?? 0 })
-                        .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 64)
+                        .labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).padding(.horizontal, 8).frame(width: 56, height: 24)
+                        .background(Theme.background, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.border) }
                     Picker("Unité", selection: $draft.unit) {
                         ForEach(RuleDraft.Unit.allCases.reversed(), id: \.self) { Text($0.title).tag($0) }
                     }.labelsHidden().fixedSize()
@@ -190,23 +194,23 @@ private struct RuleForm: View {
             Text(title).font(.pli(13, 550)).frame(width: 116, alignment: .leading)
             TextField("", text: text)
                 .textFieldStyle(.plain).accessibilityLabel(title).autocorrectionDisabled().focused($fieldName, equals: title)
-                .settingsPrompt("Ex. \(prompt)", when: text.wrappedValue.isEmpty)
+                .prompt("Ex. \(prompt)", when: text.wrappedValue.isEmpty)
                 .padding(.horizontal, 8).frame(height: 24)
-                .background(fieldName == title ? Theme.fill : .clear, in: .rect(cornerRadius: 7))
+                .background(fieldName == title ? Theme.background : .clear, in: .rect(cornerRadius: 7))
         }.frame(height: 30)
     }
 
     private var actions: some View {
         SettingsGroup(title: "Actions") {
-            HStack(spacing: 14) {
+            HStack(alignment: .top, spacing: 18) {
                 VStack(alignment: .leading, spacing: 10) {
                     Toggle("Archiver", isOn: $draft.archives)
                     Toggle("Marquer comme lu", isOn: $draft.reads)
                     Toggle("Ajouter aux favoris", isOn: $draft.stars)
                     Toggle("Mettre à la corbeille", isOn: $draft.trashes)
-                    Toggle("Jamais en spam", isOn: $draft.sparesSpam)
+                    if showsRare { Toggle("Jamais en spam", isOn: $draft.sparesSpam) }
                 }.toggleStyle(.checkbox).fixedSize()
-                Divider().frame(height: 122)
+                Divider().frame(height: showsRare ? 126 : 100)
                 Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
                     option("Libellé") {
                         Picker("Ajouter un libellé", selection: $draft.label) {
@@ -217,7 +221,7 @@ private struct RuleForm: View {
                             }
                         }
                     }
-                    option("Importance") {
+                    if showsRare { option("Importance") {
                         Picker("Importance", selection: $draft.importance) {
                             ForEach(RuleDraft.Importance.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
@@ -229,6 +233,10 @@ private struct RuleForm: View {
                         }
                     }
                     option("Transférer à") { forwarding }
+                    } else {
+                        Button { unfolded = true } label: { Label("Plus d’options", systemImage: "chevron.down").font(.pli(13, 600)).foregroundStyle(Theme.primary).frame(height: 24).contentShape(.rect) }
+                            .buttonStyle(.plain).help("Importance, catégorie Gmail, transfert et spam")
+                    }
                 }
             }.padding(.vertical, 10)
         }

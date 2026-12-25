@@ -12,9 +12,12 @@ struct SearchField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSSearchField {
         let field = Field()
-        field.placeholderString = "Rechercher"
         field.font = Typeface.font(13)
         field.controlSize = .large
+        // Le cadre est dessiné autour : celui du système a des coins et un gris à lui.
+        (field.isBordered, field.isBezeled, field.drawsBackground, field.focusRingType) = (false, false, false, .none)
+        (field.cell as? NSSearchFieldCell)?.cancelButtonCell?.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Effacer la recherche")?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular).applying(.init(hierarchicalColor: Theme.Ink.muted)))
         field.delegate = context.coordinator
         // C'est la cellule que VoiceOver lit.
         field.cell?.setAccessibilityLabel("Rechercher dans tous les messages")
@@ -24,6 +27,7 @@ struct SearchField: NSViewRepresentable {
     }
     func updateNSView(_ field: NSSearchField, context: Context) {
         context.coordinator.parent = self
+        field.placeholderAttributedString = NSAttributedString(string: "Rechercher", attributes: [.font: Typeface.font(13), .foregroundColor: Theme.Ink.muted])
         if field.stringValue != text { field.stringValue = text }
         if context.coordinator.focus != focus {
             context.coordinator.focus = focus
@@ -32,7 +36,18 @@ struct SearchField: NSViewRepresentable {
     }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
+    /// Sans cadre, la cellule oublie de laisser la loupe et la croix hors du texte qu'on tape.
+    final class Cell: NSSearchFieldCell {
+        override func edit(withFrame rect: NSRect, in view: NSView, editor: NSText, delegate: Any?, event: NSEvent?) {
+            super.edit(withFrame: searchTextRect(forBounds: rect), in: view, editor: editor, delegate: delegate, event: event)
+        }
+        override func select(withFrame rect: NSRect, in view: NSView, editor: NSText, delegate: Any?, start: Int, length: Int) {
+            super.select(withFrame: searchTextRect(forBounds: rect), in: view, editor: editor, delegate: delegate, start: start, length: length)
+        }
+    }
+
     final class Field: NSSearchField {
+        override class var cellClass: AnyClass? { get { Cell.self } set {} }
         var onFocus: () -> Void = {}
         override func becomeFirstResponder() -> Bool {
             let done = super.becomeFirstResponder()

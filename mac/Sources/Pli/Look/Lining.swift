@@ -101,7 +101,7 @@ struct EmptyState<Extra: View>: View {
     var body: some View {
         VStack(spacing: 4) {
             if !plain { OpenEnvelope(seed: seed ?? title, width: 116).padding(.bottom, 18) }
-            Text(title).font(.pli(14, 700)).foregroundStyle(Theme.foreground)
+            Text(title).font(.pli(15, 700)).foregroundStyle(Theme.foreground).multilineTextAlignment(.center)
             Text(text).font(.pli(12.5)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: 260)
                 .fixedSize(horizontal: false, vertical: true)
             extra
@@ -119,7 +119,7 @@ struct LoadError: View {
     var body: some View {
         VStack(spacing: 12) {
             Text(message).font(.pli(13)).multilineTextAlignment(.center).frame(maxWidth: 280)
-            Button("Réessayer", action: retry)
+            Button("Réessayer", action: retry).buttonStyle(.pli)
         }.padding(28)
     }
 }

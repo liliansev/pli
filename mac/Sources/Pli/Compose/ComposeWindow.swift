@@ -47,7 +47,15 @@ private struct ComposeForm: View {
             line("Objet") { TextField("", text: $model.subject).textFieldStyle(.plain).font(.pli(13.5, 600)).focused($onSubject).frame(height: 24).accessibilityLabel("Objet") }
             if let error = model.error { Label(error, systemImage: "exclamationmark.circle").font(.pli(12.5, 500)).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.top, 9) }
             WritingField(text: $model.text, placeholder: "Écris ton message", inset: NSSize(width: 18, height: 14), focus: focus, label: "Message") { add($0) } onSend: { send() } onReady: { ready in Task { field = ready; if !model.to.isEmpty { focus += 1 } } }
-            if !model.signature.isEmpty { Text(model.signature).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.vertical, 8).accessibilityLabel("Ta signature sera ajoutée : \(model.signature)") }
+            if !model.signature.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Signature").font(.pli(11.5, 600))
+                    Text(model.signature).font(.pli(12.5)).lineLimit(3)
+                }
+                .foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
+                .overlay(alignment: .top) { Theme.border.frame(height: 1) }.padding(.horizontal, 18)
+                .accessibilityElement(children: .ignore).accessibilityLabel("Ta signature sera ajoutée : \(model.signature)")
+            }
             if let forward = model.forward { transferred(forward) }
             if !model.kept.isEmpty || !model.files.isEmpty { chips }
             HStack(spacing: 4) {
@@ -56,8 +64,9 @@ private struct ComposeForm: View {
                 IconButton(title: "Supprimer ce message", symbol: "trash", size: 32) { model.discard() }
                 Spacer()
                 Button(action: send) {
-                    Label(model.isBusy ? "Envoi…" : "Envoyer", systemImage: "paperplane.fill").font(.pli(13, 700)).padding(.horizontal, 16).frame(height: 32).foregroundStyle(Theme.onSignal).background(Theme.signal, in: .capsule).contentShape(.capsule)
-                }.buttonStyle(.plain).disabled(model.isBusy).keyboardShortcut(.return, modifiers: .command).help("Envoyer (⌘↩)")
+                    Label(model.isBusy ? "Envoi…" : "Envoyer", systemImage: "paperplane.fill").font(.pli(13, 700)).padding(.horizontal, 16).frame(height: 32)
+                        .foregroundStyle(model.isBlank ? Theme.muted : Theme.onSignal).background(model.isBlank ? Theme.fill : Theme.signal, in: .capsule).contentShape(.capsule)
+                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).keyboardShortcut(.return, modifiers: .command).help("Envoyer (⌘↩)")
             }.padding(.horizontal, 12).padding(.vertical, 10).overlay(alignment: .top) { Theme.border.frame(height: 1) }
         }
         .navigationTitle(model.title)

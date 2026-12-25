@@ -202,7 +202,7 @@ public struct Notice: Identifiable, Sendable {
 
     /// Affiche tout de suite ce que ce Mac connaît déjà, sans rien demander à Gmail.
     func restore() async {
-        labels = await library.state([MailLabel].self, "labels") ?? []
+        labels = LabelColors.spread(await library.state([MailLabel].self, "labels") ?? [])
         guard let saved = await library.state(SavedList.self, "list:\(view)"), !saved.ids.isEmpty else { return }
         let known = await library.take(ThreadSummary.self, from: .summaries, saved.ids)
         summaries.merge(known) { now, _ in now }
@@ -684,7 +684,7 @@ public struct Notice: Identifiable, Sendable {
         do {
             let fresh = try await api.labels()
             guard writing.isEmpty else { return }
-            labels = fresh
+            labels = LabelColors.spread(fresh)
             await library.setState(fresh, "labels")
             // Un libellé supprimé ailleurs ramène aux discussions.
             if underlyingView == nil, Folder(rawValue: view) == nil, !fresh.contains(where: { $0.id == view }) { setView(Folder.inbox.rawValue) }

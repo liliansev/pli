@@ -48,7 +48,7 @@ struct ConversationList: View {
             if showsDrafts { DraftList(box: box) } else { conversations }
         }
         .background { Theme.background.ignoresSafeArea() }
-        .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle(app.showsDrawer ? "" : unread)
+        .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle(app.isNarrow && !app.showsDrawer ? unread : "")
         .onChange(of: app.focusList) { focused = true }
         .onAppear {
             if app.searchWhenVisible {
@@ -68,6 +68,7 @@ struct ConversationList: View {
         }
     }
 
+    /// Quand la barre latérale est cachée, son compteur vient sous le titre.
     private var unread: String {
         let count = box.isSearching || showsDrafts ? 0 : box.unread(box.view, box.shelf)
         if count > 0, box.viewCounts[box.view]?.more == true || (box.splits && box.waitsForMore) { return "\(count)+ discussions non lues" }
@@ -92,7 +93,9 @@ struct ConversationList: View {
                     let query = box.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
                     if query != box.search || (box.status == .loading && !query.isEmpty) { pendingResult = query }
                     else { focusList() }
-                } onEscape: { focused = true }.frame(height: 28)
+                } onEscape: { focused = true }
+                    .padding(.horizontal, 6).frame(height: 30).background(Theme.fill, in: .capsule(style: .circular))
+                    .overlay { if searching { Capsule(style: .circular).strokeBorder(Theme.primary.opacity(0.6), lineWidth: 1.5) } }
                 Menu { EntryList(groups: folderEntries) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)) }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted)
                     .help("Autres actions").accessibilityLabel("Autres actions")
@@ -101,13 +104,13 @@ struct ConversationList: View {
                 PillStrip {
                     HStack(spacing: 6) {
                         ForEach(searches.filter { !box.me.demo || !$0.1.hasPrefix("larger") }, id: \.1) { name, query in
-                            Button(name) { box.searchText = query }.buttonStyle(.plain).font(.pli(12, 500)).padding(.horizontal, 10).frame(height: 24).background(Theme.secondary, in: .capsule)
+                            Button(name) { box.searchText = query }.buttonStyle(.plain).font(.pli(12, 500)).padding(.horizontal, 10).frame(height: 24).background(Theme.fill, in: .capsule)
                         }
                     }
                 }
             } else if box.canFilter { FilterBar(box: box) }
         }
-        .padding(.horizontal, 14).padding(.bottom, 10)
+        .padding(.horizontal, RowHighlight.edge).padding(.bottom, 8)
     }
 
     private var folderEntries: [[Entry]] {
@@ -133,15 +136,15 @@ struct ConversationList: View {
             // Tout n'est pas lu : on ne peut pas dire qu'il n'y a rien.
             centered {
                 EmptyState(title: box.moreFailed ? "La recherche s'est arrêtée" : "Pas encore trouvé", text: box.moreFailed ? "Gmail n'a pas répondu. Ce qui est déjà lu est gardé." : "Rien dans les messages les plus récents. Pli peut continuer plus loin.") {
-                    Button(box.moreFailed ? "Réessayer" : "Chercher plus loin", action: goOn).padding(.top, 12)
+                    Button(box.moreFailed ? "Réessayer" : "Chercher plus loin", action: goOn).buttonStyle(.pli).padding(.top, 12)
                 }
             }
         } else if box.shown.isEmpty {
             centered {
                 if box.isSearching, box.criteria.isEmpty { EmptyState(title: "Aucun résultat", text: "Essaie un nom, un mot du message, ou une recherche Gmail comme from:marie has:attachment.", plain: true) }
-                else if box.isChanged { EmptyState(title: "Rien avec ces filtres", text: "Retires-en un, ou reviens à ceux de la vue.") { Button("Rétablir la vue") { box.restoreView() }.padding(.top, 12) } }
+                else if box.isChanged { EmptyState(title: "Rien avec ces filtres", text: "Retires-en un, ou reviens à ceux de la vue.") { Button("Rétablir la vue") { box.restoreView() }.buttonStyle(.pli).padding(.top, 12) } }
                 else if box.saved != nil { EmptyState(title: "Rien dans cette vue", text: "Les discussions qui répondent à ses filtres arriveront ici toutes seules.") }
-                else if !box.criteria.isEmpty { EmptyState(title: "Rien avec ces filtres", text: "Retires-en un, ou affiche toutes tes discussions.") { Button("Tout afficher") { box.filter(Criteria()) }.padding(.top, 12) } }
+                else if !box.criteria.isEmpty { EmptyState(title: "Rien avec ces filtres", text: "Retires-en un, ou affiche toutes tes discussions.") { Button("Tout afficher") { box.filter(Criteria()) }.buttonStyle(.pli).padding(.top, 12) } }
                 else if box.splits, box.shelf != .people { emptyCategory }
                 else { EmptyState(title: emptiness(box.view).title, text: emptiness(box.view).text) }
             }
@@ -176,7 +179,7 @@ struct ConversationList: View {
                 ForEach(box.shown) { conversation in
                     ConversationRow(box: box, conversation: conversation, hovered: $hovered).tag(conversation.key)
                         .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
-                        .listRowBackground(RowHighlight(selected: box.selection.contains(conversation.key), joins: joins[conversation.key] ?? []))
+                        .listRowBackground(RowHighlight(selected: box.selection.contains(conversation.key), over: hovered == conversation.key, joins: joins[conversation.key] ?? []))
                         .swipeActions(edge: .trailing) { trailing(conversation) }
                         .swipeActions(edge: .leading) { leading(conversation) }
                 }
@@ -275,16 +278,19 @@ struct DiscussionKeys: ViewModifier {
 /* --- Une ligne --- */
 
 private struct RowHighlight: View {
+    /// Le bord de toute la colonne : titre, recherche, pastilles et lignes s'y alignent.
+    static let edge: CGFloat = 10
     var selected: Bool
+    var over = false
     var joins: Edge.Set = []
 
     var body: some View {
         let radius: CGFloat = Look.shared.density == .zen ? 8 : 10
         let top = joins.contains(.top) ? 0 : radius
         let bottom = joins.contains(.bottom) ? 0 : radius
-        UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top)
-            .fill(selected ? Theme.selection : .clear)
-            .padding(.horizontal, 6)
+        UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
+            .fill(selected ? Theme.selection : over ? Theme.fill : .clear)
+            .padding(.horizontal, Self.edge)
             .padding(.top, top == 0 ? 0 : 2)
             .padding(.bottom, bottom == 0 ? 0 : 2)
     }
@@ -300,13 +306,14 @@ private struct ZenLine<Trailing: View>: View {
     var body: some View {
         let scale = Look.shared.scale
         GeometryReader { area in
-            HStack(spacing: 7) {
-                Circle().fill(unread ? Theme.signal : .clear).frame(width: 7, height: 7)
-                name.frame(width: min(132 * scale, (area.size.width * 0.39).rounded()), alignment: .leading)
+            HStack(spacing: 9) {
+                name.frame(width: min(150 * scale, (area.size.width * 0.42).rounded()), alignment: .leading)
                 subject.font(.pli(12.5 * scale)).foregroundStyle(Theme.muted).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 trailing.fixedSize()
             }
             .frame(width: area.size.width, height: area.size.height)
+            // Dans la marge : les noms restent alignés, lus ou non.
+            .overlay(alignment: .leading) { if unread { Circle().fill(Theme.signal).frame(width: 6, height: 6).offset(x: -9) } }
         }
     }
 }
@@ -337,9 +344,16 @@ struct ConversationRow: View {
         return (box.mine.contains(last.from.email) ? "Tu as" : "\(firstName(last.from)) a") + " réagi avec \(last.snippet[start.upperBound...])"
     }
     private var excerpt: String {
-        guard let hit = conversation.hit else { return reaction ?? last.snippet }
+        guard let hit = conversation.hit else { return reaction ?? fresh(last.snippet) }
         if words.isEmpty || Excerpt.has(hit.snippet, words) { return Excerpt.around(hit.snippet, words) ?? hit.snippet }
         return box.bodies[hit.id].flatMap { Excerpt.around(Reader.plain($0), words) } ?? hit.snippet
+    }
+
+    /// Une newsletter commence souvent par répéter son objet, écrit juste au-dessus.
+    private func fresh(_ snippet: String) -> String {
+        let subject = conversation.subject
+        guard !subject.isEmpty, snippet.count > subject.count + 12, let same = snippet.range(of: subject, options: [.anchored, .caseInsensitive]) else { return snippet }
+        return String(snippet[same.upperBound...].drop { !$0.isLetter && !$0.isNumber })
     }
 
     private var preview: Text {
@@ -362,7 +376,7 @@ struct ConversationRow: View {
         let name = Text(marked(conversation.title, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, unread > 0 ? 700 : look.density == .zen ? 500 : 600)).foregroundStyle(Theme.foreground)
         let date = Text(Dates.list(last.date)).font(.pli(11.5 * scale, unread > 0 ? 600 : 400)).monospacedDigit().foregroundStyle(unread > 0 ? Theme.foreground : Theme.muted).help(Dates.full(last.date))
         let topic = Text(marked(second, words))
-        let archive = Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.primary).frame(width: 26, height: 22).background(Theme.accent, in: .rect(cornerRadius: 6)).contentShape(.rect) }
+        let archive = Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.primary).frame(width: 28, height: 24).background(Theme.background, in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect) }
             .buttonStyle(.plain).help("Archiver (E)").accessibilityHidden(true)
         let star = Image(systemName: "star.fill").font(.system(size: 9.5 * scale)).foregroundStyle(Theme.star)
         let badge = Text(unread, format: .number).font(.pli(10.5 * scale, 700)).monospacedDigit().foregroundStyle(Theme.onSignal).padding(.horizontal, 5).frame(minWidth: 17 * scale, minHeight: 17 * scale).background(Theme.signal, in: .capsule)
@@ -371,7 +385,8 @@ struct ConversationRow: View {
             if conversation.starred { star }
             if unread > 0 { badge }
         }
-        .frame(minWidth: canArchive ? 26 : 0, alignment: .trailing)
+        // La place du bouton n'est prise qu'au survol : le reste du temps, elle revient au texte.
+        .frame(minWidth: showArchive ? 28 : 0, alignment: .trailing)
         .opacity(showArchive ? 0 : 1)
         .overlay(alignment: .trailing) { if showArchive { archive } }
         Group {
@@ -409,13 +424,8 @@ struct ConversationRow: View {
                 .help("\(conversation.title)\n\(unfinished.map { "Brouillon : \($0)" } ?? second)")
             }
         }
-        .lineLimit(1).padding(.horizontal, look.density == .zen ? 4 : 8).frame(height: look.density.row * scale)
+        .lineLimit(1).padding(.horizontal, 10).frame(height: look.density.row * scale)
         .background(NoSystemSelection())
-        .background {
-            if over && !box.selection.contains(conversation.key) {
-                RoundedRectangle(cornerRadius: 8).fill(Theme.fill).padding(.vertical, 2).allowsHitTesting(false)
-            }
-        }
         // Après un redimensionnement, l'entrée dans la nouvelle ligne peut précéder
         // la sortie de l'ancienne. Un seul bouton d'archive peut être visible.
         .contentShape(.rect).onHover { inside in
@@ -457,7 +467,7 @@ private struct RowSkeletons: View {
                         if look.density != .zen { Capsule().frame(width: 150 + CGFloat(i * 53 % 80), height: 9) }
                     }
                     Spacer()
-                }.frame(height: look.density.row * look.scale).padding(.horizontal, 24)
+                }.frame(height: look.density.row * look.scale).padding(.horizontal, 22)
             }
             Spacer()
         }.foregroundStyle(Theme.accent).fillsColumn().accessibilityElement(children: .ignore).accessibilityLabel("Chargement des discussions")
@@ -498,7 +508,7 @@ private struct DraftList: View {
                             }
                         }
                     }
-                    .lineLimit(1).padding(.horizontal, look.density == .zen ? 4 : 8).frame(height: look.density.row * look.scale).background(NoSystemSelection()).tag(draft.id).listRowSeparator(.hidden)
+                    .lineLimit(1).padding(.horizontal, 10).frame(height: look.density.row * look.scale).background(NoSystemSelection()).tag(draft.id).listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4))
                     .listRowBackground(RowHighlight(selected: picked == draft.id)).accessibilityElement(children: .combine)
                 }

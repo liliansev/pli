@@ -67,7 +67,11 @@ struct Sidebar: View {
                             .foregroundStyle(side.text.opacity(0.8)).frame(height: Look.shared.density.side).contentShape(.rect)
                     }.buttonStyle(.plain)
                 }
-            } header: { heading("Vues", "Nouvelle vue") { app.newView() } }
+            } header: {
+                // Sans aucune vue, la ligne du dessous dit déjà comment en créer une.
+                if box.views.isEmpty { Text("Vues").font(.pli(11.5, 600)).foregroundStyle(side.text.opacity(0.75)) }
+                else { heading("Vues", "Nouvelle vue") { app.newView() } }
+            }
             Section {
                 ForEach(labels) { item in labelRow(item) }
             } header: { heading("Libellés", "Gérer les libellés") { app.settings(.labels) } }
@@ -169,5 +173,10 @@ struct Sidebar: View {
                     .buttonStyle(.plain).foregroundStyle(side.text).help("Réglages (⌘,)").accessibilityLabel("Réglages")
             }
         }.padding(.horizontal, 12).padding(.vertical, 10).background { side.background.ignoresSafeArea() }
+            // Un libellé à moitié caché s'efface au lieu d'être tranché.
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [side.background.opacity(0), side.background], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 18).offset(y: -18).allowsHitTesting(false)
+            }
     }
 }

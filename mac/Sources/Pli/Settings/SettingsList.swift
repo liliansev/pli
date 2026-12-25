@@ -33,7 +33,7 @@ struct SettingsList<Row: Identifiable, Content: View>: View where Row.ID == Stri
                             if !rows.isEmpty || filtering { open(rows.first { $0.id == picked } ?? rows.first) }
                         }
                     Button(addTitle, systemImage: "plus") { open(nil) }
-                        .buttonStyle(.borderedProminent).controlSize(.large).fixedSize()
+                        .buttonStyle(.pliPrimary).fixedSize()
                 }
                 if let explanation { Text(explanation).settingsHint() }
                 if rows.isEmpty {
@@ -74,7 +74,7 @@ struct SettingsList<Row: Identifiable, Content: View>: View where Row.ID == Stri
                         if row.id != rows.last?.id { Divider().padding(.horizontal, 16) }
                     }
                 }
-            }.background(Theme.background, in: shape)
+            }.background(Theme.fill, in: shape)
         }.clipShape(shape)
     }
 
@@ -96,7 +96,7 @@ struct SettingsList<Row: Identifiable, Content: View>: View where Row.ID == Stri
             .frame(minHeight: 46).contentShape(.rect)
             .background {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(active ? Theme.accent : .clear).padding(.horizontal, 5).padding(.vertical, 4)
+                    .fill(active ? Theme.selection : .clear).padding(.horizontal, 5).padding(.vertical, 4)
             }
         }
         .buttonStyle(.plain).focused($focused, equals: row.id).focusEffectDisabled()
@@ -122,12 +122,12 @@ struct SettingsList<Row: Identifiable, Content: View>: View where Row.ID == Stri
                 .keyboardShortcut("f").help("\(placeholder) (⌘F)")
             TextField("", text: $search)
                 .textFieldStyle(.plain).focused($searching).autocorrectionDisabled().accessibilityLabel(placeholder)
-                .settingsPrompt(placeholder, when: search.isEmpty)
+                .prompt(placeholder, when: search.isEmpty)
                 .onExitCommand { if search.isEmpty { searching = false } else { search = "" } }
             if !search.isEmpty {
                 Button("Effacer la recherche", systemImage: "xmark.circle.fill") { search = ""; searching = true }
                     .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
             }
-        }.settingsField(focused: searching)
+        }.fieldFrame(focused: searching)
     }
 }

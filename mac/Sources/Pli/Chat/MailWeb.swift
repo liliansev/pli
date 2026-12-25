@@ -307,12 +307,17 @@ struct MailWeb: View {
     var previewWidth: CGFloat = 0
     /// Le pointeur est sur le message : tous les outils se montrent.
     var over = false
+    /// Le dernier message de la discussion : il se lit sur place autant que possible.
+    var isLast = false
+    /// Le haut de l'e-mail suit celui de la bulle.
+    var rounding: CGFloat = 0
     @State private var size = MailSize()
     @State private var pictures: [Int: String] = [:]
     @State private var showsImages = false
     /// Dans la discussion, un e-mail n'est qu'un aperçu : de quoi savoir de quoi il parle. Le reste se lit en grand.
-    private static let folded: CGFloat = 250
+    private var folded: CGFloat { isLast ? 480 : 250 }
     fileprivate static let long: CGFloat = 330
+    private var limit: CGFloat { isLast ? 560 : Self.long }
 
     private var sender: String { message.from.email }
     private var images: Bool { !box.preferences.blockImages || showsImages || box.preferences.imageSenders.contains(sender) }
@@ -351,33 +356,46 @@ struct MailWeb: View {
 
     var body: some View {
         let top = full ? 0 : size.top
-        let estimate = pages?.height(message.id, width: previewWidth) ?? Self.folded
+        let estimate = pages?.height(message.id, width: previewWidth) ?? folded
         let height = full ? size.height : (size.height > 0 ? size.shown : estimate)
-        let long = !full && height > Self.long
+        let long = !full && height > limit
         let paint = paint
         let paper = paint == nil ? Color.white : full ? Theme.background : Theme.bubble
-        let shown = long ? Self.folded : max(height, full ? 120 : 40)
+        let shown = long ? folded : max(height, full ? 120 : 40)
         VStack(spacing: 0) {
-            if !images, hasRemote { blocked }
-            ZStack(alignment: .top) {
-                paper
-                // Ni la lecture en grand ni une autorisation d'images ponctuelle ne survivent à la fermeture.
-                WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, size: $size)
-                    .frame(height: max(size.height, 60)).offset(y: -top).opacity(size.height > 0 ? 1 : 0)
-                if size.height == 0 { ProgressView().controlSize(.small).environment(\.colorScheme, paint == nil ? .light : .dark).frame(height: shown) }
+            VStack(spacing: 0) {
+                if !images, hasRemote { blocked }
+                ZStack(alignment: .top) {
+                    paper
+                    // Ni la lecture en grand ni une autorisation d'images ponctuelle ne survivent à la fermeture.
+                    WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, size: $size)
+                        .frame(height: max(size.height, 60)).offset(y: -top).opacity(size.height > 0 ? 1 : 0)
+                    if size.height == 0 { ProgressView().controlSize(.small).environment(\.colorScheme, paint == nil ? .light : .dark).frame(height: shown) }
+                }
+                .frame(height: shown, alignment: .top).clipped()
+                // La suite se devine sous un voile court : il ne cache pas ce qu'on peut déjà lire.
+                .overlay(alignment: .bottom) { if long { LinearGradient(colors: [paper.opacity(0), paper], startPoint: .top, endPoint: .bottom).frame(height: 44).contentShape(.rect).onTapGesture { app.view(message) }.accessibilityHidden(true) } }
+                .overlay(alignment: .topTrailing) { if !full, size.height > 0 { tools } }
             }
-            .frame(height: shown, alignment: .top).clipped()
-            // La suite se devine sous un voile. Cliquer dessus ouvre aussi l'e-mail.
-            .overlay(alignment: .bottom) { if long { LinearGradient(colors: [paper.opacity(0), paper.opacity(0.85), paper], startPoint: .top, endPoint: .bottom).frame(height: 90).contentShape(.rect).onTapGesture { app.view(message) }.accessibilityHidden(true) } }
-            .overlay(alignment: .topTrailing) { if !full, size.height > 0 { tools(long: long) } }
+            .clipShape(.rect(topLeadingRadius: rounding, topTrailingRadius: rounding, style: .continuous))
+            if long, size.height > 0 { readOn }
         }
         .preference(key: MailMeasured.self, value: size.height > 0)
         .task { await readPictures() }
         .accessibilityElement(children: .contain).accessibilityLabel("E-mail : \(message.subject.isEmpty ? "sans objet" : message.subject)")
     }
 
+    /// Sur la même ligne que l'heure, posée en dessous par la bulle.
+    private var readOn: some View {
+        Button { app.view(message) } label: {
+            Text("Lire l'e-mail").font(.pli(13, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 12).frame(height: 28)
+                .background(Theme.accent, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
+        }
+        .buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).padding(.top, 6).padding(.bottom, -14)
+    }
+
     /// Les outils de l'e-mail, dans son coin en haut à droite.
-    private func tools(long: Bool) -> some View {
+    private var tools: some View {
         HStack(spacing: 0) {
             if over {
                 if !box.mine.contains(sender), !box.isElsewhere { tool("Créer une règle", "wand.and.stars") { app.rule(for: message.from) } }
@@ -388,7 +406,7 @@ struct MailWeb: View {
             tool("Afficher en entier", "arrow.up.left.and.arrow.down.right") { app.view(message) }
         }
         .background(Theme.background.opacity(0.94), in: .capsule).overlay { Capsule().stroke(Theme.border, lineWidth: 1) }
-        .shadow(color: .black.opacity(0.14), radius: 5, y: 1).opacity(over || long ? 1 : 0).padding(8)
+        .shadow(color: .black.opacity(0.14), radius: 5, y: 1).opacity(over ? 1 : 0).padding(8)
     }
     private func tool(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 30, height: 28).contentShape(.rect) }

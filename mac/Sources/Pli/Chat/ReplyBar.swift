@@ -67,8 +67,13 @@ struct ReplyBar: View {
                 }.pickerStyle(.inline)
                 Divider()
                 Button("Nouveau sujet", systemImage: "plus") { update { $0.topic = .new } }
-            } label: { Text(now.map(subjectOf) ?? "Nouveau sujet").font(.pli(12, 600)).lineLimit(1) }
-                .menuStyle(.button).buttonStyle(.plain).fixedSize(horizontal: false, vertical: true).disabled(threads.isEmpty).accessibilityLabel("Sujet de la réponse")
+            } label: {
+                HStack(spacing: 5) {
+                    Text(now.map(subjectOf) ?? "Nouveau sujet").font(.pli(12, 600)).lineLimit(1)
+                    if !threads.isEmpty { Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted) }
+                }.contentShape(.rect)
+            }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true).disabled(threads.isEmpty).accessibilityLabel("Sujet de la réponse")
             if now == nil {
                 TextField("Objet", text: Binding { box.reply(key).subject } set: { subject in update { $0.subject = subject } }).textFieldStyle(.plain).font(.pli(12.5, 500))
                     .padding(.horizontal, 9).frame(height: 26).background(Theme.fill, in: .rect(cornerRadius: 8)).accessibilityLabel("Objet du nouveau sujet")

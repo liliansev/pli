@@ -48,13 +48,15 @@ struct MailPaint: Equatable {
             return out;
         };
 
-        const writes = [];
+        const writes = [], whole = document.body.getBoundingClientRect();
         const visit = (el, was, now, picture) => {
             const style = getComputedStyle(el), own = parse(style.backgroundColor);
             const image = style.backgroundImage !== 'none';
             if (own[3] > .04) {
                 was = mix(was, own.slice(0, 3), own[3]);
-                now = image ? was : surface(was);
+                // Le fond de toute la page n'est que du papier : il prend la couleur de la bulle, sans bandes sur les côtés.
+                const box = el.getBoundingClientRect(), sheet = box.width >= whole.width * .95 && box.height >= whole.height * .9;
+                now = image ? was : sheet && !same(surface(was), was) ? paper : surface(was);
                 picture = false;
                 writes.push([el, 'background-color', css(now)]);
             }

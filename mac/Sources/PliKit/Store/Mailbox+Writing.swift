@@ -382,6 +382,10 @@ extension Mailbox {
     }
 
     public var title: String { forward != nil ? "Transférer" : isDraft ? "Brouillon" : subject.trimmed.isEmpty ? "Nouveau message" : subject }
+    /// Ni destinataire, ni texte, ni fichier : il n'y a rien à envoyer.
+    public var isBlank: Bool {
+        to.isEmpty && cc.isEmpty && bcc.isEmpty && (typedTo + typedCc + typedBcc + text).trimmed.isEmpty && files.isEmpty && kept.isEmpty && forward == nil
+    }
     public var hasCopies: Bool { !cc.isEmpty || !bcc.isEmpty }
     private var fingerprint: [String] { [to, cc, bcc].map { $0.map(\.email).joined(separator: ",") } + [typedTo, typedCc, typedBcc, subject, text] + files.map(\.name) + kept.map(\.name) }
     public var isUnchanged: Bool { fingerprint == initial }

@@ -95,6 +95,8 @@ public struct MailLabel: Codable, Hashable, Sendable, Identifiable {
     public var name: String
     public var isUser: Bool
     public var color: LabelColor?
+    /// La couleur que Pli lui prête quand Gmail n'en donne pas.
+    var tint: LabelColor?
     public var unread = 0
     /// Nombre de messages, seulement pour les brouillons.
     public var total = 0

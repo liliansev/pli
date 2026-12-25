@@ -33,10 +33,17 @@ struct WelcomeView: View {
                     .font(.pli(11.5)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 18).fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: 300).padding(.horizontal, 40).padding(.vertical, 36)
-            .background(Theme.background, in: .rect(cornerRadius: 26)).shadow(color: .black.opacity(0.3), radius: 30, y: 12)
+            // L'ombre appartient à la carte seule : sur le texte, elle le rendait flou.
+            .background { RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.background).shadow(color: .black.opacity(0.3), radius: 30, y: 12) }
+            .overlay { RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.border) }
         }
-        .ignoresSafeArea().navigationTitle("Pli").toolbarBackground(.hidden, for: .windowToolbar)
+        .ignoresSafeArea().navigationTitle("Pli").toolbarBackground(.hidden, for: .windowToolbar).modifier(NoTitle())
     }
+}
+
+/// Le nom de l'app est déjà au centre de la fenêtre.
+private struct NoTitle: ViewModifier {
+    func body(content: Content) -> some View { if #available(macOS 15, *) { content.toolbar(removing: .title) } else { content } }
 }
 
 struct BigButton: View {

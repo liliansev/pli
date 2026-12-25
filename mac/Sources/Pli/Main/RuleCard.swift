@@ -39,7 +39,8 @@ struct RuleCard: View {
     @State private var steps: Set<Step> = []
     @State private var label = ""
     @State private var wide = false
-    @State private var now = true
+    /// Les e-mails déjà reçus ne bougent que si on le demande.
+    @State private var now = false
     @State private var busy = false
     @State private var error: String?
 
@@ -52,7 +53,7 @@ struct RuleCard: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Nouvelle règle").font(.pli(16, 700)).accessibilityAddTraits(.isHeader)
+                    Text("Nouvelle règle").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
                     Text("Pour chaque nouvel e-mail de \(displayName(request.sender))").font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(2)
                 }
                 Spacer(minLength: 12)
@@ -68,13 +69,13 @@ struct RuleCard: View {
                     Button("Modifier…") { close(); app.settings(.filters, rule: .edit(old)) }.buttonStyle(.plain).font(.pli(12.5, 600)).foregroundStyle(Theme.primary)
                 }
             }
-            VStack(spacing: 2) { ForEach(Step.allCases) { step in row(step) } }.padding(4).background(Theme.secondary.opacity(0.6), in: .rect(cornerRadius: 12))
-            if !request.threads.isEmpty { Toggle("Faire pareil avec les e-mails déjà dans cette liste", isOn: $now).toggleStyle(.checkbox).font(.pli(13)) }
+            VStack(spacing: 2) { ForEach(Step.allCases) { step in row(step) } }.padding(4).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous))
+            if !request.threads.isEmpty { Toggle("Appliquer aussi aux e-mails déjà dans cette liste", isOn: $now).toggleStyle(.checkbox).font(.pli(13)) }
             if let error { Text(error).font(.pli(12.5)).foregroundStyle(Theme.destructive) }
             HStack {
-                Button("Plus d'options…") { close(); app.settings(.filters, rule: .sender(request.sender.email)) }.buttonStyle(.plain).font(.pli(12.5, 500)).foregroundStyle(Theme.muted)
+                Button("Plus d'options…") { close(); app.settings(.filters, rule: .sender(request.sender.email)) }.buttonStyle(.pliQuiet).padding(.leading, -10)
                 Spacer()
-                Button("Créer la règle", action: create).keyboardShortcut(.defaultAction).controlSize(.large).disabled(!isReady)
+                Button("Créer la règle", action: create).buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(!isReady)
             }
         }.padding(20).frame(width: 400).task { try? await box.loadRules() }
     }
@@ -87,14 +88,14 @@ struct RuleCard: View {
                     Image(systemName: step.symbol).font(.system(size: 13)).foregroundStyle(on ? Theme.primary : Theme.muted).frame(width: 20)
                     Text(step.title).font(.pli(13, on ? 600 : 500)).lineLimit(1)
                     Spacer(minLength: 8)
-                    if step != .label || !on { Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 15)).foregroundStyle(on ? Theme.primary : Theme.muted.opacity(0.6)) }
+                    if step != .label || !on { Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 15)).foregroundStyle(on ? Theme.primary : Theme.muted.opacity(0.6)) }
                 }.padding(.horizontal, 10).frame(height: 34).contentShape(.rect)
             }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             if step == .label, on {
                 Picker("Libellé", selection: $label) { Text("Choisir…").tag(""); ForEach(own) { Text($0.name).tag($0.id) } }.labelsHidden().fixedSize().padding(.trailing, 8)
             }
         }
-        .background(on ? Theme.background : .clear, in: .rect(cornerRadius: 9))
+        .background(on ? Theme.selection : .clear, in: .rect(cornerRadius: 9, style: .continuous))
         .disabled(step == .label && own.isEmpty).opacity(step == .label && own.isEmpty ? 0.5 : 1)
     }
 

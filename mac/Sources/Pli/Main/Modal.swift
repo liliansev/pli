@@ -74,9 +74,11 @@ struct ModalFrame: NSViewRepresentable {
 
 /// La croix en haut à droite d'une carte.
 struct CloseButton: View {
+    var title = "Fermer"
     var close: () -> Void
+    @State private var over = false
     var body: some View {
-        Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted).frame(width: 28, height: 28).background(Theme.secondary, in: .circle).contentShape(.circle) }
-            .buttonStyle(.plain).help("Fermer (Échap)").accessibilityLabel("Fermer")
+        Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(over ? Theme.foreground : Theme.muted).frame(width: 28, height: 28).background(over ? Theme.selection : Theme.accent, in: .circle).contentShape(.circle) }
+            .buttonStyle(.plain).onHover { over = $0 }.help("\(title) (Échap)").accessibilityLabel(title)
     }
 }

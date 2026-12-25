@@ -39,18 +39,18 @@ struct FullEmail: View {
     }
 
     private var tools: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
+            if !box.isElsewhere { Button("Répondre", systemImage: "arrowshape.turn.up.left") { close(); reply() }.buttonStyle(.pli).help("Répondre dans la discussion").padding(.trailing, 6) }
+            tool("Transférer", "arrowshape.turn.up.right") { close(); app.compose(forward: message) }
             if Reader.letter(message) == nil, !message.html.isEmpty, scheme == .dark, Look.shared.darkensMail {
                 tool(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d'origine", "circle.lefthalf.filled") { app.toggleColors(message.id) }
             }
             if !box.mine.contains(message.from.email), !box.isElsewhere { tool("Créer une règle", "wand.and.stars") { close(); app.rule(for: message.from) } }
-            tool("Transférer", "arrowshape.turn.up.right") { close(); app.compose(forward: message) }
-            if !box.isElsewhere { tool("Répondre dans la discussion", "arrowshape.turn.up.left") { close(); reply() } }
             CloseButton(close: close).padding(.leading, 6)
         }
     }
     private func tool(_ title: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 30, height: 28).contentShape(.rect) }.buttonStyle(.plain).help(title).accessibilityLabel(title)
+        IconButton(title: title, symbol: symbol, size: 30, action: run)
     }
 
     private func reply() {

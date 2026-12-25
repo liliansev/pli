@@ -72,9 +72,9 @@ private struct LabelEditor: View {
                     Spacer()
                     if let problem { Text(problem).font(.callout).foregroundStyle(Theme.destructive) }
                 }
-                TextField("Nom du libellé", text: $draft.name, prompt: Text("Ex. Factures"))
-                    .textFieldStyle(.plain).settingsField(focused: naming)
-                    .autocorrectionDisabled().focused($naming).onSubmit(save)
+                TextField("Nom du libellé", text: $draft.name, prompt: Text(""))
+                    .textFieldStyle(.plain).labelsHidden().autocorrectionDisabled().focused($naming).onSubmit(save)
+                    .prompt("Ex. Factures", when: draft.name.isEmpty).fieldFrame(focused: naming)
             }
             if !parents.isEmpty || !draft.parent.isEmpty {
                 VStack(alignment: .leading, spacing: 7) {
@@ -92,16 +92,16 @@ private struct LabelEditor: View {
             HStack(spacing: 8) {
                 if original != nil {
                     Button("Supprimer…", role: .destructive) { deleting = true }
-                        .buttonStyle(.plain).foregroundStyle(Theme.destructive)
+                        .buttonStyle(.pliQuiet).padding(.leading, -10)
                 }
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
-                Button("Annuler") { finish(nil) }.keyboardShortcut(.cancelAction)
+                Button("Annuler") { finish(nil) }.buttonStyle(.pli).keyboardShortcut(.cancelAction)
                 Button(original == nil ? "Créer" : "Enregistrer", action: save)
-                    .keyboardShortcut(.defaultAction).disabled(!canSave)
+                    .buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(!canSave)
             }.padding(.top, 4)
         }
-        .padding(22).frame(width: 388).disabled(busy).interactiveDismissDisabled(busy)
+        .padding(22).frame(width: 388).presentationBackground(Theme.background).disabled(busy).interactiveDismissDisabled(busy)
         .onAppear { naming = true }
         .onChange(of: draft.path) { error = nil }
         .alert("Supprimer « \(original?.name ?? "") » ?", isPresented: $deleting, presenting: original) { label in

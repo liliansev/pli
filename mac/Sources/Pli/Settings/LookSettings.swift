@@ -17,13 +17,7 @@ struct LookSettings: View {
                     }
                 }.padding(.vertical, 11)
                 Divider()
-                SettingsRow(title: "Luminosité") {
-                    Picker("Luminosité", selection: $appearance) {
-                        ForEach(Appearance.allCases) { Text($0.title).tag($0) }
-                    }.pickerStyle(.segmented).frame(width: 288)
-                }
-                Divider()
-                SettingsToggle(title: "Assombrir les e-mails en mode sombre", isOn: $look.darkensMail)
+                SettingsChoice(title: "Luminosité", selection: $appearance, choices: Appearance.allCases.map { ($0.title, $0) })
             }
 
             SettingsGroup(title: "Liste des discussions") {
@@ -34,12 +28,12 @@ struct LookSettings: View {
                         } picture: { DensityPicture(density: density) }
                     }
                 }.padding(.vertical, 11)
+            }
+
+            SettingsGroup(title: "Lecture") {
+                SettingsChoice(title: "Taille du texte", detail: "Raccourcis ⌘ + et ⌘ −", selection: $look.textSize, choices: Look.sizes)
                 Divider()
-                SettingsRow(title: "Taille du texte", detail: "Raccourcis ⌘ + et ⌘ −") {
-                    Picker("Taille du texte", selection: $look.textSize) {
-                        ForEach(Look.sizes, id: \.value) { Text($0.name).tag($0.value) }
-                    }.pickerStyle(.segmented).frame(width: 315)
-                }
+                SettingsToggle(title: "Assombrir les e-mails en mode sombre", isOn: $look.darkensMail)
             }
         }
     }
@@ -130,6 +124,6 @@ private struct DensityPicture: View {
                     }
                 }.frame(height: comfort ? 17 : density == .compact ? 10 : 4)
             }
-        }.padding(.horizontal, 10).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.fill)
+        }.padding(.horizontal, 10).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background)
     }
 }

@@ -25,7 +25,7 @@ struct SettingsGroup<Content: View>: View {
             VStack(alignment: .leading, spacing: 0) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
-                .background(Theme.background, in: .rect(cornerRadius: 14, style: .continuous))
+                .background(Theme.fill, in: .rect(cornerRadius: 14, style: .continuous))
         }
     }
 }
@@ -72,19 +72,13 @@ struct SettingsToggle: View {
     }
 }
 
-extension View {
-    func settingsPrompt(_ prompt: String, when empty: Bool) -> some View {
-        overlay(alignment: .leading) {
-            if empty {
-                Text(prompt).foregroundStyle(Theme.muted).lineLimit(1)
-                    .allowsHitTesting(false).accessibilityHidden(true)
-            }
-        }
-    }
-
-    func settingsField(focused: Bool) -> some View {
-        padding(.horizontal, 11).frame(height: 32)
-            .background(Theme.background, in: .rect(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(focused ? Theme.primary.opacity(0.55) : .clear) }
+/// Tous les choix à plat des réglages ont la même largeur : leurs bords s'alignent d'un groupe à l'autre.
+struct SettingsChoice<Value: Hashable>: View {
+    let title: String
+    var detail: String?
+    @Binding var selection: Value
+    let choices: [(name: String, value: Value)]
+    var body: some View {
+        SettingsRow(title: title, detail: detail) { Segments(title, selection: $selection, choices).frame(width: 316) }
     }
 }

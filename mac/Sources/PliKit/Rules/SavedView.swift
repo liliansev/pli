@@ -158,6 +158,6 @@ public struct SavedView: Codable, Hashable, Sendable, Identifiable {
         ]
     }
     public static func title(of scope: String, _ labels: [MailLabel]) -> String {
-        scope == "ALL" ? "Toute la boîte" : Folder(rawValue: scope)?.title ?? labels.first { $0.id == scope }?.name ?? "Libellé supprimé"
+        scope == "ALL" ? "Toute la boîte" : scope == "INBOX" ? "Boîte de réception" : Folder(rawValue: scope)?.title ?? labels.first { $0.id == scope }?.name ?? "Libellé supprimé"
     }
 }
