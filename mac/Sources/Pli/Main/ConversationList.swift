@@ -209,7 +209,7 @@ struct ConversationList: View {
         case "e" where !box.isElsewhere && list.contains(where: \.inInbox): box.dismiss(list, .archive)
         case "#" where !list.isEmpty && !box.isElsewhere: box.dismiss(list, .trash)
         case "l" where !list.isEmpty && !box.isElsewhere: app.label(list)
-        case "u" where !list.isEmpty && !box.isElsewhere: list.forEach(box.markUnread)
+        case "u" where !list.isEmpty && !box.isElsewhere: box.markUnread(list)
         case "r", "\r": if box.openKey == nil { return .ignored }; app.focusReply += 1
         case "n": app.compose()
         case "/": app.focusSearch += 1

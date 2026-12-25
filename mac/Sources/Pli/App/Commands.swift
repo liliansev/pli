@@ -14,8 +14,7 @@ struct PliCommands: Commands {
 
     private var box: Mailbox? { app.box }
     /// Une fenêtre d'écriture ou de lecture devant : les actions de tri ne la concernent pas.
-    private var list: [Conversation] { app.isFront && !app.isCovered ? box?.selected ?? [] : [] }
-    private var canSort: Bool { !list.isEmpty && box?.isElsewhere == false }
+    private var list: [Conversation] { app.isFront && !app.isCovered && !app.showsFilters && app.question == nil ? box?.selected ?? [] : [] }
 
     /// ⌘Z revient d'abord sur ce qu'on tape, puis sur la dernière action.
     private var typing: UndoManager? { (NSApp.keyWindow?.firstResponder as? NSTextView).flatMap { $0.isEditable ? $0.undoManager : nil } }
@@ -66,21 +65,24 @@ struct PliCommands: Commands {
             Divider()
         } }
         CommandMenu("Discussion") { Live {
-            Button("Répondre") { app.focusReply += 1 }.keyboardShortcut("r").disabled(!canSort || list.count > 1)
+            let rows = list
+            let canSort = !rows.isEmpty && box?.isElsewhere == false
+            Button("Répondre") { app.focusReply += 1 }.keyboardShortcut("r").disabled(!canSort || rows.count > 1)
             Button("Transférer le dernier message") {
                 if let last = box?.timeline.last(where: { $0.message != nil })?.message { app.compose(forward: last) }
-            }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!canSort || list.count > 1)
+            }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!canSort || rows.count > 1)
             Divider()
-            Button("Archiver") { box?.dismiss(list, .archive) }.keyboardShortcut("a", modifiers: [.command, .control]).disabled(!canSort || !list.contains(where: \.inInbox))
-            Button("Libellés…") { app.label(list) }.keyboardShortcut("l").disabled(!canSort)
-            Button(list.contains { $0.unread > 0 } ? "Marquer comme lu" : "Marquer comme non lu") {
-                guard let box else { return }
-                if list.contains(where: { $0.unread > 0 }) { box.markRead(list.flatMap(box.scope)) } else { list.forEach(box.markUnread) }
-            }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(!canSort)
-            Button("Signaler comme spam") { box?.dismiss(list, .spam) }.keyboardShortcut("j", modifiers: [.command, .shift]).disabled(!canSort)
+            let threads = rows.flatMap { box?.scope($0) ?? [] }
+            let disabled = !canSort || threads.isEmpty
+            Button("Archiver") { box?.dismiss(list, .archive) }.keyboardShortcut("a", modifiers: [.command, .control]).disabled(disabled || !threads.contains(where: \.inInbox))
+            Button("Libellés…") { app.label(list) }.keyboardShortcut("l").disabled(disabled)
+            Button(threads.contains(where: \.isUnread) ? "Marquer comme lu" : "Marquer comme non lu") {
+                box?.toggleRead(list)
+            }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(disabled)
+            Button("Signaler comme spam") { box?.dismiss(list, .spam) }.keyboardShortcut("j", modifiers: [.command, .shift]).disabled(disabled)
             Divider()
-            Button("Mettre à la corbeille") { box?.dismiss(list, .trash) }.keyboardShortcut(.delete).disabled(!canSort)
-            Button("Supprimer définitivement…") { app.askDestroy(list) }.disabled(list.isEmpty || box?.isElsewhere != true)
+            Button("Mettre à la corbeille") { box?.dismiss(list, .trash) }.keyboardShortcut(.delete).disabled(disabled)
+            Button("Supprimer définitivement…") { app.askDestroy(list) }.disabled(threads.isEmpty || box?.isElsewhere != true)
             Divider()
             Button("Discussion précédente") { box?.step(-1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(box == nil || app.isCovered)
             Button("Discussion suivante") { box?.step(1) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(box == nil || app.isCovered)

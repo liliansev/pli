@@ -2,6 +2,17 @@ import Foundation
 import Testing
 @testable import PliKit
 
+private actor RecordedMail: GmailTransport {
+    let isDemo = true
+    let fallbackName = "Camille"
+    let demo = DemoServer(latency: 0)
+    private(set) var changes: [[String]] = []
+    func send(_ request: GmailRequest) async throws -> Data {
+        if request.method == .post { changes.append(request.path) }
+        return try await demo.send(request)
+    }
+}
+
 /// Ranger ou supprimer ne touche jamais plus que ce que la liste montrait.
 @MainActor @Suite struct ScopeTests {
     enum Act: CaseIterable { case archive, trash, spam, label, read, unread, unarchive }
@@ -23,7 +34,7 @@ import Testing
         case .spam: box.dismiss(list, .spam)
         case .label: box.change(threads: threads, add: ["Label_2"])
         case .read: box.markRead(threads)
-        case .unread: list.forEach(box.markUnread)
+        case .unread: box.markUnread(list)
         case .unarchive: box.unarchive(threads)
         }
     }
@@ -92,6 +103,78 @@ import Testing
         let gone = await touched(before, server)
         #expect(gone == Set(["lu", "neuf", "sans"] + other.threads.flatMap(\.messages).map(\.id)))
         #expect(box.shown.first { $0.key == Z }?.threads.map(\.id) == ["t-tard"])
+    }
+
+    @Test func selectAllArchivesOnlyTheDisplayedShelfInOneBatch() async throws {
+        let server = RecordedMail()
+        let api = GmailAPI(transport: server, pace: Pace(unlimited: true))
+        let preferences = Preferences(UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!)
+        preferences.splitsInbox = true
+        let box = Mailbox(me: try await api.me(), api: api, library: Library(url: nil), preferences: preferences)
+        defer { box.stop() }
+        await box.start()
+        let before = await server.demo.kept()
+        let rows = box.shown
+        #expect(rows.count >= 5 && rows.count < box.conversations.count)
+        box.selection = Set(rows.map(\.key))
+        box.dismiss(box.selected, .archive)
+        #expect(box.shown.isEmpty && box.selection.isEmpty)
+        await box.settle()
+        let batch = ["messages", "batchModify"]
+        #expect(await server.changes == [batch])
+        let ids = Set(rows.flatMap(\.threads).flatMap(\.messages).filter { $0.has("INBOX") }.map(\.id))
+        #expect(await touched(before, server.demo) == ids)
+        box.undoLast()
+        await box.settle()
+        #expect(await server.changes == [batch, batch])
+        #expect(await server.demo.kept() == before)
+    }
+
+    @Test func bulkArchiveDoesNotReadTheNextPerson() async throws {
+        let transport = Flaky()
+        let box = try await open(transport)
+        defer { box.stop() }
+        let rows = Array(box.shown.prefix(3))
+        let next = box.shown[3]
+        #expect(next.unread > 0)
+        let before = await transport.demo.kept()
+        box.selection = Set(rows.map(\.key))
+        box.dismiss(box.selected, .archive)
+        #expect(box.selection.isEmpty && box.current == nil)
+        await Task.yield()
+        await box.settle()
+        let ids = Set(rows.flatMap(\.threads).flatMap(\.messages).filter { $0.has("INBOX") }.map(\.id))
+        #expect(await touched(before, transport.demo) == ids)
+        box.undoLast()
+        await box.settle()
+        #expect(await transport.demo.kept() == before)
+    }
+
+    @Test func bulkUnreadKeepsTheOriginalSubjectsOfEveryRow() async throws {
+        let (box, server) = try await mailbox { s, me in
+            await s.put("un", "t-un", from: "amy@exemple.example", to: me, days: 1, ["INBOX"])
+            await s.put("deux", "t-deux", from: zoe, to: me, days: 2, ["INBOX"])
+        }
+        defer { box.stop() }
+        let keys: Set = ["p:amy@exemple.example", Z]
+        box.selection = keys
+        await server.put("arrivé", "t-tard", from: zoe, to: box.me.email, days: 0, ["INBOX"])
+        await box.sync()
+        let before = await server.kept()
+        #expect(box.shown.first { $0.key == Z }?.threads.count == 2)
+        box.toggleRead(box.selected)
+        await box.settle()
+        #expect(await touched(before, server) == ["un", "deux"])
+        #expect(box.selection == keys)
+        box.toggleRead(box.selected)
+        await box.settle()
+        #expect(await server.kept() == before)
+        box.undoLast()
+        await box.settle()
+        #expect(await touched(before, server) == ["un", "deux"])
+        box.undoLast()
+        await box.settle()
+        #expect(await server.kept() == before)
     }
 
     /// La mémoire connaît quatre sujets. En revenant par une vue, un seul peut être rangé.

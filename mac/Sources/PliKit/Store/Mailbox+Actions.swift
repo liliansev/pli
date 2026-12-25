@@ -82,7 +82,10 @@ extension Mailbox {
         let threads = threads.filter(\.inInbox)
         let inbox = carrying(threads, "INBOX")
         guard !inbox.isEmpty else { return }
-        change(threads: threads, remove: ["INBOX"])
+        // À partir de cinq sujets, un lot de mille messages coûte au plus autant que
+        // les modifications séparées. La même liste d'identifiants sert à annuler.
+        if threads.count >= 5 { change(messages: inbox, remove: ["INBOX"]) }
+        else { change(threads: threads, remove: ["INBOX"]) }
         show(words(threads, "Archivé", "# sujets archivés")) { [weak self] in self?.change(messages: inbox, add: ["INBOX"]) }
     }
     public func unarchive(_ threads: [ThreadSummary]) {
@@ -134,15 +137,36 @@ extension Mailbox {
     }
 
     public func markRead(_ threads: [ThreadSummary]) {
-        let ids = carrying(threads, "UNREAD")
-        if !ids.isEmpty { change(messages: ids, remove: ["UNREAD"]) }
+        let ids = threads.flatMap(\.messages).filter { isShown($0, in: "ALL") && $0.has("UNREAD") }.map(\.id)
+        guard !ids.isEmpty else { return }
+        change(messages: ids, remove: ["UNREAD"])
+        show(ids.count == 1 ? "Marqué comme lu" : "\(ids.count) messages marqués comme lus") { [weak self] in
+            self?.change(messages: ids, add: ["UNREAD"])
+        }
     }
-    /// Le dernier message reçu redevient non lu. La discussion se referme, sinon elle serait relue aussitôt.
-    public func markUnread(_ conversation: Conversation) {
-        let last = scope(conversation).flatMap(\.messages).filter { !mine.contains($0.from.email) && !$0.has("DRAFT") }.max { $0.date < $1.date }
-        guard let last else { return }
-        if selection.contains(conversation.key) { close() }
-        change(messages: [last.id], add: ["UNREAD"])
+    public func markUnread(_ conversation: Conversation) { markUnread([conversation]) }
+
+    /// Résoudre toute la sélection avant d'y toucher. Fermer la première ligne trop tôt
+    /// ferait perdre aux suivantes la liste des sujets visibles au moment du choix.
+    public func markUnread(_ list: [Conversation]) {
+        let ids = list.compactMap { row -> String? in
+            let last = scope(row).flatMap(\.messages).filter { !mine.contains($0.from.email) && isShown($0, in: "ALL") }.max { $0.date < $1.date }
+            guard let last, !last.has("UNREAD") else { return nil }
+            return last.id
+        }
+        guard !ids.isEmpty else { return }
+        // Seule une discussion ouverte se relirait aussitôt. Un groupe peut rester sélectionné.
+        if let openKey, list.contains(where: { $0.key == openKey }) { close() }
+        change(messages: ids, add: ["UNREAD"])
+        show(ids.count == 1 ? "Marqué comme non lu" : "\(ids.count) messages marqués comme non lus") { [weak self] in
+            self?.change(messages: ids, remove: ["UNREAD"])
+        }
+    }
+
+    public func toggleRead(_ list: [Conversation]) {
+        let threads = list.flatMap(scope)
+        if threads.contains(where: \.isUnread) { markRead(threads) }
+        else { markUnread(list) }
     }
     public func markUnread(message id: String) {
         close()
@@ -207,12 +231,16 @@ extension Mailbox {
     public func dismiss(_ list: [Conversation], _ how: Dismissal) {
         let keys = Set(list.map(\.key))
         let threads = list.flatMap { scope($0) }
-        guard !threads.isEmpty else { return }
+        guard !threads.isEmpty, how != .archive || threads.contains(where: \.inInbox) else { return }
         if !selection.isDisjoint(with: keys) {
-            let last = shown.lastIndex { keys.contains($0.key) } ?? -1
-            let next: Conversation? = last < 0 ? nil : shown[(last + 1)...].first ?? shown[..<last].last { !keys.contains($0.key) }
-            // Dans une recherche ou les favoris, ce qu'on range reste souvent visible : on avance quand même.
-            selection = next.map { [$0.key] } ?? []
+            if keys.count > 1 {
+                // Ne pas ouvrir (et donc marquer lue) une discussion hors de la sélection.
+                close()
+            } else {
+                let last = shown.lastIndex { keys.contains($0.key) } ?? -1
+                let next: Conversation? = last < 0 ? nil : shown[(last + 1)...].first ?? shown[..<last].last { !keys.contains($0.key) }
+                selection = next.map { [$0.key] } ?? []
+            }
         }
         switch how {
         case .archive: archive(threads)
@@ -223,6 +251,7 @@ extension Mailbox {
 
     /// Les discussions sélectionnées dans la liste, ou celle qui est ouverte.
     public var selected: [Conversation] {
+        guard !selection.isEmpty else { return [] }
         let list = shown.filter { selection.contains($0.key) }
         return list.isEmpty ? current.map { [$0] } ?? [] : list
     }

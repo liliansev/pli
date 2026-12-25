@@ -181,7 +181,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         return [
             !sorts ? [] : [
                 threads.contains(where: \.inInbox) ? Entry("Archiver", "archivebox") { box.dismiss(list, .archive) } : Entry("Remettre dans la boîte de réception", "tray.and.arrow.down") { box.unarchive(threads) },
-                unread ? Entry("Marquer comme lu", "envelope.open") { box.markRead(threads) } : Entry("Marquer comme non lu", "envelope.badge") { list.forEach(box.markUnread) },
+                unread ? Entry("Marquer comme lu", "envelope.open") { box.markRead(threads) } : Entry("Marquer comme non lu", "envelope.badge") { box.markUnread(list) },
                 Entry("Libellés…", "tag") { [weak self] in self?.label(list) },
             ],
             list.count == 1 && box.preferences.splitsInbox && !first.people.isEmpty ? [box.shelf(of: first).other].map { side in Entry("Ranger dans \(side.title)", side == .news ? "bell" : "bubble.left.and.bubble.right") { box.sort(first, side) } }
