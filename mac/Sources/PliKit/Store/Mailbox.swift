@@ -4,7 +4,7 @@ import Observation
 /// Ce qu'on dit à la personne quand Gmail refuse.
 public func explain(_ error: any Error) -> String {
     guard let error = error as? GmailError else { return (error as? LocalizedError)?.errorDescription ?? "Une erreur inattendue est survenue." }
-    if error == .offline || error == .signedOut { return error.message }
+    if error.status == 0 || error == .signedOut { return error.message }
     return switch error.status {
     case 400 where error.message.localizedCaseInsensitiveContains("already exists"): "Cette règle existe déjà dans Gmail."
     case 400: error.message.contains("destinataire") ? error.message : "Gmail a refusé cette demande."
@@ -32,7 +32,17 @@ struct Listing {
     /// Une liste filtrée avance dans plusieurs listes à la fois.
     var hunt: Hunt?
     var moreFailed = false
-    @MainActor var isOpen: Bool { hunt.map { !$0.isOver } ?? (next != nil) }
+    /// Ce que ce Mac a trouvé tout seul, avant Gmail ou à sa place.
+    var here: [String] = []
+    /// Les suivants sur ce Mac sont plus anciens que cette date. `nil` : il n'y a plus rien à y chercher.
+    var hereNext: Date?
+    var askedHere = false
+    var isHereOver = false
+    /// On a fait défiler la suite trouvée ici : elle reste, même une fois que Gmail a répondu.
+    var wentOnHere = false
+    /// Trouvés ici, mais modifiés pendant que Pli était fermé.
+    var doubtful: Set<String> = []
+    @MainActor var isOpen: Bool { hereNext != nil || (hunt.map { !$0.isOver } ?? (next != nil)) }
     var readAt = Date.distantPast
     var request = 0
 }
@@ -108,6 +118,12 @@ public struct Notice: Identifiable, Sendable {
     public internal(set) var notice: Notice?
     /// Gmail demande une pause : mieux vaut le dire que laisser croire à un blocage.
     public internal(set) var isSlowed = false
+    /// Gmail ne répond plus : on continue avec ce que ce Mac connaît.
+    public internal(set) var isOffline = false
+    /// Échanges rangés ici, que Gmail ne connaît pas encore sous leur nouvel état.
+    public internal(set) var waitingCount = 0
+    /// La recherche en cours utilise un mot que seul Gmail comprend.
+    public private(set) var needsGmail = false
     public internal(set) var undoTitle: String?
     public var composers: [UUID: ComposeModel] = [:]
     var replies: [String: Reply] = [:]
@@ -139,6 +155,8 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var summaries: [String: ThreadSummary] = [:]
     public internal(set) var bodies: [String: Message] = [:]
     private var hits: Set<String> = []
+    /// Trouvés par Gmail dans des messages que ce Mac connaît sans y voir ces mots : souvent une réponse qui recopie le bon message.
+    private var echoes: Set<String> = []
     /// Les sujets que montrait chaque ligne choisie, au moment où on l'a choisie. Une action ne touche qu'eux,
     /// et la ligne reste sous les yeux même si on la lit ou si on y répond.
     private var frozen: [String: [String]] = [:]
@@ -173,8 +191,18 @@ public struct Notice: Identifiable, Sendable {
     /// Compte les écritures : une lecture commencée avant l'une d'elles ne doit pas défaire ce qu'on vient de faire.
     @ObservationIgnored var epoch = 0
     @ObservationIgnored var touched: [String: Int] = [:]
-    @ObservationIgnored var writing: [String: Int] = [:]
+    /// Les rangements que Gmail n'a pas confirmés, dans l'ordre.
+    @ObservationIgnored var deeds: [Deed] = []
+    /// Les libellés que Gmail connaît, pour les seuls messages que ces rangements touchent.
+    @ObservationIgnored var truth: [String: [String]] = [:]
+    @ObservationIgnored var lastDeed = 0
+    /// Pannes de Gmail d'affilée sur le même rangement.
+    @ObservationIgnored var stumbles = 0
+    /// Google a confirmé à qui est cette boîte. Avant, on ne fait que regarder.
+    @ObservationIgnored public private(set) var isConfirmed = false
     @ObservationIgnored var lastWrite: Task<Void, Never>?
+    /// L'écriture sur le disque du dernier rangement.
+    @ObservationIgnored var saving: Task<Void, Never>?
     @ObservationIgnored var undoSteps: [UndoStep] = []
     @ObservationIgnored var noticeTask: Task<Void, Never>?
     @ObservationIgnored var sendTasks: [UUID: Task<Void, Never>] = [:]
@@ -191,11 +219,14 @@ public struct Notice: Identifiable, Sendable {
 
     init(me: Me, api: GmailAPI, library: Library, preferences: Preferences, opened: OpenedFiles = .standard) {
         self.opened = opened
+        let link = Link()
+        let api = api.watched(link)
         (self.me, self.api, self.library, self.preferences) = (me, api, library, preferences)
         mine = Set(me.aliases)
         loader = Loader(api: api, library: library, mine: mine)
         downloads = Downloads(loader)
         historyId = me.historyId
+        link.listen { [weak self] online in self?.linkChanged(online) }
     }
 
     /* --- Démarrer --- */
@@ -203,9 +234,11 @@ public struct Notice: Identifiable, Sendable {
     /// Affiche tout de suite ce que ce Mac connaît déjà, sans rien demander à Gmail.
     func restore() async {
         labels = LabelColors.spread(await library.state([MailLabel].self, "labels") ?? [])
+        await recallWaiting()
+        Task(priority: .utility) { [library] in await library.fillIndex() }
         guard let saved = await library.state(SavedList.self, "list:\(view)"), !saved.ids.isEmpty else { return }
         let known = await library.take(ThreadSummary.self, from: .summaries, saved.ids)
-        summaries.merge(known) { now, _ in now }
+        meet(known.values)
         lists[ListKey(view: view)] = Listing(ids: saved.ids.filter { known[$0] != nil }, next: nil, status: .ready, readAt: .distantPast)
         rebuild()
     }
@@ -214,6 +247,8 @@ public struct Notice: Identifiable, Sendable {
     /// Relit la boîte. `me` est relu d'abord : rien ne peut arriver entre le repère de synchro et les listes.
     func start(_ fresh: Me? = nil) async {
         if let fresh { (me, historyId, syncedSince, completeSince) = (fresh, fresh.historyId, Date(), [:]) }
+        isConfirmed = true
+        resume()
         async let list: Void = load(listKey, replace: true)
         async let names: Void = loadLabels()
         async let past: Void = catchUp()
@@ -442,27 +477,107 @@ public struct Notice: Identifiable, Sendable {
         if text.isEmpty {
             guard isSearching else { return }
             lists = lists.filter { $0.key.search.isEmpty }
-            (search, hits, selection, criteria) = ("", [], [], underlyingView?.criteria ?? Criteria())
+            (search, hits, echoes, selection, criteria, needsGmail) = ("", [], [], [], underlyingView?.criteria ?? Criteria(), false)
             rebuild()
             return refreshIfOld()
         }
         guard text != search else { return }
         searchTask = Task {
-            try? await Task.sleep(for: .milliseconds(350))
+            // Ce Mac répond pendant la frappe, Gmail quand elle se pose.
+            try? await Task.sleep(for: .milliseconds(30))
             guard !Task.isCancelled else { return }
-            lists = lists.filter { $0.key.search.isEmpty }
             // La recherche fouille toute la boîte : elle ne garde pas le filtre du dossier d'où elle part.
-            if !isSearching { criteria = Criteria() }
-            (search, hits, selection) = (text, [], [])
-            rebuild()
-            async let list: Void = load(listKey)
-            async let found = try? api.matches(text)
-            let ids = await found ?? []
-            await list
-            guard search == text else { return }
-            hits = Set(ids)
-            rebuild()
+            let kept = isSearching ? criteria : Criteria()
+            let near = await near(ListKey(view: "ALL", search: text, criteria: kept.tidy))
+            guard !Task.isCancelled, !isClosed else { return }
+            if let near { begin(text, kept, near) }
+            try? await Task.sleep(for: .milliseconds(320))
+            guard !Task.isCancelled, !isClosed else { return }
+            if near == nil { begin(text, kept, nil) }
+            await askGmail(text)
         }
+    }
+
+    /// Remplace la recherche précédente d'un coup : les lignes ne disparaissent pas entre deux lettres.
+    private func begin(_ text: String, _ kept: Criteria, _ near: Near?) {
+        lists = lists.filter { $0.key.search.isEmpty }
+        (search, criteria, hits, echoes, selection, needsGmail) = (text, kept, Set(near?.hits ?? []), [], [], near == nil)
+        lists[listKey] = Listing(ids: near?.threads ?? [], here: near?.threads ?? [], hereNext: near?.next, askedHere: true, isHereOver: near?.next == nil, doubtful: near?.doubtful ?? [])
+        rebuild()
+    }
+
+    private func askGmail(_ text: String) async {
+        async let list: Void = load(listKey)
+        async let found = try? api.matches(text)
+        let ids = await found ?? []
+        let read = await library.readInFull(ids)
+        await list
+        guard search == text else { return }
+        echoes = Set(ids).intersection(read)
+        hits.formUnion(Set(ids).subtracting(read))
+        rebuild()
+    }
+
+    /* --- Ce que ce Mac sait répondre --- */
+
+    struct Near: Sendable {
+        var threads: [String] = []
+        var hits: [String] = []
+        var next: Date?
+        var doubtful: Set<String> = []
+    }
+    /// Une page de résultats sur ce Mac : assez pour remplir l'écran et faire défiler.
+    private static let hereAtOnce = 120
+
+    /// `nil` quand la liste demande quelque chose que seul Gmail sait.
+    private func near(_ key: ListKey, older: Date? = nil) async -> Near? {
+        guard let asked = key.criteria.asks(in: key.view, search: key.search, mine: mine, labels: labels) else { return nil }
+        let most = key.search.isEmpty && key.criteria.isEmpty ? 40 : Self.hereAtOnce
+        guard let found = await library.search(asked.all, none: asked.none, older: older, most: most) else { return nil }
+        let threads = found.map(\.thread).unique
+        meet(await library.take(ThreadSummary.self, from: .summaries, threads.filter { summaries[$0] == nil }).values)
+        return Near(threads: threads.filter { summaries[$0] != nil }, hits: key.search.isEmpty ? [] : found.map(\.id),
+                    next: found.count == most ? found.last?.date : nil, doubtful: Set(found.filter { !$0.isTrusted }.map(\.thread)))
+    }
+
+    /// Une liste encore vide montre d'abord ce que ce Mac connaît.
+    func prefill(_ key: ListKey) async {
+        guard lists[key]?.askedHere != true, lists[key]?.ids.isEmpty != false else { return }
+        lists[key, default: Listing()].askedHere = true
+        let near = await near(key)
+        guard !isClosed, var listing = lists[key], listing.ids.isEmpty else { return }
+        (listing.ids, listing.here, listing.hereNext, listing.isHereOver) = (near?.threads ?? [], near?.threads ?? [], near?.next, near?.next == nil)
+        lists[key] = listing
+        if !listing.ids.isEmpty { rebuild() }
+    }
+    /// La suite de la liste, prise sur ce Mac.
+    private func loadHere(_ key: ListKey, older: Date) async {
+        lists[key]?.loadingMore = true
+        let near = await near(key, older: older)
+        guard var now = lists[key] else { return }
+        let threads = near?.threads ?? []
+        (now.ids, now.here, now.hereNext, now.isHereOver, now.loadingMore) = ((now.ids + threads).unique, (now.here + threads).unique, near?.next, near?.next == nil, false)
+        now.wentOnHere = true
+        now.doubtful.formUnion(near?.doubtful ?? [])
+        now.steps += 1
+        lists[key] = now
+        if key == listKey { hits.formUnion(near?.hits ?? []) }
+        rebuild()
+    }
+    /// Ces fils ont changé pendant que Pli était fermé, et Gmail ne les a pas cités : existent-ils encore ?
+    func verify(_ ids: [String]) async {
+        let started = epoch
+        guard !ids.isEmpty, let read = try? await loader.summaries(Array(ids.prefix(20)), .background) else { return }
+        receive(read, since: started)
+        let gone = ids.prefix(20).filter { id in !read.contains { $0.id == id } }
+        if !gone.isEmpty { forget(gone); await library.remove(threads: gone) }
+        rebuild()
+    }
+
+    /// Le réseau est revenu : les listes que Gmail n'a pas pu lire se relisent.
+    func reloadFailed() {
+        if isSearching { let text = search; searchTask = Task { await askGmail(text) } } else { refreshIfOld() }
+        if conversationError != nil || hasFailedBodies { retryConversation() }
     }
 
     private func selectionChanged(from old: Set<String>) {
@@ -513,8 +628,7 @@ public struct Notice: Identifiable, Sendable {
         recallTask = Task {
             let found = await library.recall(asksPast ? key : nil, with: live, depth: Self.pageOfThreads, except: have)
             guard !Task.isCancelled, !isClosed, openKey == key else { return }
-            // Ce qui est déjà en mémoire est au moins aussi frais que la copie.
-            for thread in found.past where summaries[thread.id] == nil { summaries[thread.id] = thread }
+            meet(found.past)
             if !found.past.isEmpty { histories[key, default: Listing()].ids = ((histories[key]?.ids ?? []) + found.past.map(\.id)).unique }
             remember(found.bodies)
             recalling = false
@@ -563,13 +677,15 @@ public struct Notice: Identifiable, Sendable {
 
     /* --- Lire les listes --- */
 
-    private func note(_ error: any Error) -> String? {
+    func note(_ error: any Error) -> String? {
         if error is CancellationError { return nil }
         if (error as? GmailError)?.status == 401 { onSignedOut?() }
         return explain(error)
     }
 
-    private func load(_ key: ListKey, more: Bool = false, replace: Bool = false, _ priority: Pace.Priority = .reading) async {
+    private func load(_ key: ListKey, more: Bool = false, replace: Bool = false, _ priority: Pace.Priority = .reading, round: Int = 0) async {
+        if more, let older = lists[key]?.hereNext { return lists[key]?.loadingMore == true ? () : await loadHere(key, older: older) }
+        if !more { await prefill(key) }
         if !key.criteria.isEmpty { return await hunt(key, more: more, priority) }
         var listing = lists[key] ?? Listing()
         if more, listing.next == nil || listing.loadingMore { return }
@@ -583,19 +699,34 @@ public struct Notice: Identifiable, Sendable {
         if !key.search.isEmpty { query.q = [key.search, query.q].compactMap { $0 }.joined(separator: " ") }
         let started = epoch
         do {
-            let page = try await loader.page(label: query.label, q: query.q, page: more ? listing.next : nil, max: 25, priority)
+            let page = try await api.threads(label: query.label, q: query.q, page: more ? listing.next : nil, max: 25, priority: priority)
+            // Dans une recherche, ce que ce Mac a déjà trouvé et tient à jour n'est pas relu.
+            let isSearch = !key.search.isEmpty
+            let sure = isSearch ? Set(listing.here).subtracting(listing.doubtful) : []
+            let read = try await loader.read(page.threads.filter { !sure.contains($0.id) }, priority)
             guard var now = lists[key], now.request == request else { return }
-            receive(page.threads, since: started)
-            let ids = page.threads.map(\.id)
+            receive(read, since: started)
+            let found = Set(read.map(\.id)).union(sure)
+            let ids = page.threads.map(\.id).filter(found.contains)
+            let isBarren = more && Set(ids).isSubset(of: now.ids)
             // Relire la première page ne referme pas les suivantes : la synchro les a gardées à jour.
             let keepsRest = !more && !replace && now.pages > 1
             now.next = keepsRest ? now.next : page.next
             now.pages = more ? now.pages + 1 : max(1, keepsRest ? now.pages : 1)
-            now.ids = more ? (now.ids + ids).unique : keepsRest ? (ids + now.ids).unique : ids
+            // Dans un dossier, Gmail a le dernier mot : ce Mac n'a servi qu'à patienter, sauf si on a déjà fait défiler ce qu'il connaît.
+            if !isSearch, !now.wentOnHere { now.here = [] }
+            let here = isSearch ? now.here : now.here.filter { !now.doubtful.contains($0) }
+            now.ids = more ? (now.ids + ids).unique : keepsRest ? (ids + now.ids).unique : (ids + here).unique
+            if !isSearch { (now.hereNext, now.isHereOver) = (nil, false) }
+            let doubts = more ? [] : now.doubtful.subtracting(ids).sorted()
+            if !more { now.doubtful = [] }
             (now.status, now.loadingMore, now.readAt) = (.ready, false, Date())
             now.steps += 1
             lists[key] = now
-            if key.search.isEmpty, !more { await library.setState(SavedList(ids: ids), "list:\(key.view)") }
+            if !isSearch, !more { await library.setState(SavedList(ids: ids), "list:\(key.view)") }
+            if isSearch, !doubts.isEmpty { Task { await verify(doubts) } }
+            // Cette page n'a rien appris à une liste déjà lue ici : on va directement à la suivante.
+            if isBarren, now.next != nil, round < 4 { return await load(key, more: true, priority, round: round + 1) }
         } catch { failed(key, request, more, error) }
         rebuild()
     }
@@ -603,8 +734,11 @@ public struct Notice: Identifiable, Sendable {
         guard var now = lists[key], now.request == request else { return }
         now.loadingMore = false
         if let text = note(error) {
+            // Gmail ne répond pas : ce Mac prend la suite.
+            if now.hereNext == nil, !now.isHereOver { now.hereNext = .distantFuture }
+            if now.hereNext != nil { now.steps += 1 }
             // La suite ne se redemande pas en boucle : c'est à la personne de réessayer.
-            if more { now.moreFailed = true } else { now.status = now.ids.isEmpty ? .failed(text) : .ready }
+            if more { now.moreFailed = now.hereNext == nil } else { now.status = now.ids.isEmpty && now.hereNext == nil ? .failed(text) : .ready }
         }
         lists[key] = now
     }
@@ -683,7 +817,7 @@ public struct Notice: Identifiable, Sendable {
     func loadLabels() async {
         do {
             let fresh = try await api.labels()
-            guard writing.isEmpty else { return }
+            guard deeds.isEmpty else { return }
             labels = LabelColors.spread(fresh)
             await library.setState(fresh, "labels")
             // Un libellé supprimé ailleurs ramène aux discussions.
@@ -705,12 +839,16 @@ public struct Notice: Identifiable, Sendable {
     /// Pose des résumés frais, sans défaire une action en cours.
     func receive(_ threads: [ThreadSummary], since started: Int) {
         for var thread in threads {
-            if let local = summaries[thread.id], (touched[thread.id] ?? 0) > started || (writing[thread.id] ?? 0) > 0 {
+            if let local = summaries[thread.id], (touched[thread.id] ?? 0) > started {
                 let mineNow = Dictionary(local.messages.map { ($0.id, $0.labelIds) }, uniquingKeysWith: { a, _ in a })
                 for i in thread.messages.indices { if let known = mineNow[thread.messages[i].id] { thread.messages[i].labelIds = known } }
-            }
-            summaries[thread.id] = thread
+                summaries[thread.id] = thread
+            } else { summaries[thread.id] = dressed(thread) }
         }
+    }
+    /// Des résumés relus sur ce Mac. Ce qui est déjà en mémoire est au moins aussi frais.
+    private func meet(_ threads: some Sequence<ThreadSummary>) {
+        for thread in threads where summaries[thread.id] == nil { summaries[thread.id] = dressed(thread) }
     }
 
     /// Range des fils nouveaux ou modifiés dans toutes les listes où ils ont leur place.
@@ -802,8 +940,12 @@ public struct Notice: Identifiable, Sendable {
                 mine: mine, grouping: preferences.grouping, view: key.view)
         }
         var groups = arrange(key, keeping: Set(frozen.values.joined()))
-        if !hits.isEmpty {
-            for i in groups.indices { groups[i].hit = groups[i].threads.flatMap(\.messages).filter { hits.contains($0.id) }.max { $0.date < $1.date } }
+        if !hits.isEmpty || !echoes.isEmpty {
+            for i in groups.indices {
+                let messages = groups[i].threads.flatMap(\.messages)
+                func latest(_ ids: Set<String>) -> MessageMeta? { messages.filter { ids.contains($0.id) }.max { $0.date < $1.date } }
+                groups[i].hit = latest(hits) ?? latest(echoes)
+            }
         }
         let visible = groups.compactMap { inCurrentShelf($0) }.filter { fits($0, key.criteria, held: frozen[$0.key] != nil) }
         freeze(visible)
@@ -825,6 +967,7 @@ public struct Notice: Identifiable, Sendable {
         if status != listing.status { status = listing.status }
         if hasMore != listing.isOpen { hasMore = listing.isOpen }
         if moreFailed != listing.moreFailed { moreFailed = listing.moreFailed }
+        countWaiting()
         rebuildConversation(groups)
     }
 
@@ -982,9 +1125,15 @@ public struct Notice: Identifiable, Sendable {
 
     /// Demande à Gmail ce qui a changé. À appeler régulièrement tant que l'app est ouverte.
     public func sync() async {
-        guard !syncing, writing.isEmpty else { return }
+        guard !syncing, isConfirmed else { return }
         syncing = true
         defer { syncing = false }
+        if !deeds.isEmpty {
+            // Ce qui attend part d'abord. Si Gmail ne répond toujours pas, inutile de lui demander autre chose.
+            push()
+            await settle()
+            guard deeds.isEmpty else { return }
+        }
         let started = epoch
         do {
             let result = try await api.sync(since: historyId)
@@ -1006,7 +1155,7 @@ public struct Notice: Identifiable, Sendable {
             let before = summaries
             receive(threads, since: started)
             let removed = Set(result.changed).subtracting(threads.map(\.id))
-            if !removed.isEmpty { forget(Array(removed)) }
+            if !removed.isEmpty { forget(Array(removed)); await library.remove(threads: Array(removed)) }
             place(threads)
             // Mes propres actions reviennent par ici : inutile de recompter si rien n'a bougé pour moi.
             if !removed.isEmpty || threads.contains(where: { before[$0.id]?.messages != summaries[$0.id]?.messages }) { scheduleLabels() }

@@ -1,54 +1,9 @@
 import Foundation
 
-/// Actions sur la boîte. L'écran change tout de suite, Gmail suit, et une erreur remet tout en place.
+/// Actions sur la boîte. L'écran change tout de suite, Gmail suit quand il peut (`Deeds.swift`), et un refus remet tout en place.
 extension Mailbox {
-    private func write(messages ids: Set<String>, patch: ([String]) -> [String], _ work: @escaping @Sendable () async throws -> Void) {
-        var before: [String: [String]] = [:]
-        var threads: Set<String> = []
-        for (id, thread) in summaries {
-            guard thread.messages.contains(where: { ids.contains($0.id) }) else { continue }
-            var next = thread
-            for i in next.messages.indices where ids.contains(next.messages[i].id) {
-                before[next.messages[i].id] = next.messages[i].labelIds
-                next.messages[i].labelIds = patch(next.messages[i].labelIds).unique
-            }
-            adjustCounts(from: thread, to: next)
-            summaries[id] = next
-            threads.insert(id)
-        }
-        epoch += 1
-        for id in threads { writing[id, default: 0] += 1; touched[id] = epoch }
-        rebuild()
-
-        let previous = lastWrite
-        lastWrite = Task {
-            // Dans l'ordre : annuler une action ne doit jamais dépasser l'action elle-même.
-            await previous?.value
-            var failure: (any Error)?
-            do { try await work() } catch { failure = error }
-            epoch += 1
-            for id in threads {
-                touched[id] = epoch
-                writing[id] = (writing[id] ?? 1) - 1
-                if writing[id] == 0 { writing[id] = nil }
-            }
-            if let failure {
-                for id in threads {
-                    guard let thread = summaries[id] else { continue }
-                    var next = thread
-                    for i in next.messages.indices { if let old = before[next.messages[i].id] { next.messages[i].labelIds = old } }
-                    adjustCounts(from: thread, to: next)
-                    summaries[id] = next
-                }
-                rebuild()
-                showError(failure)
-            } else { await library.keep(threads.compactMap { summaries[$0] }, mine: mine) }
-            scheduleLabels()
-        }
-    }
-
     /// Les compteurs suivent l'action sans attendre Gmail.
-    private func adjustCounts(from old: ThreadSummary, to new: ThreadSummary) {
+    func adjustCounts(from old: ThreadSummary, to new: ThreadSummary) {
         func unread(_ thread: ThreadSummary) -> Set<String> {
             Set(thread.messages.filter { $0.has("UNREAD") }.flatMap(\.labelIds))
         }
@@ -61,11 +16,8 @@ extension Mailbox {
     }
 
     public func change(threads: [ThreadSummary] = [], messages: [String] = [], add: [String] = [], remove: [String] = []) {
-        let threadIds = threads.map(\.id)
-        let ids = Set(messages).union(threadIds.flatMap { summaries[$0]?.messages.map(\.id) ?? [] })
-        write(messages: ids, patch: { ($0 + add).filter { !remove.contains($0) } }) { [api] in
-            try await api.modify(threads: threadIds, messages: messages, add: add, remove: remove)
-        }
+        let ids = messages + threads.flatMap { summaries[$0.id]?.messages.map(\.id) ?? [] }
+        perform(Deed(messages: ids, threads: messages.isEmpty ? threads.map(\.id) : [], add: add, remove: remove))
     }
 
     private func carrying(_ threads: [ThreadSummary], _ label: String) -> [String] {
@@ -99,9 +51,7 @@ extension Mailbox {
     private func move(_ threads: [ThreadSummary], _ messages: [String], _ move: GmailAPI.Move) {
         guard !messages.isEmpty else { return }
         let whole = Set(messages) == Set(threads.flatMap(\.messages).map(\.id))
-        let ids = whole ? threads.map(\.id) : messages
-        write(messages: Set(messages),
-              patch: { move == .trash ? $0.filter { $0 != "INBOX" } + ["TRASH"] : $0.filter { $0 != "TRASH" } }) { [api] in try await api.move(move, ids, messages: !whole) }
+        perform(Deed(messages: messages, threads: whole ? threads.map(\.id) : [], move))
     }
     public func trash(_ threads: [ThreadSummary]) {
         // Ce qui y était déjà y restera si on annule.
@@ -175,11 +125,14 @@ extension Mailbox {
     public func star(_ id: String, _ on: Bool) { change(messages: [id], add: on ? ["STARRED"] : [], remove: on ? [] : ["STARRED"]) }
 
     public func trashMessage(_ id: String, restore: Bool = false) {
-        func run(_ move: GmailAPI.Move) {
-            write(messages: [id], patch: { move == .trash ? $0 + ["TRASH"] : $0.filter { $0 != "TRASH" } }) { [api] in try await api.move(move, [id], messages: true) }
+        let inInbox = summaries.values.contains { $0.messages.contains { $0.id == id && $0.has("INBOX") } }
+        perform(Deed(messages: [id], restore ? .untrash : .trash))
+        guard !restore else { return }
+        show("Message mis à la corbeille") { [weak self] in
+            self?.perform(Deed(messages: [id], .untrash))
+            // Gmail le retire aussi de la boîte de réception.
+            if inInbox { self?.change(messages: [id], add: ["INBOX"]) }
         }
-        run(restore ? .untrash : .trash)
-        if !restore { show("Message mis à la corbeille") { run(.untrash) } }
     }
 
     /// Sans retour possible : toujours précédé d'une confirmation.
@@ -188,6 +141,8 @@ extension Mailbox {
         guard isElsewhere else { return }
         let ids = carrying(threads, view)
         guard !ids.isEmpty else { return }
+        // Rien ne permettrait de revenir en arrière : cela ne se garde pas pour plus tard.
+        guard !isOffline else { return show("Supprimer définitivement demande une connexion.", isError: true) }
         close()
         drop(Set(ids))
         let previous = lastWrite
@@ -195,8 +150,12 @@ extension Mailbox {
             await previous?.value
             do {
                 try await api.destroy(ids)
+                await library.remove(messages: Set(ids), mine: mine)
                 show(words(threads, "Supprimé définitivement", "# sujets supprimés définitivement"))
             } catch {
+                // Rien n'est parti : ces messages existent toujours.
+                for thread in threads { summaries[thread.id] = thread }
+                place(threads)
                 showError(error)
                 await refresh()
             }
@@ -208,6 +167,7 @@ extension Mailbox {
     public func emptyFolder() async {
         let folder = view
         guard isElsewhere else { return }
+        guard !isOffline else { return show("Supprimer définitivement demande une connexion.", isError: true) }
         close()
         show("Suppression en cours…", seconds: 120)
         do {
@@ -216,6 +176,7 @@ extension Mailbox {
                 let ids = try await api.contents(folder)
                 if ids.isEmpty { break }
                 try await api.destroy(ids)
+                await library.remove(messages: Set(ids), mine: mine)
                 drop(Set(ids))
             }
             show("Dossier vidé")

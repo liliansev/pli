@@ -60,6 +60,7 @@ import PliKit
             frame.size = CGSize(width: numbers[0], height: numbers[1])
             window.setFrame(frame, display: true)
             return "\(window.frame.size)"
+        case "reseau": CutTransport.isCut = rest == "coupe"; return CutTransport.isCut ? "coupé" : "rétabli"
         case "apparence": UserDefaults.standard.set(rest, forKey: "appearance"); return "ok"
         case "reglage":
             let pair = rest.split(separator: " ", maxSplits: 1).map(String.init)
@@ -131,6 +132,7 @@ import PliKit
         lines.append("infos \(app?.showsInfo ?? false), active \(NSApp.isActive), pastille \(NSApp.dockTile.badgeLabel ?? "aucune"), focus \(window?.firstResponder.map { String(reflecting: type(of: $0)).replacingOccurrences(of: "Pli.", with: "") } ?? "aucun")")
         if let box = app?.box {
             lines.append("vue \(box.view), ouverte \(box.openKey ?? "aucune"), sélection \(box.selection.count), \(box.conversations.count) discussions, envois \(box.outbox.count), composeurs \(box.composers.count), avis \(box.notice.map { String(describing: $0) } ?? "aucun")")
+            lines.append("hors ligne \(box.isOffline), confirmée \(box.isConfirmed), en attente \(box.waitingCount), recherche « \(box.search) », \(box.shown.count) lignes, état \(box.status)")
         } else { lines.append("séance \(String(describing: app?.session.phase))") }
         return lines.joined(separator: "\n")
     }

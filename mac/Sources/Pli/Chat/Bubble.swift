@@ -260,6 +260,9 @@ struct PendingBubble: View {
                     Text(message).foregroundStyle(Theme.destructive)
                     Button("Réessayer") { box.sendNow(pending.id) }.font(.pli(12.5, 700))
                     Button("Modifier", action: recall)
+                case .offline:
+                    Text("Partira au retour du réseau").foregroundStyle(Theme.muted)
+                    Button("Modifier", action: recall).font(.pli(12.5, 700))
                 case .waiting:
                     Button("Annuler l'envoi", systemImage: "arrow.uturn.backward", action: recall).font(.pli(12.5, 700))
                     Button("Envoyer maintenant") { box.sendNow(pending.id) }.foregroundStyle(Theme.muted)

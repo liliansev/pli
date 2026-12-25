@@ -147,6 +147,30 @@ extension Criteria {
         }
     }
 
+    /// La même demande pour ce Mac. `nil` quand elle dépend de quelque chose que seul Gmail sait :
+    /// qui a écrit en dernier demande d'avoir tout lu.
+    func asks(in folder: String, search: String, mine: Set<String>, labels names: [MailLabel]) -> (all: [Query], none: [Query])? {
+        let c = tidy
+        guard c.turn == nil, let place = Query(folder: folder) else { return nil }
+        var all: [Query] = [], none: [Query] = []
+        let who = c.people.isEmpty ? nil : "{" + c.people.flatMap { ["from:\($0)", "to:\($0)"] }.joined(separator: " ") + "}"
+        for q in [search.isEmpty ? nil : search, who, c.text].compactMap({ $0 }) {
+            guard let query = Query(q, mine: mine, labels: names), !query.isTooShort else { return nil }
+            all.append(query)
+        }
+        if !c.refused.isEmpty {
+            guard let query = Query("{" + c.refused.joined(separator: " ") + "}", mine: mine, labels: names) else { return nil }
+            none.append(query)
+        }
+        if c.files { all.append(.files) }
+        if c.unread { all.append(.label("UNREAD")) }
+        if c.starred { all.append(.label("STARRED")) }
+        if !c.labels.isEmpty { all.append(.any(c.labels.sorted().map { .label($0) })) }
+        if let period = c.period { if period.isOld { none.append(.since(period.cutoff)) } else { all.append(.since(period.cutoff)) } }
+        if folder != "ALL" || all.isEmpty { all.append(place) }
+        return (all, none)
+    }
+
     func plan(in folder: String, _ names: [MailLabel], search: String = "") -> Plan {
         let c = tidy
         var plan = Plan()

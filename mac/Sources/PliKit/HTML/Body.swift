@@ -348,6 +348,16 @@ public enum Reader {
         return message.text.isEmpty ? textOf(HTMLNode.parse(message.html)).trimmed : message.text
     }
 
+    /// Le texte à chercher, sans ce que la réponse recopie : le mot se trouve ainsi dans le message qui l'a dit le premier.
+    /// `fresh` : sans garder la lecture en mémoire, pour les messages que personne ne regarde.
+    static func searchable(_ message: Message, fresh: Bool) -> String {
+        guard case .text(let body) = fresh ? parse(message) : body(message) else {
+            return String((message.html.isEmpty ? message.text : textOf(HTMLNode.parse(message.html))).prefix(30_000))
+        }
+        // Un message transmis est la nouvelle elle-même, pas un rappel.
+        return String((body.forwarded ? body.plain + "\n" + read(message, signed: false).history : body.plain).prefix(30_000))
+    }
+
     /// Un e-mail cité ne donne souvent qu'un nom : on le rapproche des personnes de l'échange, pour garder leur couleur.
     public static func author(_ quoted: Quoted, known: [Address]) -> Address {
         if !quoted.email.isEmpty { return known.first { $0.email.lowercased() == quoted.email } ?? Address(name: quoted.who, email: quoted.email) }

@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Observation
 
 /// Refuse toute écriture : sert à regarder une vraie boîte sans risquer d'y toucher.
@@ -11,6 +12,20 @@ struct ReadOnlyTransport: GmailTransport {
         return try await inner.send(request)
     }
 }
+
+#if DEBUG
+/// La démo sans réseau, pour les essais : « reseau coupe » dans le pilote.
+public struct CutTransport: GmailTransport {
+    nonisolated(unsafe) public static var isCut = false
+    let inner: any GmailTransport
+    public var isDemo: Bool { inner.isDemo }
+    public var fallbackName: String { inner.fallbackName }
+    func send(_ request: GmailRequest) async throws -> Data {
+        if Self.isCut { throw GmailError.offline }
+        return try await inner.send(request)
+    }
+}
+#endif
 
 /// Du lancement à la déconnexion : quelle boîte est ouverte, et comment on y est arrivé.
 @MainActor @Observable public final class Session {
@@ -38,6 +53,11 @@ struct ReadOnlyTransport: GmailTransport {
     @ObservationIgnored private let readsOnly: Bool
     @ObservationIgnored private let opened: OpenedFiles
     @ObservationIgnored private var pulse: Task<Void, Never>?
+    @ObservationIgnored private var network: NWPathMonitor?
+    /// Change à chaque boîte ouverte ou fermée : une réponse de Google arrivée après ne rouvre rien.
+    @ObservationIgnored private var visit = 0
+    @ObservationIgnored private var isConfirming = false
+    @ObservationIgnored private var link: (api: GmailAPI, library: Library)?
 
     private enum Account: String { case demo, google }
     private var account: Account? {
@@ -68,7 +88,10 @@ struct ReadOnlyTransport: GmailTransport {
         #if DEBUG
         // « -latence 0.35 » : une lecture aussi lente que chez Gmail, pour les mesures.
         let latency = defaults.double(forKey: "latence")
-        await open(latency > 0 ? DemoServer(latency: latency) : DemoServer(), Library(url: nil))
+        // « -base nom » : une copie sur le disque, dans le dossier temporaire de l'app, pour essayer une fermeture. « -coupe YES » : lancer sans réseau.
+        CutTransport.isCut = defaults.bool(forKey: "coupe")
+        let place = defaults.string(forKey: "base").map { URL.temporaryDirectory.appending(path: $0) }
+        await open(CutTransport(inner: latency > 0 ? DemoServer(latency: latency) : DemoServer()), Library(url: place))
         #else
         await open(DemoServer(), Library(url: nil))
         #endif
@@ -92,8 +115,9 @@ struct ReadOnlyTransport: GmailTransport {
         await open(GoogleTransport(tokens: auth), Library(url: Library.standard))
     }
 
-    private func open(_ transport: any GmailTransport, _ library: Library) async {
+    func open(_ transport: any GmailTransport, _ library: Library) async {
         phase = .starting
+        visit += 1
         let slow: @Sendable (Bool) -> Void = { [weak self] slow in Task { @MainActor in self?.mailbox?.isSlowed = slow } }
         let api = GmailAPI(transport: readsOnly ? ReadOnlyTransport(inner: transport) : transport, pace: Pace(unlimited: transport.isDemo, onSlow: slow))
         // La dernière boîte ouverte s'affiche tout de suite, même sans réseau.
@@ -102,21 +126,58 @@ struct ReadOnlyTransport: GmailTransport {
             await box.restore()
             show(box)
         }
+        link = (api, library)
+        watchNetwork()
+        await confirm()
+    }
+
+    /// Demande à Google à qui est cette boîte. Tant qu'il n'a pas répondu, la copie locale se lit, mais rien ne part.
+    private func confirm(again: Bool = false) async {
+        guard let (api, library) = link, !isConfirming else { return }
+        isConfirming = true
+        defer { isConfirming = false }
+        let asked = visit
         do {
-            let me = try await api.me()
+            // Par la boîte ouverte quand il y en a une : elle sait alors si le réseau est là.
+            let me = try await (mailbox?.api ?? api).me()
+            guard asked == visit else { return }
             if await library.claim(me.email) { opened.erase() }
             await library.setState(me, "me")
+            guard asked == visit else { return }
             if let box = mailbox, box.me.email == me.email, box.mine == Set(me.aliases) { await box.start(me) }
             else {
                 mailbox?.stop()
                 let box = Mailbox(me: me, api: api, library: library, preferences: preferences, opened: opened)
+                await box.recallWaiting()
                 show(box)
                 await box.start()
             }
         } catch {
+            guard asked == visit else { return }
             if (error as? GmailError)?.status == 401 { return expire() }
-            if let box = mailbox { box.showError(error) } else { phase = .failed(explain(error)) }
+            // Hors connexion, la liste le dit déjà. Et une même panne ne s'annonce qu'une fois.
+            if let box = mailbox { if !again, !box.isOffline { box.showError(error) } } else { phase = .failed(explain(error)) }
         }
+    }
+
+    /// Le battement de l'app : relever le courrier, ou retrouver Google si le lancement s'est fait sans réseau.
+    func beat() async {
+        guard let box = mailbox else { return }
+        if box.isConfirmed { await box.sync() } else { await confirm(again: true) }
+    }
+
+    /// Le réseau revient : ce qui attendait part tout de suite, sans attendre le prochain battement.
+    private func watchNetwork() {
+        guard network == nil, account == .google else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if case .failed = self.phase { await self.confirm() } else { await self.beat() }
+            }
+        }
+        monitor.start(queue: .global(qos: .utility))
+        network = monitor
     }
 
     private func show(_ box: Mailbox) {
@@ -125,11 +186,11 @@ struct ReadOnlyTransport: GmailTransport {
         onOpen?(box)
         phase = .ready(box)
         pulse?.cancel()
-        pulse = Task { [weak box] in
+        pulse = Task { [weak self, weak box] in
             while !Task.isCancelled {
                 guard let seconds = box.map({ $0.me.demo ? 3 : $0.isActive ? 12 : 30 }) else { return }
                 try? await Task.sleep(for: .seconds(seconds))
-                if !Task.isCancelled { await box?.sync() }
+                if !Task.isCancelled { await self?.beat() }
             }
         }
     }
@@ -141,6 +202,10 @@ struct ReadOnlyTransport: GmailTransport {
         phase = .welcome(expired: true)
     }
     private func close() {
+        visit += 1
+        link = nil
+        network?.cancel()
+        network = nil
         pulse?.cancel()
         mailbox?.stop()
         onClose?()

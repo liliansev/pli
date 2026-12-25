@@ -126,8 +126,11 @@ private struct Picture: View {
         .onDrag { Files.provider(file, box) }.contextMenu { EntryList(groups: Files.entries(file, box)) }
         .task(id: attempt) {
             guard image == nil else { return }
+            failed = false
             do { image = NSImage(data: try await box.content(file)); failed = image == nil } catch is CancellationError {} catch { failed = true }
         }
+        // Le réseau est revenu : inutile de demander à la personne de réessayer.
+        .onChange(of: box.isOffline) { if failed, !box.isOffline { attempt += 1 } }
     }
 }
 

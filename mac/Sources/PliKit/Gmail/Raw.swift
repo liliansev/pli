@@ -38,7 +38,10 @@ public struct GmailError: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? { message }
     /// La connexion Google n'est plus valable.
     public static let signedOut = GmailError(status: 401, message: "Ta connexion Google a expiré. Reconnecte-toi.")
+    /// La demande n'est jamais partie.
     public static let offline = GmailError(status: 0, message: "Pas de connexion. Vérifie ton réseau puis réessaie.")
+    /// La réponse n'est jamais arrivée : Gmail a peut-être tout reçu.
+    public static let cut = GmailError(status: 0, message: "La connexion s'est coupée pendant l'envoi. Regarde dans Envoyés avant de réessayer.")
 }
 
 extension Data {

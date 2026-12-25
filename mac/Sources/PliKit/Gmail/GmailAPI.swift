@@ -35,6 +35,8 @@ struct GmailAPI: Sendable {
         }
         throw GmailError.offline
     }
+    /// Prévient quand Gmail ne répond plus, et quand il répond de nouveau.
+    func watched(_ link: Link) -> GmailAPI { GmailAPI(transport: WatchedTransport(inner: transport, link: link), pace: pace) }
     private func fetch<T: Decodable>(_ type: T.Type, _ request: GmailRequest) async throws -> T {
         try JSONDecoder().decode(T.self, from: try await transport.send(request))
     }
@@ -225,12 +227,18 @@ struct GmailAPI: Sendable {
         }
     }
 
-    enum Move: String, Sendable { case trash, untrash }
-    func move(_ move: Move, _ ids: [String], messages: Bool = false) async throws {
+    enum Move: String, Codable, Sendable { case trash, untrash }
+    /// `skipsMissing` : ce qui a été effacé ailleurs entre-temps n'a plus à bouger.
+    func move(_ move: Move, _ ids: [String], messages: Bool = false, skipsMissing: Bool = false) async throws {
         let root = messages ? "messages" : "threads"
-        try await paced(20 * ids.count) {
-            _ = try await pool(ids, 8) {
-                try await transport.send(GmailRequest(.post, root, $0, move.rawValue))
+        // Par paquets : une minute de quota ne suffirait pas à une grosse sélection.
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            let batch = Array(ids[start..<min(start + 100, ids.count)])
+            try await paced(20 * batch.count) {
+                _ = try await pool(batch, 8) { id in
+                    do { _ = try await transport.send(GmailRequest(.post, root, id, move.rawValue)) }
+                    catch let error as GmailError where error.status == 404 && skipsMissing {}
+                }
             }
         }
     }

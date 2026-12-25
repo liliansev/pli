@@ -15,7 +15,7 @@ extension Mailbox {
         let (request, started, before) = (listing.request, epoch, Set(listing.ids))
         let hunt = (more ? listing.hunt : nil) ?? Hunt(key.criteria.plan(in: key.view, labels, search: key.search), api)
         // Relire la liste garde ce qu'on avait déjà fait défiler : ce qui est connu ne coûte rien.
-        let size = more ? Self.page : min(max(Self.page, listing.ids.count), 200)
+        let size = more ? Self.page : min(max(Self.page, listing.ids.count - listing.here.count), 200)
         do {
             let refs = try await hunt.next(size, priority)
             let read = try await loader.read(refs, priority)
@@ -31,11 +31,14 @@ extension Mailbox {
             }
             guard var now = lists[key], now.request == request else { return }
             // Ce qui est arrivé pendant la lecture compte aussi.
-            now.ids = ((more ? now.ids : now.ids.filter { !before.contains($0) }) + ids).unique
+            now.ids = ((more ? now.ids : now.ids.filter { !before.contains($0) }) + ids + now.here).unique
             (now.hunt, now.status, now.loadingMore, now.readAt) = (hunt, .ready, false, Date())
             now.pages = more ? now.pages + 1 : 1
             now.steps += 1
+            let doubts = more ? [] : now.doubtful.subtracting(ids).sorted()
+            if !more { now.doubtful = [] }
             lists[key] = now
+            if !doubts.isEmpty { Task { await verify(doubts) } }
         } catch { failed(key, request, more, error) }
         rebuild()
     }

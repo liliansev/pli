@@ -71,6 +71,7 @@ public enum Offline: String, CaseIterable, Identifiable, Sendable {
     private func run(_ period: Offline, _ first: [String]) async {
         let start = period.start()
         await library.trim(before: start)
+        await library.fillIndex()
         weight = await library.weight()
         guard period != .opened else { return }
         for attempt in 0... {

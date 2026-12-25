@@ -2,9 +2,14 @@ import Foundation
 import Observation
 
 /// Un message parti de l'écran mais pas encore chez Gmail : c'est là que vit l'annulation d'envoi.
-public struct Pending: Identifiable, Sendable {
-    public enum Status: Equatable, Sendable { case waiting, sending, failed(String) }
-    public let id = UUID()
+public struct Pending: Codable, Identifiable, Sendable {
+    public enum Status: Codable, Equatable, Sendable {
+        case waiting, sending
+        /// Jamais parti faute de réseau : il partira tout seul.
+        case offline
+        case failed(String)
+    }
+    public private(set) var id = UUID()
     /// La discussion où il s'affiche.
     public var key: String
     public var input: Outgoing
@@ -57,17 +62,31 @@ extension Mailbox {
         rebuild()
         sendTasks[pending.id] = Task {
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-            if !Task.isCancelled { await deliver(pending.id) }
+            if !Task.isCancelled, let before = leave(pending.id) { await deliver(before) }
         }
         return pending.id
     }
 
-    private func deliver(_ id: UUID) async {
-        guard let at = outbox.firstIndex(where: { $0.id == id }), outbox[at].status != .sending else { return }
+    /// Le message quitte la file d'attente. Rend ce qu'il était, ou rien s'il est déjà en route : deux envois ne se croisent jamais.
+    private func leave(_ id: UUID) -> Pending? {
+        guard !isClosed, let at = outbox.firstIndex(where: { $0.id == id }), outbox[at].status != .sending else { return nil }
+        let before = outbox[at]
         outbox[at].status = .sending
-        let pending = outbox[at]
+        return before
+    }
+    private func deliver(_ pending: Pending) async {
+        let id = pending.id
+        // Google n'a pas encore dit à qui est cette boîte : `resume` le fera partir.
+        guard isConfirmed else { return await hold(id, .offline) }
+        if pending.status != .waiting {
+            // Si l'app s'arrête au milieu, on ne saura pas s'il est parti : il ne doit pas repartir tout seul.
+            var unsure = pending
+            unsure.status = .failed(GmailError.cut.message)
+            await library.keep(unsure)
+        }
         do {
             let sent = try await api.send(pending.input, files: pending.files)
+            await library.forget(id)
             // Gmail supprime le brouillon en l'envoyant.
             if let draft = pending.input.draftId { drafts.removeAll { $0.id == draft } }
             // L'e-mail est parti : un raté d'affichage ne doit jamais proposer de le renvoyer.
@@ -84,13 +103,28 @@ extension Mailbox {
             if pending.input.draftId != nil { await loadDrafts(); scheduleLabels() }
         } catch {
             guard let at = outbox.firstIndex(where: { $0.id == id }) else { return }
-            if pending.input.reaction != nil {
+            if (error as? GmailError) == .offline { await hold(id, .offline) }
+            else if pending.input.reaction != nil {
                 outbox.remove(at: at)
+                await library.forget(id)
                 showError(error)
-            } else { outbox[at].status = .failed(explain(error)) }
-            rebuild()
+                rebuild()
+            } else { await hold(id, .failed(explain(error))) }
         }
         sendTasks[id] = nil
+    }
+    /// Quitter ou redémarrer ne perd pas ce qu'on a écrit.
+    private func hold(_ id: UUID, _ status: Pending.Status) async {
+        guard let at = outbox.firstIndex(where: { $0.id == id }) else { return }
+        outbox[at].status = status
+        let pending = outbox[at]
+        rebuild()
+        // Destinataires cachés : aucune discussion ne montre où il en est.
+        if pending.key == "none" {
+            if case .failed(let text) = status { show("Ton message n'est pas parti. \(text)", isError: true, seconds: 30, action: "Réessayer") { [weak self] in self?.sendNow(id) } }
+            else { show("Ton message partira au retour du réseau.") }
+        }
+        await library.keep(pending)
     }
 
     /// Reprend un message tant qu'il n'est pas parti, ou s'il a échoué.
@@ -99,6 +133,7 @@ extension Mailbox {
         sendTasks[id]?.cancel()
         sendTasks[id] = nil
         let pending = outbox.remove(at: at)
+        Task { await library.forget(id) }
         rebuild()
         return pending
     }
@@ -113,8 +148,9 @@ extension Mailbox {
         setReplyText(pending.input.text, pending.key)
     }
     public func sendNow(_ id: UUID) {
+        guard let before = leave(id) else { return }
         sendTasks[id]?.cancel()
-        sendTasks[id] = Task { await deliver(id) }
+        sendTasks[id] = Task { await deliver(before) }
     }
     /// Envoie sans attendre tout ce qui patiente : l'app va se fermer.
     public func flush() async {
@@ -124,7 +160,12 @@ extension Mailbox {
         discarding = [:]
         await settle()
     }
-    public var hasUnsent: Bool { !outbox.isEmpty || !discarding.isEmpty || !writing.isEmpty }
+    /// Ce que Gmail n'a pas encore reçu, en toutes lettres.
+    public var unsent: String? {
+        let parts = [(outbox.count, "message"), (waitingCount, "modification")].filter { $0.0 > 0 }.map { plural($0.0, $0.1) }
+        return parts.isEmpty ? nil : parts.joined(separator: " et ")
+    }
+    public var hasUnsent: Bool { !outbox.isEmpty || !discarding.isEmpty || !deeds.isEmpty }
 
     /* --- Répondre dans une discussion --- */
 
@@ -363,6 +404,8 @@ extension Mailbox {
     public private(set) var isBusy = false
     /// La fenêtre a fini son travail : elle peut se fermer sans rien enregistrer.
     public private(set) var isDone = false
+    /// Refermé sans que Gmail ait pu garder le brouillon : ce texte n'existe plus que dans cette app.
+    public private(set) var isLost = false
 
     @ObservationIgnored public private(set) weak var box: Mailbox?
     @ObservationIgnored private var initial: [String] = []
@@ -462,6 +505,7 @@ extension Mailbox {
             await box.loadDrafts()
             if isNew { box.show("Brouillon enregistré", action: "Supprimer") { [weak box] in box?.discardDraft(id) {} } } else { box.show("Brouillon enregistré") }
         } catch {
+            isLost = true
             box.show(explain(error), isError: true, seconds: 15, action: "Rouvrir") { [weak box] in box?.reopen(self) }
         }
     }
@@ -478,7 +522,9 @@ extension Mailbox {
         isDone = true
         box?.composers[id] = nil
     }
-    fileprivate func wakeUp() { isDone = false }
+    fileprivate func wakeUp() { (isDone, isLost) = (false, false) }
+    /// Rouvre la fenêtre telle qu'on l'avait laissée.
+    public func reopen() { box?.reopen(self) }
 }
 
 extension Mailbox {

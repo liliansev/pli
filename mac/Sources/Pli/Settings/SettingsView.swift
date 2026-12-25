@@ -105,7 +105,8 @@ private struct AccountSettings: View {
                 Button("Annuler", role: .cancel) {}
                 Button("Se déconnecter", role: .destructive, action: leave)
             } message: {
-                Text("Pli effacera de ce Mac l’accès à ton compte, la copie locale des messages et tes vues. Rien ne sera supprimé dans Gmail.")
+                Text("Pli effacera de ce Mac l’accès à ton compte, la copie locale des messages et tes vues. Rien ne sera supprimé dans Gmail."
+                    + (app.box?.unsent.map { "\n\nPas encore envoyé à Gmail, et perdu si tu te déconnectes : \($0)." } ?? ""))
             }
         } else {
             EmptyState(title: "Aucune boîte ouverte", text: "Connecte Gmail ou ouvre la démo depuis la fenêtre principale.", seed: "pli")
@@ -127,7 +128,7 @@ private struct KeptMessages: View {
 
     var body: some View {
         SettingsGroup(title: "Messages sur ce Mac") {
-            SettingsRow(title: "Garder les messages récents", detail: "Ils s’ouvrent sans attendre Gmail.") {
+            SettingsRow(title: "Garder les messages récents", detail: "Ils s’ouvrent et se retrouvent sans attendre Gmail, même hors connexion.") {
                 Picker("Garder les messages récents", selection: Binding { preferences.offline } set: { box.keepOffline($0) }) {
                     ForEach(Offline.allCases) { Text($0.title).tag($0) }
                 }.fixedSize()

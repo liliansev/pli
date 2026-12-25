@@ -6,12 +6,24 @@ import Testing
 final class Flaky: GmailTransport, @unchecked Sendable {
     let demo = DemoServer(latency: 0, answerAfter: 0.05)
     var fails: GmailRequest.Method?
+    var error = GmailError.offline
+    var onlyFailsOnce = false
+    /// Tout le réseau est coupé.
+    var isCut = false
+    /// Les écritures reçues, dans l'ordre.
+    var writes: [String] { lock.withLock { written } }
+    private var written: [String] = []
+    private let lock = NSLock()
     var reads = 0
     let isDemo = true
     let fallbackName = "Camille Roche"
     func send(_ request: GmailRequest) async throws -> Data {
-        if request.method == fails { throw GmailError.offline }
-        if request.method == .get { reads += 1 }
+        if isCut { throw GmailError.offline }
+        if request.method == fails {
+            if onlyFailsOnce { fails = nil }
+            throw error
+        }
+        lock.withLock { if request.method == .get { reads += 1 } else { written.append(request.path.joined(separator: "/")) } }
         return try await demo.send(request)
     }
 }
@@ -240,7 +252,7 @@ private let lea = "p:lea.marchand@courriel.example"
         let box = try await open(transport)
         let before = box.shown
         let labels = box.labels
-        transport.fails = .post
+        (transport.fails, transport.error) = (.post, GmailError(status: 403, message: "Refusé"))
         box.isActive = false
         box.dismiss([box.shown[2]], .archive)
         #expect(box.shown.count == 12)
@@ -300,7 +312,11 @@ private let lea = "p:lea.marchand@courriel.example"
         transport.fails = .post
         await box.sendReply(lea)
         box.sendNow(box.outbox[0].id)
-        try await wait("échec") { box.outbox.first?.status == .failed(GmailError.offline.message) }
+        try await wait("en attente du réseau") { box.outbox.first?.status == .offline }
+        // Coupé en plein envoi : Gmail l'a peut-être reçu, c'est à la personne de décider.
+        transport.error = .cut
+        box.sendNow(box.outbox[0].id)
+        try await wait("échec") { box.outbox.first?.status == .failed(GmailError.cut.message) }
         transport.fails = nil
         box.sendNow(box.outbox[0].id)
         try await wait("réessai") { box.outbox.isEmpty }

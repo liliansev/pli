@@ -93,7 +93,7 @@ struct ConversationList: View {
                     } onDown: {
                         // Si la frappe vient de finir, les lignes sont encore celles de la recherche précédente.
                         let query = box.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if query != box.search || (box.status == .loading && !query.isEmpty) { pendingResult = query }
+                        if query != box.search || (box.status == .loading && box.shown.isEmpty && !query.isEmpty) { pendingResult = query }
                         else { focusList() }
                     } onEscape: { focused = true }
                     if !box.searchText.isEmpty {
@@ -116,8 +116,17 @@ struct ConversationList: View {
                     }
                 }
             } else if box.canFilter { FilterBar(box: box) }
+            if box.isOffline { offline }
         }
         .padding(.horizontal, RowHighlight.edge).padding(.bottom, 8)
+    }
+
+    /// Un état, pas une alerte : Pli continue avec ce que ce Mac connaît.
+    private var offline: some View {
+        let rest = box.isSearching ? (box.needsGmail ? nil : "résultats de ce Mac") : box.unsent.map { "\($0) en attente" }
+        return Label { Text(["Hors connexion", rest].compactMap { $0 }.joined(separator: " · ")).lineLimit(1).monospacedDigit() } icon: { Image(systemName: "wifi.slash").font(.system(size: 11)) }
+            .font(.pli(12, 500)).foregroundStyle(Theme.muted).padding(.leading, 8)
+            .help("Tes actions sont gardées sur ce Mac et partiront au retour du réseau.")
     }
 
     private var folderEntries: [[Entry]] {
@@ -135,7 +144,9 @@ struct ConversationList: View {
     /* --- Liste --- */
 
     @ViewBuilder private var conversations: some View {
-        if case .failed(let message) = box.status, box.conversations.isEmpty {
+        if case .failed = box.status, box.shown.isEmpty, box.isOffline {
+            centered { offlineEmpty }
+        } else if case .failed(let message) = box.status, box.conversations.isEmpty {
             centered { LoadError(message: message) { Task { await box.refresh() } } }
         } else if box.shown.isEmpty, box.status == .loading || (box.hasMore && !box.moreFailed && barren < Self.patience) {
             RowSkeletons().task(id: "\(box.loaded) \(box.status == .ready)") { if box.hasMore, box.status == .ready { await seek() } }
@@ -156,6 +167,12 @@ struct ConversationList: View {
                 else { EmptyState(title: emptiness(box.view).title, text: emptiness(box.view).text) }
             }
         } else { list }
+    }
+    @ViewBuilder private var offlineEmpty: some View {
+        if box.isSearching, box.search.count < 2 { EmptyState(title: "Continue d'écrire", text: "Hors connexion, il faut au moins deux lettres pour chercher.", plain: true) }
+        else if box.isSearching, box.needsGmail { EmptyState(title: "Seul Gmail peut répondre", text: "Cette recherche reprendra au retour du réseau. Un nom ou un mot du message se cherche sans connexion.", plain: true) }
+        else if box.isSearching { EmptyState(title: "Rien sur ce Mac", text: "Le reste de ta boîte sera fouillé au retour du réseau.", plain: true) }
+        else { EmptyState(title: "Rien sur ce Mac", text: "La liste se remplira au retour du réseau.") }
     }
     @ViewBuilder private var emptyCategory: some View {
         switch box.shelf {
@@ -196,6 +213,9 @@ struct ConversationList: View {
                 } else if box.hasMore {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 50).listRowSeparator(.hidden)
                         .task(id: box.loaded) { await seek() }.accessibilityLabel("Chargement de la suite")
+                } else if box.isSearching, box.status == .loading {
+                    // Ce Mac a répondu, Gmail cherche encore dans le reste de la boîte.
+                    ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 50).listRowSeparator(.hidden).accessibilityLabel("Recherche dans le reste de la boîte")
                 }
             }
             .listStyle(.inset).scrollContentBackground(.hidden).focused($focused)

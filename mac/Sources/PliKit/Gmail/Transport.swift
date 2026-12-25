@@ -73,6 +73,10 @@ struct GoogleTransport: GmailTransport {
 
     private static let host = "https://gmail.googleapis.com"
     private static let inlineLimit = 3_000_000
+    /// Avec ces erreurs, rien n'a quitté le Mac.
+    private static let unsent: Set<URLError.Code> = [
+        .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff, .callIsActive, .secureConnectionFailed,
+    ]
 
     func urlRequest(_ request: GmailRequest) throws -> URLRequest {
         var type = "application/json"
@@ -116,7 +120,11 @@ struct GoogleTransport: GmailTransport {
             call.setValue("Bearer \(try await tokens.accessToken(renew: false))", forHTTPHeaderField: "Authorization")
             let (data, response): (Data, URLResponse)
             do { (data, response) = try await session.data(for: call) }
-            catch let error as URLError { throw error.code == .cancelled ? CancellationError() : GmailError.offline }
+            catch let error as URLError {
+                if error.code == .cancelled { throw CancellationError() }
+                // Seul un envoi craint d'être fait deux fois.
+                throw request.envelope == nil || Self.unsent.contains(error.code) ? GmailError.offline : GmailError.cut
+            }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if (200..<300).contains(status) { return data }
             if status == 401 {

@@ -17,7 +17,10 @@ public actor Library {
     private static let version = 2
 
     private let url: URL?
-    private var db: OpaquePointer?
+    private(set) var db: OpaquePointer?
+    /// Les actions que Gmail n'a pas encore reçues, dans l'ordre. `nil` tant qu'on ne les a pas relues sur le disque.
+    var waiting: [Deed]?
+    var filling: Task<Void, Never>?
 
     /// Sans adresse, la copie ne vit qu'en mémoire : c'est le cas de la démo.
     public init(url: URL?) {
@@ -52,6 +55,8 @@ public actor Library {
             for shelf in Shelf.allCases { run(db, "DROP TABLE IF EXISTS \(shelf.rawValue)") }
             run(db, "DROP TABLE IF EXISTS state")
             run(db, "DROP TABLE IF EXISTS pictures")
+            run(db, "DROP TABLE IF EXISTS entries")
+            run(db, "DROP TABLE IF EXISTS words")
         }
         run(db, "PRAGMA user_version = \(version)")
         run(db, "PRAGMA journal_mode = WAL")
@@ -62,15 +67,19 @@ public actor Library {
         run(db, "CREATE INDEX IF NOT EXISTS days ON messages (date)")
         run(db, "CREATE TABLE IF NOT EXISTS state (id TEXT PRIMARY KEY, json BLOB NOT NULL)")
         run(db, "CREATE TABLE IF NOT EXISTS pictures (id TEXT PRIMARY KEY, data BLOB NOT NULL, at REAL NOT NULL)")
+        // Ce qui n'existe nulle part ailleurs tant que Gmail ne l'a pas reçu : ces deux tables ne se jettent jamais avec la copie.
+        run(db, "CREATE TABLE IF NOT EXISTS deeds (n INTEGER PRIMARY KEY, json BLOB NOT NULL)")
+        run(db, "CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, data BLOB NOT NULL, at REAL NOT NULL)")
+        openIndex(db)
         return db
     }
 
     /* --- SQLite --- */
 
-    private enum Value { case text(String), real(Double), blob(Data), null }
+    enum Value { case text(String), real(Double), whole(Int), blob(Data), null }
 
-    @discardableResult private static func run(_ db: OpaquePointer?, _ sql: String) -> Bool { sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK }
-    private static func number(_ db: OpaquePointer?, _ sql: String) -> Int {
+    @discardableResult static func run(_ db: OpaquePointer?, _ sql: String) -> Bool { sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK }
+    static func number(_ db: OpaquePointer?, _ sql: String) -> Int {
         var statement: OpaquePointer?
         defer { sqlite3_finalize(statement) }
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, sqlite3_step(statement) == SQLITE_ROW else { return 0 }
@@ -82,13 +91,14 @@ public actor Library {
             switch value {
             case .text(let text): sqlite3_bind_text(statement, at, text, -1, transient)
             case .real(let number): sqlite3_bind_double(statement, at, number)
+            case .whole(let number): sqlite3_bind_int64(statement, at, Int64(number))
             case .blob(let data): _ = data.withUnsafeBytes { sqlite3_bind_blob(statement, at, $0.baseAddress, Int32($0.count), transient) }
             case .null: sqlite3_bind_null(statement, at)
             }
         }
     }
     /// Une même écriture pour plusieurs lignes, d'un seul tenant.
-    private func write(_ sql: String, _ rows: [[Value]]) {
+    func write(_ sql: String, _ rows: [[Value]]) {
         var statement: OpaquePointer?
         defer { sqlite3_finalize(statement) }
         guard !rows.isEmpty, sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return }
@@ -100,28 +110,56 @@ public actor Library {
         }
         Self.run(db, "COMMIT")
     }
-    private func rows<T>(_ sql: String, _ values: [Value] = [], _ read: (OpaquePointer?) -> T?) -> [T] {
+    /// Plusieurs écritures différentes, d'un seul tenant.
+    func together(_ work: (Batch) -> Void) {
+        let batch = Batch(db)
+        Self.run(db, "BEGIN")
+        work(batch)
+        batch.close()
+        Self.run(db, "COMMIT")
+    }
+    /// Garde chaque demande prête : la même sert pour des centaines de messages.
+    final class Batch {
+        private let db: OpaquePointer?
+        private var ready: [String: OpaquePointer] = [:]
+        fileprivate init(_ db: OpaquePointer?) { self.db = db }
+
+        func callAsFunction(_ sql: String, _ values: [Value]) {
+            var statement = ready[sql]
+            if statement == nil {
+                sqlite3_prepare_v2(db, sql, -1, &statement, nil)
+                ready[sql] = statement
+            }
+            Library.bind(statement, values)
+            sqlite3_step(statement)
+            sqlite3_reset(statement)
+        }
+        fileprivate func close() { ready.values.forEach { sqlite3_finalize($0) } }
+    }
+    func rows<T>(_ sql: String, _ values: [Value] = [], _ read: (OpaquePointer?) -> T?) -> [T] { found(sql, values, read) ?? [] }
+    /// Comme `rows`, mais `nil` si la demande n'a pas pu être faite.
+    func found<T>(_ sql: String, _ values: [Value] = [], _ read: (OpaquePointer?) -> T?) -> [T]? {
         var statement: OpaquePointer?
         defer { sqlite3_finalize(statement) }
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return [] }
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return nil }
         Self.bind(statement, values)
         var found: [T] = []
         while sqlite3_step(statement) == SQLITE_ROW { if let row = read(statement) { found.append(row) } }
         return found
     }
-    private static func data(_ statement: OpaquePointer?) -> Data? {
-        sqlite3_column_blob(statement, 0).map { Data(bytes: $0, count: Int(sqlite3_column_bytes(statement, 0))) }
+    static func data(_ statement: OpaquePointer?, _ column: Int32 = 0) -> Data? {
+        sqlite3_column_blob(statement, column).map { Data(bytes: $0, count: Int(sqlite3_column_bytes(statement, column))) }
     }
-    private static func name(_ statement: OpaquePointer?) -> String? { sqlite3_column_text(statement, 0).map { String(cString: $0) } }
+    static func name(_ statement: OpaquePointer?, _ column: Int32 = 0) -> String? { sqlite3_column_text(statement, column).map { String(cString: $0) } }
 
     /* --- Ranger et retrouver --- */
 
     /// Un e-mail mis en page se compresse cinq fois environ.
-    private static func pack(_ item: some Encodable) -> Data? {
+    static func pack(_ item: some Encodable) -> Data? {
         guard let json = try? JSONEncoder().encode(item) else { return nil }
         return json.count < 1000 ? json : (try? (json as NSData).compressed(using: .lzfse) as Data) ?? json
     }
-    private static func unpack<T: Decodable>(_ type: T.Type, _ data: Data?) -> T? {
+    static func unpack<T: Decodable>(_ type: T.Type, _ data: Data?) -> T? {
         guard let data else { return nil }
         // Un objet JSON commence par une accolade, jamais un bloc compressé.
         let json = data.first == UInt8(ascii: "{") ? data : (try? (data as NSData).decompressed(using: .lzfse) as Data) ?? data
@@ -142,11 +180,17 @@ public actor Library {
     }
 
     /// `ahead` : téléchargé d'avance. Ces messages s'en vont dès qu'ils sortent de la période choisie.
-    func keep(_ messages: [Message], ahead: Bool = false) {
+    nonisolated func keep(_ messages: [Message], ahead: Bool = false) async {
+        guard !messages.isEmpty else { return }
+        // Un message qu'on ouvre est lu aussitôt après pour l'écran : autant garder cette lecture.
+        await store(messages, messages.map { Reader.searchable($0, fresh: ahead) }, ahead)
+    }
+    private func store(_ messages: [Message], _ texts: [String], _ ahead: Bool) {
         let now = ahead ? 0 : Date().timeIntervalSince1970
         write("INSERT OR REPLACE INTO messages (id, json, at, date) VALUES (?, ?, ?, ?)", messages.compactMap { message in
             Self.pack(message).map { [.text(message.id), .blob($0), .real(now), .real(message.date.timeIntervalSince1970)] }
         })
+        index(messages, texts)
     }
     /// `mine` : mes adresses, pour savoir avec qui se passe chaque fil. `ifMissing` ne remplace jamais ce qu'on sait déjà.
     func keep(_ threads: [ThreadSummary], mine: Set<String>, ifMissing: Bool = false) {
@@ -157,6 +201,7 @@ public actor Library {
                  thread.messages.last.map { .real($0.date.timeIntervalSince1970) } ?? .null]
             }
         })
+        index(threads, isGuess: ifMissing)
     }
 
     /// Tout ce que ce Mac sait d'une discussion, en une seule lecture : ses sujets passés, puis les messages des plus récents.
@@ -193,7 +238,9 @@ public actor Library {
     /// Ce qui n'existe plus dans Gmail ne reste pas sur ce Mac.
     func sweep(keeping ids: Set<String>, since start: Date, readBefore date: Date) {
         let known = rows("SELECT id FROM messages WHERE date >= ? AND at < ?", [.real(start.timeIntervalSince1970), .real(date.timeIntervalSince1970)]) { Self.name($0) }
-        write("DELETE FROM messages WHERE id = ?", known.filter { !ids.contains($0) }.map { [.text($0)] })
+        let gone = known.filter { !ids.contains($0) }
+        write("DELETE FROM messages WHERE id = ?", gone.map { [.text($0)] })
+        unindex(gone)
     }
 
     /// Retire ce qui est sorti de la période, sauf les derniers messages ouverts à la main.
@@ -203,6 +250,7 @@ public actor Library {
         for shelf in Shelf.allCases {
             write("DELETE FROM \(shelf.rawValue) WHERE (date IS NULL OR date < ?1) AND id NOT IN (SELECT id FROM \(shelf.rawValue) WHERE date IS NULL OR date < ?1 ORDER BY at DESC LIMIT \(shelf.most))", [[limit]])
         }
+        trimIndex()
         write("DELETE FROM pictures WHERE id NOT IN (SELECT id FROM pictures ORDER BY at DESC LIMIT 400)", [[]])
         // La place libérée revient au Mac quand elle en vaut la peine.
         let free = Self.number(db, "PRAGMA freelist_count")
@@ -233,6 +281,7 @@ public actor Library {
 
     public func erase() {
         sqlite3_close(db)
+        waiting = nil
         if let path = url?.path(percentEncoded: false) {
             for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: path + suffix) }
         }

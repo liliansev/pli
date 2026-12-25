@@ -184,7 +184,7 @@ public struct SyncResult: Sendable {
 }
 
 /// Un fichier choisi sur le Mac, gardé en mémoire jusqu'à l'envoi.
-public struct LocalFile: Hashable, Sendable, Identifiable {
+public struct LocalFile: Codable, Hashable, Sendable, Identifiable {
     public let id: UUID
     public var name: String
     public var mime: String
@@ -198,7 +198,7 @@ public struct LocalFile: Hashable, Sendable, Identifiable {
 }
 
 /// Ce que la personne a écrit, avant d'en faire un e-mail.
-public struct Outgoing: Hashable, Sendable {
+public struct Outgoing: Codable, Hashable, Sendable {
     public var to: [Address] = []
     public var cc: [Address] = []
     public var bcc: [Address] = []
