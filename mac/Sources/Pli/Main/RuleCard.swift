@@ -14,7 +14,7 @@ struct RuleCard: View {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .archive: "Archiver sans passer par la boîte"
+            case .archive: "Archiver directement"
             case .read: "Marquer comme lu"
             case .star: "Ajouter aux favoris"
             case .label: "Ajouter un libellé"

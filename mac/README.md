@@ -44,6 +44,12 @@ Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de
 
 La boîte de réception est séparée en deux : `Sources/PliKit/Rules/Shelf.swift` décide du côté. Dans l'ordre : le choix fait par clic droit, puis les newsletters et listes, puis les gens à qui on a déjà écrit, enfin les adresses automatiques et les catégories de Gmail. Rien n'est changé dans Gmail. Réglages > Général permet de tout remettre ensemble.
 
+## E-mails et règles
+
+Dans la discussion, un e-mail mis en page n'est qu'un aperçu. L'icône en haut à droite l'ouvre en grand dans une carte posée sur la fenêtre (`Sources/Pli/Main/Modal.swift`) : un clic à côté ou Échap la referme. Libellés, raccourcis et règles utilisent la même carte.
+
+« Créer une règle… » (clic droit, bouton Règle ou e-mail ouvert) range tout seul les prochains e-mails d'un expéditeur. C'est un filtre du compte Gmail : il agit aussi quand Pli est fermé, et « Annuler » le supprime.
+
 ## Scripts
 
 | Commande | Rôle |

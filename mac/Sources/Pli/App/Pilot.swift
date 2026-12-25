@@ -66,6 +66,7 @@ import PliKit
             return (own.map { "\($0.key) = \($0.value)" }.filter { rest.isEmpty || $0.localizedCaseInsensitiveContains(rest) }.sorted() + windows.map { "fenêtre \($0.title) : identifiant \($0.identifier?.rawValue ?? "aucun")" }).joined(separator: "\n")
         case "clic", "clicdroit", "double": return await click(numbers, right: parts[0] == "clicdroit", choice: Array(rest.components(separatedBy: " > ").dropFirst()), count: parts[0] == "double" ? 2 : 1)
         case "contour": return outline(point(numbers))
+        case "vraimenu": return realMenu(point(numbers))
         case "survol": return hover(point(numbers))
         case "defile":
             guard let window, numbers.count == 3, let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(numbers[2]), wheel2: 0, wheel3: 0) else { return "?" }
@@ -157,6 +158,21 @@ import PliKit
         let veil = QuietMenus.veil(on: row)
         Task { try? await Task.sleep(for: .seconds(2)); veil.removeFromSuperview() }
         return "menu \(table.menu(for: event)?.items.count ?? 0), sélection \(table.selectionHighlightStyle.rawValue)"
+    }
+    /// Un vrai clic droit : le menu s'ouvre à l'écran un instant, puis se referme tout seul. À garder pour un Mac au repos.
+    private func realMenu(_ spot: CGPoint) -> String {
+        guard let window, let event = NSEvent.mouseEvent(with: .rightMouseDown, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return "?" }
+        var seen = "aucun menu"
+        let watch = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
+            nonisolated(unsafe) let menu = note.object as? NSMenu
+            MainActor.assumeIsolated {
+                seen = "menu ouvert, \(menu?.items.count ?? 0) entrées"
+                RunLoop.main.perform(inModes: [.eventTracking, .common]) { MainActor.assumeIsolated { menu?.cancelTrackingWithoutAnimation() } }
+            }
+        }
+        NSApp.sendEvent(event)
+        NotificationCenter.default.removeObserver(watch)
+        return seen
     }
     private func click(_ numbers: [Double], right: Bool, choice: [String], count: Int) async -> String {
         let spot = point(numbers)
