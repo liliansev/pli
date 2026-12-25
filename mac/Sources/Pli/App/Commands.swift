@@ -32,7 +32,7 @@ struct PliCommands: Commands {
             Button("Rétablir") { typing?.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
         } }
         CommandGroup(after: .textEditing) { Live {
-            Button("Rechercher") { app.showMain(); app.focusSearch += 1 }.keyboardShortcut("f").disabled(box == nil)
+            Button("Rechercher") { app.showMain(); app.search() }.keyboardShortcut("f").disabled(box == nil)
         } }
         CommandGroup(before: .toolbar) { Live {
             let split = app.session.preferences.splitsInbox
@@ -45,7 +45,11 @@ struct PliCommands: Commands {
                 ForEach(box.views) { view in Button(view.name) { app.showMain(); box.setView(view.id) } }
             }
             Divider()
-            Button("Filtres") { app.showMain(); app.showsFilters = true }.keyboardShortcut("f", modifiers: [.command, .option]).disabled(box?.canFilter != true)
+            Button("Filtres") {
+                app.showMain()
+                if app.isSingle { box?.close() }
+                app.showsFilters = true
+            }.keyboardShortcut("f", modifiers: [.command, .option]).disabled(box?.canFilter != true)
             Button("Nouvelle vue…") { app.showMain(); app.newView(box?.canFilter == true && box?.saved == nil && box?.criteria.isEmpty == false ? box?.draftView ?? SavedView() : SavedView()) }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(box == nil)
             Divider()
             Picker("Liste des discussions", selection: Binding { look.density } set: { look.density = $0 }) { ForEach(Density.allCases) { Text($0.title).tag($0) } }

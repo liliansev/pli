@@ -62,6 +62,16 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     var focusSearch = 0
     var focusReply = 0
     var focusList = 0
+    @ObservationIgnored var searchWhenVisible = false
+
+    /// En une colonne, le champ n'existe pas tant que la discussion est devant.
+    func search() {
+        showsFilters = false
+        if isSingle, let box, !box.selection.isEmpty {
+            searchWhenVisible = true
+            box.close()
+        } else { focusSearch += 1 }
+    }
 
     @ObservationIgnored var openWindow: OpenWindowAction?
     @ObservationIgnored var dismissWindow: DismissWindowAction?

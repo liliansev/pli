@@ -25,7 +25,9 @@ struct ReplyBar: View {
                     WritingField(text: text, placeholder: "Message", size: size, maxHeight: 170, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: focus, label: "Écrire un message") {
                         if $0.isEmpty { box.say(LocalFile.refused) } else { box.addFiles($0, key) }
                     } onSend: { send() } onEscape: {
-                        if reply.target != nil { update { $0.target = nil } } else { app.focusList += 1 }
+                        if reply.target != nil { update { $0.target = nil } }
+                        else if app.isSingle { box.close() }
+                        else { app.focusList += 1 }
                     } onReady: { ready in Task { field = ready } }
                     EmojiButton { field }.padding(.bottom, 3)
                 }

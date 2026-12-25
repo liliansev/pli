@@ -86,7 +86,7 @@ struct MailboxView: View {
         NavigationSplitView(columnVisibility: $columns) {
             Sidebar(box: box)
                 .toolbar(removing: .sidebarToggle)
-                .toolbar { if showsSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.plain).foregroundStyle(Theme.Side.of(scheme).text) } } }
+                .toolbar { if showsSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.plain) } } }
                 .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 300)
         } content: {
             ConversationList(box: box)
@@ -139,7 +139,8 @@ struct MailboxView: View {
 
     private var sidebarButton: some View {
         let title = (room == .three ? showsSidebar : app.showsDrawer) ? "Masquer la barre latérale" : "Afficher la barre latérale"
-        return Button { app.toggleSidebar() } label: { Image(systemName: "sidebar.left").foregroundStyle(app.showsDrawer ? Theme.Side.of(scheme).text : Theme.foreground) }.help("\(title) (⌃⌘S)").accessibilityLabel(title)
+        let onInk = app.showsDrawer || (room == .three && showsSidebar)
+        return Button { app.toggleSidebar() } label: { Image(systemName: "sidebar.left").foregroundStyle(onInk ? Theme.Side.of(scheme).text : Theme.foreground) }.help("\(title) (⌃⌘S)").accessibilityLabel(title)
     }
 
     @ViewBuilder private var detail: some View {
@@ -190,16 +191,28 @@ private struct SelectionCard: View {
     var box: Mailbox
     var body: some View {
         let list = box.selected
-        VStack(spacing: 14) {
-            Text("\(list.count) discussions sélectionnées").font(.pli(15, 700))
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(app.entries(list).joined().map { $0 }) { entry in
+        let groups = app.entries(list)
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Text("\(list.count) discussions sélectionnées").font(.pli(14, 700)).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                IconButton(title: "Désélectionner tout", symbol: "xmark", size: 24) { box.close() }
+            }
+            .padding(.leading, 8)
+            ForEach(groups.indices, id: \.self) { i in
+                if i > 0 { Divider() }
+                ForEach(groups[i]) { entry in
                     Button(role: entry.destructive ? .destructive : nil, action: entry.run) {
-                        Label(entry.title, systemImage: entry.symbol).frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 9) {
+                            Image(systemName: entry.symbol).frame(width: 18)
+                            Text(entry.title).font(.pli(13, 500))
+                        }
+                        .foregroundStyle(entry.destructive ? Theme.destructive : Theme.foreground)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).frame(height: 26).contentShape(.rect)
                     }.controlSize(.large)
                 }
-            }.fixedSize()
-        }.padding(26)
+            }
+        }.padding(16).frame(width: 284)
     }
 }
 

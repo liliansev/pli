@@ -55,7 +55,7 @@ struct InfoPanel: View {
                     Button("Écrire", systemImage: "square.and.pencil") { app.compose(to: people) }
                     Button("Chercher", systemImage: "magnifyingglass") {
                         box.searchText = people.map { "{from:\($0.email) to:\($0.email)}" }.joined(separator: " ") + (kind == .group ? "" : " ")
-                        app.focusSearch += 1
+                        app.search()
                     }
                 }.padding(.top, 10)
             }

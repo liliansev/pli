@@ -8,6 +8,7 @@ struct SearchField: NSViewRepresentable {
     var focus: Int
     var onFocus: (Bool) -> Void
     var onDown: () -> Void
+    var onEscape: () -> Void
 
     func makeNSView(context: Context) -> NSSearchField {
         let field = Field()
@@ -52,7 +53,10 @@ struct SearchField: NSViewRepresentable {
                 parent.onDown()
                 return true
             case #selector(NSResponder.cancelOperation):
-                if control.stringValue.isEmpty { parent.onDown() } else { control.stringValue = ""; parent.text = "" }
+                if control.stringValue.isEmpty {
+                    control.window?.makeFirstResponder(nil)
+                    parent.onEscape()
+                } else { control.stringValue = ""; parent.text = "" }
                 return true
             default: return false
             }
