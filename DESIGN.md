@@ -233,7 +233,7 @@ Le téléphone et l'ordinateur montrent les mêmes objets. La hauteur des lignes
 Une palette d'encre et de papier : des bleus froids autour de la teinte 262, réveillés par un seul jaune chaud autour de la teinte 92. Les valeurs sont en OKLCH, comme dans le code. Chaque couleur a sa version sombre, au même nom suivi de `-dark` dans l'en-tête.
 
 ### Primary
-- **Jaune postal** (`signal`) : pastille de non-lus, repère « Nouveaux messages », bouton d'envoi, bouton flottant pour écrire. Le texte posé dessus est toujours l'encre bleu nuit (`signal-foreground`), jamais du blanc.
+- **Jaune postal** (`signal`) : pastille de non-lus, repère « Nouveaux messages », bouton d'envoi, bouton pour écrire. Le texte posé dessus est toujours l'encre bleu nuit (`signal-foreground`), jamais du blanc.
 - **Jaune de colonne** (`sidebar-primary`) : le même jaune, réglé pour le fond bleu nuit. Il porte le nom Pli, le bouton « Nouveau message » et le nombre de non-lus.
 - **Papier jaune** (`mine`) : le fond de mes bulles et la lettre dans l'enveloppe des états vides. Texte brun (`mine-foreground`), heure et coche en brun pâli (`mine-muted`).
 
@@ -293,7 +293,7 @@ Trois colonnes sur ordinateur : dossiers, liste, discussion. La page ne défile 
 
 La mise en page suit la place disponible, en largeur et en hauteur. Trois variantes la portent dans `app/globals.css` ; `SOLO`, dans `hooks/use-media.ts`, doit rester en accord avec elles.
 
-- **Un seul panneau (`solo`) :** moins de 768 px de large, ou moins de 1024 px de large sur moins de 480 px de haut. La liste prend tout l'écran avec quatre onglets en bas (60 px). La discussion la remplace. Les dossiers s'ouvrent dans un tiroir du bas, les réglages et l'écriture en plein écran.
+- **Un seul panneau (`solo`) :** moins de 768 px de large, ou moins de 1024 px de large sur moins de 480 px de haut. La liste prend tout l'écran avec quatre onglets et le bouton Écrire en bas (60 px). La discussion la remplace. Les dossiers s'ouvrent dans un tiroir du bas, les réglages et l'écriture en plein écran.
 - **Téléphone couché (`flat`) :** entre 576 et 1024 px de large, moins de 480 px de haut. Un seul panneau, resserré en hauteur : l'en-tête de la discussion passe de 64 à 52 px. Clavier ouvert, cet en-tête disparaît pour laisser voir le champ, et revient quand le clavier se ferme.
 - **Deux panneaux (`duo`) :** à partir de 768 px de large et 480 px de haut, ou de 1024 px de large. Colonne d'icônes de 72 px, liste de 320 px, discussion. Dans la colonne étroite, un libellé s'affiche en trois lettres sur sa couleur.
 - **À partir de 1024 px :** la liste passe à 360 px.
@@ -318,7 +318,6 @@ Le système est plat. La profondeur vient d'abord de la teinte (bleu de doublure
 ### Shadow Vocabulary
 - **Papier posé** (`box-shadow: 0 1px 1px oklch(0.3 0.06 264 / 0.08), 0 2px 6px -2px oklch(0.3 0.06 264 / 0.1)`) : bulles, repères de jour et de sujet, réactions, barre d'annulation.
 - **Menu** (`box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)`) : menus, sélecteur d'emoji, bouton de retour en bas. Les menus ajoutent un contour à 10 % de l'encre.
-- **Bouton flottant** (`box-shadow: 0 10px 15px -3px, 0 4px 6px -4px`, encre bleu nuit à 25 %) : le bouton jaune du téléphone ; noir à 40 % en sombre.
 
 Les fenêtres n'ont pas d'ombre : un contour à 10 % et un voile bleu nuit (`oklch(0.2 0.05 264 / 0.32)`) suffisent.
 
@@ -327,7 +326,7 @@ Les fenêtres n'ont pas d'ombre : un contour à 10 % et un voile bleu nuit (`okl
 
 ## Shapes
 
-Des coins doux dérivés d'un rayon de base de 12 px. Plus l'objet est grand, plus le coin s'ouvre : menu et bouton (12 px), dossier et pièce jointe (16.8 px), bulle (18 px), bouton flottant (21.6 px), carte d'accueil (26.4 px). Filtres, recherche, pastilles et boutons d'icône tactiles sont entièrement ronds.
+Des coins doux dérivés d'un rayon de base de 12 px. Plus l'objet est grand, plus le coin s'ouvre : menu et bouton (12 px), dossier et pièce jointe (16.8 px), bulle (18 px), bouton Écrire du téléphone (21.6 px), carte d'accueil (26.4 px). Filtres, recherche, pastilles et boutons d'icône tactiles sont entièrement ronds.
 
 La dernière bulle d'une suite porte une pointe : son coin bas, du côté de l'auteur, se resserre à 4.8 px. Les autres gardent quatre coins égaux.
 
@@ -340,7 +339,7 @@ Les icônes sont des traits Lucide de 16 à 24 px, un peu affinés dans la navig
 ### Buttons
 Discrets et précis : une seule action jaune par zone, le reste en contour ou sans fond.
 - **Forme :** coins doux (12 px à la souris, 16.8 px au téléphone) ; icônes seules en cercle.
-- **Écrire et envoyer :** fond jaune, encre bleu nuit. « Nouveau message » fait 44 px de haut dans la colonne ; le bouton flottant 56 px ; l'envoi est un cercle de 44 px. Sans contenu, l'envoi devient gris de champ, à pleine opacité.
+- **Écrire et envoyer :** fond jaune, encre bleu nuit. « Nouveau message » fait 44 px de haut dans la colonne ; au téléphone, le bouton est au milieu de la barre d'onglets (56 × 44 px), jamais posé sur la liste, où il cacherait la fin des lignes ; l'envoi est un cercle de 44 px. Sans contenu, l'envoi devient gris de champ, à pleine opacité.
 - **Courant :** encre bleu nuit et texte blanc en clair, pour enregistrer ou restaurer.
 - **Contour et sans fond :** Archiver, Écrire depuis les infos, Réessayer ; actions d'en-tête en icônes seules.
 - **Survol et focus :** le jaune s'assombrit de 5 %, les autres prennent le gris de champ. L'appui descend le bouton d'un pixel. L'anneau de clavier n'apparaît qu'avec un pointeur fin.
@@ -364,7 +363,7 @@ Discrets et précis : une seule action jaune par zone, le reste en contour ou sa
 
 ### Navigation
 - **Colonne :** lignes de 40 px (44 px dans le tiroir), texte clair sur encre. L'actif prend un fond bleu plus clair et la graisse 600. Seul le compteur de Discussions est jaune, car il compte du non-lu ; les autres restent pâles.
-- **Téléphone :** quatre onglets. L'actif a une capsule bleu de sélection, une icône épaissie et un texte en encre.
+- **Téléphone :** quatre onglets, et Écrire en jaune au milieu. L'actif a une capsule bleu de sélection, une icône épaissie et un texte en encre.
 - **Réglages :** onglets sur deux rangées de trois au téléphone, tous visibles, en colonne à l'ordinateur ; l'actif est bleu de sélection.
 
 ### Ligne de discussion

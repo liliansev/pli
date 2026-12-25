@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import {
-  ArchiveIcon, CheckCheckIcon, CheckIcon, EllipsisVerticalIcon, KeyboardIcon, ListChecksIcon, MailOpenIcon, PencilLineIcon, RefreshCwIcon, SearchIcon, TagIcon, Trash2Icon, XIcon,
+  ArchiveIcon, CheckCheckIcon, CheckIcon, EllipsisVerticalIcon, KeyboardIcon, ListChecksIcon, MailOpenIcon, RefreshCwIcon, SearchIcon, TagIcon, Trash2Icon, XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
@@ -95,7 +95,7 @@ type Props = {
 }
 
 export function ConversationList({ conversations, status, error, hasMore, loadingMore, loadMore, retry, searchText, onSearch, searchRef, onOrder }: Props) {
-  const { actions, view, labels, open, openKey, search, openLabels, openShortcuts, confirm, compose, me } = useMail()
+  const { actions, view, labels, open, openKey, search, openLabels, openShortcuts, confirm, me } = useMail()
   const touch = useTouch()
   const client = useQueryClient()
   const texts = unsent.use()
@@ -273,7 +273,7 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
       </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-24 duo:pb-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">
         {isDrafts ? (
           <DraftList />
         ) : status === "pending" ? (
@@ -310,17 +310,6 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
           <div ref={sentinel} role="status" aria-label="Chargement de la suite" ><RowSkeleton density={density} /></div>
         ) : null}
       </div>
-
-      <Button
-        aria-label="Nouveau message"
-        onClick={() => compose()}
-        className={cn(
-          "absolute right-[calc(1rem+env(safe-area-inset-right))] bottom-4 size-14 rounded-2xl bg-signal text-signal-foreground shadow-lg shadow-primary/25 hover:bg-signal duo:hidden dark:shadow-black/40",
-          selection && "hidden",
-        )}
-      >
-        <PencilLineIcon aria-hidden className="size-6" />
-      </Button>
     </section>
   )
 }

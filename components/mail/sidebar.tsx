@@ -1,5 +1,6 @@
 "use client"
 
+import { Fragment } from "react"
 import {
   ArchiveIcon, FileTextIcon, MessagesSquareIcon, PencilLineIcon, PlusIcon, SendIcon, SettingsIcon, ShieldAlertIcon, StarIcon, TagIcon, Trash2Icon,
   type LucideIcon,
@@ -201,8 +202,9 @@ export function Sidebar() {
   )
 }
 
+/** Écrire est au milieu de la barre : toujours sous le pouce, et jamais posé sur la liste. */
 export function MobileTabs() {
-  const { view, setView, openFolders, openSettings, labels } = useMail()
+  const { view, setView, openFolders, openSettings, labels, compose } = useMail()
   const unread = labels.find((l) => l.id === "INBOX")?.unread ?? 0
   const tabs = [
     { title: "Discussions", icon: MessagesSquareIcon, active: view === "INBOX", onClick: () => setView("INBOX"), badge: unread },
@@ -212,14 +214,22 @@ export function MobileTabs() {
   ]
   return (
     <nav aria-label="Navigation principale" className="shrink-0 border-t bg-background pb-safe flat:min-w-0 flat:flex-1 flat:border-t-0 flat:pr-[env(safe-area-inset-right)] duo:hidden">
-      <ul className="grid grid-cols-4">
-        {tabs.map(({ title, icon: Icon, active, onClick, badge }) => (
-          <li key={title}>
+      <ul className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_4rem_minmax(0,1fr)_minmax(0,1fr)]">
+        {tabs.map(({ title, icon: Icon, active, onClick, badge }, i) => (
+          <Fragment key={title}>
+          {i === 2 ? (
+            <li className="grid place-items-center">
+              <Button aria-label="Nouveau message" onClick={() => compose()} className="h-11 w-14 rounded-2xl bg-signal text-signal-foreground hover:bg-signal/95">
+                <PencilLineIcon aria-hidden className="size-5.5" />
+              </Button>
+            </li>
+          ) : null}
+          <li>
             <Button
               variant="ghost"
               onClick={onClick}
               aria-current={active ? "page" : undefined}
-              className={cn("h-15 w-full flex-col gap-1 rounded-none text-xs flat:h-13 flat:gap-0 hover:bg-transparent dark:hover:bg-transparent", active ? "font-semibold text-foreground" : "text-muted-foreground")}
+              className={cn("h-15 w-full flex-col gap-1 rounded-none text-xs max-[22rem]:text-[0.6875rem] flat:h-13 flat:gap-0 hover:bg-transparent dark:hover:bg-transparent", active ? "font-semibold text-foreground" : "text-muted-foreground")}
             >
               <span className={cn("relative flex h-7 w-14 flat:h-6 items-center justify-center rounded-full transition-colors", active && "bg-accent")}>
                 <Icon aria-hidden className="size-5" strokeWidth={active ? 2.2 : 1.8} />
@@ -232,6 +242,7 @@ export function MobileTabs() {
               {title}
             </Button>
           </li>
+          </Fragment>
         ))}
       </ul>
     </nav>
