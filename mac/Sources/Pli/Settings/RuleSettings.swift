@@ -2,140 +2,292 @@ import AppKit
 import PliKit
 import SwiftUI
 
-/// Les règles du compte Gmail : les voir, en créer, les modifier, les supprimer.
 struct RuleSettings: View {
-    private struct Editing: Identifiable { let id = UUID(); var draft: RuleDraft; var rule: FilterRule? }
+    private struct Editing: Identifiable {
+        let id = UUID()
+        let draft: RuleDraft
+        var rule: FilterRule?
+    }
+
+    private struct Row: Identifiable {
+        let rule: FilterRule
+        let condition: String
+        let action: String
+        var id: String { rule.id }
+
+        init(_ rule: FilterRule, labels: [MailLabel]) {
+            self.rule = rule
+            let words = rule.words(labels)
+            condition = words.when.prefix(1).uppercased() + words.when.dropFirst()
+            action = words.then
+        }
+
+        func matches(_ query: String) -> Bool {
+            query.isEmpty || condition.localizedStandardContains(query) || action.localizedStandardContains(query)
+        }
+    }
 
     @Environment(AppModel.self) private var app
-    var box: Mailbox
-    var forwards: [String]
+    let box: Mailbox
+    let forwards: [String]
     @State private var editing: Editing?
-    @State private var deleting: FilterRule?
-    @State private var error: String?
+    @State private var search = ""
+    @State private var reveal: String?
+
+    private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        Group {
-            if let editing { RuleForm(box: box, forwards: forwards, rule: editing.rule, draft: editing.draft) { self.editing = nil }.id(editing.id) } else { list }
+        let rows = box.rules.map { Row($0, labels: box.labels) }.filter { $0.matches(query) }
+        SettingsList(rows: rows, search: $search, placeholder: "Rechercher une règle", addTitle: "Nouvelle règle",
+                     emptyTitle: "Aucune règle", emptyHint: "Crée une règle pour classer les messages d’un expéditeur ou d’un projet.",
+                     noResultHint: "Essaie un expéditeur, un mot de l’objet ou un libellé.",
+                     explanation: "Gmail applique ces règles aux nouveaux messages, même quand Pli est fermé.",
+                     editing: editing != nil, reveal: reveal) { row in
+            reveal = nil
+            if let row { edit(row.rule) } else { editing = Editing(draft: RuleDraft()) }
+        } accessibilityName: { "Modifier la règle, \($0.condition), \($0.action)" } content: { row in
+            VStack(alignment: .leading, spacing: 4) {
+                Text(row.condition).font(.pli(13.5, 600))
+                Label(row.action, systemImage: "arrow.right").font(.pli(12.5)).foregroundStyle(Theme.muted)
+            }
+        }
+        .sheet(item: $editing) { item in
+            RuleForm(box: box, forwards: forwards, rule: item.rule, draft: item.draft) { saved in
+                editing = nil
+                guard let saved else { return }
+                if !Row(saved, labels: box.labels).matches(query) { search = "" }
+                reveal = saved.id
+            }
         }
         .onChange(of: app.ruleAsked, initial: true) { _, asked in
             guard let asked else { return }
+            reveal = nil
             switch asked {
             case .sender(let email): editing = Editing(draft: RuleDraft(from: email))
-            case .edit(let rule): editing = Editing(draft: RuleDraft(rule), rule: rule)
+            case .edit(let rule): edit(rule)
             }
             app.ruleAsked = nil
         }
-        // Une règle changée sur le site de Gmail apparaît dès qu'on revient ici.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { try? await box.loadRules() } }
-        .confirmationDialog("Supprimer cette règle ?", isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, presenting: deleting) { rule in
-            Button("Supprimer la règle", role: .destructive) { Task { do { try await box.deleteRule(rule); error = nil } catch { self.error = explain(error) } } }
-        } message: { Text("Elle disparaît aussi de Gmail. Les prochains messages (\($0.words(box.labels).when)) ne seront plus rangés tout seuls. Ceux déjà rangés ne bougent pas.") }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { try? await box.loadRules() }
+        }
     }
 
-    private var list: some View {
-        Form {
-            Section { Button("Nouvelle règle", systemImage: "plus") { editing = Editing(draft: RuleDraft()) } } footer: {
-                Text("Ce sont les filtres de ton compte Gmail. Ils rangent les nouveaux messages dès leur arrivée, même quand Pli est fermé, et se retrouvent sur le site de Gmail.").foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if let error { Text(error).foregroundStyle(Theme.destructive) }
-            if box.rules.isEmpty { Text("Aucune règle pour l'instant.").foregroundStyle(.secondary) } else {
-                Section("Tes règles") {
-                    ForEach(box.rules) { rule in
-                        let text = rule.words(box.labels)
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) { Text(text.when.prefix(1).uppercased() + text.when.dropFirst()); Label(text.then, systemImage: "arrow.right").font(.callout).foregroundStyle(.secondary) }
-                            Spacer()
-                            Button("Modifier", systemImage: "pencil") { editing = Editing(draft: RuleDraft(rule), rule: rule) }.rowIcon().accessibilityLabel("Modifier la règle \(text.when)")
-                            Button("Supprimer", systemImage: "trash") { deleting = rule }.rowIcon().accessibilityLabel("Supprimer la règle \(text.when)")
-                        }
-                    }
-                }
-            }
-        }.formStyle(.grouped)
+    private func edit(_ rule: FilterRule) {
+        editing = Editing(draft: RuleDraft(rule), rule: rule)
     }
 }
 
 private struct RuleForm: View {
-    var box: Mailbox
-    var forwards: [String]
-    var rule: FilterRule?
+    let box: Mailbox
+    let forwards: [String]
+    let rule: FilterRule?
     @State var draft: RuleDraft
-    var close: () -> Void
+    let close: (FilterRule?) -> Void
+
+    @State private var deleting = false
+    @State private var saving = SaveState()
+    @State private var matches: (criteria: FilterCriteria, count: Int, more: Bool)?
+    @State private var failed = false
     @State private var everywhere = false
-    /// Les e-mails déjà reçus qui répondent aux critères. Rien tant que Gmail n'a pas répondu.
-    @State private var matches: (count: Int, more: Bool)?
+    @FocusState private var fieldName: String?
+
+    private var invalidSize: Bool {
+        draft.isSized && (draft.size < 1 || draft.size > Int(Int32.max) / draft.unit.rawValue)
+    }
+
+    private var canApply: Bool {
+        // Un résultat ou un accord donné pour l’ancien critère ne vaut jamais pour le nouveau.
+        guard let matches, matches.criteria == draft.criteria, matches.count > 0 else { return false }
+        let action = draft.action
+        return action.addLabelIds?.isEmpty == false || action.removeLabelIds?.contains { $0 != "SPAM" } == true
+    }
+
+    private var changed: Bool {
+        guard let rule else { return true }
+        let original = RuleDraft(rule)
+        return original.criteria != draft.criteria || original.action != draft.action
+    }
+    private var canSave: Bool { draft.isReady && !invalidSize && (changed || (canApply && everywhere)) && !saving.busy }
 
     var body: some View {
-        Form {
-            Section {
-                TextField("De", text: $draft.from, prompt: Text("nom@exemple.fr"))
-                TextField("À", text: $draft.to, prompt: Text("moi+achats@exemple.fr"))
-                TextField("Objet", text: $draft.subject, prompt: Text("facture"))
-                TextField("Contient les mots", text: $draft.words, prompt: Text("livraison"))
-                TextField("Ne contient pas", text: $draft.without, prompt: Text("urgent"))
-                Toggle("Avec une pièce jointe", isOn: $draft.hasFile).toggleStyle(.checkbox)
-                HStack {
-                    Toggle("Selon la taille", isOn: $draft.isSized).toggleStyle(.checkbox)
-                    Spacer()
-                    if draft.isSized {
-                        Picker("Comparaison", selection: $draft.isLarger) { Text("plus de").tag(true); Text("moins de").tag(false) }.labelsHidden().fixedSize()
-                        TextField("Taille", value: $draft.size, format: .number).labelsHidden().textFieldStyle(.roundedBorder).frame(width: 64)
-                        Picker("Unité", selection: $draft.unit) { ForEach(RuleDraft.Unit.allCases.reversed(), id: \.self) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
-                    }
+        VStack(alignment: .leading, spacing: 11) {
+            HStack {
+                Text(rule == nil ? "Nouvelle règle" : "Modifier la règle").font(.pli(17, 700)).fixedSize().accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let error = saving.error {
+                    Text(error).font(.pli(12)).foregroundStyle(Theme.destructive).multilineTextAlignment(.trailing)
+                } else {
+                    Text(found).settingsHint()
                 }
-            } header: { Text("Quand un message arrive") }
-            Section("Faire ceci") {
-                Toggle("Archiver directement", isOn: $draft.archives)
-                Toggle("Marquer comme lu", isOn: $draft.reads)
-                Toggle("Ajouter aux favoris", isOn: $draft.stars)
-                Toggle("Mettre à la corbeille", isOn: $draft.trashes)
-                Toggle("Ne jamais classer en spam", isOn: $draft.sparesSpam)
-                Picker("Ajouter un libellé", selection: $draft.label) {
-                    Text("Aucun").tag("")
-                    ForEach(box.labels.filter(\.isUser)) { Text($0.name).tag($0.id) }
-                    if !draft.label.isEmpty, !box.labels.contains(where: { $0.id == draft.label }) { Text("Libellé supprimé").tag(draft.label) }
+            }.frame(minHeight: 30)
+            conditions
+            actions
+            Toggle("Appliquer aussi aux e-mails déjà reçus", isOn: $everywhere)
+                .toggleStyle(.checkbox).disabled(!canApply)
+            HStack(spacing: 8) {
+                if rule != nil {
+                    Button("Supprimer…", role: .destructive) { deleting = true }
+                        .buttonStyle(.plain).foregroundStyle(Theme.destructive)
                 }
-                Picker("Important", selection: $draft.importance) { ForEach(RuleDraft.Importance.allCases, id: \.self) { Text($0.title).tag($0) } }
-                Picker("Catégorie Gmail", selection: $draft.category) { Text("Laisser Gmail décider").tag(""); ForEach(RuleDraft.categories, id: \.0) { Text($0.1).tag($0.0) } }
-                forwarding
-            }.toggleStyle(.checkbox)
-            Section {
-                Toggle(isOn: $everywhere) { Text("Ranger aussi les e-mails déjà reçus"); Text(found) }.toggleStyle(.checkbox).disabled(matches?.count ?? 0 == 0)
-                HStack {
-                    SaveRow(title: rule == nil ? "Créer la règle" : "Enregistrer", disabled: !draft.isReady, done: "") {
-                        try await box.saveRule(draft, replacing: rule, everywhere: everywhere)
-                        close()
-                    }
-                    Button("Annuler", action: close)
-                }
-            }
+                Spacer()
+                if saving.busy { ProgressView().controlSize(.small) }
+                Button("Annuler") { close(nil) }.keyboardShortcut(.cancelAction)
+                Button(rule == nil ? "Créer la règle" : "Enregistrer", action: save)
+                    .keyboardShortcut(.defaultAction).disabled(!canSave)
+            }.padding(.top, 4)
         }
-        .formStyle(.grouped)
-        .task(id: draft.criteria) {
-            matches = nil
-            guard draft.hasCriteria else { everywhere = false; return }
-            // Le temps de finir de taper.
-            do { try await Task.sleep(for: .seconds(0.5)); matches = try await box.countMatches(draft.criteria) } catch {}
-            if matches?.count == 0 { everywhere = false }
+        .padding(.horizontal, 20).padding(.vertical, 16).frame(width: 548)
+        .disabled(saving.busy).interactiveDismissDisabled(saving.busy)
+        .onAppear { fieldName = "De" }
+        .onChange(of: draft) { saving.clear() }
+        .onChange(of: draft.action) { everywhere = false }
+        .onChange(of: canApply) { if !canApply { everywhere = false } }
+        .task(id: invalidSize ? nil : draft.criteria) { await count() }
+        .alert("Supprimer cette règle ?", isPresented: $deleting, presenting: rule) { rule in
+            Button("Annuler", role: .cancel) {}
+            Button("Supprimer la règle", role: .destructive) {
+                saving.run("") { try await box.deleteRule(rule); close(nil) }
+            }
+        } message: { rule in
+            Text("Gmail n’appliquera plus la règle aux prochains messages (\(rule.words(box.labels).when)). Les messages déjà classés resteront à leur place.")
         }
     }
 
-    private var found: String {
-        guard draft.hasCriteria else { return "Remplis d'abord un critère." }
-        guard let matches else { return "Recherche…" }
-        return switch matches.count {
-        case 0: "Aucun e-mail reçu ne correspond."
-        case 1: "1 e-mail correspond."
-        default: "\(matches.more ? "Plus de " : "")\(matches.count) e-mails correspondent."
+    private var conditions: some View {
+        SettingsGroup {
+            field("De", $draft.from, "nom@exemple.fr")
+            Divider()
+            field("À", $draft.to, "moi+achats@exemple.fr")
+            Divider()
+            field("Objet", $draft.subject, "facture")
+            Divider()
+            field("Contient les mots", $draft.words, "livraison")
+            Divider()
+            field("Ne contient pas", $draft.without, "urgent")
+            Divider()
+            HStack(spacing: 8) {
+                Toggle("Avec pièce jointe", isOn: $draft.hasFile).frame(width: 160, alignment: .leading)
+                Toggle("Taille", isOn: $draft.isSized)
+                Spacer(minLength: 0)
+                if draft.isSized {
+                    Picker("Comparaison", selection: $draft.isLarger) { Text("Plus de").tag(true); Text("Moins de").tag(false) }
+                        .labelsHidden().fixedSize()
+                    TextField("Taille", text: Binding {
+                        draft.size == 0 ? "" : String(draft.size)
+                    } set: { draft.size = Int($0) ?? 0 })
+                        .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 64)
+                    Picker("Unité", selection: $draft.unit) {
+                        ForEach(RuleDraft.Unit.allCases.reversed(), id: \.self) { Text($0.title).tag($0) }
+                    }.labelsHidden().fixedSize()
+                }
+            }.toggleStyle(.checkbox).frame(height: 36)
+        }
+    }
+
+    private func field(_ title: String, _ text: Binding<String>, _ prompt: String) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(.pli(13, 550)).frame(width: 116, alignment: .leading)
+            TextField("", text: text)
+                .textFieldStyle(.plain).accessibilityLabel(title).autocorrectionDisabled().focused($fieldName, equals: title)
+                .settingsPrompt("Ex. \(prompt)", when: text.wrappedValue.isEmpty)
+                .padding(.horizontal, 8).frame(height: 24)
+                .background(fieldName == title ? Theme.fill : .clear, in: .rect(cornerRadius: 7))
+        }.frame(height: 30)
+    }
+
+    private var actions: some View {
+        SettingsGroup(title: "Actions") {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle("Archiver", isOn: $draft.archives)
+                    Toggle("Marquer comme lu", isOn: $draft.reads)
+                    Toggle("Ajouter aux favoris", isOn: $draft.stars)
+                    Toggle("Mettre à la corbeille", isOn: $draft.trashes)
+                    Toggle("Jamais en spam", isOn: $draft.sparesSpam)
+                }.toggleStyle(.checkbox).fixedSize()
+                Divider().frame(height: 122)
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+                    option("Libellé") {
+                        Picker("Ajouter un libellé", selection: $draft.label) {
+                            Text("Aucun").tag("")
+                            ForEach(box.labels.filter(\.isUser)) { Text($0.name).tag($0.id) }
+                            if !draft.label.isEmpty, !box.labels.contains(where: { $0.id == draft.label }) {
+                                Text("Libellé supprimé").tag(draft.label)
+                            }
+                        }
+                    }
+                    option("Importance") {
+                        Picker("Importance", selection: $draft.importance) {
+                            ForEach(RuleDraft.Importance.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                    }
+                    option("Catégorie") {
+                        Picker("Catégorie Gmail", selection: $draft.category) {
+                            Text("Laisser Gmail décider").tag("")
+                            ForEach(RuleDraft.categories, id: \.0) { Text($0.1).tag($0.0) }
+                        }
+                    }
+                    option("Transférer à") { forwarding }
+                }
+            }.padding(.vertical, 10)
+        }
+    }
+
+    private func option(_ title: String, @ViewBuilder control: () -> some View) -> some View {
+        GridRow {
+            Text(title).font(.pli(12.5, 550)).fixedSize()
+            control().labelsHidden().lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     @ViewBuilder private var forwarding: some View {
         let known = forwards + (draft.forward.isEmpty || forwards.contains(draft.forward) ? [] : [draft.forward])
         if known.isEmpty {
-            LabeledContent { Link("Ajouter une adresse…", destination: URL(string: "https://mail.google.com/mail/#settings/fwdandpop")!) } label: { Text("Transférer à"); Text("Google demande de valider l'adresse sur le site de Gmail.") }
+            Link("Ajouter dans Gmail…", destination: URL(string: "https://mail.google.com/mail/#settings/fwdandpop")!)
+                .help("Google demande de valider l’adresse sur le site de Gmail.")
         } else {
-            Picker("Transférer à", selection: $draft.forward) { Text("Personne").tag(""); ForEach(known, id: \.self) { Text($0).tag($0) } }
+            Picker("Transférer à", selection: $draft.forward) {
+                Text("Personne").tag("")
+                ForEach(known, id: \.self) { Text($0).tag($0) }
+            }
+        }
+    }
+
+    private var found: String {
+        if invalidSize { return "Indique une taille valide." }
+        guard draft.hasCriteria else { return "Indique au moins un critère." }
+        if failed { return "Décompte indisponible." }
+        guard let matches, matches.criteria == draft.criteria else { return "Recherche…" }
+        switch matches.count {
+        case 0: return "Aucun e-mail reçu ne correspond."
+        case 1: return "1 e-mail correspond."
+        default: return "\(matches.count)\(matches.more ? "+" : "") e-mails correspondent."
+        }
+    }
+
+    private func count() async {
+        let criteria = draft.criteria
+        matches = nil
+        everywhere = false
+        failed = false
+        guard draft.hasCriteria, !invalidSize else { return }
+        do {
+            try await Task.sleep(for: .milliseconds(500))
+            let result = try await box.countMatches(criteria)
+            guard !Task.isCancelled, criteria == draft.criteria else { return }
+            matches = (criteria, result.count, result.more)
+        } catch { if !Task.isCancelled { failed = true } }
+    }
+
+    private func save() {
+        guard canSave else { return }
+        let value = draft
+        let apply = canApply && everywhere
+        saving.run("") {
+            try await box.saveRule(value, replacing: rule, everywhere: apply)
+            let saved = box.rules.first { $0.criteria == value.criteria && $0.action == value.action }
+            close(saved)
         }
     }
 }

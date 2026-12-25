@@ -3,225 +3,116 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
+
+    var body: some View {
+        // Un changement de boîte ferme aussi les éditeurs et efface les saisies de l’ancienne.
+        SettingsTabs().id(app.box.map(ObjectIdentifier.init))
+    }
+}
+
+private struct SettingsTabs: View {
+    @Environment(AppModel.self) private var app
+    @State private var edits: MailEdits?
+    @State private var error: String?
+    @State private var attempt = 0
+
+    private var needsMail: Bool {
+        [.signature, .vacation, .filters].contains(app.settingsTab)
+    }
+
     var body: some View {
         @Bindable var app = app
         TabView(selection: $app.settingsTab) {
-            Group { GeneralSettings(preferences: app.session.preferences) }.tabItem { Label("Général", systemImage: "gearshape") }.tag(SettingsTab.general)
-            LookSettings().tabItem { Label("Apparence", systemImage: "paintpalette") }.tag(SettingsTab.look)
-            Group { online { SignatureSettings(box: $0, settings: $1) } }.tabItem { Label("Signature", systemImage: "signature") }.tag(SettingsTab.signature)
-            Group { online { VacationSettings(box: $0, settings: $1) } }.tabItem { Label("Absence", systemImage: "airplane") }.tag(SettingsTab.vacation)
-            Group { online { RuleSettings(box: $0, forwards: $1.forwards) } }.tabItem { Label("Règles", systemImage: "wand.and.stars") }.tag(SettingsTab.filters)
-            Group { if let box = app.box { LabelSettings(box: box) } else { signedOut } }.tabItem { Label("Libellés", systemImage: "tag") }.tag(SettingsTab.labels)
-            Group { AccountSettings() }.tabItem { Label("Compte", systemImage: "person.crop.circle") }.tag(SettingsTab.account)
-        }.frame(width: 580, height: 520)
+            GeneralSettings(preferences: app.session.preferences)
+                .tabItem { Label("Général", systemImage: "gearshape") }.tag(SettingsTab.general)
+            LookSettings()
+                .tabItem { Label("Apparence", systemImage: "paintpalette") }.tag(SettingsTab.look)
+            online { SignatureSettings(box: $0, edits: $1) }
+                .tabItem { Label("Signature", systemImage: "signature") }.tag(SettingsTab.signature)
+            online { VacationSettings(box: $0, edits: $1) }
+                .tabItem { Label("Absence", systemImage: "airplane") }.tag(SettingsTab.vacation)
+            online { RuleSettings(box: $0, forwards: $1.forwards) }
+                .tabItem { Label("Règles", systemImage: "wand.and.stars") }.tag(SettingsTab.filters)
+            Group { if let box = app.box { LabelSettings(box: box) } else { signedOut } }
+                .tabItem { Label("Libellés", systemImage: "tag") }.tag(SettingsTab.labels)
+            AccountSettings()
+                .tabItem { Label("Compte", systemImage: "person.crop.circle") }.tag(SettingsTab.account)
+        }
+        .frame(width: 580, height: 520)
+        .task(id: needsMail ? attempt : nil) {
+            guard needsMail, edits == nil, let box = app.box else { return }
+            error = nil
+            do {
+                let settings = try await box.settings()
+                try Task.checkCancellation()
+                edits = MailEdits(settings)
+            } catch {
+                if !Task.isCancelled { self.error = explain(error) }
+            }
+        }
     }
-    @ViewBuilder private func online(@ViewBuilder _ content: @escaping (Mailbox, MailSettings) -> some View) -> some View {
-        if let box = app.box { Online(box: box, content: content) } else { signedOut }
-    }
-    private var signedOut: some View { EmptyState(title: "Aucune boîte ouverte", text: "Connecte Gmail ou ouvre la démo pour régler ta boîte.", seed: "pli").frame(maxWidth: .infinity, maxHeight: .infinity) }
-}
 
-/// Lit les réglages chez Gmail avant de les montrer.
-private struct Online<Content: View>: View {
-    var box: Mailbox
-    @ViewBuilder var content: (Mailbox, MailSettings) -> Content
-    @State private var settings: MailSettings?
-    @State private var error: String?
-    @State private var attempt = 0
-    var body: some View {
+    private func online(@ViewBuilder _ content: (Mailbox, MailEdits) -> some View) -> some View {
         Group {
-            if let settings { content(box, settings) }
-            else if let error { LoadError(message: error) { self.error = nil; attempt += 1 } }
-            else { ProgressView().controlSize(.small) }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: attempt) { do { settings = try await box.settings() } catch is CancellationError {} catch { self.error = explain(error) } }
-    }
-}
-
-/// Un bouton qui enregistre, et dit ce qui s'est passé à côté.
-struct SaveRow: View {
-    var title = "Enregistrer"
-    var disabled: Bool
-    var done: String
-    var save: () async throws -> Void
-    @State private var busy = false
-    @State private var result: (text: String, isError: Bool)?
-    var body: some View {
-        HStack {
-            Button(busy ? "Enregistrement…" : title) {
-                (busy, result) = (true, nil)
-                Task {
-                    do { try await save(); result = (done, false) } catch { result = (explain(error), true) }
-                    busy = false
-                }
-            }.disabled(disabled || busy)
-            if let result { Text(result.text).font(.callout).foregroundStyle(result.isError ? Theme.destructive : Theme.muted) }
-        }
-    }
-}
-
-private struct GeneralSettings: View {
-    @Environment(AppModel.self) private var app
-    @Bindable var preferences: Preferences
-    @State private var refused = false
-
-    var body: some View {
-        Form {
-            Section("Boîte de réception") {
-                Toggle(isOn: Binding { preferences.splitsInbox } set: { app.split($0) }) {
-                    Text("Séparer Contacts et Notifications")
-                    Text("Seuls les contacts déclenchent une alerte et comptent dans la pastille du Dock.")
-                }
-                if preferences.splitsInbox {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Afficher séparément")
-                        HStack(spacing: 18) {
-                            ForEach(Shelf.optional, id: \.self) { shelf in
-                                Toggle(shelf.title, isOn: Binding { preferences.extraShelves.contains(shelf) } set: {
-                                    app.box?.separate(shelf, $0)
-                                }).toggleStyle(.checkbox)
-                            }
-                        }
-                        Text("Pli classe les messages automatiquement. Les catégories décochées restent dans Notifications.")
-                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }.padding(.vertical, 2)
-                }
-                Picker(selection: Binding { preferences.grouping } set: { grouping in if let box = app.box { box.regroup(grouping) } else { preferences.grouping = grouping } }) {
-                    Text("Par personne").tag(Grouping.person); Text("Par sujet").tag(Grouping.subject)
-                } label: { Text("Regrouper les discussions"); Text("Par personne, comme une messagerie. Par sujet, comme Gmail.") }
-            }
-            Section {
-                Picker("Délai pour annuler un envoi", selection: $preferences.undoSeconds) { Text("Aucun").tag(0); ForEach([5, 10, 30], id: \.self) { Text("\($0) secondes").tag($0) } }
-                Toggle(isOn: $preferences.enterSends) { Text("Entrée envoie le message"); Text("Maj + Entrée passe à la ligne.") }
-            }
-            Section {
-                Toggle(isOn: $preferences.blockImages) { Text("Bloquer les images distantes"); Text("Empêche les expéditeurs de savoir que tu as ouvert leur e-mail.") }
-                Toggle(isOn: Binding(get: { preferences.notifications }, set: { setNotifications($0) })) { Text("Notifications du Mac"); Text("Tant que Pli est ouvert, même fenêtre fermée.") }
-                if refused { Text("Les notifications de Pli sont refusées dans les Réglages Système, rubrique Notifications.").font(.callout).foregroundStyle(Theme.destructive) }
-            }
-        }.formStyle(.grouped)
-    }
-    private func setNotifications(_ on: Bool) {
-        guard on else { preferences.notifications = false; refused = false; return }
-        Task {
-            let allowed = await (NSApp.delegate as? AppDelegate)?.allowNotifications() ?? false
-            (preferences.notifications, refused) = (allowed, !allowed)
-        }
-    }
-}
-
-private struct SignatureSettings: View {
-    var box: Mailbox
-    var settings: MailSettings
-    @State private var email = ""
-    @State private var text = ""
-    @State private var saved = ""
-    @State private var isReplaced = false
-
-    private var current: String { settings.sendAs.first { $0.sendAsEmail == email }?.signature ?? "" }
-    private var isStyled: Bool { current.range(of: #"<(img|table|a|b|strong|span|font)\b"#, options: [.regularExpression, .caseInsensitive]) != nil }
-
-    var body: some View {
-        @Bindable var preferences = box.preferences
-        Form {
-            Section {
-                if settings.sendAs.count > 1 { Picker("Adresse", selection: $email) { ForEach(settings.sendAs, id: \.sendAsEmail) { Text($0.sendAsEmail).tag($0.sendAsEmail) } } }
-                TextEditor(text: $text).longText(110).accessibilityLabel("Signature")
-                if isStyled && !isReplaced { Text("Ta signature actuelle contient une mise en forme. L'enregistrer ici la remplace par du texte simple.").font(.callout).foregroundStyle(.secondary) }
-                SaveRow(disabled: text == saved, done: "Signature enregistrée dans Gmail") {
-                    try await box.saveSignature(email, escapeHtml(text.trimmingCharacters(in: .whitespacesAndNewlines)).replacingOccurrences(of: "\n", with: "<br>"))
-                    (saved, isReplaced) = (text, true)
-                }
-            }
-            Section { Toggle(isOn: $preferences.signReplies) { Text("Signer aussi les réponses"); Text("Un nouveau sujet est toujours signé. Dans une discussion, la signature alourdit chaque bulle.") } }
-        }
-        .formStyle(.grouped)
-        .onAppear { email = (settings.sendAs.first { $0.isDefault == true } ?? settings.sendAs.first)?.sendAsEmail ?? "" }
-        .onChange(of: email) { saved = Reader.plainSignature(current); text = saved; isReplaced = false }
-    }
-}
-
-private struct VacationSettings: View {
-    var box: Mailbox
-    @State private var vacation: Vacation
-    @State private var hasStart: Bool
-    @State private var hasEnd: Bool
-    @State private var start: Date
-    @State private var end: Date
-
-    init(box: Mailbox, settings: MailSettings) {
-        self.box = box
-        func date(_ value: String?) -> Date? { value.flatMap(Double.init).map { Date(timeIntervalSince1970: $0 / 1000) } }
-        let (from, until) = (date(settings.vacation.startTime), date(settings.vacation.endTime))
-        _vacation = State(initialValue: settings.vacation)
-        _hasStart = State(initialValue: from != nil)
-        _hasEnd = State(initialValue: until != nil)
-        _start = State(initialValue: from ?? Date())
-        // Gmail s'arrête au début du jour indiqué ; on affiche le dernier jour d'absence, plus parlant.
-        _end = State(initialValue: until?.addingTimeInterval(-43_200) ?? Date().addingTimeInterval(7 * 86_400))
+            if let box = app.box {
+                if let edits { content(box, edits) }
+                else if let error { LoadError(message: error) { attempt += 1 } }
+                else { ProgressView("Chargement des réglages…").controlSize(.small) }
+            } else { signedOut }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var day: Calendar { .current }
-    private var isWrong: Bool { hasStart && hasEnd && day.startOfDay(for: end) < day.startOfDay(for: start) }
-
-    var body: some View {
-        Form {
-            Section {
-                Toggle(isOn: $vacation.enableAutoReply) { Text("Répondre automatiquement"); Text("Gmail répond une fois par personne, tous les 4 jours au plus.") }
-                HStack { Toggle("Premier jour", isOn: $hasStart); Spacer(); DatePicker("Premier jour", selection: $start, displayedComponents: .date).labelsHidden().disabled(!hasStart) }
-                HStack { Toggle("Dernier jour", isOn: $hasEnd); Spacer(); DatePicker("Dernier jour", selection: $end, displayedComponents: .date).labelsHidden().disabled(!hasEnd) }
-                if isWrong { Text("Le dernier jour doit suivre le premier.").font(.callout).foregroundStyle(Theme.destructive) }
-            }
-            Section("Message envoyé") {
-                TextField("Objet", text: $vacation.responseSubject, prompt: Text("Absence jusqu'à lundi"))
-                TextEditor(text: $vacation.responseBodyPlainText).longText(90).accessibilityLabel("Message d'absence")
-                Toggle("Répondre seulement à mes contacts", isOn: $vacation.restrictToContacts)
-                SaveRow(disabled: isWrong || (vacation.enableAutoReply && (vacation.responseBodyPlainText + vacation.responseSubject).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty), done: vacation.enableAutoReply ? "Réponse d'absence activée" : "Réponse d'absence désactivée") {
-                    let day = day
-                    func stamp(_ date: Date) -> String { String(Int(day.startOfDay(for: date).timeIntervalSince1970 * 1000)) }
-                    vacation.startTime = hasStart ? stamp(start) : nil
-                    vacation.endTime = hasEnd ? stamp(day.date(byAdding: .day, value: 1, to: end) ?? end) : nil
-                    try await box.save(vacation)
-                }
-            }
-        }.formStyle(.grouped)
+    private var signedOut: some View {
+        EmptyState(title: "Aucune boîte ouverte", text: "Connecte Gmail ou ouvre la démo pour régler ta boîte.", seed: "pli")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
 private struct AccountSettings: View {
     @Environment(AppModel.self) private var app
     @State private var asks = false
+    @State private var leaving = false
+
     var body: some View {
-        Form {
-            if let box = app.box {
-                Section {
-                    HStack(spacing: 12) {
-                        Avatar(kind: .person, people: [Address(name: box.me.name, email: box.me.email)], size: 44)
-                        VStack(alignment: .leading) { Text(box.me.name.isEmpty ? box.me.email : box.me.name).font(.headline); if !box.me.name.isEmpty { Text(box.me.email).foregroundStyle(.secondary) } }
+        if let me = app.box?.me {
+            SettingsPage {
+                SettingsGroup(title: me.demo ? "Boîte de démonstration" : "Compte Gmail") {
+                    HStack(spacing: 14) {
+                        Avatar(kind: .person, people: [Address(name: me.name, email: me.email)], size: 48)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(me.name.isEmpty ? me.email : me.name).font(.pli(15, 700))
+                            if !me.name.isEmpty { Text(me.email).font(.pli(13)).foregroundStyle(Theme.muted) }
+                        }.textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }.padding(.vertical, 16)
+                    Divider()
+                    Text(me.demo ? "Les personnes et les messages sont fictifs. Tu peux tout essayer sans modifier ta boîte Gmail." : "Pli se connecte directement à Gmail. Le Trousseau du Mac conserve ton accès et les messages déjà consultés sont copiés sur ce Mac.")
+                        .settingsHint().padding(.vertical, 13)
+                }
+                HStack {
+                    Spacer()
+                    if leaving { ProgressView().controlSize(.small) }
+                    if me.demo {
+                        Button("Quitter la démo", action: leave)
+                    } else {
+                        Button("Se déconnecter…", role: .destructive) { asks = true }
                     }
-                } footer: { Text(box.me.demo ? "Boîte de démonstration : personnes et messages sont inventés, rien ne quitte ce Mac." : "Pli parle directement à Gmail. L'accès est dans le Trousseau, et les messages déjà lus sont gardés sur ce Mac seulement.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
-                Section { Button(box.me.demo ? "Quitter la démo" : "Se déconnecter…", role: .destructive) { if box.me.demo { leave() } else { asks = true } } }
-            } else { Text("Aucune boîte ouverte.").foregroundStyle(.secondary) }
+                }.controlSize(.large).disabled(leaving)
+            }
+            .alert("Se déconnecter de Gmail ?", isPresented: $asks) {
+                Button("Annuler", role: .cancel) {}
+                Button("Se déconnecter", role: .destructive, action: leave)
+            } message: {
+                Text("Pli effacera de ce Mac l’accès à ton compte, la copie locale des messages et tes vues. Rien ne sera supprimé dans Gmail.")
+            }
+        } else {
+            EmptyState(title: "Aucune boîte ouverte", text: "Connecte Gmail ou ouvre la démo depuis la fenêtre principale.", seed: "pli")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .formStyle(.grouped)
-        .confirmationDialog("Se déconnecter de Gmail ?", isPresented: $asks) { Button("Se déconnecter", role: .destructive, action: leave) } message: { Text("L'accès, la copie locale des messages et tes vues sont effacés de ce Mac. Rien n'est supprimé dans Gmail.") }
     }
-    private func leave() { Task { await app.session.signOut() } }
-}
 
-private extension TextEditor {
-    func longText(_ height: CGFloat) -> some View {
-        font(.body).scrollContentBackground(.hidden).frame(minHeight: height).padding(.vertical, 7).padding(.leading, 4)
-            .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 7))
-            .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.separator) }
+    private func leave() {
+        leaving = true
+        Task { await app.session.signOut(); leaving = false }
     }
-}
-
-extension Button {
-    /// Petite icône en bout de ligne, avec une vraie surface pour la viser.
-    func rowIcon() -> some View { labelStyle(BigIcon()).buttonStyle(.borderless) }
-}
-private struct BigIcon: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.icon.frame(width: 24, height: 24).contentShape(.rect) }
 }
