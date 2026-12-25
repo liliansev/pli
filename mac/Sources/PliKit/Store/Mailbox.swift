@@ -6,6 +6,7 @@ public func explain(_ error: any Error) -> String {
     guard let error = error as? GmailError else { return (error as? LocalizedError)?.errorDescription ?? "Une erreur inattendue est survenue." }
     if error == .offline || error == .signedOut { return error.message }
     return switch error.status {
+    case 400 where error.message.localizedCaseInsensitiveContains("already exists"): "Cette règle existe déjà dans Gmail."
     case 400: error.message.contains("destinataire") ? error.message : "Gmail a refusé cette demande."
     case 401: GmailError.signedOut.message
     case 403: "Gmail refuse l'accès à cette action."
@@ -90,6 +91,8 @@ public struct Notice: Identifiable, Sendable {
     /// Combien de fils la liste a lus, qu'ils soient affichés ou non.
     public private(set) var loaded = 0
     public internal(set) var labels: [MailLabel] = []
+    /// Les règles du compte, telles que Gmail les a renvoyées la dernière fois.
+    public internal(set) var rules: [FilterRule] = []
     public private(set) var conversations: [Conversation] = []
     /// Les discussions après filtre, dans l'ordre affiché.
     public private(set) var shown: [Conversation] = []

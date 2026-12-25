@@ -84,7 +84,7 @@ private let lea = "p:lea.marchand@courriel.example"
         // La corbeille aussi, et sans rien toucher aux anciens si on ne le demande pas.
         try await box.addRule(FilterCriteria(from: "lea.marchand@courriel.example"), FilterAction(addLabelIds: ["TRASH"]), title: "Règle créée", also: [])
         #expect(box.shown.contains { $0.key == lea })
-        try await box.addRule(FilterCriteria(from: "lea.marchand@courriel.example"), FilterAction(addLabelIds: ["TRASH"]), title: "Règle créée", also: first.threads)
+        try await box.addRule(FilterCriteria(from: "@courriel.example"), FilterAction(addLabelIds: ["TRASH"]), title: "Règle créée", also: first.threads)
         #expect(!box.shown.contains { $0.key == lea })
         box.undoLast()
         await box.settle()
@@ -94,6 +94,60 @@ private let lea = "p:lea.marchand@courriel.example"
         transport.fails = .post
         await #expect(throws: GmailError.offline) { try await box.addRule(FilterCriteria(from: "x@y.fr"), FilterAction(removeLabelIds: ["INBOX"]), title: "Non", also: first.threads) }
         #expect(box.shown.contains { $0.key == lea })
+    }
+
+    @Test func editsRulesAndSortsOldMail() async throws {
+        let transport = Flaky()
+        let box = try await open(transport)
+        func labels() async throws -> [String: Set<String>] {
+            var all: [String: Set<String>] = [:]
+            for label in ["INBOX", "UNREAD", "STARRED", "IMPORTANT", "TRASH", "CATEGORY_UPDATES"] {
+                for id in try await box.api.found("in:anywhere", label: label).ids { all[id, default: []].insert(label) }
+            }
+            return all
+        }
+        func online() async throws -> [FilterRule] { try await box.api.filters() }
+        try await box.loadRules()
+        let (start, original) = (try await labels(), box.rules)
+        #expect(original.count == 1)
+
+        // Une nouvelle règle, appliquée à tout ce qui est déjà reçu.
+        var draft = RuleDraft(from: "lea.marchand@courriel.example")
+        (draft.archives, draft.reads, draft.stars, draft.importance, draft.category) = (true, true, true, .always, "CATEGORY_UPDATES")
+        let count = try await box.countMatches(draft.criteria).count
+        #expect(count > 1)
+        try await box.saveRule(draft, everywhere: true)
+        await box.settle()
+        let ids = try await box.api.found(draft.criteria.search!).ids
+        let sorted = try await labels()
+        #expect(ids.count == count && ids.allSatisfy { sorted[$0] == ["STARRED", "IMPORTANT", "CATEGORY_UPDATES"] })
+        #expect(sorted.filter { !ids.contains($0.key) } == start.filter { !ids.contains($0.key) } && !box.shown.contains { $0.key == lea })
+        #expect(try await online() == box.rules && box.rules.count == 2)
+        box.undoLast()
+        await box.settle()
+        #expect(try await labels() == start)
+        try await wait("règle retirée") { box.rules == original }
+        #expect(try await online() == original)
+
+        // Modifier : la nouvelle remplace l'ancienne à la même place, et « Annuler » la rétablit.
+        var edit = RuleDraft(original[0])
+        (edit.without, edit.trashes) = ("urgent", true)
+        try await box.saveRule(edit, replacing: original[0], everywhere: false)
+        #expect(try await online() == box.rules && box.rules.count == 1 && box.rules[0].criteria.negatedQuery == "urgent")
+        box.undoLast()
+        try await wait("ancienne règle") { box.rules[0].criteria == original[0].criteria && box.rules[0].action == original[0].action }
+        #expect(try await labels() == start)
+
+        // Rien de changé : rien d'envoyé. Une copie exacte : Gmail refuse, et la règle reste.
+        let same = box.rules
+        try await box.saveRule(RuleDraft(same[0]), replacing: same[0], everywhere: false)
+        #expect(try await online() == same)
+        await #expect(throws: GmailError.self) { try await box.saveRule(RuleDraft(same[0]), everywhere: false) }
+
+        // L'ancienne ne s'efface pas : on retire la nouvelle plutôt que d'en laisser deux.
+        transport.fails = .delete
+        await #expect(throws: GmailError.offline) { try await box.saveRule(edit, replacing: same[0], everywhere: false) }
+        #expect(box.rules == same)
     }
 
     @Test func opensAndReads() async throws {

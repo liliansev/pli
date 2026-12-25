@@ -21,6 +21,9 @@ struct LabelRequest: Identifiable {
 
 enum SettingsTab: Hashable { case general, look, signature, vacation, filters, labels, account }
 
+/// La règle à ouvrir dans les réglages.
+enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
+
 /// Ce que les fenêtres partagent : la séance, les feuilles ouvertes et les demandes de focus.
 @MainActor @Observable final class AppModel {
     let session: Session
@@ -35,7 +38,7 @@ enum SettingsTab: Hashable { case general, look, signature, vacation, filters, l
     var isCovered: Bool { reading != nil || labelling != nil || ruling != nil || showsShortcuts }
     func uncover() { (reading, labelling, ruling, showsShortcuts) = (nil, nil, nil, false) }
     var settingsTab = SettingsTab.general
-    var filterFrom: String?
+    var ruleAsked: RuleAsked?
     /// E-mails dont on a demandé les couleurs d'origine.
     var plainMails: Set<String> = []
     func toggleColors(_ id: String) { if plainMails.remove(id) == nil { plainMails.insert(id) } }
@@ -86,8 +89,8 @@ enum SettingsTab: Hashable { case general, look, signature, vacation, filters, l
         guard let box else { return }
         ruling = RuleRequest(sender: sender, threads: (box.current?.threads ?? []).filter { $0.messages.contains { $0.from.email == sender.email } })
     }
-    func settings(_ tab: SettingsTab, filterFrom: String? = nil) {
-        (settingsTab, self.filterFrom) = (tab, filterFrom)
+    func settings(_ tab: SettingsTab, rule: RuleAsked? = nil) {
+        (settingsTab, ruleAsked) = (tab, rule)
         openSettings?()
     }
     func closeAll() {

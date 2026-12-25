@@ -4,7 +4,7 @@ private let doublePunctuation = Pattern(" ([?!:;»])")
 private let betweenTags = Pattern(">[^<]+<")
 private let tokens = Pattern(#"-?\w+:"[^"]*"|-?\w+:\S+|-?"[^"]*"|[^\s]+"#)
 private let fieldTerm = Pattern(#"^(\w+):(.+)$"#)
-private let group = Pattern(#"\{([^}]*)\}"#)
+private let group = Pattern(#"(-?)\{([^}]*)\}"#)
 private let elsewhere = Pattern(#"\bin:(anywhere|spam|trash)\b"#)
 private let age = Pattern(#"^(\d+)([dmy])$"#)
 private let weight = Pattern(#"^(\d+)([km]?)b?$"#)
@@ -202,7 +202,7 @@ actor DemoServer: GmailTransport {
         case "from": return head("From").contains(value)
         case "to": return "\(head("To")) \(head("Cc"))".contains(value)
         case "subject": return head("Subject").contains(value)
-        case "in": return value == "anywhere" || message.has(value.uppercased())
+        case "in": return value == "anywhere" || message.has(value == "drafts" ? "DRAFT" : value.uppercased())
         case "is": return value == "read" ? !message.has("UNREAD") : message.has(value.uppercased())
         case "has": return message.flat.contains { $0.filename?.isEmpty == false }
         case "newer_than": return message.date >= since()
@@ -218,7 +218,7 @@ actor DemoServer: GmailTransport {
     private func matches(_ message: RawMessage, query: String) -> Bool {
         func terms(_ text: String) -> [String] { tokens.matches(text).map { $0[0] } }
         return terms(group.replace(query, " ")).allSatisfy { matches(message, term: $0) }
-            && group.matches(query).allSatisfy { terms($0[1]).contains { matches(message, term: $0) } }
+            && group.matches(query).allSatisfy { found in terms(found[2]).contains { matches(message, term: $0) } != (found[1] == "-") }
     }
 
     /* --- Répondre comme l'API --- */
@@ -277,7 +277,10 @@ actor DemoServer: GmailTransport {
         let hits = messages.filter { message in
             (everywhere || !(message.has("SPAM") || message.has("TRASH"))) && (label.map(message.has) ?? true) && matches(message, query: query)
         }.sorted { $0.date > $1.date }
-        if request.path[0] == "messages" { return try json(Out(messages: page(hits, request).items.map { ThreadRef(id: $0.id) })) }
+        if request.path[0] == "messages" {
+            let (items, next) = page(hits, request)
+            return try json(Out(messages: items.map { ThreadRef(id: $0.id) }, nextPageToken: next))
+        }
         let (ids, next) = page(hits.map(\.threadId).unique, request)
         return try json(Out(threads: ids.map { ThreadRef(id: $0, historyId: version($0)) }, nextPageToken: next))
     }
@@ -402,11 +405,15 @@ actor DemoServer: GmailTransport {
                 sendAs[index].signature = try read([String: String].self, request)["signature"]
             }
             return try json(["sendAs": sendAs])
+        case "forwardingAddresses":
+            struct Forward: Encodable { var forwardingEmail: String; var verificationStatus = "accepted" }
+            return try json(["forwardingAddresses": [Forward(forwardingEmail: "compta@atelier-roche.example")]])
         case "filters":
             struct Rule: Decodable { var criteria: FilterCriteria; var action: FilterAction }
             if request.method == .delete { filters.removeAll { $0.id == target } }
             if request.method == .post {
                 let rule = try read(Rule.self, request)
+                guard !filters.contains(where: { $0.criteria == rule.criteria && $0.action == rule.action }) else { throw GmailError(status: 400, message: "Filter already exists") }
                 filters.append(FilterRule(id: "filtre_\(nextId)", criteria: rule.criteria, action: rule.action))
                 nextId += 1
                 return try json(filters.last)

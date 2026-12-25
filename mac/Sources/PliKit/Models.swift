@@ -125,7 +125,11 @@ public struct FilterCriteria: Codable, Hashable, Sendable {
     public var to: String?
     public var subject: String?
     public var query: String?
+    public var negatedQuery: String?
     public var hasAttachment: Bool?
+    public var excludeChats: Bool?
+    public var size: Int?
+    public var sizeComparison: String?
     public init(from: String? = nil, to: String? = nil, subject: String? = nil, query: String? = nil, hasAttachment: Bool? = nil) {
         (self.from, self.to, self.subject, self.query, self.hasAttachment) = (from, to, subject, query, hasAttachment)
     }
@@ -134,8 +138,9 @@ public struct FilterCriteria: Codable, Hashable, Sendable {
 public struct FilterAction: Codable, Hashable, Sendable {
     public var addLabelIds: [String]?
     public var removeLabelIds: [String]?
-    public init(addLabelIds: [String]? = nil, removeLabelIds: [String]? = nil) {
-        (self.addLabelIds, self.removeLabelIds) = (addLabelIds, removeLabelIds)
+    public var forward: String?
+    public init(addLabelIds: [String]? = nil, removeLabelIds: [String]? = nil, forward: String? = nil) {
+        (self.addLabelIds, self.removeLabelIds, self.forward) = (addLabelIds, removeLabelIds, forward)
     }
 }
 
@@ -149,6 +154,8 @@ public struct MailSettings: Sendable {
     public var vacation: Vacation
     public var sendAs: [SendAs]
     public var filters: [FilterRule]
+    /// Les adresses de transfert déjà validées dans Gmail.
+    public var forwards: [String] = []
 }
 
 public struct Me: Codable, Hashable, Sendable {

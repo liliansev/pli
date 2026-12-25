@@ -241,13 +241,19 @@ extension Mailbox {
         if view == label.id { setView(Folder.inbox.rawValue) } else { rebuild() }
     }
 
-    public func settings() async throws -> MailSettings { try await api.settings() }
+    public func settings() async throws -> MailSettings {
+        let settings = try await api.settings()
+        rules = settings.filters
+        return settings
+    }
+    /// Relit les règles chez Gmail : elles ont pu changer sur le site ou sur un autre appareil.
+    public func loadRules() async throws { rules = try await api.filters() }
     public func save(_ vacation: Vacation) async throws { try await api.saveVacation(vacation) }
     public func saveSignature(_ email: String, _ html: String) async throws { try await api.saveSignature(email, html); signature = nil }
-    public func createFilter(_ criteria: FilterCriteria, _ action: FilterAction) async throws { _ = try await api.createFilter(criteria, action) }
     /// Crée une règle depuis un e-mail et l'applique aussitôt aux sujets donnés. « Annuler » défait les deux.
     public func addRule(_ criteria: FilterCriteria, _ action: FilterAction, title: String, also threads: [ThreadSummary]) async throws {
         let rule = try await api.createFilter(criteria, action)
+        rules.append(rule)
         let (add, remove) = ((action.addLabelIds ?? []).filter { $0 != "TRASH" }, action.removeLabelIds ?? [])
         let trashes = action.addLabelIds?.contains("TRASH") == true
         let messages = threads.flatMap(\.messages).filter { !mine.contains($0.from.email) }
@@ -262,8 +268,75 @@ extension Mailbox {
             if trashes, !threads.isEmpty { move(threads, .untrash) }
             for (label, ids) in added { change(messages: ids, remove: [label]) }
             for (label, ids) in removed { change(messages: ids, add: [label]) }
-            Task { do { try await self.api.deleteFilter(rule.id) } catch { self.showError(error) } }
+            Task { do { try await self.deleteRule(rule) } catch { self.showError(error) } }
         }
     }
-    public func deleteFilter(_ rule: FilterRule) async throws { try await api.deleteFilter(rule.id) }
+    public func deleteRule(_ rule: FilterRule) async throws {
+        try await api.deleteFilter(rule.id)
+        rules.removeAll { $0.id == rule.id }
+    }
+
+    /// Combien d'e-mails déjà reçus répondent à ces critères. `more` : il y en a encore plus.
+    public func countMatches(_ criteria: FilterCriteria) async throws -> (count: Int, more: Bool) {
+        guard let search = criteria.search else { return (0, false) }
+        let found = try await api.found(search, pages: 1)
+        return (found.ids.count, found.more)
+    }
+
+    /// Enregistre une règle, nouvelle ou modifiée. `everywhere` l'applique aussi aux e-mails déjà reçus. « Annuler » remet tout comme avant.
+    public func saveRule(_ draft: RuleDraft, replacing old: FilterRule? = nil, everywhere: Bool) async throws {
+        let (criteria, action) = (draft.criteria, draft.action)
+        // On cherche d'abord : si la recherche échoue, rien n'a encore bougé.
+        let changes = everywhere ? try await pending(criteria, action) : []
+        var made: FilterRule?
+        if old?.criteria != criteria || old?.action != action { made = try await replace(old, criteria, action) }
+        for change in changes { self.change(messages: change.ids, add: change.adds ? [change.label] : [], remove: change.adds ? [] : [change.label]) }
+        guard made != nil || !changes.isEmpty else { return }
+        let count = Set(changes.flatMap(\.ids)).count
+        let title = made == nil ? "Règle appliquée" : old == nil ? "Règle créée" : "Règle modifiée"
+        show(count == 0 ? title : "\(title), \(count) e-mail\(count > 1 ? "s" : "") rangé\(count > 1 ? "s" : "")") { [weak self] in
+            guard let self else { return }
+            for change in changes.reversed() { self.change(messages: change.ids, add: change.adds ? [] : [change.label], remove: change.adds ? [change.label] : []) }
+            guard let made else { return }
+            Task {
+                do { if let old { _ = try await self.replace(made, old.criteria, old.action) } else { try await self.deleteRule(made) } } catch { self.showError(error) }
+            }
+        }
+    }
+
+    /// Gmail ne sait pas modifier un filtre. On crée le nouveau avant d'effacer l'ancien : jamais un instant sans règle.
+    private func replace(_ old: FilterRule?, _ criteria: FilterCriteria, _ action: FilterAction) async throws -> FilterRule {
+        let made = try await api.createFilter(criteria, action)
+        if let old {
+            do { try await api.deleteFilter(old.id) } catch let error as GmailError where error.status == 404 {
+                // Déjà effacé ailleurs.
+            } catch {
+                try? await api.deleteFilter(made.id)
+                throw error
+            }
+        }
+        if let old, let index = rules.firstIndex(where: { $0.id == old.id }) { rules[index] = made } else { rules.append(made) }
+        return made
+    }
+
+    private struct Change { var label: String; var adds: Bool; var ids: [String] }
+    /// Ce que la règle changerait vraiment sur les e-mails déjà reçus, libellé par libellé. Ce qui est déjà rangé n'y est pas, pour qu'« Annuler » soit exact.
+    private func pending(_ criteria: FilterCriteria, _ action: FilterAction) async throws -> [Change] {
+        guard let search = criteria.search else { return [] }
+        let add = action.addLabelIds ?? []
+        var remove = (action.removeLabelIds ?? []).filter { $0 != "SPAM" }
+        if add.contains("TRASH"), !remove.contains("INBOX") { remove.append("INBOX") }
+        // Un e-mail n'a qu'une catégorie.
+        if let category = add.first(where: { $0.hasPrefix("CATEGORY_") }) { remove += RuleDraft.categories.map(\.0).filter { $0 != category } }
+        var changes: [Change] = []
+        for label in remove { changes.append(Change(label: label, adds: false, ids: try await api.found(search, label: label).ids)) }
+        if !add.isEmpty {
+            let all = try await api.found(search).ids
+            for label in add {
+                let have = Set(try await api.found(search, label: label).ids)
+                changes.append(Change(label: label, adds: true, ids: all.filter { !have.contains($0) }))
+            }
+        }
+        return changes.filter { !$0.ids.isEmpty }
+    }
 }

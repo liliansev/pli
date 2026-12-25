@@ -61,15 +61,22 @@ struct RuleCard: View {
             if let domain {
                 Picker("Expéditeur", selection: $wide) { Text(request.sender.email).tag(false); Text("Toutes les adresses \(domain)").tag(true) }.pickerStyle(.radioGroup).labelsHidden()
             } else { Text(request.sender.email).font(.pli(13, 600)) }
+            if let old = box.rules.first(where: { $0.aims(at: request.sender.email) }) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Déjà en place : \(old.words(box.labels).then).").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button("Modifier…") { close(); app.settings(.filters, rule: .edit(old)) }.buttonStyle(.plain).font(.pli(12.5, 600)).foregroundStyle(Theme.primary)
+                }
+            }
             VStack(spacing: 2) { ForEach(Step.allCases) { step in row(step) } }.padding(4).background(Theme.secondary.opacity(0.6), in: .rect(cornerRadius: 12))
             if !request.threads.isEmpty { Toggle("Faire pareil avec les e-mails de cette discussion", isOn: $now).toggleStyle(.checkbox).font(.pli(13)) }
             if let error { Text(error).font(.pli(12.5)).foregroundStyle(Theme.destructive) }
             HStack {
-                Button("Plus d'options…") { close(); app.settings(.filters, filterFrom: request.sender.email) }.buttonStyle(.plain).font(.pli(12.5, 500)).foregroundStyle(Theme.muted)
+                Button("Plus d'options…") { close(); app.settings(.filters, rule: .sender(request.sender.email)) }.buttonStyle(.plain).font(.pli(12.5, 500)).foregroundStyle(Theme.muted)
                 Spacer()
                 Button("Créer la règle", action: create).keyboardShortcut(.defaultAction).controlSize(.large).disabled(!isReady)
             }
-        }.padding(20).frame(width: 400)
+        }.padding(20).frame(width: 400).task { try? await box.loadRules() }
     }
 
     private func row(_ step: Step) -> some View {

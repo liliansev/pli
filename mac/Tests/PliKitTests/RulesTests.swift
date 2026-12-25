@@ -52,6 +52,23 @@ let mine: Set = ["moi@x.fr"]
         #expect(Shelf.company("Contact@Boutique.fr") == "boutique.fr" && Shelf.company("lea@gmail.com") == nil && Shelf.company("lea") == nil)
     }
 
+    @Test func regleGmail() throws {
+        // Une règle complète faite sur le site de Gmail ressort identique, y compris ce que Pli ne montre pas.
+        let json = #"{"id":"r1","criteria":{"from":"a@x.fr OR b@x.fr","to":"moi","subject":"Ta \"facture\"","query":"livraison","negatedQuery":"urgent promo","hasAttachment":true,"excludeChats":true,"size":10485760,"sizeComparison":"larger"},"action":{"addLabelIds":["Label_4","Label_5","STARRED","IMPORTANT","CATEGORY_UPDATES"],"removeLabelIds":["INBOX","UNREAD","SPAM"],"forward":"compta@x.fr"}}"#
+        let rule = try JSONDecoder().decode(FilterRule.self, from: Data(json.utf8))
+        let draft = RuleDraft(rule)
+        #expect(draft.criteria == rule.criteria && draft.action.forward == "compta@x.fr" && draft.size == 10 && draft.unit == .mega)
+        #expect(Set(draft.action.addLabelIds!) == Set(rule.action.addLabelIds!) && Set(draft.action.removeLabelIds!) == Set(rule.action.removeLabelIds!))
+        #expect(rule.criteria.search == #"from:(a@x.fr OR b@x.fr) to:moi subject:"Ta  facture " livraison has:attachment larger:10485760 -{urgent promo} -in:sent -in:drafts -in:chats"#)
+        let sent = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(rule)) as? NSDictionary)
+        #expect(sent == (try JSONSerialization.jsonObject(with: Data(json.utf8)) as? NSDictionary))
+        let words = rule.words([MailLabel(id: "Label_4", name: "Clients", isUser: true)])
+        #expect(words.when.hasSuffix("sans « urgent promo », avec pièce jointe, plus de 10 Mo") && words.then.hasPrefix("archiver, marquer comme lu") && words.then.contains("transférer à compta@x.fr, libellé « Clients »"))
+
+        #expect(!RuleDraft(from: "a@x.fr").isReady && RuleDraft().criteria.search == nil)
+        #expect(rule.aims(at: "B@x.fr") && !rule.aims(at: "c@x.fr") && FilterRule(id: "", criteria: FilterCriteria(from: "@x.fr"), action: FilterAction()).aims(at: "c@x.fr"))
+    }
+
     @Test func dossiers() {
         let archive = ThreadSummary(id: "1", messages: [meta("a", from: "lea@x.fr", labels: [])])
         let corbeille = ThreadSummary(id: "2", messages: [meta("b", from: "lea@x.fr", labels: ["TRASH", "INBOX"])])

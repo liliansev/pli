@@ -10,7 +10,7 @@ struct SettingsView: View {
             LookSettings().tabItem { Label("Apparence", systemImage: "paintpalette") }.tag(SettingsTab.look)
             Group { online { SignatureSettings(box: $0, settings: $1) } }.tabItem { Label("Signature", systemImage: "signature") }.tag(SettingsTab.signature)
             Group { online { VacationSettings(box: $0, settings: $1) } }.tabItem { Label("Absence", systemImage: "airplane") }.tag(SettingsTab.vacation)
-            Group { online { FilterSettings(box: $0, settings: $1) } }.tabItem { Label("Règles", systemImage: "wand.and.stars") }.tag(SettingsTab.filters)
+            Group { online { RuleSettings(box: $0, forwards: $1.forwards) } }.tabItem { Label("Règles", systemImage: "wand.and.stars") }.tag(SettingsTab.filters)
             Group { if let box = app.box { LabelSettings(box: box) } else { signedOut } }.tabItem { Label("Libellés", systemImage: "tag") }.tag(SettingsTab.labels)
             Group { AccountSettings() }.tabItem { Label("Compte", systemImage: "person.crop.circle") }.tag(SettingsTab.account)
         }.frame(width: 580, height: 520)
@@ -40,7 +40,7 @@ private struct Online<Content: View>: View {
 }
 
 /// Un bouton qui enregistre, et dit ce qui s'est passé à côté.
-private struct SaveRow: View {
+struct SaveRow: View {
     var title = "Enregistrer"
     var disabled: Bool
     var done: String
@@ -172,101 +172,6 @@ private struct VacationSettings: View {
     }
 }
 
-private struct FilterStep: Identifiable, Hashable {
-    var id: String { title }
-    var title: String
-    var add: String?
-    var remove: String?
-    static let all = [
-        FilterStep(title: "Ne pas afficher dans la boîte de réception", remove: "INBOX"), FilterStep(title: "Marquer comme lu", remove: "UNREAD"), FilterStep(title: "Ajouter aux favoris", add: "STARRED"),
-        FilterStep(title: "Mettre à la corbeille", add: "TRASH"), FilterStep(title: "Ne jamais classer en spam", remove: "SPAM"),
-    ]
-}
-
-private struct FilterSettings: View {
-    @Environment(AppModel.self) private var app
-    var box: Mailbox
-    @State private var rules: [FilterRule]
-    @State private var creating = false
-    @State private var deleting: FilterRule?
-    @State private var error: String?
-    @State private var from = ""
-    @State private var subject = ""
-    @State private var words = ""
-    @State private var hasFile = false
-    @State private var steps: Set<FilterStep> = []
-    @State private var label = ""
-
-    init(box: Mailbox, settings: MailSettings) { self.box = box; _rules = State(initialValue: settings.filters) }
-
-    private func clean(_ text: String) -> String? { let text = text.trimmingCharacters(in: .whitespaces); return text.isEmpty ? nil : text }
-    private var isReady: Bool { (clean(from) != nil || clean(subject) != nil || clean(words) != nil || hasFile) && (!steps.isEmpty || !label.isEmpty) }
-
-    var body: some View {
-        Form {
-            if creating { form } else {
-                Section { Button("Nouvelle règle", systemImage: "plus") { creating = true } } footer: { note }
-            }
-            if let error { Text(error).foregroundStyle(Theme.destructive) }
-            if !rules.isEmpty {
-                Section("Tes règles") {
-                    ForEach(rules) { rule in
-                        let text = describe(rule)
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) { Text(text.when.prefix(1).uppercased() + text.when.dropFirst()); Label(text.then, systemImage: "arrow.right").font(.callout).foregroundStyle(.secondary) }
-                            Spacer()
-                            Button("Supprimer", systemImage: "trash") { deleting = rule }.rowIcon().accessibilityLabel("Supprimer la règle \(text.when)")
-                        }
-                    }
-                }
-            } else if !creating { Text("Aucune règle pour l'instant.").foregroundStyle(.secondary) }
-        }
-        .formStyle(.grouped)
-        .onChange(of: app.filterFrom, initial: true) { _, sender in if let sender { (from, creating, app.filterFrom) = (sender, true, nil) } }
-        .confirmationDialog("Supprimer cette règle ?", isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, presenting: deleting) { rule in
-            Button("Supprimer la règle", role: .destructive) { Task { do { try await box.deleteFilter(rule); rules.removeAll { $0.id == rule.id } } catch { self.error = explain(error) } } }
-        } message: { Text("Les prochains messages (\(describe($0).when)) ne seront plus rangés tout seuls. Ceux déjà rangés ne bougent pas.") }
-    }
-
-    private var note: some View {
-        Text("Une règle range les nouveaux messages dès leur arrivée, même quand Pli est fermé. Ce sont les filtres de ton compte Gmail.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private var form: some View {
-        Section("Quand un message arrive") {
-            TextField("De", text: $from, prompt: Text("nom@exemple.fr"))
-            TextField("Objet", text: $subject, prompt: Text("facture"))
-            TextField("Contient les mots", text: $words, prompt: Text("livraison"))
-            Toggle("Avec une pièce jointe", isOn: $hasFile).toggleStyle(.checkbox)
-        }
-        Section {
-            ForEach(FilterStep.all) { step in Toggle(step.title, isOn: Binding { steps.contains(step) } set: { if $0 { steps.insert(step) } else { steps.remove(step) } }).toggleStyle(.checkbox) }
-            Picker("Ajouter un libellé", selection: $label) { Text("Aucun").tag(""); ForEach(box.labels.filter(\.isUser)) { Text($0.name).tag($0.id) } }
-            actions
-        } header: { Text("Faire ceci") } footer: { note }
-    }
-
-    private var actions: some View {
-        HStack {
-            SaveRow(title: "Créer la règle", disabled: !isReady, done: "") {
-                let (add, remove) = (steps.compactMap(\.add) + (label.isEmpty ? [] : [label]), steps.compactMap(\.remove))
-                try await box.createFilter(FilterCriteria(from: clean(from), subject: clean(subject), query: clean(words), hasAttachment: hasFile ? true : nil), FilterAction(addLabelIds: add.isEmpty ? nil : add, removeLabelIds: remove.isEmpty ? nil : remove))
-                rules = try await box.settings().filters
-                (creating, from, subject, words, hasFile, steps, label) = (false, "", "", "", false, [], "")
-            }
-            Button("Annuler") { creating = false }
-        }
-    }
-
-    private func describe(_ rule: FilterRule) -> (when: String, then: String) {
-        let c = rule.criteria
-        let when = [c.from.map { "de \($0)" }, c.to.map { "à \($0)" }, c.subject.map { "objet « \($0) »" }, c.query.map { "contient « \($0) »" }, c.hasAttachment == true ? "avec pièce jointe" : nil].compactMap { $0 }
-        let steps = FilterStep.all.filter { step in step.add.map { rule.action.addLabelIds?.contains($0) == true } ?? step.remove.map { rule.action.removeLabelIds?.contains($0) == true } ?? false }.map { $0.title.lowercased() }
-        let names = (rule.action.addLabelIds ?? []).compactMap { id in box.labels.first { $0.id == id && $0.isUser }.map { "libellé « \($0.name) »" } }
-        return (when.isEmpty ? "Critère créé dans Gmail" : when.joined(separator: ", "), (steps + names).isEmpty ? "Action créée dans Gmail" : (steps + names).joined(separator: ", "))
-    }
-}
-
 private struct LabelSettings: View {
     var box: Mailbox
     @State private var editing: String?
@@ -369,7 +274,7 @@ private extension TextEditor {
     }
 }
 
-private extension Button {
+extension Button {
     /// Petite icône en bout de ligne, avec une vraie surface pour la viser.
     func rowIcon() -> some View { labelStyle(BigIcon()).buttonStyle(.borderless) }
 }

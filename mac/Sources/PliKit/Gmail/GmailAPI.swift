@@ -80,6 +80,20 @@ struct GmailAPI: Sendable {
         }
     }
 
+    /// Tous les messages qui répondent à une recherche, page après page. `more` : il en restait encore.
+    func found(_ q: String, label: String? = nil, pages: Int = 20) async throws -> (ids: [String], more: Bool) {
+        struct List: Decodable { struct Ref: Decodable { var id: String }; var messages: [Ref]?; var nextPageToken: String? }
+        var (ids, next): ([String], String?) = ([], nil)
+        for _ in 0..<pages {
+            let token = next
+            let list = try await paced(5) { try await fetch(List.self, GmailRequest(.get, "messages", query: [("q", q), ("labelIds", label), ("maxResults", "500"), ("pageToken", token)])) }
+            ids += list.messages?.map(\.id) ?? []
+            next = list.nextPageToken
+            if next == nil { return (ids, false) }
+        }
+        return (ids, true)
+    }
+
     /// Lit une série d'éléments. Un élément supprimé entre-temps est ignoré.
     private func each<T: Sendable>(_ ids: [String], cost: Int, _ priority: Pace.Priority, _ read: @escaping @Sendable (String) async throws -> T) async throws -> [T] {
         try await pool(ids, 10) { id in
@@ -159,13 +173,15 @@ struct GmailAPI: Sendable {
     private struct Relabel: Encodable { var ids: [String]?; var addLabelIds: [String]; var removeLabelIds: [String] }
 
     func modify(threads: [String] = [], messages: [String] = [], add: [String], remove: [String]) async throws {
-        try await paced(50 + 10 * threads.count) {
+        if !threads.isEmpty { try await paced(10 * threads.count) {
             _ = try await pool(threads, 8) {
                 try await transport.send(GmailRequest(.post, "threads", $0, "modify").with(Relabel(addLabelIds: add, removeLabelIds: remove)))
             }
-            if !messages.isEmpty {
-                _ = try await transport.send(GmailRequest(.post, "messages", "batchModify").with(Relabel(ids: messages, addLabelIds: add, removeLabelIds: remove)))
-            }
+        } }
+        // Mille messages au plus par demande.
+        for start in stride(from: 0, to: messages.count, by: 1000) {
+            let ids = Array(messages[start..<min(start + 1000, messages.count)])
+            try await paced(50) { _ = try await transport.send(GmailRequest(.post, "messages", "batchModify").with(Relabel(ids: ids, addLabelIds: add, removeLabelIds: remove))) }
         }
     }
 
@@ -255,10 +271,12 @@ struct GmailAPI: Sendable {
             var enableAutoReply: Bool?, responseSubject: String?, responseBodyPlainText: String?, responseBodyHtml: String?
             var restrictToContacts: Bool?, startTime: String?, endTime: String?
         }
-        struct Filters: Decodable { var filter: [FilterRule]? }
         return try await paced(10) {
             async let away = fetch(Away.self, GmailRequest(.get, "settings", "vacation"))
+            struct Forwards: Decodable { struct One: Decodable { var forwardingEmail: String; var verificationStatus: String? }; var forwardingAddresses: [One]? }
             async let filters = fetch(Filters.self, GmailRequest(.get, "settings", "filters"))
+            // Un transfert indisponible ne doit pas empêcher d'ouvrir les réglages.
+            async let forwards = try? fetch(Forwards.self, GmailRequest(.get, "settings", "forwardingAddresses"))
             async let senders = sendAs()
             let raw = try await away
             var vacation = Vacation()
@@ -267,9 +285,12 @@ struct GmailAPI: Sendable {
             vacation.responseBodyPlainText = raw.responseBodyPlainText ?? Reader.plainSignature(raw.responseBodyHtml ?? "")
             vacation.restrictToContacts = raw.restrictToContacts ?? false
             (vacation.startTime, vacation.endTime) = (raw.startTime, raw.endTime)
-            return MailSettings(vacation: vacation, sendAs: try await senders, filters: try await filters.filter ?? [])
+            return MailSettings(vacation: vacation, sendAs: try await senders, filters: try await filters.filter ?? [],
+                forwards: await forwards?.forwardingAddresses?.filter { $0.verificationStatus == "accepted" }.map(\.forwardingEmail) ?? [])
         }
     }
+    private struct Filters: Decodable { var filter: [FilterRule]? }
+    func filters() async throws -> [FilterRule] { try await paced(5) { try await fetch(Filters.self, GmailRequest(.get, "settings", "filters")).filter ?? [] } }
     func saveVacation(_ vacation: Vacation) async throws {
         try await paced(5) { _ = try await transport.send(GmailRequest(.put, "settings", "vacation").with(vacation)) }
     }
