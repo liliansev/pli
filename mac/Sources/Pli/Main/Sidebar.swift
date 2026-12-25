@@ -22,7 +22,7 @@ struct Sidebar: View {
     private var side: Theme.Side { .of(scheme) }
 
     var body: some View {
-        let own = box.labels.filter(\.isUser)
+        let labels = box.labelRows
         List(selection: Binding { box.isSearching ? nil : box.splits && box.shelf == .news ? Self.news : box.view } set: { view in
             if view == Self.news { box.setView(Folder.inbox.rawValue, .news) } else if let view { box.setView(view) }
         }) {
@@ -49,21 +49,44 @@ struct Sidebar: View {
                 }
             } header: { heading("Vues", "Nouvelle vue") { app.newView() } }
             Section {
-                ForEach(own) { label in
-                    let place = label.place(in: own)
-                    row(label.id, place.title, count: label.unread, loud: false) { LabelDot(label: label) }
-                        .padding(.leading, CGFloat(min(place.depth, 3)) * 14).help(label.name)
-                }
+                ForEach(labels) { item in labelRow(item) }
             } header: { heading("Libellés", "Gérer les libellés") { app.settings(.labels) } }
         }
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, ids.count == 1 { EntryList(groups: entries(id)) }
         }
         .listStyle(.sidebar).scrollContentBackground(.hidden).scrollIndicators(.never)
+        .onKeyPress(keys: [.leftArrow, .rightArrow]) { key in
+            box.expandCurrentLabel(key.key == .rightArrow) ? .handled : .ignored
+        }
         .safeAreaInset(edge: .top, spacing: 0) { write }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .environment(\.colorScheme, .dark)
         .background { side.background.ignoresSafeArea() }
+    }
+
+    @ViewBuilder private func labelRow(_ item: LabelRow) -> some View {
+        let line = row(item.id, item.title, count: item.label.unread, loud: false) { LabelDot(label: item.label) }
+            .padding(.leading, CGFloat(min(item.depth, 4)) * 14)
+            .help(item.label.name)
+        if item.hasChildren {
+            let action = item.folded ? "Déplier" : "Replier"
+            let hint = "\(action) les sous-libellés de \(item.title)"
+            line.padding(.trailing, 22).contentShape(.rect)
+                .onTapGesture {
+                    box.setView(item.id)
+                    box.toggleLabel(item.id)
+                }
+                .accessibilityAction(named: Text(hint)) { box.toggleLabel(item.id) }
+                // Le chevron seul permet de parcourir les libellés sans quitter la discussion.
+                .overlay(alignment: .trailing) {
+                    Button { box.toggleLabel(item.id) } label: {
+                        Image(systemName: item.folded ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 10, weight: .semibold)).foregroundStyle(side.text)
+                            .frame(width: 22, height: Look.shared.density.side).contentShape(.rect)
+                    }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
+                }
+        } else { line }
     }
 
     private func heading(_ title: String, _ help: String, _ add: @escaping () -> Void) -> some View {

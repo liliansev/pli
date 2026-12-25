@@ -110,9 +110,14 @@ let mine: Set = ["moi@x.fr"]
     }
 
     @Test func libelles() {
-        let all = ["Clients", "Clients/Dupont", "Seul/Enfant"].map { MailLabel(id: $0, name: $0, isUser: true) }
-        #expect(all[1].place(in: all).title == "Dupont" && all[1].place(in: all).depth == 1)
-        #expect(all[2].place(in: all).title == "Seul/Enfant" && all[2].place(in: all).depth == 0)
+        let all = ["Clients", "Clients bis", "Clients/Dupont", "Seul/Enfant", "Clients/Dupont/Paris", "Clients/Nord/Lille"]
+            .map { MailLabel(id: $0, name: $0, isUser: true) }
+        let rows = LabelRow.visible(all, folded: [])
+        #expect(rows.map(\.title) == ["Clients", "Dupont", "Paris", "Nord/Lille", "Clients bis", "Seul/Enfant"])
+        #expect(rows.map(\.depth) == [0, 1, 2, 1, 0, 0])
+        #expect(rows.filter(\.hasChildren).map(\.title) == ["Clients", "Dupont"])
+        #expect(LabelRow.visible(all, folded: ["Clients"]).map(\.title) == ["Clients", "Clients bis", "Seul/Enfant"])
+        #expect(LabelRow.visible(all, folded: ["Clients/Dupont"]).map(\.title) == ["Clients", "Dupont", "Nord/Lille", "Clients bis", "Seul/Enfant"])
     }
 
     @Test func dates() {

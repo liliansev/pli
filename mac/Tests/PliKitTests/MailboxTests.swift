@@ -35,6 +35,35 @@ final class Flaky: GmailTransport, @unchecked Sendable {
 private let lea = "p:lea.marchand@courriel.example"
 
 @MainActor @Suite struct MailboxTests {
+    @Test func foldedLabelsAreLocalToEachAccount() async throws {
+        let transport = Flaky()
+        let box = try await open(transport)
+        let defaults = UserDefaults(suiteName: "pli.labels.\(UUID().uuidString)")!
+        func copy() -> Mailbox {
+            let other = Mailbox(me: box.me, api: box.api, library: box.library, preferences: Preferences(defaults))
+            other.labels = box.labels
+            return other
+        }
+        let first = copy()
+        let before = transport.reads
+        let account = first.me.email
+        first.preferences.foldedLabels["autre@example.org"] = ["Label_6"]
+        first.toggleLabel("Label_1")
+        #expect(!first.labelRows.contains { $0.id == "Label_6" })
+        let reopened = copy()
+        #expect(reopened.labelRows.first { $0.id == "Label_1" }?.folded == true)
+        reopened.toggleLabel("Label_1")
+        #expect(reopened.labelRows.contains { $0.id == "Label_6" })
+        reopened.toggleLabel("Label_1")
+        reopened.preferences.forgetTexts(account)
+        #expect(copy().preferences.foldedLabels == ["autre@example.org": ["Label_6"]])
+        #expect(transport.reads == before && first.labels == box.labels)
+        box.setView("Label_1")
+        #expect(box.expandCurrentLabel(false))
+        #expect(!box.expandCurrentLabel(false))
+        #expect(box.expandCurrentLabel(true))
+    }
+
     @Test func splitsPeopleAndNews() async throws {
         let box = try await open()
         let all = box.shown

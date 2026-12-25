@@ -238,6 +238,9 @@ struct DiscussionKeys: ViewModifier {
 
     private func press(_ press: KeyPress) -> KeyPress.Result {
         guard available, press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+        if !detail, box.selection.isEmpty, press.key == .leftArrow || press.key == .rightArrow {
+            return box.expandCurrentLabel(press.key == .rightArrow) ? .handled : .ignored
+        }
         if detail, press.key == .downArrow || press.key == .upArrow {
             box.step(press.key == .downArrow ? 1 : -1, extending: press.modifiers.contains(.shift))
             return .handled
