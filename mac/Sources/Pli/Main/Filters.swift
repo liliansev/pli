@@ -119,6 +119,7 @@ struct FormGroup<Content: View>: View {
 struct CriteriaForm: View {
     var labels: [MailLabel]
     @Binding var criteria: Criteria
+    var shelf: Shelf?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -128,7 +129,11 @@ struct CriteriaForm: View {
                 Pill("Pièce jointe", on: criteria.files, outlined: true) { criteria.files.toggle() }
             } }
             oneOf("Réponse", Criteria.Turn.allCases, \.turn) { $0.title }
-            oneOf("De qui", Criteria.Kind.allCases, \.kind) { switch $0 { case .people: "Personnes et groupes"; case .group: "Groupes seulement"; case .channel: $0.title } }
+            if shelf == nil || shelf == .people {
+                oneOf("De qui", shelf == nil ? Criteria.Kind.allCases : [.group], \.kind) {
+                    switch $0 { case .people: "Contacts et groupes"; case .group: "Groupes seulement"; default: $0.title }
+                }
+            }
             oneOf("Date", Criteria.Period.allCases, \.period) { $0.title }
             if !labels.isEmpty {
                 FormGroup(title: "Libellés") { PillFlow { ForEach(labels) { label in
@@ -180,7 +185,7 @@ struct FilterPanel: View {
                 Spacer()
                 CloseButton { app.showsFilters = false }
             }.padding(.horizontal, 16).padding(.top, 12)
-            ScrollView { CriteriaForm(labels: box.labels.filter(\.isUser), criteria: $criteria).padding(16) }.scrollBounceBehavior(.basedOnSize)
+            ScrollView { CriteriaForm(labels: box.labels.filter(\.isUser), criteria: $criteria, shelf: box.splits ? box.shelf : nil).padding(16) }.scrollBounceBehavior(.basedOnSize)
             Theme.border.frame(height: 1)
             VStack(alignment: .leading, spacing: 10) {
                 Text(box.status == .loading ? "Recherche…" : foundText(box.shown.count, more: box.hasMore)).font(.pli(12.5)).foregroundStyle(Theme.muted)
@@ -241,7 +246,7 @@ struct FilterBar: View {
         let criteria = box.criteria
         let parts = criteria.parts(box.labels)
         // Dans une vue, tout ce qui filtre vient en tête. Ailleurs, les pastilles courantes gardent leur place.
-        let usual = { (id: String) in box.saved == nil && (id == "unread" || (id == "kind" && criteria.kind != .group && !box.splits)) }
+        let usual = { (id: String) in box.saved == nil && (id == "unread" || (id == "kind" && (criteria.kind == .people || criteria.kind == .channel) && !box.splits)) }
         HStack(spacing: 4) {
             Button { app.showsFilters.toggle() } label: {
                 HStack(spacing: 4) {

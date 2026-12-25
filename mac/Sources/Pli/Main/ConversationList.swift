@@ -70,7 +70,7 @@ struct ConversationList: View {
 
     private var unread: String {
         let count = box.isSearching || showsDrafts ? 0 : box.unread(box.view, box.shelf)
-        if count > 0, box.viewCounts[box.view]?.more == true { return "\(count)+ discussions non lues" }
+        if count > 0, box.viewCounts[box.view]?.more == true || (box.splits && box.waitsForMore) { return "\(count)+ discussions non lues" }
         return count > 0 ? plural(count, "discussion non lue", "discussions non lues") : ""
     }
 
@@ -142,10 +142,18 @@ struct ConversationList: View {
                 else if box.isChanged { EmptyState(title: "Rien avec ces filtres", text: "Retires-en un, ou reviens à ceux de la vue.") { Button("Rétablir la vue") { box.restoreView() }.padding(.top, 12) } }
                 else if box.saved != nil { EmptyState(title: "Rien dans cette vue", text: "Les discussions qui répondent à ses filtres arriveront ici toutes seules.") }
                 else if !box.criteria.isEmpty { EmptyState(title: "Rien avec ces filtres", text: "Retires-en un, ou affiche toutes tes discussions.") { Button("Tout afficher") { box.filter(Criteria()) }.padding(.top, 12) } }
-                else if box.splits, box.shelf == .news { EmptyState(title: "Aucune notification", text: "Newsletters, reçus et alertes arriveront ici, à l'écart de tes conversations.") }
+                else if box.splits, box.shelf != .people { emptyCategory }
                 else { EmptyState(title: emptiness(box.view).title, text: emptiness(box.view).text) }
             }
         } else { list }
+    }
+    @ViewBuilder private var emptyCategory: some View {
+        switch box.shelf {
+        case .social: EmptyState(title: "Aucun message des réseaux sociaux", text: "Les invitations et les réactions classées par Gmail arriveront ici.")
+        case .promotions: EmptyState(title: "Aucune publicité", text: "Les offres et promotions repérées par Gmail arriveront ici.")
+        case .newsletters: EmptyState(title: "Aucune newsletter", text: "Les lettres d’information et les envois de listes arriveront ici.")
+        default: EmptyState(title: "Aucune notification", text: "Les reçus, les alertes et les autres messages automatiques arriveront ici.")
+        }
     }
     private func centered(@ViewBuilder _ content: () -> some View) -> some View { content().fillsColumn() }
 

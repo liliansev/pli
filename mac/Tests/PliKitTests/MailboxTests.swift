@@ -69,7 +69,7 @@ private let lea = "p:lea.marchand@courriel.example"
         let all = box.shown
         box.split(true)
         let people = box.shown
-        #expect(box.title == "Personnes" && people.contains { $0.key == lea } && !people.contains { $0.kind == .channel })
+        #expect(box.title == "Contacts" && people.contains { $0.key == lea } && !people.contains { $0.kind == .channel })
         box.setView("INBOX", .news)
         #expect(box.title == "Notifications" && box.shown.contains { $0.kind == .channel } && Set((people + box.shown).map(\.key)) == Set(all.map(\.key)))
         #expect(people.count + box.shown.count == all.count)

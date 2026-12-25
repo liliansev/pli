@@ -1,10 +1,24 @@
 import Foundation
 
-/// Les deux moitiés de la boîte : ceux à qui on parle, et tout ce qui est envoyé par une machine.
+/// Les catégories de Pli ne modifient aucun libellé chez Gmail.
 public enum Shelf: String, CaseIterable, Sendable {
-    case people, news
-    public var title: String { self == .people ? "Personnes" : "Notifications" }
-    public var other: Shelf { self == .people ? .news : .people }
+    case people, news, social, promotions, newsletters
+    public static let optional: [Shelf] = [.social, .promotions, .newsletters]
+
+    public var title: String {
+        switch self {
+        case .people: "Contacts"
+        case .news: "Notifications"
+        case .social: "Réseaux sociaux"
+        case .promotions: "Publicités"
+        case .newsletters: "Newsletters"
+        }
+    }
+
+    /// Si une catégorie est masquée, ses messages restent dans Notifications.
+    func displayed(in extras: Set<Shelf>) -> Shelf {
+        self == .people || extras.contains(self) ? self : .news
+    }
 }
 
 /// Le début d'une adresse à laquelle personne ne répond.
@@ -12,6 +26,7 @@ private let machine = Pattern(#"^(.*[._+-])?(no|not|do-?not|donot|ne-?pas)[._-]?
 
 /// Les onglets où Gmail range ce qui n'est pas personnel.
 private let sorted: Set<String> = ["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_UPDATES", "CATEGORY_FORUMS"]
+private let newsletter = Pattern(#"(^|[._+-])(newsletters?|lettre|gazette|digest)([._+-]|$)"#, .caseInsensitive)
 
 /// Des boîtes personnelles : même quand Gmail hésite, il y a quelqu'un derrière.
 private let personal: Set<String> = [
@@ -20,13 +35,25 @@ private let personal: Set<String> = [
 ]
 
 extension Shelf {
-    /// Où va cette discussion. Le choix de la personne passe avant tout ; ensuite, quelqu'un à qui elle a écrit reste une personne.
-    static func of(_ conversation: Conversation, mine: Set<String>, choices: [String: String]) -> Shelf {
-        if let choice = choices[name(conversation)].flatMap(Shelf.init) { return choice }
-        if conversation.kind == .channel { return .news }
-        let messages = conversation.threads.flatMap(\.messages)
-        if conversation.kind == .me || messages.contains(where: { mine.contains($0.from.email) }) { return .people }
-        return !messages.isEmpty && messages.allSatisfy(isAutomatic) ? .news : .people
+    /// Classer le sujet avant de le regrouper. Une boutique peut envoyer à la fois
+    /// une confirmation de commande et une promotion depuis la même adresse.
+    static func of(_ messages: [MessageMeta], who: Conversations.Identity, mine: Set<String>, choices: [String: String]) -> Shelf {
+        let name = who.kind == .group ? who.key : who.people.first?.email ?? who.key
+        if let choice = choices[name].flatMap(Shelf.init) { return choice }
+        guard let last = messages.last(where: { $0.has("INBOX") }) ?? messages.last else { return .people }
+        if who.kind != .channel {
+            if who.kind == .me || messages.contains(where: { mine.contains($0.from.email) }) { return .people }
+            if !messages.allSatisfy(isAutomatic) { return .people }
+        }
+        if last.has("CATEGORY_SOCIAL") { return .social }
+        if last.has("CATEGORY_PROMOTIONS") { return .promotions }
+        if last.has("CATEGORY_FORUMS") { return .news }
+        let local = String(last.from.email.prefix { $0 != "@" })
+        if newsletter.test(local) { return .newsletters }
+        if last.has("CATEGORY_UPDATES") || machine.test(local) { return .news }
+        // Les anciens résumés n'avaient que le signal "bulk", qui inclut aussi les robots.
+        if last.mailingList ?? last.bulk { return .newsletters }
+        return .news
     }
     static func isAutomatic(_ message: MessageMeta) -> Bool {
         if message.bulk { return true }
@@ -42,5 +69,35 @@ extension Shelf {
     /// Un choix vaut pour l'expéditeur, ou pour le groupe entier.
     static func name(_ conversation: Conversation) -> String {
         conversation.kind == .group ? Conversations.key(for: conversation.people) : conversation.people.first?.email ?? conversation.key
+    }
+}
+
+/// Prépare en une passe les sujets et les compteurs. Une adresse ne compte
+/// qu'une fois par catégorie, même avec plusieurs sujets non lus.
+struct InboxIndex {
+    var categories: [String: Shelf] = [:]
+    var counts: [Shelf: Int] = [:]
+    private var latest: [String: (date: Date, category: Shelf)] = [:]
+
+    func category(for key: String) -> Shelf? { latest[key]?.category }
+
+    init() {}
+
+    init(_ threads: Dictionary<String, ThreadSummary>.Values, mine: Set<String>, grouping: Grouping,
+         choices: [String: String], extras: Set<Shelf>) {
+        var unread: [Shelf: Set<String>] = [:]
+        for thread in threads where thread.inInbox {
+            let messages = thread.messages.filter { isShown($0, in: "INBOX") }
+            guard let last = messages.last(where: { $0.has("INBOX") }) else { continue }
+            let who = Conversations.identify(messages, mine: mine)
+            let key = grouping == .subject ? "t:\(thread.id)" : who.key
+            let category = Shelf.of(messages, who: who, mine: mine, choices: choices)
+            categories[thread.id] = category
+            if last.date > (latest[key]?.date ?? .distantPast) { latest[key] = (last.date, category) }
+            if messages.contains(where: { $0.has("UNREAD") }) {
+                unread[category.displayed(in: extras), default: []].insert(key)
+            }
+        }
+        counts = unread.mapValues(\.count)
     }
 }

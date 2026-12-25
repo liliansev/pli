@@ -40,9 +40,13 @@ L'interface repose sur Observation, arrivé avec macOS 14. Remonter plus haut é
 
 Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`.
 
-## Personnes et notifications
+## Contacts et notifications
 
-La boîte de réception est séparée en deux : `Sources/PliKit/Rules/Shelf.swift` décide du côté. Dans l'ordre : le choix fait par clic droit, puis les newsletters et listes, puis les gens à qui on a déjà écrit, enfin les adresses automatiques et les catégories de Gmail. Rien n'est changé dans Gmail. Réglages > Général permet de tout remettre ensemble.
+Dans **Réglages > Général**, coche **Réseaux sociaux**, **Publicités** ou **Newsletters** pour les afficher à part. Les catégories décochées restent dans **Notifications**. Désactive « Séparer Contacts et Notifications » pour retrouver une seule liste. La pastille du Dock et les alertes du Mac suivent les contacts quand le tri est activé.
+
+Pli trie les sujets déjà chargés et les suivants, sans modifier Gmail. Il reprend les catégories sociales et promotionnelles de Gmail et repère les newsletters grâce aux en-têtes de diffusion et à l’adresse d’envoi. Un reçu et une publicité d’une même adresse peuvent donc se trouver dans deux listes distinctes. Un clic droit sur une discussion permet de choisir une catégorie pour cet expéditeur ou de revenir au tri automatique.
+
+Clique sur un libellé parent pour ouvrir ses messages et replier ou déplier ses sous-libellés. Le chevron seul garde la discussion ouverte. Pli mémorise les libellés repliés pour chaque compte.
 
 ## Vues et filtres
 

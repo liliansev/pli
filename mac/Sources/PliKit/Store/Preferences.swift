@@ -4,9 +4,13 @@ import Observation
 /// Réglages propres à ce Mac.
 @MainActor @Observable public final class Preferences {
     public var grouping: Grouping { didSet { defaults.set(grouping.rawValue, forKey: "grouping") } }
-    /// Les personnes d'un côté, les notifications de l'autre. `Mailbox.split` la change et met l'écran à jour.
+    /// Boîte unifiée ou séparée en catégories.
     public internal(set) var splitsInbox: Bool { didSet { defaults.set(splitsInbox, forKey: "splitsInbox") } }
-    /// Expéditeurs rangés à la main d'un côté ou de l'autre.
+    public internal(set) var extraShelves: Set<Shelf> {
+        didSet { defaults.set(extraShelves.map(\.rawValue).sorted(), forKey: "extraShelves") }
+    }
+    public var inboxShelves: [Shelf] { [.people, .news] + Shelf.optional.filter(extraShelves.contains) }
+    /// Expéditeurs rangés à la main dans une catégorie.
     var shelves: [String: String] { didSet { defaults.set(shelves, forKey: "shelves") } }
     public var enterSends: Bool { didSet { defaults.set(enterSends, forKey: "enterSends") } }
     public var undoSeconds: Int { didSet { defaults.set(undoSeconds, forKey: "undoSeconds") } }
@@ -40,6 +44,7 @@ import Observation
         defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5])
         grouping = Grouping(rawValue: defaults.string(forKey: "grouping") ?? "") ?? .person
         splitsInbox = defaults.bool(forKey: "splitsInbox")
+        extraShelves = Set((defaults.stringArray(forKey: "extraShelves") ?? []).compactMap(Shelf.init(rawValue:))).intersection(Shelf.optional)
         shelves = defaults.dictionary(forKey: "shelves") as? [String: String] ?? [:]
         enterSends = defaults.bool(forKey: "enterSends")
         undoSeconds = defaults.integer(forKey: "undoSeconds")

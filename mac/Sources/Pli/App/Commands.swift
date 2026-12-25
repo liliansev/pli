@@ -38,7 +38,12 @@ struct PliCommands: Commands {
             ForEach(Array(Folder.allCases.enumerated()), id: \.element) { i, folder in
                 Button(split && folder == .inbox ? Shelf.people.title : folder.title) { app.showMain(); box?.setView(folder.rawValue) }.keyboardShortcut(KeyEquivalent(Character(String(i + 1)))).disabled(box == nil)
             }
-            if split { Button(Shelf.news.title) { app.showMain(); box?.setView(Folder.inbox.rawValue, .news) }.keyboardShortcut("8").disabled(box == nil) }
+            if split {
+                Button(Shelf.news.title) { app.showMain(); box?.setView("INBOX", .news) }.keyboardShortcut("8").disabled(box == nil)
+                ForEach(app.session.preferences.inboxShelves.dropFirst(2), id: \.self) { shelf in
+                    Button(shelf.title) { app.showMain(); box?.setView("INBOX", shelf) }.disabled(box == nil)
+                }
+            }
             if let box, !box.views.isEmpty {
                 Divider()
                 ForEach(box.views) { view in Button(view.name) { app.showMain(); box.setView(view.id) } }

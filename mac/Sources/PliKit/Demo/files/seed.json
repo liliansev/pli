@@ -751,7 +751,8 @@
   {
    "subject": "Votre colis arrive demain",
    "labels": [
-    "INBOX"
+    "INBOX",
+    "CATEGORY_UPDATES"
    ],
    "messages": [
     {
@@ -837,7 +838,8 @@
   {
    "subject": "[atelier/site] Le formulaire de contact n'envoie plus rien (#218)",
    "labels": [
-    "INBOX"
+    "INBOX",
+    "CATEGORY_SOCIAL"
    ],
    "messages": [
     {
@@ -884,7 +886,8 @@
   {
    "subject": "Les paniers de la semaine",
    "labels": [
-    "INBOX"
+    "INBOX",
+    "CATEGORY_PROMOTIONS"
    ],
    "messages": [
     {

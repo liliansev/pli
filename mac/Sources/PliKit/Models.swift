@@ -36,6 +36,8 @@ public struct MessageMeta: Codable, Hashable, Sendable, Identifiable {
     public var snippet: String
     /// Newsletter, notification ou envoi automatique.
     public var bulk: Bool
+    /// Diffusion par liste. Absent des anciens résumés conservés sur le Mac.
+    public var mailingList: Bool?
 
     public func has(_ label: String) -> Bool { labelIds.contains(label) }
     /// Peut-être un emoji posé sur un message : Gmail l'envoie comme un message, dans la langue de son auteur. Seul le contenu le confirme.

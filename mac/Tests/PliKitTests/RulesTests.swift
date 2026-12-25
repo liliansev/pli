@@ -37,7 +37,7 @@ let mine: Set = ["moi@x.fr"]
 
     @Test func personnesEtNotifications() {
         func side(_ messages: MessageMeta..., choices: [String: String] = [:]) -> Shelf {
-            Shelf.of(Conversations.group([ThreadSummary(id: "1", messages: messages)], mine: mine, grouping: .person, view: "INBOX")[0], mine: mine, choices: choices)
+            Shelf.of(messages, who: Conversations.identify(messages, mine: mine), mine: mine, choices: choices).displayed(in: [])
         }
         for email in ["lea@x.fr", "noemie@x.fr", "norbert.reply@x.fr", "contact@x.fr", "alertine@x.fr"] { #expect(side(meta("a", from: email)) == .people, "\(email)") }
         for email in ["noreply@x.fr", "no-reply@x.fr", "ne-pas-repondre@x.fr", "donotreply@x.fr", "compte.noreply@x.fr", "notifications@x.fr", "alerts+12@x.fr", "mailer-daemon@x.fr", "account@x.fr", "security-alerts@x.fr"] {

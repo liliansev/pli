@@ -1,0 +1,110 @@
+import Foundation
+import Testing
+@testable import PliKit
+
+@MainActor @Suite struct CategoryTests {
+    @Test func optionalCategoriesPartitionTheInboxWithoutChangingGmail() async throws {
+        let transport = Flaky()
+        let box = try await open(transport)
+        defer { box.stop() }
+        let before = await transport.demo.kept()
+        let all = box.shown.flatMap(\.threads).map(\.id).sorted()
+        box.split(true)
+        let alerts = box.alerting
+        #expect(box.preferences.inboxShelves == [.people, .news])
+        for side in Shelf.optional { box.separate(side, true) }
+        #expect(box.preferences.inboxShelves == Shelf.allCases)
+        var seen = [String]()
+        for side in Shelf.allCases {
+            box.setView("INBOX", side)
+            #expect(box.title == side.title && !box.shown.isEmpty)
+            #expect(box.unread("INBOX", side) == box.shown.count { $0.unread > 0 })
+            #expect(box.shown.allSatisfy { box.shelf(of: $0) == side })
+            #expect(box.shown.allSatisfy { box.shouldNotify($0.last) == (side == .people) })
+            seen += box.shown.flatMap(\.threads).map(\.id)
+        }
+        #expect(seen.sorted() == all && box.alerting == alerts)
+        #expect(box.shown.map(\.title) == ["La Gazette du Dehors"])
+        box.separate(.newsletters, false)
+        #expect(box.shelf == .news && box.shown.contains { $0.title == "La Gazette du Dehors" })
+        box.setView("INBOX", .social)
+        #expect(box.shown.map(\.title) == ["Forge"])
+        box.setView("INBOX", .promotions)
+        #expect(box.shown.map(\.title) == ["Le Panier d'à côté"])
+        box.split(false)
+        #expect(box.shown.flatMap(\.threads).map(\.id).sorted() == all)
+        #expect(await transport.demo.kept() == before)
+    }
+
+    @Test func sameSenderDifferentCategoriesProtectsOtherSubjects() async throws {
+        let sender = "info@magasin.example"
+        let (box, server) = try await mailbox { server, me in
+            for (id, tag) in [("promo", "CATEGORY_PROMOTIONS"), ("ticket", "CATEGORY_UPDATES"), ("promo2", "CATEGORY_PROMOTIONS")] {
+                await server.put(id, id, from: sender, to: me, days: 1, ["INBOX", "UNREAD", tag], headers: ["List-Unsubscribe": "<mailto:stop@magasin.example>"])
+            }
+        }
+        defer { box.stop() }
+        box.split(true)
+        box.separate(.promotions, true)
+        box.separate(.newsletters, true)
+        box.setView("INBOX", .promotions)
+        let row = try #require(box.shown.first { $0.last.from.email == sender })
+        #expect(Set(row.threads.map(\.id)) == ["promo", "promo2"])
+        #expect(box.unread("INBOX", .promotions) == 1)
+        box.open(row.key)
+        try await wait("lu") { box.current?.unread == 0 }
+        try await Task.sleep(for: .milliseconds(350))
+        #expect(Set(box.current?.threads.map(\.id) ?? []) == ["promo", "promo2"])
+        box.dismiss(box.selected, .archive)
+        await box.settle()
+        let kept = await server.kept()
+        #expect(kept["ticket"] == ["INBOX", "UNREAD", "CATEGORY_UPDATES"])
+        #expect(kept["promo"] == ["CATEGORY_PROMOTIONS"] && kept["promo2"] == ["CATEGORY_PROMOTIONS"])
+        box.undoLast()
+        await box.settle()
+        box.setView("INBOX", .news)
+        #expect(box.shown.first { $0.last.from.email == sender }?.threads.map(\.id) == ["ticket"])
+    }
+
+    @Test func automaticManualAndIncoming() async throws {
+        let (box, server) = try await mailbox { server, me in
+            await server.put("alert", "alert", from: "order@atelier.example", to: me, days: 1, ["INBOX"], headers: ["Auto-Submitted": "auto-generated"])
+            await server.put("list", "list", from: "info@lettre.example", to: me, days: 1, ["INBOX"], headers: ["List-Id": "<lettre.example>"])
+            await server.put("direct", "direct", from: zoe, to: me, days: 2, ["INBOX", "CATEGORY_SOCIAL"])
+            await server.put("reply", "direct", from: me, to: zoe, days: 1, ["SENT"])
+        }
+        defer { box.stop() }
+        box.split(true)
+        for side in Shelf.optional { box.separate(side, true) }
+        #expect(box.shown.contains { $0.last.id == "reply" })
+        box.setView("INBOX", .news)
+        #expect(box.shown.contains { $0.last.id == "alert" })
+        box.setView("INBOX", .newsletters)
+        let row = try #require(box.shown.first { $0.last.id == "list" })
+        box.sort(row, .social)
+        box.setView("INBOX", .social)
+        #expect(box.shown.contains { $0.key == row.key })
+        await server.put("new", "new", from: row.last.from.email, to: box.me.email, days: 0, ["INBOX", "UNREAD", "CATEGORY_PROMOTIONS"], headers: ["List-Id": "<lettre.example>"])
+        await box.sync()
+        #expect(box.shown.contains { $0.last.id == "new" && $0.threads.count == 2 })
+        box.sort(row, nil)
+        box.setView("INBOX", .promotions)
+        #expect(box.shown.contains { $0.last.id == "new" })
+        box.filter(Criteria { $0.unread = true })
+        let draft = box.draftView
+        #expect(draft.criteria.kind == .promotions)
+        box.save(SavedView(name: "Offres à lire", criteria: draft.criteria))
+        try await quiet(box)
+        box.separate(.promotions, false)
+        #expect(box.shown.map(\.last.id) == ["new"])
+    }
+
+    @Test func remembersOnlyOptionalShelves() {
+        let defaults = UserDefaults(suiteName: "pli.shelves.\(UUID().uuidString)")!
+        defaults.set(["people", "unknown", "social"], forKey: "extraShelves")
+        let prefs = Preferences(defaults)
+        #expect(prefs.inboxShelves == [.people, .news, .social])
+        prefs.extraShelves = [.newsletters, .promotions]
+        #expect(Preferences(defaults).inboxShelves == [.people, .news, .promotions, .newsletters])
+    }
+}

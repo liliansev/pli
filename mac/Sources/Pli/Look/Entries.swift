@@ -7,11 +7,16 @@ struct Entry: Identifiable {
     var symbol: String
     var destructive = false
     var shortcut: String?
+    var choices: [Entry] = []
     var run: @MainActor () -> Void
     var id: String { title }
     init(_ title: String, _ symbol: String, destructive: Bool = false, shortcut: String? = nil, _ run: @escaping @MainActor () -> Void) {
         (self.title, self.symbol, self.destructive, self.run) = (title, symbol, destructive, run)
         self.shortcut = shortcut
+    }
+    init(_ title: String, _ symbol: String, choices: [Entry]) {
+        self.init(title, symbol) {}
+        self.choices = choices
     }
 }
 
@@ -22,7 +27,11 @@ struct EntryList: View {
         ForEach(shown.indices, id: \.self) { i in
             if i > 0 { Divider() }
             ForEach(shown[i]) { entry in
-                Button(role: entry.destructive ? .destructive : nil, action: entry.run) { Label(entry.title, systemImage: entry.symbol) }
+                if entry.choices.isEmpty {
+                    Button(role: entry.destructive ? .destructive : nil, action: entry.run) { Label(entry.title, systemImage: entry.symbol) }
+                } else {
+                    Menu(entry.title, systemImage: entry.symbol) { EntryList(groups: [entry.choices]) }
+                }
             }
         }
     }
@@ -36,6 +45,11 @@ struct EntryList: View {
         super.init(title: entry.title, action: #selector(run), keyEquivalent: "")
         target = self
         image = NSImage(systemSymbolName: entry.symbol, accessibilityDescription: nil)
+        if !entry.choices.isEmpty {
+            let menu = NSMenu(title: entry.title)
+            for choice in entry.choices { menu.addItem(EntryItem(choice)) }
+            submenu = menu
+        }
     }
     required init(coder: NSCoder) { fatalError() }
     @objc private func run() { entry.run() }

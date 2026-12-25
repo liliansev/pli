@@ -68,8 +68,25 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Section {
-                Toggle(isOn: Binding { app.session.preferences.splitsInbox } set: { app.split($0) }) { Text("Séparer les personnes et les notifications"); Text("Newsletters, reçus et alertes vont à part. La pastille du Dock et les alertes du Mac ne signalent plus que les personnes.") }
+            Section("Boîte de réception") {
+                Toggle(isOn: Binding { preferences.splitsInbox } set: { app.split($0) }) {
+                    Text("Séparer Contacts et Notifications")
+                    Text("Seuls les contacts déclenchent une alerte et comptent dans la pastille du Dock.")
+                }
+                if preferences.splitsInbox {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Afficher séparément")
+                        HStack(spacing: 18) {
+                            ForEach(Shelf.optional, id: \.self) { shelf in
+                                Toggle(shelf.title, isOn: Binding { preferences.extraShelves.contains(shelf) } set: {
+                                    app.box?.separate(shelf, $0)
+                                }).toggleStyle(.checkbox)
+                            }
+                        }
+                        Text("Pli classe les messages automatiquement. Les catégories décochées restent dans Notifications.")
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }.padding(.vertical, 2)
+                }
                 Picker(selection: Binding { preferences.grouping } set: { grouping in if let box = app.box { box.regroup(grouping) } else { preferences.grouping = grouping } }) {
                     Text("Par personne").tag(Grouping.person); Text("Par sujet").tag(Grouping.subject)
                 } label: { Text("Regrouper les discussions"); Text("Par personne, comme une messagerie. Par sujet, comme Gmail.") }
@@ -80,7 +97,7 @@ private struct GeneralSettings: View {
             }
             Section {
                 Toggle(isOn: $preferences.blockImages) { Text("Bloquer les images distantes"); Text("Empêche les expéditeurs de savoir que tu as ouvert leur e-mail.") }
-                Toggle(isOn: Binding(get: { preferences.notifications }, set: { setNotifications($0) })) { Text("Notifications"); Text("Tant que Pli est ouvert, même fenêtre fermée.") }
+                Toggle(isOn: Binding(get: { preferences.notifications }, set: { setNotifications($0) })) { Text("Notifications du Mac"); Text("Tant que Pli est ouvert, même fenêtre fermée.") }
                 if refused { Text("Les notifications de Pli sont refusées dans les Réglages Système, rubrique Notifications.").font(.callout).foregroundStyle(Theme.destructive) }
             }
         }.formStyle(.grouped)

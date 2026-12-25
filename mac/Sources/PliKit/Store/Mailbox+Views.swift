@@ -27,7 +27,7 @@ extension Mailbox {
     /// Le filtre affiché, prêt à devenir une vue.
     public var draftView: SavedView {
         var next = criteria.tidy
-        if splits, next.kind == nil { next.kind = shelf == .people ? .people : .channel }
+        if splits, next.kind == nil { next.kind = Criteria.Kind(shelf) }
         // Les favoris sont un critère, pas un dossier où chercher.
         if folder == Folder.starred.rawValue { next.starred = true }
         if isSearching { next.words = [search, next.words].filter { !$0.isEmpty }.joined(separator: " ") }

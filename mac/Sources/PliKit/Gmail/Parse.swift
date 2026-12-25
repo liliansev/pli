@@ -66,14 +66,17 @@ enum Parse {
     static func meta(_ raw: RawMessage) -> MessageMeta {
         let from = addresses(raw.header("From")).first ?? Address(name: "Expéditeur inconnu", email: "inconnu@invalid")
         let auto = raw.header("Auto-Submitted")
+        let generated = !auto.isEmpty && auto.lowercased() != "no"
+        let list = !raw.header("List-Id").isEmpty || !raw.header("List-Unsubscribe").isEmpty
+        let priority = raw.header("Precedence")
         let labels = raw.labelIds ?? []
         let text = snippet(raw.snippet ?? "")
         return MessageMeta(
             id: raw.id, threadId: raw.threadId, labelIds: labels, date: Date(timeIntervalSince1970: (Double(raw.internalDate ?? "") ?? 0) / 1000),
             from: from, to: addresses(raw.header("To")), cc: addresses(raw.header("Cc")), subject: raw.header("Subject").trimmed,
             snippet: labels.contains("SENT") || labels.contains("DRAFT") ? snippetSignature.replace(text) : text,
-            bulk: !raw.header("List-Id").isEmpty || !raw.header("List-Unsubscribe").isEmpty || precedence.test(raw.header("Precedence"))
-                || (!auto.isEmpty && auto.lowercased() != "no") || robot.test(from.email))
+            bulk: list || precedence.test(priority) || generated || robot.test(from.email),
+            mailingList: !generated && (list || priority.lowercased() == "list"))
     }
 
     static func summary(_ raw: RawThread) -> ThreadSummary {

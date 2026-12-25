@@ -165,6 +165,17 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
 
     /* --- Actions d'une discussion, identiques dans la liste, l'en-tête et la barre de menus --- */
 
+    private func filing(_ first: Conversation, in box: Mailbox) -> [Entry] {
+        let current = box.shelf(of: first)
+        let destinations = box.preferences.inboxShelves.filter { $0 != current }
+        var choices = destinations.map { side in
+            Entry(side.title, side.symbol) { box.sort(first, side) }
+        }
+        if box.hasCustomShelf(first) { choices.append(Entry("Tri automatique", "arrow.counterclockwise") { box.sort(first, nil) }) }
+        if choices.count == 1 { return [Entry("Ranger dans \(choices[0].title)", choices[0].symbol, choices[0].run)] }
+        return [Entry(first.kind == .group ? "Ranger ce groupe" : "Ranger cet expéditeur", "tray", choices: choices)]
+    }
+
     func entries(_ list: [Conversation]) -> [[Entry]] {
         guard let box, let first = list.first else { return [] }
         let threads = list.flatMap(box.scope)
@@ -184,7 +195,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
                 unread ? Entry("Marquer comme lu", "envelope.open", shortcut: "M") { box.markRead(threads) } : Entry("Marquer comme non lu", "envelope.badge", shortcut: "M") { box.markUnread(list) },
                 Entry("Libellés…", "tag", shortcut: "L") { [weak self] in self?.label(list) },
             ],
-            list.count == 1 && box.preferences.splitsInbox && !first.people.isEmpty ? [box.shelf(of: first).other].map { side in Entry("Ranger dans \(side.title)", side == .news ? "bell" : "bubble.left.and.bubble.right") { box.sort(first, side) } }
+            list.count == 1 && box.preferences.splitsInbox && !first.people.isEmpty ? filing(first, in: box)
                 + (first.kind == .group ? [] : first.people.prefix(1).map { sender in Entry("Créer une règle…", "wand.and.stars") { [weak self] in self?.ruling = RuleRequest(sender: sender, threads: threads) } }) : [],
             list.count == 1 && !first.people.isEmpty ? [Entry("Nouveau message à \(first.kind == .group ? "ce groupe" : first.title)", "square.and.pencil") { [weak self] in self?.compose(to: first.people) }] : [],
             !sorts ? [] : [

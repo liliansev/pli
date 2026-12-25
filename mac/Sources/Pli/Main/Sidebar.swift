@@ -1,6 +1,20 @@
 import PliKit
 import SwiftUI
 
+extension Shelf {
+    var symbol: String {
+        switch self {
+        case .people: "bubble.left.and.bubble.right"
+        case .news: "bell"
+        case .social: "person.2"
+        case .promotions: "megaphone"
+        case .newsletters: "newspaper"
+        }
+    }
+
+    fileprivate var sidebarID: String { self == .people ? "INBOX" : "INBOX/\(rawValue)" }
+}
+
 private extension Folder {
     var symbol: String {
         switch self {
@@ -20,16 +34,22 @@ struct Sidebar: View {
     @Environment(\.colorScheme) private var scheme
     var box: Mailbox
     private var side: Theme.Side { .of(scheme) }
+    private var selected: String? { box.isSearching ? nil : box.splits ? box.shelf.sidebarID : box.view }
 
     var body: some View {
         let labels = box.labelRows
-        List(selection: Binding { box.isSearching ? nil : box.splits && box.shelf == .news ? Self.news : box.view } set: { view in
-            if view == Self.news { box.setView(Folder.inbox.rawValue, .news) } else if let view { box.setView(view) }
+        List(selection: Binding { selected } set: { view in
+            guard let view else { return }
+            if let shelf = Shelf.allCases.first(where: { $0.sidebarID == view }) { box.setView("INBOX", shelf) }
+            else { box.setView(view) }
         }) {
             ForEach(Folder.allCases, id: \.rawValue) { folder in
                 if folder == .inbox, box.preferences.splitsInbox {
-                    row(folder.rawValue, Shelf.people.title, count: box.unread(folder.rawValue), loud: true) { Image(systemName: folder.symbol).font(.system(size: 13)) }
-                    row(Self.news, Shelf.news.title, count: box.unread(folder.rawValue, .news), more: box.waitsForMore, loud: false) { Image(systemName: "bell").font(.system(size: 13)) }
+                    ForEach(box.preferences.inboxShelves, id: \.self) { shelf in
+                        row(shelf.sidebarID, shelf.title, count: box.unread(folder.rawValue, shelf), more: box.waitsForMore, loud: shelf == .people) {
+                            Image(systemName: shelf.symbol).font(.system(size: 13))
+                        }
+                    }
                 } else {
                     row(folder.rawValue, folder.title, count: folder == .draft ? box.draftCount : folder == .trash || folder == .sent ? 0 : box.unread(folder.rawValue), loud: folder == .inbox) {
                         Image(systemName: folder.symbol).font(.system(size: 13))
@@ -104,10 +124,8 @@ struct Sidebar: View {
         return [[Entry("Créer une vue…", "plus") { app.newView(SavedView(scope: label.id)) }, Entry("Gérer les libellés…", "tag") { app.settings(.labels) }]]
     }
 
-    private static let news = "INBOX/NEWS"
-
     private func row(_ id: String, _ title: String, count: Int, more: Bool = false, loud: Bool, @ViewBuilder icon: () -> some View) -> some View {
-        let active = !box.isSearching && id == (box.splits && box.shelf == .news ? Self.news : box.view)
+        let active = id == selected
         return HStack(spacing: 9) {
             icon().frame(width: 18)
             Text(title).font(.pli(13, active ? 600 : 500)).lineLimit(1)

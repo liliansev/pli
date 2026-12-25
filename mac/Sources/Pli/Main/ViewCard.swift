@@ -18,7 +18,7 @@ extension SavedView {
         if !criteria.labels.isEmpty { return "tag" }
         if !criteria.words.isEmpty { return "text.magnifyingglass" }
         if criteria.unread { return "envelope.badge" }
-        if let kind = criteria.kind { return kind == .channel ? "bell" : kind == .group ? "person.2" : "person" }
+        if let kind = criteria.kind { return kind.shelf?.symbol ?? "person.2" }
         return criteria.period == nil ? "line.3.horizontal.decrease" : "calendar"
     }
 }

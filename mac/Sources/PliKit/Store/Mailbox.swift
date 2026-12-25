@@ -67,9 +67,11 @@ public struct Notice: Identifiable, Sendable {
     /* --- Ce que l'écran lit --- */
 
     public private(set) var view = Folder.inbox.rawValue
-    /// La moitié de la boîte affichée, quand elle est séparée en deux.
+    /// La catégorie affichée, quand la boîte est séparée.
     public private(set) var shelf = Shelf.people
-    /// Discussions non lues de chaque côté de la boîte.
+    @ObservationIgnored private var inbox = InboxIndex()
+    @ObservationIgnored private var extraUnread: [String] = []
+    /// Discussions non lues par catégorie.
     public private(set) var waiting: [Shelf: Int] = [:]
     /// Il reste dans Gmail des non lus qu'on n'a pas encore vus : le compte des notifications est un minimum.
     public private(set) var waitsForMore = false
@@ -215,12 +217,13 @@ public struct Notice: Identifiable, Sendable {
     /* --- Naviguer --- */
 
     public var title: String { isSearching ? "Recherche" : saved?.name ?? (splits ? shelf.title : Folder.title(of: view, labels: labels)) }
-    /// La liste affichée est une moitié de la boîte.
+    /// La liste affichée est une catégorie de la boîte.
     public var splits: Bool { preferences.splitsInbox && view == Folder.inbox.rawValue && !isSearching }
     public var isElsewhere: Bool { search.isEmpty && Folder.isElsewhere(view) }
     public var isSearching: Bool { !search.isEmpty }
 
-    public func setView(_ next: String, _ side: Shelf = .people) {
+    public func setView(_ next: String, _ requested: Shelf = .people) {
+        let side = preferences.splitsInbox && next == "INBOX" ? requested.displayed(in: preferences.extraShelves) : .people
         guard next != view || side != shelf || isSearching || !searchText.isEmpty else { return }
         searchTask?.cancel()
         shelf = side
@@ -230,14 +233,50 @@ public struct Notice: Identifiable, Sendable {
         refreshIfOld()
     }
 
-    /* --- Personnes et notifications --- */
+    /* --- Catégories de la boîte --- */
 
-    public func shelf(of conversation: Conversation) -> Shelf { Shelf.of(conversation, mine: mine, choices: preferences.shelves) }
-    private var inbox: [Conversation] {
-        Conversations.group(summaries.values.filter { belongs($0, to: "INBOX") }, mine: mine, grouping: preferences.grouping, view: "INBOX")
+    private func category(_ thread: ThreadSummary) -> Shelf {
+        if let known = inbox.categories[thread.id] { return known }
+        let messages = thread.messages.filter { isShown($0, in: "ALL") }
+        return Shelf.of(messages, who: Conversations.identify(messages, mine: mine), mine: mine, choices: preferences.shelves)
     }
-    /// De quel côté se trouve cette discussion de la boîte.
-    public func shelf(of key: String) -> Shelf { inbox.first { $0.key == key }.map(shelf) ?? (key.hasPrefix("c:") ? .news : .people) }
+
+    private func matches(_ thread: ThreadSummary, _ target: Shelf) -> Bool {
+        let detected = category(thread)
+        // Une vue « Newsletters » fonctionne même quand sa catégorie est masquée.
+        return target == .news ? detected.displayed(in: preferences.extraShelves) == .news : detected == target
+    }
+
+    /// Si le même expéditeur est présent dans deux catégories, chaque ligne ne donne
+    /// accès qu'aux sujets de sa catégorie, y compris pour un archivage groupé.
+    private func inCurrentShelf(_ row: Conversation) -> Conversation? {
+        guard splits else { return row }
+        let threads = row.threads.filter { matches($0, shelf) }
+        if threads.isEmpty { return nil }
+        if threads.count == row.threads.count { return row }
+        return Conversations.group(threads, mine: mine, grouping: preferences.grouping, view: "INBOX").first
+    }
+
+    public func shelf(of conversation: Conversation) -> Shelf {
+        let last = conversation.threads.first { $0.id == conversation.last.threadId }
+        return last.map { category($0).displayed(in: preferences.extraShelves) } ?? .people
+    }
+    public func shelf(of key: String) -> Shelf {
+        inbox.category(for: key)?.displayed(in: preferences.extraShelves) ?? (key.hasPrefix("c:") ? .news : .people)
+    }
+
+    public func shouldNotify(_ message: MessageMeta) -> Bool {
+        !preferences.splitsInbox || inbox.categories[message.threadId] == .people
+    }
+
+    public func separate(_ side: Shelf, _ on: Bool) {
+        guard Shelf.optional.contains(side), preferences.extraShelves.contains(side) != on else { return }
+        // Une sélection déjà faite ne doit jamais s'élargir à ce qui change de catégorie.
+        if (splits && (shelf == .news || shelf == side)) || criteria.kind == .channel { selection = [] }
+        if on { preferences.extraShelves.insert(side) } else { preferences.extraShelves.remove(side) }
+        if shelf == side, !on { shelf = .news }
+        rebuild()
+    }
 
     /// Ouvre une discussion de la boîte, du bon côté.
     public func reveal(_ key: String) {
@@ -258,13 +297,14 @@ public struct Notice: Identifiable, Sendable {
     }
     /// Ce qui mérite la pastille du Dock : les personnes d'abord, quand la boîte est séparée.
     public var alerting: Int { unread(Folder.inbox.rawValue) }
-    /// Range un expéditeur de l'autre côté, pour ses messages passés et à venir.
-    public func sort(_ conversation: Conversation, _ side: Shelf) {
+    public func hasCustomShelf(_ conversation: Conversation) -> Bool { preferences.shelves[Shelf.name(conversation)] != nil }
+    /// Range les messages passés et à venir de cet expéditeur. Sans choix, Pli reprend le tri automatique.
+    public func sort(_ conversation: Conversation, _ side: Shelf?) {
         let (name, before) = (Shelf.name(conversation), preferences.shelves)
-        preferences.shelves[name] = side.rawValue
+        preferences.shelves[name] = side?.rawValue
         if splits { selection.remove(conversation.key) }
         rebuild()
-        show("\(conversation.title) ira dans \(side.title)") { [weak self] in
+        show(side.map { "\(conversation.title) ira dans \($0.title)" } ?? "Tri automatique rétabli") { [weak self] in
             self?.preferences.shelves[name] = before[name]
             self?.rebuild()
         }
@@ -278,6 +318,7 @@ public struct Notice: Identifiable, Sendable {
         let started = epoch
         guard let page = try? await loader.page(label: "INBOX", q: "is:unread", page: nil, max: 100, .background) else { return }
         receive(page.threads, since: started)
+        extraUnread = page.threads.map(\.id)
         waitsForMore = page.next != nil
         rebuild()
     }
@@ -398,7 +439,7 @@ public struct Notice: Identifiable, Sendable {
             return
         }
         (depth, firstUnread, knowsFirstUnread, conversationError, reading) = (Self.pageOfThreads, nil, false, nil, [])
-        let row = openKey.flatMap { key in conversations.first { $0.key == key } }
+        let row = openKey.flatMap { key in shown.first { $0.key == key } }
         aim = row?.hit?.id
         historyTask?.cancel()
         // Un aller-retour partage la lecture en cours. Seul le sujet le plus récent de la
@@ -661,15 +702,15 @@ public struct Notice: Identifiable, Sendable {
     func rebuild() {
         let key = listKey
         let listing = lists[key] ?? Listing()
-        let boxed = Dictionary(inbox.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        inbox = InboxIndex(summaries.values, mine: mine, grouping: preferences.grouping,
+                           choices: preferences.shelves, extras: preferences.extraShelves)
         lazy var known = wholes()
-        func side(_ conversation: Conversation) -> Shelf { shelf(of: boxed[conversation.key] ?? conversation) }
         func fits(_ conversation: Conversation, _ c: Criteria, held: Bool = false) -> Bool {
-            if let kind = c.kind, kind == .group ? conversation.kind != .group : side(conversation) != (kind == .people ? .people : .news) { return false }
+            if c.kind == .group, conversation.kind != .group { return false }
             if held { return true }
             guard c.judgesAll else { return true }
             let whole = known[conversation.key] ?? conversation
-            return judge(whole, c, isNews: c.turn != nil && side(conversation) == .news) && isSure(whole, c)
+            return judge(whole, c, isNews: c.turn != nil && shelf(of: conversation) != .people) && isSure(whole, c)
         }
         /// Chaque sujet doit répondre au filtre : la ligne ne montre, et on ne range, que ceux-là.
         func fits(_ thread: ThreadSummary, _ c: Criteria) -> Bool {
@@ -683,20 +724,26 @@ public struct Notice: Identifiable, Sendable {
         }
         func arrange(_ key: ListKey, keeping held: Set<String> = []) -> [Conversation] {
             var ids = ((lists[key]?.ids ?? []) + held).unique
+            // Afficher aussi les sujets de la relève des non lus, même au-delà de la
+            // première page, sans ajouter ceux d'un historique ou d'une autre recherche.
+            if splits, key == ListKey(view: "INBOX"), !extraUnread.isEmpty { ids = (ids + extraUnread).unique }
             // Le temps que Gmail réponde, le dossier déjà lu donne une première réponse.
             if lists[key]?.status != .ready, !key.criteria.isEmpty, !key.criteria.needsGmail, key.search.isEmpty {
                 ids = (ids + (lists[ListKey(view: key.view)]?.ids ?? (key.view == "ALL" ? lists[ListKey(view: "INBOX")]?.ids ?? [] : []))).unique
             }
             return Conversations.group(
-                ids.compactMap { summaries[$0] }.filter { belongs($0, to: key.view, searching: !key.search.isEmpty) && (held.contains($0.id) || fits($0, key.criteria)) },
+                ids.compactMap { summaries[$0] }.filter { thread in
+                    guard belongs(thread, to: key.view, searching: !key.search.isEmpty) else { return false }
+                    if let target = key.criteria.kind?.shelf, !matches(thread, target) { return false }
+                    return held.contains(thread.id) || fits(thread, key.criteria)
+                },
                 mine: mine, grouping: preferences.grouping, view: key.view)
         }
         var groups = arrange(key, keeping: Set(frozen.values.joined()))
         if !hits.isEmpty {
             for i in groups.indices { groups[i].hit = groups[i].threads.flatMap(\.messages).filter { hits.contains($0.id) }.max { $0.date < $1.date } }
         }
-        let splits = splits
-        let visible = groups.filter { (!splits || side($0) == shelf) && fits($0, key.criteria, held: frozen[$0.key] != nil) }
+        let visible = groups.compactMap { inCurrentShelf($0) }.filter { fits($0, key.criteria, held: frozen[$0.key] != nil) }
         freeze(visible)
         for (asked, _) in found {
             let count = arrange(asked).count { fits($0, asked.criteria) }
@@ -710,10 +757,7 @@ public struct Notice: Identifiable, Sendable {
         }
         if counts != viewCounts { viewCounts = counts }
         if loaded != listing.steps { loaded = listing.steps }
-        if preferences.splitsInbox {
-            let counts = boxed.values.reduce(into: [Shelf: Int]()) { if $1.unread > 0 { $0[shelf(of: $1), default: 0] += 1 } }
-            if counts != waiting { waiting = counts }
-        }
+        if inbox.counts != waiting { waiting = inbox.counts }
         if groups != conversations { conversations = groups }
         if visible != shown { shown = visible }
         if status != listing.status { status = listing.status }
@@ -727,12 +771,16 @@ public struct Notice: Identifiable, Sendable {
             (current, timeline, isLoadingConversation, hasOlder, loadingOlder) = (nil, [], false, false, false)
             return
         }
-        let live = groups.first { $0.key == key }
+        let target = splits ? shelf : criteria.kind?.shelf
+        let live = shown.first { $0.key == key } ?? groups.first { $0.key == key }.flatMap { inCurrentShelf($0) }
         let scope = isElsewhere ? view : "ALL"
         let history = isElsewhere ? nil : histories[key]
         let grouping: Grouping = key.hasPrefix("t:") ? .subject : .person
         var all: [String: ThreadSummary] = [:]
-        for thread in (history?.ids ?? []).compactMap({ summaries[$0] }) where Conversations.key(of: thread, mine: mine, grouping: grouping) == key { all[thread.id] = thread }
+        for thread in (history?.ids ?? []).compactMap({ summaries[$0] }) where Conversations.key(of: thread, mine: mine, grouping: grouping) == key {
+            if let target, !matches(thread, target) { continue }
+            all[thread.id] = thread
+        }
         for thread in live?.threads ?? [] { all[thread.id] = thread }
         let ordered = all.values.sorted { ($0.messages.last?.date ?? .distantPast, $0.id) < ($1.messages.last?.date ?? .distantPast, $1.id) }
         var found = Conversations.group(ordered, mine: mine, grouping: grouping, view: scope).first { $0.key == key }
@@ -875,6 +923,7 @@ public struct Notice: Identifiable, Sendable {
             let result = try await api.sync(since: historyId)
             if result.reset {
                 (historyId, syncedSince, completeSince) = (result.historyId, Date(), [:])
+                extraUnread = []
                 histories = [:]
                 for key in lists.keys { lists[key]?.readAt = .distantPast }
                 await refresh()

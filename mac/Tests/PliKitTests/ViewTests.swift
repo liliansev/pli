@@ -43,7 +43,7 @@ private func words(_ text: String) -> String? { Criteria { $0.words = text }.pla
 
     @Test func readsAndWrites() throws {
         let full = Criteria { ($0.kind, $0.turn, $0.unread, $0.labels, $0.period, $0.who) = (.people, .answer, true, ["Label_1", "Label_9"], .overYear, " léa ") }
-        #expect(full.parts(names).map(\.text) == ["Non lus", "À répondre", "Personnes", "Avec léa", "Clients", "Libellé supprimé", "Plus d'un an"])
+        #expect(full.parts(names).map(\.text) == ["Non lus", "À répondre", "Contacts", "Avec léa", "Clients", "Libellé supprimé", "Plus d'un an"])
         #expect(full.parts(names)[4].without.labels == ["Label_9"] && Criteria { $0.who = "  " }.isEmpty)
         #expect(try JSONDecoder().decode(Criteria.self, from: JSONEncoder().encode(full)) == full)
         // Une vue écrite ailleurs, avec un critère que cette version ne connaît pas.
