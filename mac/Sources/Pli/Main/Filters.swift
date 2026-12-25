@@ -19,7 +19,7 @@ struct Pill<Mark: View>: View {
                 Text(title).lineLimit(1).truncationMode(.tail)
                 if removes { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).opacity(0.8) }
             }
-            .font(.pli(12, lit ? 600 : 500)).padding(.horizontal, outlined ? 10 : 8.5).frame(height: outlined ? 26 : 24).frame(maxWidth: 220)
+            .font(.pli(12, lit || outlined ? 600 : 500)).padding(.horizontal, outlined ? 10 : 8.5).frame(height: outlined ? 26 : 24).frame(maxWidth: 220)
             .fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(lit ? Theme.onPrimary : outlined ? Theme.foreground : Theme.muted)
             .background(lit ? Theme.primary : outlined ? .clear : Theme.fill, in: .capsule)
@@ -115,14 +115,20 @@ func foundText(_ count: Int, more: Bool) -> String {
 }
 
 /// Filtrer sans quitter la liste, qui change à côté pendant qu'on choisit.
-private struct FilterPanel: View {
+struct FilterPanel: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     @State private var criteria: Criteria
+    @State private var escape: Any?
     init(box: Mailbox) { self.box = box; _criteria = State(initialValue: box.criteria) }
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack {
+                Text("Filtres").font(.pli(15, 700)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                CloseButton { app.showsFilters = false }
+            }.padding(.horizontal, 16).padding(.top, 12)
             ScrollView { CriteriaForm(labels: box.labels.filter(\.isUser), criteria: $criteria).padding(16) }.scrollBounceBehavior(.basedOnSize)
             Theme.border.frame(height: 1)
             VStack(alignment: .leading, spacing: 10) {
@@ -141,7 +147,11 @@ private struct FilterPanel: View {
                 }
             }.padding(14)
         }
-        .frame(width: 372).frame(maxHeight: 620).background(Theme.background).font(.pli(13)).foregroundStyle(Theme.foreground).tint(Theme.primary)
+        .frame(maxWidth: 372).background(Theme.background, in: .rect(cornerRadius: 16, style: .continuous)).clipShape(.rect(cornerRadius: 16, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.border, lineWidth: 1) }
+        .shadow(color: .black.opacity(0.22), radius: 22, y: 8)
+        .accessibilityElement(children: .contain).accessibilityLabel("Filtres")
+        .font(.pli(13)).foregroundStyle(Theme.foreground).tint(Theme.primary)
         .onChange(of: criteria) { old, now in
             // Une pastille agit tout de suite. Un mot attend qu'on ait fini de le taper.
             if (old.who, old.words, old.without) == (now.who, now.words, now.without) { settle() }
@@ -149,7 +159,19 @@ private struct FilterPanel: View {
         .task(id: criteria) {
             do { try await Task.sleep(for: .seconds(0.4)); settle() } catch {}
         }
-        .onDisappear(perform: settle)
+        .onAppear {
+            // Échap ferme, où que soit le curseur : dans la liste, dans un champ ou dans la réponse.
+            escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                guard event.keyCode == 53, MainActor.assumeIsolated({ !app.isCovered && app.isFront }) else { return event }
+                MainActor.assumeIsolated { app.showsFilters = false }
+                return nil
+            }
+        }
+        .onDisappear {
+            escape.map(NSEvent.removeMonitor)
+            escape = nil
+            settle()
+        }
     }
     private func settle() { box.filter(criteria.tidy) }
 }
@@ -160,7 +182,6 @@ struct FilterBar: View {
     var box: Mailbox
 
     var body: some View {
-        @Bindable var app = app
         let criteria = box.criteria
         let parts = criteria.parts(box.labels)
         // Dans une vue, tout ce qui filtre vient en tête. Ailleurs, les pastilles courantes gardent leur place.
@@ -173,7 +194,6 @@ struct FilterBar: View {
                 }.padding(.horizontal, 9).frame(height: 24).foregroundStyle(parts.isEmpty ? Theme.muted : Theme.foreground).background(Theme.fill, in: .capsule).contentShape(.capsule)
             }
             .buttonStyle(.plain).help("Filtres (⌥⌘F)").accessibilityLabel(parts.isEmpty ? "Filtres" : "Filtres, \(parts.count) en cours")
-            .popover(isPresented: $app.showsFilters, arrowEdge: .bottom) { FilterPanel(box: box).environment(app) }
             // La rangée défile au lieu d'élargir la colonne.
             ScrollView(.horizontal) { HStack(spacing: 4) {
                 if box.isChanged {

@@ -55,7 +55,7 @@ struct PliCommands: Commands {
             Button("Réduire le texte") { look.step(-1) }.keyboardShortcut("-")
             Button("Taille normale") { look.textSize = 14 }.keyboardShortcut("0")
             Divider()
-            Button(showsSidebar ? "Masquer la barre latérale" : "Afficher la barre latérale") { showsSidebar.toggle() }.keyboardShortcut("s", modifiers: [.command, .control]).disabled(box == nil)
+            Button((app.isNarrow ? app.showsDrawer : showsSidebar) ? "Masquer la barre latérale" : "Afficher la barre latérale") { app.toggleSidebar() }.keyboardShortcut("s", modifiers: [.command, .control]).disabled(box == nil)
             Divider()
         } }
         CommandMenu("Discussion") { Live {

@@ -39,7 +39,7 @@ struct Sidebar: View {
             Section {
                 ForEach(box.views) { view in
                     let count = box.viewCounts[view.id]
-                    row(view.id, view.name, count: count?.count ?? 0, more: count?.more ?? false, loud: false) { Image(systemName: view.symbol).font(.system(size: 13)) }.help(view.criteria.parts(box.labels).map(\.text).joined(separator: ", "))
+                    row(view.id, view.name, count: count?.count ?? 0, more: count?.more ?? false, loud: false) { Image(systemName: view.symbol).font(.system(size: 13)) }.help("\(view.name) : \(view.criteria.parts(box.labels).map(\.text).joined(separator: ", "))")
                 }.onMove { box.moveViews($0, $1) }
                 if box.views.isEmpty {
                     Button { app.newView() } label: {
@@ -59,7 +59,7 @@ struct Sidebar: View {
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, ids.count == 1 { EntryList(groups: entries(id)) }
         }
-        .listStyle(.sidebar).scrollContentBackground(.hidden)
+        .listStyle(.sidebar).scrollContentBackground(.hidden).scrollIndicators(.never)
         .safeAreaInset(edge: .top, spacing: 0) { write }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .environment(\.colorScheme, .dark)
@@ -103,7 +103,7 @@ struct Sidebar: View {
             Label("Écrire", systemImage: "square.and.pencil").font(.pli(13.5, 700)).frame(maxWidth: .infinity).frame(height: 34)
                 .foregroundStyle(Theme.onSignal).background(Theme.signal, in: .rect(cornerRadius: 10)).contentShape(.rect)
         }
-        .buttonStyle(.plain).help("Nouveau message (⌘N)").padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
+        .buttonStyle(.plain).help("Nouveau message (⌘N)").padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8).background { side.background.ignoresSafeArea() }
     }
 
     private var footer: some View {
@@ -127,6 +127,6 @@ struct Sidebar: View {
                 Button { app.settings(.general) } label: { Image(systemName: "gearshape").font(.system(size: 14)).frame(width: 26, height: 26).contentShape(.rect) }
                     .buttonStyle(.plain).foregroundStyle(side.text).help("Réglages (⌘,)").accessibilityLabel("Réglages")
             }
-        }.padding(.horizontal, 12).padding(.vertical, 10)
+        }.padding(.horizontal, 12).padding(.vertical, 10).background { side.background.ignoresSafeArea() }
     }
 }

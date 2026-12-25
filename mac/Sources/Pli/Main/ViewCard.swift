@@ -83,7 +83,7 @@ struct ViewCard: View {
                 }.keyboardShortcut(.defaultAction).controlSize(.large).disabled(!isReady)
             }.padding(.horizontal, 20).padding(.vertical, 14)
         }
-        .frame(width: 440).frame(maxHeight: 700)
+        .frame(maxWidth: 440, maxHeight: 700)
         .onAppear { if !request.isNew || !request.view.criteria.isEmpty { naming = true } }
         // Ce que la vue montrerait maintenant : on ne la crée pas à l'aveugle.
         .task(id: view) {

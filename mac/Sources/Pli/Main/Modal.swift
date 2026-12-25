@@ -25,7 +25,7 @@ struct Modal<Content: View>: View {
 }
 
 /// Garde la carte : Échap et les clics à côté la referment, où que soit le curseur, barre du haut comprise.
-@MainActor private final class ModalGuard {
+@MainActor final class ModalGuard {
     weak var card: NSView?
     private var monitor: Any?
     private weak var previous: NSResponder?
@@ -61,7 +61,7 @@ struct Modal<Content: View>: View {
 }
 
 /// La place de la carte dans la fenêtre.
-private struct ModalFrame: NSViewRepresentable {
+struct ModalFrame: NSViewRepresentable {
     var guardian: ModalGuard
     final class Probe: NSView {
         var guardian: ModalGuard?

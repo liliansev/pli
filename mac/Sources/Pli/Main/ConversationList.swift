@@ -42,7 +42,7 @@ struct ConversationList: View {
             if showsDrafts { DraftList(box: box) } else { conversations }
         }
         .background { Theme.background.ignoresSafeArea() }
-        .navigationTitle(box.title).navigationSubtitle(unread)
+        .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle(app.showsDrawer ? "" : unread)
         .onChange(of: app.focusList) { focusList() }
         .onAppear { focused = true }
         .onChange(of: [box.view, box.shelf.rawValue, box.search]) { barren = 0 }

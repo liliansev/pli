@@ -33,15 +33,24 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// La vue en cours de réglage.
     var viewing: ViewRequest?
     var showsFilters = false
-    func newView(_ view: SavedView = SavedView()) { viewing = ViewRequest(view: view, isNew: true) }
-    func edit(_ view: SavedView) { viewing = ViewRequest(view: view, isNew: false) }
+    /// Fenêtre étroite : la barre latérale n'a plus sa colonne, elle s'ouvre par-dessus.
+    var isNarrow = false
+    /// Une seule colonne : la discussion passe sous les boutons de la fenêtre.
+    var isSingle = false
+    var showsDrawer = false
+    func toggleSidebar() {
+        if isNarrow { showsFilters = false; return showsDrawer.toggle() }
+        UserDefaults.standard.set(UserDefaults.standard.object(forKey: "showsSidebar") as? Bool == false, forKey: "showsSidebar")
+    }
+    func newView(_ view: SavedView = SavedView()) { showsDrawer = false; viewing = ViewRequest(view: view, isNew: true) }
+    func edit(_ view: SavedView) { showsDrawer = false; viewing = ViewRequest(view: view, isNew: false) }
     /// L'e-mail ouvert en grand par-dessus la discussion.
     var reading: Message?
     var showsInfo = false
     var showsShortcuts = false
     /// Une carte est posée sur la fenêtre : rien derrière elle ne doit réagir.
-    var isCovered: Bool { reading != nil || labelling != nil || ruling != nil || viewing != nil || showsShortcuts }
-    func uncover() { (reading, labelling, ruling, viewing, showsShortcuts, showsFilters) = (nil, nil, nil, nil, false, false) }
+    var isCovered: Bool { reading != nil || labelling != nil || ruling != nil || viewing != nil || showsShortcuts || showsDrawer }
+    func uncover() { (reading, labelling, ruling, viewing, showsShortcuts, showsFilters, showsDrawer) = (nil, nil, nil, nil, false, false, false) }
     var settingsTab = SettingsTab.general
     var ruleAsked: RuleAsked?
     /// E-mails dont on a demandé les couleurs d'origine.

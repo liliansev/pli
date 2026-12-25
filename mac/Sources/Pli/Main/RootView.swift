@@ -18,7 +18,7 @@ struct RootView: View {
             case .ready(let box): MailboxView(box: box).id(ObjectIdentifier(box))
             }
         }
-        .frame(minWidth: 780, minHeight: 480)
+        .frame(minWidth: 460, minHeight: 480)
         .font(.pli(13)).foregroundStyle(Theme.foreground)
         .onAppear {
             (app.openWindow, app.dismissWindow, app.openSettings) = (openWindow, dismissWindow, openSettings)
@@ -56,41 +56,90 @@ struct MailboxView: View {
     @Bindable var box: Mailbox
     @AppStorage("showsSidebar") private var showsSidebar = true
     @State private var columns = UserDefaults.standard.object(forKey: "showsSidebar") as? Bool == false ? NavigationSplitViewVisibility.doubleColumn : .all
+    @State private var room = Room.three
     @Environment(\.colorScheme) private var scheme
 
+    /// Combien de colonnes la fenêtre peut montrer sans les écraser.
+    private enum Room: Int {
+        case one, two, three
+        init(_ width: CGFloat) { self = width < 610 ? .one : width < 800 ? .two : .three }
+    }
+
     var body: some View {
+        Group { if room == .one { single } else { split } }
+            .toolbarBackground(.hidden, for: .windowToolbar)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = Room($0) }
+            .onChange(of: room, initial: true) {
+                (app.isNarrow, app.isSingle) = (room != .three, room == .one)
+                app.showsDrawer = false
+                columns = room == .three && showsSidebar ? .all : .doubleColumn
+            }
+            .onChange(of: showsSidebar) { if room == .three { columns = showsSidebar ? .all : .doubleColumn } }
+            .onChange(of: columns) { if room == .three { showsSidebar = columns != .doubleColumn } }
+            .onChange(of: [box.view, box.shelf.rawValue, box.search]) { (app.showsDrawer, app.showsFilters) = (false, false) }
+            .onChange(of: box.openKey) { app.showsFilters = false }
+            .overlay(alignment: .leading) { drawer }
+            .overlay(alignment: .bottom) { NoticeBar(box: box) }
+    }
+
+    private var split: some View {
         NavigationSplitView(columnVisibility: $columns) {
             Sidebar(box: box)
                 .toolbar(removing: .sidebarToggle)
-                .toolbar { if showsSidebar { ToolbarItem { sidebarButton.buttonStyle(.plain).foregroundStyle(Theme.Side.of(scheme).text) } } }
+                .toolbar { if showsSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.plain).foregroundStyle(Theme.Side.of(scheme).text) } } }
                 .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 300)
         } content: {
             ConversationList(box: box)
-                .toolbar { if !showsSidebar { ToolbarItem(placement: .navigation) { sidebarButton } } }
+                .toolbar { if !showsSidebar || room != .three { ToolbarItem(placement: .navigation) { sidebarButton } } }
                 .navigationSplitViewColumnWidth(min: 270, ideal: 330, max: 460)
-        } detail: {
+        } detail: { chat.frame(minWidth: 320) }
+    }
+
+    /// Une seule colonne : la liste, ou la discussion ouverte avec de quoi revenir.
+    @ViewBuilder private var single: some View {
+        if box.selection.isEmpty {
             GeometryReader { area in
-                let open = app.showsInfo && box.openKey != nil
-                // Fenêtre étroite : le volet passe par-dessus la discussion au lieu de l'écraser.
-                let beside = area.size.width >= 600
-                detail.padding(.trailing, open && beside ? InfoPanel.width : 0)
-                    .overlay(alignment: .trailing) {
-                        if open {
-                            InfoPanel(box: box).frame(width: InfoPanel.width).overlay(alignment: .leading) { Theme.border.frame(width: 1).ignoresSafeArea() }
-                                .background { Theme.background.shadow(color: .black.opacity(beside ? 0 : 0.22), radius: 16).ignoresSafeArea() }
-                        }
-                    }
-            }.frame(minWidth: 320)
+                ConversationList(box: box).overlay(alignment: .top) { filters(area.size.height) }
+            }.toolbar { ToolbarItem(placement: .navigation) { sidebarButton } }
+        } else {
+            chat.navigationTitle("").toolbar { ToolbarItem(placement: .navigation) {
+                Button { box.close() } label: { Image(systemName: "chevron.left") }.help("Revenir à la liste").accessibilityLabel("Revenir à la liste").disabled(app.isCovered)
+            } }
         }
-        .toolbarBackground(.hidden, for: .windowToolbar)
-        .onChange(of: showsSidebar) { columns = showsSidebar ? .all : .doubleColumn }
-        .onChange(of: columns) { showsSidebar = columns != .doubleColumn }
-        .overlay(alignment: .bottom) { NoticeBar(box: box) }
+    }
+
+    private var chat: some View {
+        GeometryReader { area in
+            let open = app.showsInfo && box.openKey != nil
+            // Fenêtre étroite : le volet passe par-dessus la discussion au lieu de l'écraser.
+            let beside = area.size.width >= 600
+            detail.padding(.trailing, open && beside ? InfoPanel.width : 0)
+                .overlay(alignment: .trailing) {
+                    if open {
+                        InfoPanel(box: box).frame(width: InfoPanel.width).overlay(alignment: .leading) { Theme.border.frame(width: 1).ignoresSafeArea() }
+                            .background { Theme.background.shadow(color: .black.opacity(beside ? 0 : 0.22), radius: 16).ignoresSafeArea() }
+                    }
+                }
+                .overlay(alignment: .topLeading) { if room != .one { filters(area.size.height) } }
+        }
+    }
+
+    /// À côté de la liste, jamais dessus : on la voit changer pendant qu'on choisit. En une colonne, la place manque.
+    private func filters(_ height: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            if app.showsFilters, box.canFilter { FilterPanel(box: box).frame(maxHeight: min(640, height - 24)).padding(12).transition(.opacity) }
+        }.animation(.easeOut(duration: 0.14), value: app.showsFilters)
+    }
+
+    private var drawer: some View {
+        ZStack(alignment: .leading) {
+            if app.showsDrawer { Drawer(box: box) { app.showsDrawer = false } }
+        }.animation(.easeOut(duration: 0.16), value: app.showsDrawer)
     }
 
     private var sidebarButton: some View {
-        let title = showsSidebar ? "Masquer la barre latérale" : "Afficher la barre latérale"
-        return Button { showsSidebar.toggle() } label: { Image(systemName: "sidebar.left") }.help("\(title) (⌃⌘S)").accessibilityLabel(title)
+        let title = (room == .three ? showsSidebar : app.showsDrawer) ? "Masquer la barre latérale" : "Afficher la barre latérale"
+        return Button { app.toggleSidebar() } label: { Image(systemName: "sidebar.left").foregroundStyle(app.showsDrawer ? Theme.Side.of(scheme).text : Theme.foreground) }.help("\(title) (⌃⌘S)").accessibilityLabel(title)
     }
 
     @ViewBuilder private var detail: some View {
@@ -113,6 +162,25 @@ struct MailboxView: View {
             }
             .ignoresSafeArea()
         }
+    }
+}
+
+/// La barre latérale par-dessus la liste. Un clic à côté, Échap ou un dossier choisi la referme.
+private struct Drawer: View {
+    @Environment(\.accessibilityReduceMotion) private var still
+    var box: Mailbox
+    var close: () -> Void
+    @State private var guardian = ModalGuard()
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Color.black.opacity(0.4).ignoresSafeArea().contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true).transition(.opacity)
+            Sidebar(box: box).frame(width: 236)
+                .background { Color.black.shadow(color: .black.opacity(0.35), radius: 18, x: 4).overlay { ModalFrame(guardian: guardian) }.ignoresSafeArea() }
+                .transition(still ? .opacity : .move(edge: .leading))
+        }
+        .accessibilityElement(children: .contain).accessibilityLabel("Barre latérale").accessibilityAddTraits(.isModal).accessibilityAction(.escape, close)
+        .onAppear { guardian.start(close) }
+        .onDisappear { guardian.stop() }
     }
 }
 

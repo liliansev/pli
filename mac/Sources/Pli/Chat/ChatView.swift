@@ -31,7 +31,7 @@ struct ChatView: View {
         .overlay(alignment: .top) {
             GeometryReader { area in
                 let band = area.safeAreaInsets.top
-                heading.padding(.leading, 16).padding(.trailing, 172).frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
+                heading.padding(.leading, app.isSingle ? 128 : 16).padding(.trailing, 172).frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
             }
         }
         .onDrop(of: canWrite ? [.fileURL] : [], isTargeted: $dropping, perform: drop)
@@ -99,6 +99,8 @@ struct ChatView: View {
     /* --- Barre d'outils --- */
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        // Sans ce ressort, les boutons se collent au nom dès que la barre latérale n'a plus sa colonne.
+        if #available(macOS 26, *) { ToolbarSpacer(.flexible, placement: .primaryAction) }
         ToolbarItemGroup(placement: .primaryAction) {
             // Barre du haut : elle passe au-dessus du voile d'une carte ouverte, on l'éteint donc avec le reste.
             let covered = app.isCovered
