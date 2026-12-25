@@ -35,7 +35,7 @@ struct RuleSettings: View {
     private var list: some View {
         Form {
             Section { Button("Nouvelle règle", systemImage: "plus") { editing = Editing(draft: RuleDraft()) } } footer: {
-                Text("Ce sont les filtres de ton compte Gmail. Ils rangent les nouveaux messages dès leur arrivée, même quand Pli est fermé, et se retrouvent sur le site de Gmail.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                Text("Ce sont les filtres de ton compte Gmail. Ils rangent les nouveaux messages dès leur arrivée, même quand Pli est fermé, et se retrouvent sur le site de Gmail.").foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
             if let error { Text(error).foregroundStyle(Theme.destructive) }
             if box.rules.isEmpty { Text("Aucune règle pour l'instant.").foregroundStyle(.secondary) } else {
