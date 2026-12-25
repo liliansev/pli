@@ -19,6 +19,13 @@ private struct MailSize: Equatable {
         let size: MailSize
     }
     @ObservationIgnored private var recent: [Saved] = []
+    // Garder les dimensions indépendamment de WebKit. Même une page réutilisée
+    // ne rend sa taille à SwiftUI qu'après la première mise en page.
+    @ObservationIgnored private var heights: [(id: String, width: CGFloat, height: CGFloat)] = []
+
+    fileprivate func height(_ id: String, width: CGFloat) -> CGFloat? {
+        heights.last { $0.id == id && abs(width - $0.width) < 1 }?.height
+    }
 
     fileprivate func take(_ content: WebPage.Coordinator.Page) -> Saved? {
         guard let i = recent.firstIndex(where: { $0.content.id == content.id }) else { return nil }
@@ -28,6 +35,9 @@ private struct MailSize: Equatable {
     }
 
     fileprivate func keep(_ saved: Saved) {
+        heights.removeAll { $0.id == saved.content.id }
+        heights.append((saved.content.id, saved.page.frame.width, saved.size.shown))
+        if heights.count > 48 { heights.removeFirst() }
         guard saved.content.html.utf8.count <= 4_000_000 else { return }
         saved.page.navigationDelegate = self
         recent.removeAll { $0.content.id == saved.content.id }
@@ -87,11 +97,15 @@ private struct WebPage: NSViewRepresentable {
             Pilot.shared.reusedPages += 1
             #endif
             let coordinator = context.coordinator
+            let previousWidth = page.frame.width
             coordinator.loaded = saved.content
-            coordinator.measured = saved.size
             Task {
                 guard coordinator.loaded == saved.content else { return }
-                coordinator.parent.size = coordinator.measured
+                // La fenêtre a pu changer de largeur pendant qu'on lisait une autre discussion.
+                if abs(previousWidth - page.frame.width) < 1, coordinator.measured.height == 0 {
+                    coordinator.measured = saved.size
+                    coordinator.parent.size = saved.size
+                }
                 coordinator.measure()
             }
         }
@@ -164,9 +178,10 @@ private struct WebPage: NSViewRepresentable {
         /// Prépare la page une fois lue, puis donne sa hauteur. Les newsletters ont une largeur fixe : on les réduit au lieu de les couper.
         func measure(late: Bool = false) {
             guard let page, page.frame.width > 10, loaded != nil else { return }
-            let (paint, current) = (parent.paint, loaded)
+            let (paint, current, width) = (parent.paint, loaded, page.frame.width)
             let script = """
-                const body = document.body, root = document.documentElement; if (!body) return 0;
+                const body = document.body, root = document.documentElement;
+                if (!body || !root.hasAttribute('data-pli-mail')) return 0;
                 const styled = !document.querySelector('link[rel~=stylesheet]');
                 { const all = \(parent.hidesBlanks); \(MailPaint.blanks) }
                 if (!root.dataset.pli) {
@@ -181,11 +196,15 @@ private struct WebPage: NSViewRepresentable {
                 body.style.zoom = zoom;
                 const height = Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight * zoom));
                 \(MailPaint.hollow)
+                // Ne pas réduire l'aperçu tant que les images peuvent encore le remplir.
+                if (!late && document.readyState !== 'complete' && [...document.images].some(img => !img.complete)
+                    && height * (1 - hollow[0] - hollow[1]) <= \(MailWeb.long)) return 0;
                 return [height, hollow[0] * height, hollow[1] * height];
                 """
             Task {
                 let values: [String: Any] = ["late": late, "paper": paint?.paper ?? [], "ink": paint?.ink ?? []]
-                guard let found = try? await page.callAsyncJavaScript(script, arguments: values, contentWorld: .defaultClient) as? [Double], found.count == 3, found[0] > 0, loaded == current else { return }
+                guard let found = try? await page.callAsyncJavaScript(script, arguments: values, contentWorld: .defaultClient) as? [Double],
+                      found.count == 3, found[0] > 0, loaded == current, abs(page.frame.width - width) < 1 else { return }
                 // On garde une marge : le texte ne touche pas le bord de la bulle.
                 let size = MailSize(height: found[0], top: max(0, found[1] - 18).rounded(), bottom: max(0, found[2] - 18).rounded())
                 measured = size
@@ -195,6 +214,11 @@ private struct WebPage: NSViewRepresentable {
     }
 }
 
+struct MailMeasured: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 struct MailWeb: View {
     @Environment(AppModel.self) private var app
     @Environment(MailPages.self) private var pages: MailPages?
@@ -202,6 +226,7 @@ struct MailWeb: View {
     var box: Mailbox
     var message: Message
     var full = false
+    var previewWidth: CGFloat = 0
     /// Le pointeur est sur le message : tous les outils se montrent.
     var over = false
     @State private var size = MailSize()
@@ -209,7 +234,7 @@ struct MailWeb: View {
     @State private var showsImages = false
     /// Dans la discussion, un e-mail n'est qu'un aperçu : de quoi savoir de quoi il parle. Le reste se lit en grand.
     private static let folded: CGFloat = 250
-    private static let long: CGFloat = 330
+    fileprivate static let long: CGFloat = 330
 
     private var sender: String { message.from.email }
     private var images: Bool { !box.preferences.blockImages || showsImages || box.preferences.imageSenders.contains(sender) }
@@ -224,7 +249,7 @@ struct MailWeb: View {
         for (cid, data) in pictures { html = html.replacingOccurrences(of: "cid:\(cid)", with: data, options: .caseInsensitive) }
         let policy = "default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:\(images ? " https: http:" : ""); style-src 'unsafe-inline'\(images ? " https:" : ""); font-src data:\(images ? " https:" : "")"
         return """
-            <!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="\(policy)"><meta name="referrer" content="no-referrer">
+            <!doctype html><html data-pli-mail><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="\(policy)"><meta name="referrer" content="no-referrer">
             <style>html{overflow:hidden}body{margin:0;background:#fff;color:#1a2036;font:14px/1.5 -apple-system,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head>\(html)</html>
             """
     }
@@ -240,8 +265,10 @@ struct MailWeb: View {
     }
 
     var body: some View {
+        let embedded = message.attachments.contains { $0.cid != nil }
         let top = full ? 0 : size.top
-        let height = full ? size.height : size.shown
+        let estimate = pages?.height(message.id, width: previewWidth) ?? Self.folded
+        let height = full ? size.height : (size.height > 0 ? size.shown : estimate)
         let long = !full && height > Self.long
         let paint = paint
         let paper = paint == nil ? Color.white : full ? Theme.background : Theme.bubble
@@ -250,19 +277,20 @@ struct MailWeb: View {
             if !images, hasRemote { blocked }
             ZStack(alignment: .top) {
                 paper
-                if let pictures {
+                if let pictures = pictures ?? (embedded ? nil : [:]) {
                     // Ni la lecture en grand ni une autorisation d'images ponctuelle ne survivent à la fermeture.
                     WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page(pictures), paint: paint, hidesBlanks: !images, size: $size)
                         .frame(height: max(size.height, 60)).offset(y: -top).opacity(size.height > 0 ? 1 : 0)
                 }
-                if size.height == 0 { ProgressView().controlSize(.small).environment(\.colorScheme, paint == nil ? .light : .dark).frame(height: 120) }
+                if size.height == 0 { ProgressView().controlSize(.small).environment(\.colorScheme, paint == nil ? .light : .dark).frame(height: shown) }
             }
-            .frame(height: size.height == 0 ? 120 : shown, alignment: .top).clipped()
+            .frame(height: shown, alignment: .top).clipped()
             // La suite se devine sous un voile. Cliquer dessus ouvre aussi l'e-mail.
             .overlay(alignment: .bottom) { if long { LinearGradient(colors: [paper.opacity(0), paper.opacity(0.85), paper], startPoint: .top, endPoint: .bottom).frame(height: 90).contentShape(.rect).onTapGesture { app.view(message) }.accessibilityHidden(true) } }
             .overlay(alignment: .topTrailing) { if !full, size.height > 0 { tools(long: long) } }
         }
-        .task { await readPictures() }
+        .preference(key: MailMeasured.self, value: size.height > 0)
+        .task { if embedded { await readPictures() } }
         .accessibilityElement(children: .contain).accessibilityLabel("E-mail : \(message.subject.isEmpty ? "sans objet" : message.subject)")
     }
 

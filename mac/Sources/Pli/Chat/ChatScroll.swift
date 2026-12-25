@@ -21,6 +21,7 @@ import SwiftUI
     fileprivate func mark(_ id: String, _ view: ScrollMark.Mark) {
         marks[id] = Weak(view: view)
         view.onMove = { [weak self] in self?.settleSoon() }
+        view.onWindow = { [weak self] _ in self?.settleSoon() }
     }
 
     func attach(_ scroller: NSScrollView) {

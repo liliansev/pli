@@ -895,6 +895,12 @@ public struct Notice: Identifiable, Sendable {
     /// Certains messages de la discussion ne se chargent pas.
     public var hasFailedBodies: Bool { !failedThreads.isEmpty && current?.threads.contains { failedThreads.contains($0.id) } == true }
 
+    /// La chronologie garde les repères de tous les messages. Ne pas dessiner une petite
+    /// bulle d'extrait qui devra grandir ensuite, sauf si l'extrait est tout ce qu'on a.
+    public var displayTimeline: [TimelineItem] {
+        timeline.filter { $0.message != nil || failedThreads.contains($0.meta.threadId) }
+    }
+
     /// Le contenu d'un message trouvé, pour montrer le passage quand l'aperçu ne suffit pas.
     public func loadFound(_ id: String) async {
         guard bodies[id] == nil, let message = try? await loader.messages([id], .background).first else { return }

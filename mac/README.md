@@ -87,3 +87,4 @@ Dans la discussion, un e-mail mis en page n'est qu'un aperçu. L'icône en haut 
 | `scripts/check.sh` | Compile et lance les essais. |
 | `scripts/build-app.sh debug` | Assemble l'app d'essai, avec ses propres réglages, dans `build/debug`. |
 | `scripts/pilote.sh` | Pilote l'app d'essai en arrière-plan et prend des photos. |
+| `scripts/pilote.sh dis "mesure 310 150"` | Dans la démo, clique à ces coordonnées et relève pendant 1,4 seconde la position et la hauteur du contenu, puis de chaque ligne visible, sans enregistrer le texte. |

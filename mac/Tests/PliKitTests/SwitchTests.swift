@@ -9,6 +9,7 @@ private actor DelayedMail: GmailTransport {
     let demo = DemoServer(latency: 0)
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private var holding = true
+    private var offline = false
     private(set) var requests = [String]()
 
     func send(_ request: GmailRequest) async throws -> Data {
@@ -16,11 +17,13 @@ private actor DelayedMail: GmailTransport {
             requests.append(id)
             if holding { await withCheckedContinuation { waiting.append($0) } }
             try Task.checkCancellation()
+            if offline { throw GmailError.offline }
         }
         return try await demo.send(request)
     }
 
-    func release() {
+    func release(offline: Bool = false) {
+        self.offline = offline
         holding = false
         waiting.forEach { $0.resume() }
         waiting = []
@@ -53,9 +56,30 @@ private actor DelayedMail: GmailTransport {
         try await server.started()
         #expect(box.timeline.first { $0.id == meta.id }?.message?.text == "Déjà ici")
         #expect(box.timeline.contains { $0.message == nil })
+        #expect(box.displayTimeline.map(\.id) == [meta.id])
         await server.release()
         try await wait { box.timeline.allSatisfy { $0.message != nil } }
+        #expect(box.displayTimeline == box.timeline)
         #expect(box.timeline.first { $0.id == meta.id }?.message?.text == "Déjà ici")
+        box.stop()
+    }
+
+    @Test func snippetOnlyAppearsIfLoadingFailsAndRetryShowsTheRealMessage() async throws {
+        let server = DelayedMail()
+        let box = try await ready(server)
+        let row = try #require(box.shown.first { $0.threads.count == 1 && $0.threads[0].messages.count == 1 })
+        box.open(row.key)
+        try await server.started()
+        #expect(box.timeline.first?.id == row.last.id)
+        #expect(box.displayTimeline.isEmpty)
+        await server.release(offline: true)
+        try await wait { box.hasFailedBodies }
+        #expect(box.displayTimeline.first?.meta.snippet == row.last.snippet)
+        #expect(box.displayTimeline.first?.message == nil)
+        await server.release()
+        box.retryConversation()
+        try await wait { box.displayTimeline.first?.message?.id == row.last.id }
+        #expect(!box.hasFailedBodies)
         box.stop()
     }
 
@@ -78,6 +102,7 @@ private actor DelayedMail: GmailTransport {
         box.open(second.key)
         box.open(first.key)
         #expect(box.timeline.first?.message?.id == first.last.id)
+        #expect(box.displayTimeline.first?.message?.id == first.last.id)
         box.stop()
     }
 

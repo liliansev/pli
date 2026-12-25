@@ -44,6 +44,7 @@ import PliKit
         case "etat": return state()
         case "cache": return "\(app?.box?.bodies.count ?? 0) messages en mémoire, \(newPages) pages chargées, \(reusedPages) réutilisées"
         case "image": return picture()
+        case "mesure": return await measure(point(numbers))
         // Ce que l'app garde dans son dossier temporaire : le bac à sable le cache aux autres programmes.
         case "temporaire": return (FileManager.default.subpaths(atPath: FileManager.default.temporaryDirectory.path) ?? []).sorted().joined(separator: "\n")
         case "devant": front(rest != "non"); return "ok"
@@ -131,6 +132,36 @@ import PliKit
     }
 
     /* --- Souris et clavier. Les points partent du coin haut gauche de la fenêtre. --- */
+
+    /// Échantillonner le haut et la hauteur des lignes à l'ouverture, sans capturer leur contenu.
+    private func measure(_ point: CGPoint) async -> String {
+        guard let window, let root = window.contentView else { return "?" }
+        let start = ProcessInfo.processInfo.systemUptime
+        send(.leftMouseUp, at: point)
+        send(.leftMouseDown, at: point)
+        var frames: [String] = []
+        func collect(_ view: NSView) {
+            if view is ScrollMark.Mark {
+                let rect = view.convert(view.bounds, to: nil)
+                frames.append("\(Int(window.frame.height - rect.maxY))/\(Int(rect.height))")
+            } else {
+                for child in view.subviews { collect(child) }
+            }
+        }
+        var result: [String] = []
+        var previous = ""
+        while ProcessInfo.processInfo.systemUptime - start < 1.4 {
+            try? await Task.sleep(for: .milliseconds(12))
+            frames.removeAll()
+            collect(root)
+            let rows = frames.joined(separator: " ")
+            if rows != previous {
+                result.append("\(Int((ProcessInfo.processInfo.systemUptime - start) * 1000)) ms   \(rows)")
+                previous = rows
+            }
+        }
+        return result.joined(separator: "\n")
+    }
 
     private func point(_ numbers: [Double]) -> CGPoint {
         CGPoint(x: numbers.first ?? 0, y: (window?.frame.height ?? 0) - (numbers.count > 1 ? numbers[1] : 0))

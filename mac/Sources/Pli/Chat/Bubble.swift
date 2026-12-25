@@ -43,6 +43,7 @@ struct Bubble: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var item: TimelineItem
+    var parsed: MessageBody?
     var isGroup: Bool
     /// Largeur disponible dans la discussion.
     var room: CGFloat
@@ -62,7 +63,6 @@ struct Bubble: View {
     private var starred: Bool { item.meta.has("STARRED") }
 
     var body: some View {
-        let parsed = item.message.map(Reader.body)
         HStack(alignment: .bottom, spacing: 4) {
             if fromMe { Spacer(minLength: 0); chevron }
             bubble(parsed)
@@ -94,10 +94,8 @@ struct Bubble: View {
             }
             if let quoted = item.quoted { quote(quoted) }
             if let message = item.message, let parsed { content(message, parsed, bare, most) } else {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(item.meta.snippet).font(.pli(size)).lineLimit(3)
-                    Capsule().fill(.primary.opacity(0.1)).frame(width: 120, height: 9)
-                }.padding(.horizontal, 12).padding(.top, 8).accessibilityLabel("\(item.meta.snippet), chargement")
+                Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet)
+                    .font(.pli(size)).lineLimit(3).padding(.horizontal, 12).padding(.top, 8)
             }
             footer(parsed, bare != nil).trailingInBubble()
         }
@@ -131,7 +129,7 @@ struct Bubble: View {
         case .rich:
             // L'e-mail est la bulle : il va d'un bord à l'autre, et ses photos jointes viennent après lui.
             let first = item.quoted == nil && !(isGroup && !fromMe && item.head)
-            MailWeb(box: box, message: message, over: over).frame(width: most).clipShape(.rect(topLeadingRadius: first ? 18 : 0, topTrailingRadius: first ? 18 : 0, style: .continuous))
+            MailWeb(box: box, message: message, previewWidth: most, over: over).frame(width: most).clipShape(.rect(topLeadingRadius: first ? 18 : 0, topTrailingRadius: first ? 18 : 0, style: .continuous))
             if !shown.isEmpty { Pictures(box: box, files: shown, width: min(most, 340) - 8).padding(4) }
         case .text(let text):
             if let bare { Text(bare).font(.system(size: 44)).padding(.horizontal, 4) }

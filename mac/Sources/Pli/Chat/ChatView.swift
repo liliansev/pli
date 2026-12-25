@@ -8,8 +8,6 @@ struct ChatView: View {
     var box: Mailbox
     var conversationKey: String
     @State private var scroll = ChatScroll()
-    @State private var room: CGFloat = 600
-    @State private var viewport: CGFloat = 400
     @State private var writing = false
     @State private var focus = 0
     @State private var dropping = false
@@ -115,13 +113,17 @@ struct ChatView: View {
     /* --- Messages --- */
 
     private var messages: some View {
-        ScrollView {
-            content.frame(maxWidth: 980).padding(.horizontal, 18).padding(.vertical, 12)
-                .frame(maxWidth: .infinity, minHeight: viewport, alignment: .bottom)
-                .background(ScrollMark(scroll: scroll))
-        }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-            (viewport, room) = (size.height, min(size.width, 1016) - 36 - 28)
+        // Mesurer avant de composer le texte, dès la première image de la discussion.
+        GeometryReader { area in
+            let room = max(80, min(area.size.width, 1016) - 36 - 28)
+            if box.openKey == conversationKey {
+                ScrollView {
+                    content(room: room, height: max(0, area.size.height - 24))
+                        .frame(maxWidth: 980).padding(.horizontal, 18).padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .bottom)
+                        .background(ScrollMark(scroll: scroll))
+                }
+            }
         }
         .overlay(alignment: .bottomTrailing) {
             Button { scroll.toBottom() } label: { Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36).background(Theme.background, in: .circle).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
@@ -130,19 +132,21 @@ struct ChatView: View {
         }
     }
 
-    @ViewBuilder private var content: some View {
-        let items = box.timeline
-        if let error = box.conversationError, items.isEmpty {
-            LoadError(message: error) { box.retryConversation() }.background(Theme.background, in: .rect(cornerRadius: 18)).frame(maxWidth: .infinity, minHeight: viewport - 24)
-        } else if box.isLoadingConversation, items.isEmpty {
-            ChatSkeleton()
+    @ViewBuilder private func content(room: CGFloat, height: CGFloat) -> some View {
+        let items = box.displayTimeline
+        let loading = box.isLoadingConversation || items.count < box.timeline.count
+        if let error = box.conversationError, box.timeline.isEmpty, outgoing.isEmpty {
+            LoadError(message: error) { box.retryConversation() }.background(Theme.background, in: .rect(cornerRadius: 18)).frame(maxWidth: .infinity, minHeight: height)
+        } else if items.isEmpty, outgoing.isEmpty {
+            if loading { ChatLoading().frame(maxWidth: .infinity, minHeight: height) }
+            else { firstMessage.frame(maxWidth: .infinity, minHeight: height) }
         } else {
             VStack(spacing: 0) {
                 if box.hasOlder {
                     Button(box.loadingOlder ? "Chargement…" : "Voir les échanges plus anciens") { scroll.holdPlace(); Task { await box.showOlder() } }.buttonStyle(.plain).font(.pli(12.5, 600)).disabled(box.loadingOlder).chip().padding(.vertical, 8)
                 }
-                if items.isEmpty, outgoing.isEmpty { firstMessage }
-                ForEach(items) { item in row(item) }
+                ForEach(items) { item in row(item, room: room) }
+                if loading, items.last?.id != box.timeline.last?.id { ChatLoading().frame(height: 32) }
                 ForEach(outgoing) { pending in
                     PendingBubble(box: box, pending: pending, room: room, size: textSize) { box.recallToReply(pending.id); write() }.padding(.top, 10)
                 }
@@ -153,8 +157,9 @@ struct ChatView: View {
         }
     }
 
-    private func row(_ item: TimelineItem) -> some View {
-        VStack(spacing: 0) {
+    private func row(_ item: TimelineItem, room: CGFloat) -> some View {
+        let parsed = item.message.map(Reader.body)
+        return VStack(spacing: 0) {
             if let day = item.day { Text(day.prefix(1).uppercased() + day.dropFirst()).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).chip().padding(.vertical, 10).accessibilityAddTraits(.isHeader) }
             if item.id == box.firstUnread {
                 HStack(spacing: 10) {
@@ -164,21 +169,22 @@ struct ChatView: View {
                 }.padding(.vertical, 10)
             }
             if let topic = item.topic { TopicMark(box: box, thread: topic, onReply: canWrite ? { var reply = box.reply(conversationKey); (reply.topic, reply.target) = (.thread(topic.id), nil); box.setReply(reply, conversationKey); write() } : nil).padding(.vertical, 7) }
-            Bubble(box: box, item: item, isGroup: kind == .group, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
+            Bubble(box: box, item: item, parsed: parsed, isGroup: kind == .group, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
                 var reply = box.reply(conversationKey)
                 (reply.target, reply.toAll) = (message, all)
                 box.setReply(reply, conversationKey)
                 write()
             } jump: { id in scroll.show(id); Task { await blink(id) } }
         }
-        .padding(.top, item.head ? 10 : 2).background(ScrollMark(scroll: scroll, id: item.id))
+        .padding(.top, item.head ? 10 : 2)
+        .modifier(ShowMessage(scroll: scroll, id: item.id, rich: parsed == .rich))
     }
 
     private var firstMessage: some View {
         VStack(spacing: 4) {
             Text(kind == .me ? "Ton bloc-notes" : "Premier message").font(.pli(13.5, 700))
             Text(kind == .me ? "Envoie-toi un lien, une idée ou un fichier : il arrivera dans ta boîte." : "Écris à \(box.identity?.title ?? "") : le message partira par e-mail.").font(.pli(12.5)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-        }.padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: 290).background(Theme.background, in: .rect(cornerRadius: 16)).bubbleShadow().frame(maxWidth: .infinity, minHeight: viewport - 24)
+        }.padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: 290).background(Theme.background, in: .rect(cornerRadius: 16)).bubbleShadow()
     }
 
     /* --- Bas de la discussion --- */
@@ -269,12 +275,41 @@ struct TopicMark: View {
     }
 }
 
-private struct ChatSkeleton: View {
+/// WebKit mesure la page à sa vraie largeur, en place. Montrer ensemble la date,
+/// le sujet et la bulle, dès cette première mesure. Le texte simple est déjà prêt.
+private struct ShowMessage: ViewModifier {
+    let scroll: ChatScroll
+    let id: String
+    let rich: Bool
+    @State private var ready = false
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if rich {
+            content.opacity(ready ? 1 : 0).allowsHitTesting(ready).accessibilityHidden(!ready)
+                .background { if ready { ScrollMark(scroll: scroll, id: id) } }
+                .overlay { if !ready { ChatLoading() } }
+                .onPreferenceChange(MailMeasured.self) { if $0 { ready = true } }
+                .task(id: ready) {
+                    guard !ready else { return }
+                    // Si les images tardent, garder l'accès au sujet et aux pièces jointes.
+                    try? await Task.sleep(for: .seconds(1))
+                    if !Task.isCancelled { ready = true }
+                }
+        } else {
+            content.background(ScrollMark(scroll: scroll, id: id))
+        }
+    }
+}
+
+/// Ne retarder que l'indicateur, jamais le contenu déjà disponible sur le Mac.
+private struct ChatLoading: View {
+    @State private var visible = false
     var body: some View {
-        VStack(spacing: 12) {
-            ForEach([(250.0, 60.0, false), (190, 42, true), (290, 88, false), (220, 52, true)], id: \.0) { width, height, mine in
-                RoundedRectangle(cornerRadius: 18).fill(Theme.background).frame(width: width, height: height).frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+        ProgressView().controlSize(.small).accessibilityLabel("Chargement des messages")
+            .opacity(visible ? 1 : 0)
+            .task {
+                try? await Task.sleep(for: .milliseconds(150))
+                if !Task.isCancelled { visible = true }
             }
-        }.accessibilityElement(children: .ignore).accessibilityLabel("Chargement des messages")
     }
 }
