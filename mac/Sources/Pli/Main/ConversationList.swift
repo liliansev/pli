@@ -364,6 +364,12 @@ struct ConversationRow: View {
             }
         }
         .contentShape(.rect).onHover { over = $0 }
+        .task(id: over) {
+            guard over else { return }
+            // Traverser la liste ou la faire défiler ne déclenche pas une lecture par ligne.
+            try? await Task.sleep(for: .milliseconds(160))
+            if !Task.isCancelled { await box.prepare(conversation) }
+        }
         .task(id: conversation.hit?.id) {
             if let hit = conversation.hit, !words.isEmpty, !Excerpt.has("\(hit.snippet) \(hit.subject) \(hit.from.name) \(hit.from.email)", words) { await box.loadFound(hit.id) }
         }

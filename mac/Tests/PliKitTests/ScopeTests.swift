@@ -94,6 +94,29 @@ import Testing
         #expect(box.shown.first { $0.key == Z }?.threads.map(\.id) == ["t-tard"])
     }
 
+    /// La mémoire connaît quatre sujets. En revenant par une vue, un seul peut être rangé.
+    @Test(arguments: [Act.archive, .trash]) func actionsAfterACachedReturn(_ action: Act) async throws {
+        let (box, server) = try await zoes()
+        box.isActive = false
+        box.open(Z)
+        try await wait { box.timeline.count == 4 && box.timeline.allSatisfy { $0.message != nil } }
+        box.open(try #require(box.shown.first { $0.key != Z }).key)
+        box.save(SavedView(name: "À traiter", scope: "INBOX", criteria: Criteria { ($0.unread, $0.files) = (true, true) }))
+        try await quiet(box)
+        let before = await server.kept()
+        box.open(Z)
+        #expect(box.timeline.count == 4 && box.timeline.allSatisfy { $0.message != nil })
+        let open = try #require(box.current)
+        #expect(box.scope(open).map(\.id) == ["t-neuf"])
+        perform(action, [open], box)
+        await box.settle()
+        #expect(await touched(before, server) == ["neuf"])
+        box.undoLast()
+        await box.settle()
+        #expect(await touched(before, server).isEmpty)
+        box.stop()
+    }
+
     /// Sans filtre non plus : chaque dossier ne range que ce qu'il montre.
     @Test(arguments: [("STARRED", ["vieux"]), ("ARCHIVE", ["vieux"]), ("Label_1", ["vieux"]), ("INBOX", ["lu", "neuf", "sans"]), ("?", ["neuf"])])
     func everyFolder(_ folder: String, _ expected: [String]) async throws {

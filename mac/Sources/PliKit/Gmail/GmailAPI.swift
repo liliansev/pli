@@ -108,8 +108,17 @@ struct GmailAPI: Sendable {
             return Parse.summary(try await fetch(RawThread.self, GmailRequest(.get, "threads", id, query: query)))
         }.filter { !$0.messages.isEmpty }
     }
+    private static let messageCost = 60
     func messages(_ ids: [String], priority: Pace.Priority) async throws -> [Message] {
-        try await each(ids, cost: 60, priority) { Parse.message(try await rawMessage($0)) }
+        try await each(ids, cost: Self.messageCost, priority) { Parse.message(try await rawMessage($0)) }
+    }
+
+    /// Une seule tentative, sans charger les fichiers ni appeler les serveurs d'images.
+    func preview(_ id: String) async -> Message? {
+        guard await pace.reservePreview(Self.messageCost) else { return nil }
+        do { return Parse.message(try await rawMessage(id)) }
+        catch let error as GmailError where error.status == 429 { await pace.coolDown(0); return nil }
+        catch { return nil }
     }
     func thread(_ id: String, priority: Pace.Priority) async throws -> [Message] {
         try await paced(120, priority) {

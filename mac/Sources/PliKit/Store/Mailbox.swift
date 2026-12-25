@@ -143,6 +143,10 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored private var knowsFirstUnread = false
     @ObservationIgnored private var reading: Set<String> = []
     @ObservationIgnored private var bodyTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var lastSeen: [String: Int] = [:]
+    @ObservationIgnored private var visit = 0
+    @ObservationIgnored private var preparing: (id: String, task: Task<Message?, Never>)?
+    @ObservationIgnored private var prepared: Message?
     @ObservationIgnored private var historyTask: Task<Void, Never>?
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var labelsTask: Task<Void, Never>?
@@ -367,15 +371,35 @@ public struct Notice: Identifiable, Sendable {
     }
 
     private func selectionChanged(from old: Set<String>) {
+        // Une ligne maintenue à l'écran par la sélection peut sortir du filtre quand on la quitte.
+        // Sinon les listes, les vues et leurs compteurs sont déjà à jour.
+        let releasesRows = !old.isSubset(of: selection) && (!criteria.isEmpty ||
+            frozen.values.joined().contains { lists[listKey]?.ids.contains($0) != true })
         freeze(shown)
         let before = old.count == 1 ? old.first : nil
-        guard openKey != before else { return rebuild() }
+        guard openKey != before else {
+            if releasesRows { rebuild() }
+            return
+        }
         (depth, firstUnread, knowsFirstUnread, conversationError, reading) = (Self.pageOfThreads, nil, false, nil, [])
-        aim = conversations.first { $0.key == openKey }?.hit?.id
+        let row = openKey.flatMap { key in conversations.first { $0.key == key } }
+        aim = row?.hit?.id
         historyTask?.cancel()
-        bodyTasks.values.forEach { $0.cancel() }
-        bodyTasks = [:]
-        rebuild()
+        // Un aller-retour partage la lecture en cours. Seul le sujet le plus récent de la
+        // discussion précédente peut finir en arrière-plan, même si on parcourt toute la liste.
+        let previous = openKey == nil ? nil : current?.last.threadId
+        let returning = Set((row?.threads.map(\.id) ?? []) + (openKey.flatMap { histories[$0]?.ids } ?? []))
+        for (id, task) in bodyTasks where id != previous && !returning.contains(id) {
+            task.cancel()
+            bodyTasks[id] = nil
+        }
+        visit += 1
+        if let message = prepared, message.id == row?.last.id {
+            prepared = nil
+            remember([message])
+            Task { if !isClosed { await library.keep([message], in: .messages) } }
+        }
+        if releasesRows { rebuild() } else { rebuildConversation(conversations) }
         if let key = openKey { historyTask = Task { await loadHistory(key) } }
     }
 
@@ -466,38 +490,53 @@ public struct Notice: Identifiable, Sendable {
     public func loadMore(asked: Bool = false) async { await load(listKey, more: true, asked ? .reading : .background) }
 
     private func loadHistory(_ key: String, more: Bool = false) async {
-        if isElsewhere { return }
+        guard !isClosed, !Task.isCancelled, !isElsewhere, openKey == key else { return }
         var listing = histories[key] ?? Listing()
         if more { guard listing.next != nil, !listing.loadingMore else { return } }
         else if listing.readAt.timeIntervalSinceNow > -60 { return }
         listing.loadingMore = more
+        listing.request += 1
         histories[key] = listing
-        rebuild()
+        if more { loadingOlder = true }
+        defer {
+            // Une lecture des anciens messages interrompue doit pouvoir reprendre au retour.
+            if more, histories[key]?.request == listing.request, histories[key]?.loadingMore == true {
+                histories[key]?.loadingMore = false
+                if openKey == key { loadingOlder = false }
+            }
+        }
         let started = epoch
+        var fetched: [ThreadSummary] = []
         do {
             if key.hasPrefix("t:") {
                 let id = String(key.dropFirst(2))
-                if summaries[id] == nil { receive(try await loader.summaries([id], .action), since: started) }
+                if summaries[id] == nil { fetched = try await loader.summaries([id], .action) }
                 listing.ids = [id]
             } else {
                 // En passant vite d'une discussion à l'autre, on ne va pas chercher l'historique de chacune.
                 if !more, current != nil { try await Task.sleep(for: .milliseconds(250)) }
                 let who = current.map { ($0.kind, $0.people) } ?? Conversations.fromKey(key)
                 let page = try await loader.page(label: nil, q: Conversations.historyQuery(who.0, who.1), page: more ? listing.next : nil, max: 10, current == nil ? .action : .background)
-                receive(page.threads, since: started)
+                fetched = page.threads
                 listing.ids = ((histories[key]?.ids ?? []) + page.threads.map(\.id)).unique
                 listing.next = page.next
             }
             (listing.status, listing.loadingMore, listing.readAt) = (.ready, false, Date())
         } catch {
+            guard histories[key]?.request == listing.request, !Task.isCancelled, !isClosed else { return }
+            listing = histories[key] ?? listing
             listing.loadingMore = false
             if let text = note(error) {
                 listing.status = .failed(text)
                 if openKey == key { conversationError = text }
             }
         }
+        guard !isClosed, !Task.isCancelled, histories[key]?.request == listing.request else { return }
+        let changed = fetched.contains { summaries[$0.id] != $0 }
+        if changed { receive(fetched, since: started) }
         histories[key] = listing
-        rebuild()
+        if changed { rebuild() }
+        else if openKey == key { rebuildConversation(conversations) }
     }
 
     public func retryConversation() {
@@ -514,7 +553,7 @@ public struct Notice: Identifiable, Sendable {
         let known = current?.threads.count ?? 0
         let wasShort = known <= depth
         depth += Self.pageOfThreads
-        rebuild()
+        rebuildConversation(conversations)
         if wasShort || known < depth { await loadHistory(key, more: true) }
     }
 
@@ -704,27 +743,86 @@ public struct Notice: Identifiable, Sendable {
         readOpen()
     }
 
+    /// La souris s'est posée sur une ligne. Un seul message est gardé à l'avance, en mémoire
+    /// uniquement. Il ne rejoint la copie locale que si on ouvre effectivement la discussion.
+    public func prepare(_ row: Conversation) async {
+        let id = row.last.id
+        guard !Task.isCancelled, !isClosed, isActive, !isSlowed, !isSearching, !isElsewhere,
+              selection.count < 2, openKey != row.key, bodies[id] == nil, preparing == nil, prepared?.id != id,
+              bodyTasks[row.last.threadId] == nil, shown.contains(where: { $0.key == row.key && $0.last.id == id }) else { return }
+        let single = row.threads.first { $0.id == row.last.threadId }?.messages.count == 1
+        let task = Task(priority: .utility) { [library, api] () -> Message? in
+            if let local = await library.take(Message.self, from: .messages, [id])[id] { return local }
+            // Un sujet de plusieurs messages se lit à meilleur coût en entier au clic.
+            guard single, !Task.isCancelled else { return nil }
+            return await api.preview(id)
+        }
+        preparing = (id, task)
+        let message = await task.value
+        preparing = nil
+        guard !isClosed, let message, message.id == id, bodies[id] == nil, bodyTasks[row.last.threadId] == nil else { return }
+        prepared = message
+    }
+
+    /// La mémoire est réservée en priorité aux dernières discussions parcourues. Garder aussi
+    /// les réactions du fil ouvert, même si elles n'ont pas de bulle à elles dans la chronologie.
+    private func remember(_ messages: [Message]) {
+        guard !messages.isEmpty else { return }
+        for message in messages {
+            bodies[message.id] = message
+            lastSeen[message.id] = visit
+        }
+        guard bodies.count > 600 else { return }
+        let visible = Set(current?.threads.flatMap { $0.messages.map(\.id) } ?? [])
+        let oldest = bodies.keys.filter { !visible.contains($0) }.sorted { lastSeen[$0, default: 0] < lastSeen[$1, default: 0] }
+        for id in oldest.prefix(bodies.count - 500) {
+            bodies[id] = nil
+            lastSeen[id] = nil
+        }
+    }
+
     private func loadBodies(_ threads: [ThreadSummary]) {
-        for thread in threads.reversed() where bodyTasks[thread.id] == nil && !failedThreads.contains(thread.id) {
-            guard thread.messages.contains(where: { bodies[$0.id] == nil && !$0.has("DRAFT") }) else { continue }
+        guard !isClosed else { return }
+        let scope = isElsewhere ? view : "ALL"
+        for thread in threads.reversed() {
+            let ids = thread.messages.filter { isShown($0, in: scope) }.map(\.id)
+            let wanted = ids.filter { bodies[$0] == nil }
+            for id in ids where bodies[id] != nil { lastSeen[id] = visit }
+            guard !wanted.isEmpty, bodyTasks[thread.id] == nil, !failedThreads.contains(thread.id) else { continue }
+            let preview = preparing.flatMap { wanted.contains($0.id) ? $0.task : nil }
             bodyTasks[thread.id] = Task {
-                do {
-                    let read = try await loader.bodies(thread, .action)
-                    if Task.isCancelled { return }
-                    // Un message que Gmail ne rend plus ne doit pas être redemandé sans fin.
-                    if !Set(thread.messages.filter { !$0.has("DRAFT") }.map(\.id)).isSubset(of: Set(read.map(\.id)).union(bodies.keys)) { failedThreads.insert(thread.id) }
-                    if bodies.count > 600 { let kept = Set(timeline.map(\.id)); bodies = bodies.filter { kept.contains($0.key) } }
-                    for message in read { bodies[message.id] = message }
-                } catch {
-                    if Task.isCancelled || error is CancellationError { return }
-                    failedThreads.insert(thread.id)
-                    _ = note(error)
+                // Une réponse récente peut manquer sur le Mac. Les messages déjà là s'affichent
+                // avant le départ de la requête, même si Gmail est hors ligne.
+                let local = await library.take(Message.self, from: .messages, wanted)
+                guard !Task.isCancelled, !isClosed else { return }
+                remember(Array(local.values))
+                if let preview, let message = await preview.value, wanted.contains(message.id), local[message.id] == nil {
+                    guard !Task.isCancelled, !isClosed else { return }
+                    remember([message])
+                    await library.keep([message], in: .messages)
+                }
+                guard !Task.isCancelled, !isClosed else { return }
+                let missing = wanted.filter { bodies[$0] == nil }
+                if !missing.isEmpty {
+                    if !local.isEmpty, displays(thread.id) { rebuildConversation(conversations) }
+                    do {
+                        let read = try await loader.missingBodies(missing, thread: thread.id)
+                        guard !Task.isCancelled, !isClosed else { return }
+                        remember(read)
+                        // Un message que Gmail ne rend plus ne doit pas être redemandé sans fin.
+                        if displays(thread.id), missing.contains(where: { bodies[$0] == nil }) { failedThreads.insert(thread.id) }
+                    } catch {
+                        guard !Task.isCancelled, !isClosed else { return }
+                        if displays(thread.id) { failedThreads.insert(thread.id); _ = note(error) }
+                    }
                 }
                 bodyTasks[thread.id] = nil
-                rebuild()
+                if displays(thread.id) { rebuildConversation(conversations) }
             }
         }
     }
+
+    private func displays(_ thread: String) -> Bool { current?.threads.contains { $0.id == thread } == true }
 
     /// Certains messages de la discussion ne se chargent pas.
     public var hasFailedBodies: Bool { !failedThreads.isEmpty && current?.threads.contains { failedThreads.contains($0.id) } == true }
@@ -732,7 +830,8 @@ public struct Notice: Identifiable, Sendable {
     /// Le contenu d'un message trouvé, pour montrer le passage quand l'aperçu ne suffit pas.
     public func loadFound(_ id: String) async {
         guard bodies[id] == nil, let message = try? await loader.messages([id], .background).first else { return }
-        bodies[id] = message
+        guard !isClosed, !Task.isCancelled else { return }
+        remember([message])
     }
 
     /// Marque la discussion ouverte comme lue, une seule fois par message pour ne pas insister si Gmail refuse.
@@ -835,6 +934,8 @@ public struct Notice: Identifiable, Sendable {
 
     func stop() {
         isClosed = true
+        preparing?.task.cancel()
+        prepared = nil
         [historyTask, searchTask, labelsTask, noticeTask].forEach { $0?.cancel() }
         bodyTasks.values.forEach { $0.cancel() }
     }

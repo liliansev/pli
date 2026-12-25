@@ -153,14 +153,13 @@ struct Loader: Sendable {
         return Array(known.values) + read
     }
 
-    /// Le contenu des messages d'un fil. Relire un fil entier coûte autant que deux messages seuls.
-    func bodies(_ thread: ThreadSummary, _ priority: Pace.Priority) async throws -> [Message] {
-        let ids = thread.messages.map(\.id)
-        let known = await library.take(Message.self, from: .messages, ids)
-        let missing = ids.filter { known[$0] == nil }
-        if missing.isEmpty { return Array(known.values) }
-        let read = missing.count > 2 ? try await api.thread(thread.id, priority: priority) : try await api.messages(missing, priority: priority)
+    /// La copie locale est déjà à l'écran. Au-delà de deux manquants, lire le fil entier coûte moins cher.
+    func missingBodies(_ ids: [String], thread: String) async throws -> [Message] {
+        let wanted = Set(ids)
+        let read = ids.count > 2 ? try await api.thread(thread, priority: .action).filter { wanted.contains($0.id) }
+            : try await api.messages(ids, priority: .action)
+        try Task.checkCancellation()
         await library.keep(read, in: .messages)
-        return Array(known.filter { missing.contains($0.key) == false }.values) + read.filter { missing.contains($0.id) }
+        return read
     }
 }

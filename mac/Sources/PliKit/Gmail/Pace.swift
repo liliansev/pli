@@ -9,6 +9,7 @@ public actor Pace {
     private var spent: [(at: Date, units: Int)] = []
     private var pausedUntil = Date.distantPast
     private var waiting = 0
+    private var previews: [Date] = []
     private let unlimited: Bool
     private let onSlow: @Sendable (Bool) -> Void
 
@@ -35,6 +36,16 @@ public actor Pace {
         return max(ready, pausedUntil).timeIntervalSince(now)
     }
     func spend(_ units: Int, now: Date = Date()) { spent.append((now, units)) }
+
+    /// Le survol n'entre jamais dans la file d'attente et laisse de la marge aux vues.
+    func reservePreview(_ units: Int, now: Date = Date()) -> Bool {
+        previews.removeAll { $0 <= now.addingTimeInterval(-Self.window) }
+        guard !Task.isCancelled, waiting == 0, previews.count < 5,
+              delay(units, .background, now: now) <= 0, spent.reduce(units, { $0 + $1.units }) <= 3000 else { return false }
+        previews.append(now)
+        spend(units, now: now)
+        return true
+    }
 
     func reserve(_ units: Int, _ priority: Priority) async throws {
         try Task.checkCancellation()
