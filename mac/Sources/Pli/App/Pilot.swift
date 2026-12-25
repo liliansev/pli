@@ -66,7 +66,7 @@ import PliKit
             return (own.map { "\($0.key) = \($0.value)" }.filter { rest.isEmpty || $0.localizedCaseInsensitiveContains(rest) }.sorted() + windows.map { "fenêtre \($0.title) : identifiant \($0.identifier?.rawValue ?? "aucun")" }).joined(separator: "\n")
         case "clic", "clicdroit", "double": return await click(numbers, right: parts[0] == "clicdroit", choice: Array(rest.components(separatedBy: " > ").dropFirst()), count: parts[0] == "double" ? 2 : 1)
         case "contour": return outline(point(numbers))
-        case "vraimenu": return realMenu(point(numbers))
+        case "vraimenu": return realMenu(point(numbers), rest.components(separatedBy: " > ").dropFirst().first)
         case "survol": return hover(point(numbers))
         case "defile":
             guard let window, numbers.count == 3, let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(numbers[2]), wheel2: 0, wheel3: 0) else { return "?" }
@@ -159,15 +159,20 @@ import PliKit
         Task { try? await Task.sleep(for: .seconds(2)); veil.removeFromSuperview() }
         return "menu \(table.menu(for: event)?.items.count ?? 0), sélection \(table.selectionHighlightStyle.rawValue)"
     }
-    /// Un vrai clic droit : le menu s'ouvre à l'écran un instant, puis se referme tout seul. À garder pour un Mac au repos.
-    private func realMenu(_ spot: CGPoint) -> String {
+    /// Un vrai clic droit : le menu s'ouvre à l'écran une seconde et demie, puis se referme tout seul, en choisissant une entrée si on en nomme une.
+    private func realMenu(_ spot: CGPoint, _ choice: String?) -> String {
         guard let window, let event = NSEvent.mouseEvent(with: .rightMouseDown, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return "?" }
         var seen = "aucun menu"
         let watch = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
             nonisolated(unsafe) let menu = note.object as? NSMenu
             MainActor.assumeIsolated {
                 seen = "menu ouvert, \(menu?.items.count ?? 0) entrées"
-                RunLoop.main.perform(inModes: [.eventTracking, .common]) { MainActor.assumeIsolated { menu?.cancelTrackingWithoutAnimation() } }
+                // Assez longtemps pour une photo de la ligne : c'est là qu'un cadre du système se verrait.
+                let timer = Timer(timeInterval: 1.5, repeats: false) { _ in MainActor.assumeIsolated {
+                    menu?.cancelTrackingWithoutAnimation()
+                    if let menu, let choice { menu.performActionForItem(at: menu.indexOfItem(withTitle: choice)) }
+                } }
+                RunLoop.main.add(timer, forMode: .common); RunLoop.main.add(timer, forMode: .eventTracking)
             }
         }
         NSApp.sendEvent(event)

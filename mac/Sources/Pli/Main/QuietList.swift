@@ -34,7 +34,11 @@ struct NoSystemSelection: NSViewRepresentable {
         guard let table = table(event), let row = row(event, table) else { return false }
         guard let menu = table.menu(for: event), !menu.items.isEmpty else { return true }
         let veil = veil(on: row)
-        NSMenu.popUpContextMenu(menu, with: event, for: table)
+        // La liste surveille son propre menu et dessine un cadre dès qu'il s'ouvre : on en montre donc une copie, au nom du voile.
+        let own = NSMenu()
+        own.autoenablesItems = menu.autoenablesItems
+        for item in menu.items { menu.removeItem(item); own.addItem(item) }
+        NSMenu.popUpContextMenu(own, with: event, for: veil)
         veil.removeFromSuperview()
         return true
     }
