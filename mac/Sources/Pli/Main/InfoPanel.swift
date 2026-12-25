@@ -5,6 +5,8 @@ struct InfoPanel: View {
     static let width: CGFloat = 290
     @Environment(AppModel.self) private var app
     var box: Mailbox
+    /// Fenêtre étroite : le volet cache la discussion.
+    var covers = false
 
     var body: some View {
         if let identity = box.identity {
@@ -73,7 +75,10 @@ struct InfoPanel: View {
     private func topic(_ thread: ThreadSummary) -> some View {
         let inbox = thread.messages.contains { $0.has("INBOX") }
         return HStack {
-            Button { app.topicShown = (thread.id, app.topicShown.count + 1) } label: { VStack(alignment: .leading, spacing: 1) {
+            Button {
+                if covers { app.showsInfo = false }
+                app.topicShown = (thread.id, app.topicShown.count + 1)
+            } label: { VStack(alignment: .leading, spacing: 1) {
                 Text(subjectOf(thread)).font(.pli(13, 600))
                 Text([plural(thread.messages.count, "message"), thread.messages.last.map { Dates.list($0.date) }, inbox || box.isElsewhere ? nil : "archivé"].compactMap { $0 }.joined(separator: " · ")).font(.pli(11.5)).foregroundStyle(Theme.muted)
             }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain).help("Aller à ce sujet dans la discussion")

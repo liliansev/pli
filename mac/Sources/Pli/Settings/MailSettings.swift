@@ -225,11 +225,11 @@ private struct SubjectField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text("Objet").font(.pli(13.5, 600))
             TextField("", text: $text)
                 .textFieldStyle(.plain).focused($focused).accessibilityLabel("Objet")
-                .prompt("Absence jusqu’à lundi", when: text.isEmpty)
+                .prompt("Ex. Absence jusqu’à lundi", when: text.isEmpty)
         }.padding(.horizontal, 4).fieldFrame(focused: focused)
     }
 }

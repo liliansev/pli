@@ -69,7 +69,8 @@ import SwiftUI
         let target: CGFloat? = switch pin {
         case .free: nil
         case .bottom: room
-        case .start: firstNew.flatMap(frame).map { $0.minY - 84 } ?? room
+        // Si tout le nouveau tient à l'écran, on le voit jusqu'au bout. Sinon, on commence par son début, avec un peu de ce qui précède.
+        case .start: firstNew.flatMap(frame).map { $0.minY >= room ? room : $0.minY - 84 } ?? room
         case .message(let id): frame(id).map(center)
         case .fromBottom(let distance): sizes.width - distance
         }

@@ -51,6 +51,16 @@ public enum Excerpt {
         return words.contains { find(Array($0), in: flat) != nil }
     }
 
+    /// Une newsletter commence souvent par répéter son objet, écrit juste au-dessus : la suite seule.
+    public static func after(_ subject: String, in text: String) -> String {
+        guard !subject.isEmpty, let same = text.range(of: subject, options: [.anchored, .caseInsensitive]) else { return text }
+        let rest = text[same.upperBound...]
+        // « Factures de novembre » ne répète pas l'objet « Facture ».
+        if let next = rest.first, next.isLetter || next.isNumber { return text }
+        let news = rest.drop { !$0.isLetter && !$0.isNumber }
+        return news.count < 6 ? text : String(news)
+    }
+
     /// Le passage qui contient le premier mot trouvé, coupé proprement.
     public static func around(_ text: String, _ words: [String]) -> String? {
         let clean = Array(text.split(whereSeparator: \.isWhitespace).joined(separator: " "))

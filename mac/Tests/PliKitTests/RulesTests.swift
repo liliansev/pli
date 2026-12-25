@@ -107,6 +107,11 @@ let mine: Set = ["moi@x.fr"]
         let long = String(repeating: "mot ", count: 30) + "la facture du solde"
         #expect(Excerpt.around(long, ["facture"])?.hasPrefix("… mot") == true)
         #expect(Excerpt.around("rien", ["facture"]) == nil)
+        #expect(Excerpt.after("Ton récap", in: "TON RÉCAP — Trois nouveautés") == "Trois nouveautés")
+        #expect(Excerpt.after("Ton export", in: "Ton export est prêt.") == "est prêt.")
+        #expect(Excerpt.after("Facture", in: "Factures de novembre, à régler") == "Factures de novembre, à régler")
+        #expect(Excerpt.after("Merci", in: "Merci !") == "Merci !")
+        #expect(Excerpt.after("", in: "Bonjour") == "Bonjour")
     }
 
     @Test func libelles() {

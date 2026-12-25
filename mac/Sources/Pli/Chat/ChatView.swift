@@ -150,7 +150,8 @@ struct ChatView: View {
                 if box.hasOlder {
                     Button(box.loadingOlder ? "Chargement…" : "Voir les échanges plus anciens") { scroll.holdPlace(); Task { await box.showOlder() } }.buttonStyle(.plain).font(.pli(12.5, 600)).disabled(box.loadingOlder).chip().padding(.vertical, 8)
                 }
-                ForEach(items) { item in row(item, room: room) }
+                let last = box.timeline.last?.id
+                ForEach(items) { item in row(item, room: room, isLast: item.id == last, height: height) }
                 if loading, items.last?.id != box.timeline.last?.id { ChatLoading().frame(height: 32) }
                 ForEach(outgoing) { pending in
                     PendingBubble(box: box, pending: pending, room: room, size: textSize) { box.recallToReply(pending.id); write() }.padding(.top, 10)
@@ -162,8 +163,10 @@ struct ChatView: View {
         }
     }
 
-    private func row(_ item: TimelineItem, room: CGFloat) -> some View {
+    private func row(_ item: TimelineItem, room: CGFloat, isLast: Bool, height: CGFloat) -> some View {
         let parsed = item.message.map(Reader.body)
+        // Le jour, le sujet et l'heure se lisent avec le début de l'e-mail, sans défiler.
+        let above: CGFloat = (item.day == nil ? 0 : 42) + (item.id == box.firstUnread ? 42 : 0) + (item.topic == nil ? 0 : 41) + 10
         return VStack(spacing: 0) {
             if let day = item.day { Text(day.prefix(1).uppercased() + day.dropFirst()).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).chip().padding(.vertical, 10).accessibilityAddTraits(.isHeader) }
             if item.id == box.firstUnread {
@@ -174,7 +177,7 @@ struct ChatView: View {
                 }.padding(.vertical, 10)
             }
             if let topic = item.topic { TopicMark(box: box, thread: topic, onReply: canWrite ? { var reply = box.reply(conversationKey); (reply.topic, reply.target) = (.thread(topic.id), nil); box.setReply(reply, conversationKey); write() } : nil).padding(.vertical, 7) }
-            Bubble(box: box, item: item, parsed: parsed, isGroup: kind == .group, isLast: item.id == box.displayTimeline.last?.id, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
+            Bubble(box: box, item: item, parsed: parsed, isGroup: kind == .group, isLast: isLast, space: height - above - 22, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
                 var reply = box.reply(conversationKey)
                 (reply.target, reply.toAll) = (message, all)
                 box.setReply(reply, conversationKey)

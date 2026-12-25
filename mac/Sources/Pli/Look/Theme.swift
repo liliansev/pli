@@ -70,7 +70,7 @@ extension NSColor {
     static var deep: Color { now.deep }
 
     // Un danger ou une étoile se reconnaissent d'un thème à l'autre.
-    static let destructive = color(.init(0.53, 0.2, 25), .init(0.72, 0.17, 24))
+    static let destructive = color(.init(0.53, 0.2, 25), .init(0.735, 0.165, 24))
     static let star = color(.init(0.55, 0.125, 65), .init(0.82, 0.15, 85))
 
     /// La barre latérale reste sombre dans les deux apparences, mais pas de la même encre : ses couleurs suivent celle de la fenêtre.

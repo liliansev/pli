@@ -47,6 +47,8 @@ struct Bubble: View {
     var isGroup: Bool
     /// Le dernier message se montre plus largement : c'est lui qu'on vient lire.
     var isLast = false
+    /// Ce que la discussion montre d'un coup, sous le titre du dernier message.
+    var space: CGFloat = 480
     /// Largeur disponible dans la discussion.
     var room: CGFloat
     var size: CGFloat
@@ -54,6 +56,8 @@ struct Bubble: View {
     var reply: (Message, Bool) -> Void
     var jump: (String) -> Void
     @State private var over = false
+    /// Le fond de l'e-mail, prolongé jusqu'au pied de la bulle.
+    @State private var sheet: Color?
     @Environment(\.colorScheme) private var scheme
 
     private var fromMe: Bool { box.mine.contains(item.meta.from.email) }
@@ -70,7 +74,7 @@ struct Bubble: View {
             bubble(parsed)
             if !fromMe { chevron; Spacer(minLength: 0) }
         }
-        .padding(.bottom, item.reactions.isEmpty ? 0 : 18).contentShape(.rect).onHover { over = $0 }
+        .padding(.bottom, item.reactions.isEmpty ? 0 : 20).contentShape(.rect).onHover { over = $0 }
     }
 
     /* --- Contenu --- */
@@ -103,7 +107,8 @@ struct Bubble: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(fromMe && bare == nil ? Theme.onMine : Theme.foreground)
-        .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: item.tail).fill(fromMe ? Theme.mine : Theme.bubble).bubbleShadow() } }
+        .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: item.tail).fill(fromMe ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
+        .onPreferenceChange(MailPaper.self) { sheet = $0 }
         .overlay(alignment: fromMe ? .bottomTrailing : .bottomLeading) { reactions }
         .brightness(isFlashing ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isFlashing)
         .contextMenu { if let message = item.message { reactMenu(message); EntryList(groups: entries(message)) } }
@@ -131,7 +136,9 @@ struct Bubble: View {
         case .rich:
             // L'e-mail est la bulle : il va d'un bord à l'autre, et ses photos jointes viennent après lui.
             let first = item.quoted == nil && !(isGroup && !fromMe && item.head)
-            MailWeb(box: box, message: message, previewWidth: most, over: over, isLast: isLast, rounding: first ? 18 : 0).frame(width: most)
+            // Une pièce jointe se voit elle aussi sans défiler.
+            let below = space - CGFloat(files.count) * 54 - (shown.isEmpty ? 0 : 180)
+            MailWeb(box: box, message: message, previewWidth: most, over: over, isLast: isLast, space: below, endsBubble: shown.isEmpty && files.isEmpty, rounding: first ? 18 : 0).frame(width: most)
             if !shown.isEmpty { Pictures(box: box, files: shown, width: min(most, 340) - 8).padding(4) }
         case .text(let text):
             if let bare { Text(bare).font(.system(size: 44)).padding(.horizontal, 4) }
@@ -172,11 +179,11 @@ struct Bubble: View {
                         Text(reaction.emoji).font(.system(size: 13))
                         if reaction.names.count > 1 { Text(reaction.names.count, format: .number).font(.pli(11, 600)).foregroundStyle(Theme.foreground) }
                     }
-                    .padding(.horizontal, 6).frame(height: 23).background(Theme.background, in: .capsule).overlay { Capsule().stroke(Theme.chat, lineWidth: 2) }
+                    .padding(.horizontal, 6).frame(height: 23).background(Theme.background, in: .capsule).overlay { Capsule(style: .circular).stroke(Theme.chat, lineWidth: 2) }
                     .opacity(reaction.pending ? 0.6 : 1).help(reaction.names.joined(separator: ", ")).accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(reaction.emoji) de \(reaction.names.joined(separator: ", "))")
                 }
-            }.offset(x: fromMe ? -8 : 8, y: 16)
+            }.offset(x: fromMe ? -8 : 8, y: 18)
         }
     }
 

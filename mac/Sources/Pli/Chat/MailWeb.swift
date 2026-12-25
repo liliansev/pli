@@ -7,6 +7,20 @@ private struct MailSize: Equatable {
     var height: CGFloat = 0
     var top: CGFloat = 0
     var bottom: CGFloat = 0
+    /// Le fond de toute la page : une newsletter est souvent posée sur un gris très clair.
+    var paper: [Double] = []
+    /// Haut et bas de chaque ligne de texte du début.
+    var lines: [Double] = []
+    /// Où couper l'aperçu : juste au-dessus de la ligne que la limite ou le voile rendrait illisible.
+    func cut(_ limit: CGFloat) -> CGFloat {
+        var cut = limit
+        for _ in 0..<3 {
+            let crossed = stride(from: 0, to: lines.count - 1, by: 2).filter { lines[$0] - top < cut && lines[$0 + 1] - top > cut - 12 }.map { lines[$0] - top }.min()
+            guard let crossed, crossed < cut, crossed > limit * 0.72 else { break }
+            cut = crossed
+        }
+        return cut
+    }
     var shown: CGFloat { height - top - bottom }
 }
 
@@ -274,19 +288,21 @@ private struct WebPage: NSViewRepresentable {
                 // Ne pas réduire l'aperçu tant que les images peuvent encore le remplir.
                 if (!late && [...document.images].some(img => !img.complete || img.src.includes('#pli-'))
                     && height * (1 - hollow[0] - hollow[1]) <= \(MailWeb.long)) return 0;
-                return [height, hollow[0] * height, hollow[1] * height];
+                \(MailPaint.sheet)
+                \(MailPaint.lines)
+                return [height, hollow[0] * height, hollow[1] * height, ...sheet, ...lines];
                 """
             Task {
                 let values: [String: Any] = ["late": late, "paper": paint?.paper ?? [], "ink": paint?.ink ?? []]
                 guard let found = try? await page.callAsyncJavaScript(script, arguments: values, contentWorld: .defaultClient) as? [Double],
-                      found.count == 3, found[0] > 0, loaded == current, abs(page.frame.width - width) < 1 else { return }
+                      found.count >= 6, found[0] > 0, loaded == current, abs(page.frame.width - width) < 1 else { return }
                 // On garde une marge : le texte ne touche pas le bord de la bulle.
-                let size = MailSize(height: found[0], top: max(0, found[1] - 18).rounded(), bottom: max(0, found[2] - 18).rounded())
+                let size = MailSize(height: found[0], top: max(0, found[1] - 18).rounded(), bottom: max(0, found[2] - 18).rounded(), paper: Array(found[3..<6]), lines: Array(found[6...]))
                 #if DEBUG
                 if measured.height == 0 { Pilot.shared.note("e-mail visible") }
                 #endif
                 measured = size
-                if abs(parent.size.height - size.height) > 1 || abs(parent.size.shown - size.shown) > 1 { parent.size = size }
+                if abs(parent.size.height - size.height) > 1 || abs(parent.size.shown - size.shown) > 1 || parent.size.paper != size.paper || parent.size.lines != size.lines { parent.size = size }
             }
         }
     }
@@ -295,6 +311,12 @@ private struct WebPage: NSViewRepresentable {
 struct MailMeasured: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// Le fond de l'e-mail, quand ce n'est pas celui de la bulle : elle le prolonge jusqu'à son pied.
+struct MailPaper: PreferenceKey {
+    static let defaultValue: Color? = nil
+    static func reduce(value: inout Color?, nextValue: () -> Color?) { value = value ?? nextValue() }
 }
 
 struct MailWeb: View {
@@ -309,15 +331,22 @@ struct MailWeb: View {
     var over = false
     /// Le dernier message de la discussion : il se lit sur place autant que possible.
     var isLast = false
+    /// La hauteur que la discussion peut lui laisser, titre et heure compris dans ce qui reste visible.
+    var space: CGFloat = 480
+    /// L'heure suit directement l'e-mail : « Lire l'e-mail » se pose sur sa ligne.
+    var endsBubble = true
     /// Le haut de l'e-mail suit celui de la bulle.
     var rounding: CGFloat = 0
     @State private var size = MailSize()
     @State private var pictures: [Int: String] = [:]
     @State private var showsImages = false
+    /// Il était le dernier à l'ouverture : l'arrivée d'une réponse ne le replie pas sous les yeux.
+    @State private var stays = false
+    private var roomy: Bool { isLast || stays }
     /// Dans la discussion, un e-mail n'est qu'un aperçu : de quoi savoir de quoi il parle. Le reste se lit en grand.
-    private var folded: CGFloat { isLast ? 480 : 250 }
+    private var folded: CGFloat { roomy ? min(480, max(250, space - 34)) : 250 }
     fileprivate static let long: CGFloat = 330
-    private var limit: CGFloat { isLast ? 560 : Self.long }
+    private var limit: CGFloat { roomy ? min(560, max(Self.long, space)) : Self.long }
 
     private var sender: String { message.from.email }
     private var images: Bool { !box.preferences.blockImages || showsImages || box.preferences.imageSenders.contains(sender) }
@@ -360,8 +389,9 @@ struct MailWeb: View {
         let height = full ? size.height : (size.height > 0 ? size.shown : estimate)
         let long = !full && height > limit
         let paint = paint
-        let paper = paint == nil ? Color.white : full ? Theme.background : Theme.bubble
-        let shown = long ? folded : max(height, full ? 120 : 40)
+        let sheet = full || paint != nil ? nil : self.sheet
+        let paper = paint == nil ? sheet ?? .white : full ? Theme.background : Theme.bubble
+        let shown = long ? size.cut(folded).rounded() : max(height, full ? 120 : 40)
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 if !images, hasRemote { blocked }
@@ -381,8 +411,16 @@ struct MailWeb: View {
             if long, size.height > 0 { readOn }
         }
         .preference(key: MailMeasured.self, value: size.height > 0)
+        .preference(key: MailPaper.self, value: sheet)
+        .onChange(of: isLast, initial: true) { if isLast { stays = true } }
         .task { await readPictures() }
         .accessibilityElement(children: .contain).accessibilityLabel("E-mail : \(message.subject.isEmpty ? "sans objet" : message.subject)")
+    }
+
+    /// Seulement un fond très clair : l'heure, écrite par-dessus, garde un contraste de 4,5.
+    private var sheet: Color? {
+        guard scheme == .light, size.paper.count == 3, let low = size.paper.min(), let high = size.paper.max(), low >= 218, high - low <= 24, low < 255 else { return nil }
+        return Color(.sRGB, red: size.paper[0] / 255, green: size.paper[1] / 255, blue: size.paper[2] / 255)
     }
 
     /// Sur la même ligne que l'heure, posée en dessous par la bulle.
@@ -391,7 +429,7 @@ struct MailWeb: View {
             Text("Lire l'e-mail").font(.pli(13, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 12).frame(height: 28)
                 .background(Theme.accent, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
         }
-        .buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).padding(.top, 6).padding(.bottom, -14)
+        .buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).padding(.top, 6).padding(.bottom, endsBubble ? -14 : 4)
     }
 
     /// Les outils de l'e-mail, dans son coin en haut à droite.
@@ -405,7 +443,7 @@ struct MailWeb: View {
             }
             tool("Afficher en entier", "arrow.up.left.and.arrow.down.right") { app.view(message) }
         }
-        .background(Theme.background.opacity(0.94), in: .capsule).overlay { Capsule().stroke(Theme.border, lineWidth: 1) }
+        .background(Theme.background.opacity(0.94), in: .capsule).overlay { Capsule(style: .circular).stroke(Theme.border, lineWidth: 1) }
         .shadow(color: .black.opacity(0.14), radius: 5, y: 1).opacity(over ? 1 : 0).padding(8)
     }
     private func tool(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {

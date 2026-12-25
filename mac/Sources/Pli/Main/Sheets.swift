@@ -28,8 +28,8 @@ struct LabelPicker: View {
                     Spacer(minLength: 12)
                     CloseButton(close: close)
                 }.padding(.bottom, 2)
-                TextField("Chercher ou créer un libellé", text: $search, prompt: Text("")).textFieldStyle(.plain).labelsHidden().focused($typing)
-                    .prompt("Chercher ou créer un libellé", when: search.isEmpty).fieldFrame(focused: typing)
+                TextField("Rechercher ou créer un libellé", text: $search, prompt: Text("")).textFieldStyle(.plain).labelsHidden().focused($typing)
+                    .prompt("Rechercher ou créer un libellé", when: search.isEmpty).fieldFrame(focused: typing)
                     .onKeyPress(.downArrow) { picked = min(picked + 1, found.count + (canCreate ? 0 : -1)); return .handled }
                     .onKeyPress(.upArrow) { picked = max(picked - 1, 0); return .handled }
                     .onSubmit { if found.indices.contains(picked) { toggle(found[picked], box) } else if canCreate { create(name, box) } }
@@ -77,7 +77,7 @@ struct LabelPicker: View {
         busy = true
         Task {
             do {
-                let label = try await box.createLabel(name, LabelColors.automatic(name))
+                let label = try await box.createLabel(name)
                 (search, error) = ("", nil)
                 toggle(label, box)
             } catch { self.error = explain(error) }

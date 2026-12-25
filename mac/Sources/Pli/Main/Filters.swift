@@ -23,8 +23,8 @@ struct Pill<Mark: View>: View {
             .fixedSize(horizontal: true, vertical: false)
             // Au-dessus de la liste, un état ne crie pas. Dans un formulaire, un choix pris doit sauter aux yeux.
             .foregroundStyle(lit && outlined ? Theme.onPrimary : lit || outlined ? Theme.foreground : Theme.muted)
-            .background(lit ? (outlined ? Theme.primary : Theme.selection) : outlined ? .clear : Theme.fill, in: .capsule)
-            .overlay { if outlined, !lit { Capsule().strokeBorder(Theme.border) } }
+            .background(lit ? (outlined ? Theme.primary : Theme.selection) : outlined ? .clear : Theme.fill, in: .capsule(style: .circular))
+            .overlay { if outlined, !lit { Capsule(style: .circular).strokeBorder(Theme.border) } }
             .contentShape(.capsule)
         }
         .buttonStyle(.plain).accessibilityLabel(removes ? "Retirer le filtre \(title)" : title).accessibilityAddTraits(on ? .isSelected : []).help(removes ? "Retirer ce filtre" : "")
@@ -272,7 +272,7 @@ struct FilterBar: View {
             // La rangée défile au lieu d'élargir la colonne.
             PillStrip { HStack(spacing: 4) {
                 if box.isChanged {
-                    Button { box.restoreView() } label: { Label("Rétablir", systemImage: "arrow.counterclockwise").font(.pli(12, 600)).padding(.horizontal, 9).frame(height: 24).overlay { Capsule().strokeBorder(Theme.border) }.contentShape(.capsule) }
+                    Button { box.restoreView() } label: { Label("Rétablir", systemImage: "arrow.counterclockwise").font(.pli(12, 600)).padding(.horizontal, 9).frame(height: 24).overlay { Capsule(style: .circular).strokeBorder(Theme.border) }.contentShape(.capsule) }
                         .buttonStyle(.plain).help("Revenir aux filtres de la vue")
                 }
                 ForEach(parts.filter { !usual($0.id) }) { part in Pill(part.text, removes: true) { box.filter(part.without) } }

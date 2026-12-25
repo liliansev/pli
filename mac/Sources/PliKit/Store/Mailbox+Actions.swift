@@ -266,7 +266,7 @@ extension Mailbox {
 
     public func createLabel(_ name: String, _ color: LabelColor? = nil) async throws -> MailLabel {
         let label = try await api.createLabel(name, color)
-        labels = (labels + [label]).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        labels = LabelColors.spread((labels + [label]).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
         return label
     }
     public func updateLabel(_ label: MailLabel, name: String, color: LabelColor?) async throws {

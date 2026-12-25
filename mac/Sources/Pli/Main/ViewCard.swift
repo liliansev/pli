@@ -45,8 +45,9 @@ struct ViewCard: View {
     }
     private var name: String { typed ?? suggestion }
     private var isReady: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && !view.criteria.isEmpty }
-    /// Un point de départ : ils laissent la place dès qu'on a commencé.
-    private var examples: [SavedView] { request.isNew && view.criteria.isEmpty && typed == nil ? SavedView.examples.filter { one in !box.views.contains { $0.name == one.name } } : [] }
+    /// Un point de départ : ils ne s'effacent qu'une fois choisis, pour ne pas faire sauter le formulaire sous le pointeur.
+    @State private var picked = false
+    private var examples: [SavedView] { request.isNew && request.view.criteria.isEmpty && !picked ? SavedView.examples.filter { one in !box.views.contains { $0.name == one.name } } : [] }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -63,7 +64,7 @@ struct ViewCard: View {
                     if !examples.isEmpty {
                         FormGroup(title: "Partir d'un exemple") {
                             VStack(spacing: 0) { ForEach(examples) { example in
-                                ExampleRow(example: example) { (typed, view.scope, view.criteria) = (example.name, example.scope, example.criteria) }
+                                ExampleRow(example: example) { (typed, view.scope, view.criteria, picked) = (typed ?? example.name, example.scope, example.criteria, true) }
                             } }.padding(4).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous))
                         }
                     }
@@ -71,8 +72,8 @@ struct ViewCard: View {
                         TextField("Nom", text: Binding { name } set: { typed = String($0.prefix(60)) }, prompt: Text("")).textFieldStyle(.plain).labelsHidden().focused($naming)
                             .prompt("Ex. Clients à relancer", when: name.isEmpty).fieldFrame(focused: naming)
                     }
-                    FormGroup(title: "Chercher dans") {
-                        Picker("Chercher dans", selection: $view.scope) {
+                    FormGroup(title: "Rechercher dans") {
+                        Picker("Rechercher dans", selection: $view.scope) {
                             ForEach(SavedView.scopes, id: \.self) { Text(SavedView.title(of: $0, box.labels)).tag($0) }
                             if !SavedView.scopes.contains(view.scope) { Text(SavedView.title(of: view.scope, box.labels)).tag(view.scope) }
                         }.labelsHidden().fixedSize()

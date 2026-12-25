@@ -88,7 +88,7 @@ struct RuleCard: View {
                     Image(systemName: step.symbol).font(.system(size: 13)).foregroundStyle(on ? Theme.primary : Theme.muted).frame(width: 20)
                     Text(step.title).font(.pli(13, on ? 600 : 500)).lineLimit(1)
                     Spacer(minLength: 8)
-                    if step != .label || !on { Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 15)).foregroundStyle(on ? Theme.primary : Theme.muted.opacity(0.6)) }
+                    if step != .label || !on { Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 15)).foregroundStyle(on ? Theme.primary : Theme.muted) }
                 }.padding(.horizontal, 10).frame(height: 34).contentShape(.rect)
             }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             if step == .label, on {

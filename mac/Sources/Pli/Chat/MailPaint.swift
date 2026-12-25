@@ -118,6 +118,40 @@ struct MailPaint: Equatable {
         body.style.setProperty('margin', '0', 'important');
         """
 
+    /// La couleur du fond de page : le dernier fond uni qui couvre toute la largeur et presque toute la hauteur.
+    static let sheet = """
+        let sheet = [255, 255, 255];
+        {
+            const whole = body.getBoundingClientRect();
+            const look = el => {
+                const box = el.getBoundingClientRect();
+                if (box.width < whole.width * .95 || box.height < whole.height * .9) return;
+                const own = (getComputedStyle(el).backgroundColor.match(/[\\d.]+/g) || []).map(Number);
+                if (own.length === 3 || own[3] === 1) sheet = own.slice(0, 3);
+                for (const child of el.children) look(child);
+            };
+            look(body);
+        }
+        """
+
+    /// Haut et bas des lignes de texte de l'aperçu : il s'arrête entre deux lignes, jamais au milieu d'un titre.
+    static let lines = """
+        const lines = [], seen = new Set();
+        {
+            const start = body.getBoundingClientRect().top, range = document.createRange(), walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+            for (let node, left = 1500; left-- && (node = walker.nextNode());) {
+                if (!node.data.trim()) continue;
+                range.selectNodeContents(node);
+                for (const r of range.getClientRects()) {
+                    const [top, bottom] = [Math.floor(r.top - start), Math.ceil(r.bottom - start)];
+                    if (r.width < 4 || bottom - top < 6 || top < 120 || top > 760 || seen.has(top * 2000 + bottom)) continue;
+                    seen.add(top * 2000 + bottom);
+                    lines.push(top, bottom);
+                }
+            }
+        }
+        """
+
     /// Le vide laissé en haut et en bas par l'auteur, en part de la hauteur : `[haut, bas]`. Dans une bulle, il ne sert à rien.
     static let hollow = """
         const frame = body.getBoundingClientRect(), clear = 'rgba(0, 0, 0, 0)';

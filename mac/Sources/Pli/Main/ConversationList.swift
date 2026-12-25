@@ -25,6 +25,7 @@ struct ConversationList: View {
     @State private var searching = false
     @State private var pendingResult: String?
     @State private var hovered: String?
+    @AppStorage("showsSidebar") private var showsSidebar = true
     @FocusState private var focused: Bool
 
     /// Pages lues d'affilée sans rien trouver à montrer. Au bout de quelques-unes, on ne lit pas toute la boîte pour rien : on demande.
@@ -48,7 +49,7 @@ struct ConversationList: View {
             if showsDrafts { DraftList(box: box) } else { conversations }
         }
         .background { Theme.background.ignoresSafeArea() }
-        .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle(app.isNarrow && !app.showsDrawer ? unread : "")
+        .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle((app.isNarrow ? app.showsDrawer : showsSidebar) ? "" : unread)
         .onChange(of: app.focusList) { focused = true }
         .onAppear {
             if app.searchWhenVisible {
@@ -85,15 +86,21 @@ struct ConversationList: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                SearchField(text: $box.searchText, focus: app.focusSearch) {
-                    searching = $0
-                    if !$0 { pendingResult = nil }
-                } onDown: {
-                    // Si la frappe vient de finir, les lignes sont encore celles de la recherche précédente.
-                    let query = box.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if query != box.search || (box.status == .loading && !query.isEmpty) { pendingResult = query }
-                    else { focusList() }
-                } onEscape: { focused = true }
+                HStack(spacing: 2) {
+                    SearchField(text: $box.searchText, focus: app.focusSearch) {
+                        searching = $0
+                        if !$0 { pendingResult = nil }
+                    } onDown: {
+                        // Si la frappe vient de finir, les lignes sont encore celles de la recherche précédente.
+                        let query = box.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if query != box.search || (box.status == .loading && !query.isEmpty) { pendingResult = query }
+                        else { focusList() }
+                    } onEscape: { focused = true }
+                    if !box.searchText.isEmpty {
+                        Button { box.searchText = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 22, height: 24).contentShape(.rect) }
+                            .buttonStyle(.plain).help("Effacer la recherche").accessibilityLabel("Effacer la recherche")
+                    }
+                }
                     .padding(.horizontal, 6).frame(height: 30).background(Theme.fill, in: .capsule(style: .circular))
                     .overlay { if searching { Capsule(style: .circular).strokeBorder(Theme.primary.opacity(0.6), lineWidth: 1.5) } }
                 Menu { EntryList(groups: folderEntries) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)) }
@@ -177,9 +184,10 @@ struct ConversationList: View {
         return ScrollViewReader { scroller in
             List(selection: $box.selection) {
                 ForEach(box.shown) { conversation in
-                    ConversationRow(box: box, conversation: conversation, hovered: $hovered).tag(conversation.key)
+                    let selected = box.selection.contains(conversation.key)
+                    ConversationRow(box: box, conversation: conversation, selected: selected, hovered: $hovered).tag(conversation.key)
                         .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
-                        .listRowBackground(RowHighlight(selected: box.selection.contains(conversation.key), over: hovered == conversation.key, joins: joins[conversation.key] ?? []))
+                        .listRowBackground(RowHighlight(selected: selected, key: conversation.key, hovered: $hovered, joins: joins[conversation.key] ?? []))
                         .swipeActions(edge: .trailing) { trailing(conversation) }
                         .swipeActions(edge: .leading) { leading(conversation) }
                 }
@@ -281,7 +289,9 @@ private struct RowHighlight: View {
     /// Le bord de toute la colonne : titre, recherche, pastilles et lignes s'y alignent.
     static let edge: CGFloat = 10
     var selected: Bool
-    var over = false
+    var key = ""
+    /// Comparé ici, pas dans la liste : la souris ne redessine que des fonds.
+    @Binding var hovered: String?
     var joins: Edge.Set = []
 
     var body: some View {
@@ -289,7 +299,7 @@ private struct RowHighlight: View {
         let top = joins.contains(.top) ? 0 : radius
         let bottom = joins.contains(.bottom) ? 0 : radius
         UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
-            .fill(selected ? Theme.selection : over ? Theme.fill : .clear)
+            .fill(selected ? Theme.selection : hovered == key ? Theme.fill : .clear)
             .padding(.horizontal, Self.edge)
             .padding(.top, top == 0 ? 0 : 2)
             .padding(.bottom, bottom == 0 ? 0 : 2)
@@ -307,7 +317,7 @@ private struct ZenLine<Trailing: View>: View {
         let scale = Look.shared.scale
         GeometryReader { area in
             HStack(spacing: 9) {
-                name.frame(width: min(150 * scale, (area.size.width * 0.42).rounded()), alignment: .leading)
+                name.frame(width: min(150 * scale, (area.size.width * 0.34).rounded()), alignment: .leading)
                 subject.font(.pli(12.5 * scale)).foregroundStyle(Theme.muted).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 trailing.fixedSize()
             }
@@ -322,6 +332,7 @@ struct ConversationRow: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var conversation: Conversation
+    var selected = false
     @Binding var hovered: String?
     private var over: Bool { hovered == conversation.key }
     private var look: Look { .shared }
@@ -344,16 +355,9 @@ struct ConversationRow: View {
         return (box.mine.contains(last.from.email) ? "Tu as" : "\(firstName(last.from)) a") + " réagi avec \(last.snippet[start.upperBound...])"
     }
     private var excerpt: String {
-        guard let hit = conversation.hit else { return reaction ?? fresh(last.snippet) }
+        guard let hit = conversation.hit else { return reaction ?? Excerpt.after(conversation.subject, in: last.snippet) }
         if words.isEmpty || Excerpt.has(hit.snippet, words) { return Excerpt.around(hit.snippet, words) ?? hit.snippet }
         return box.bodies[hit.id].flatMap { Excerpt.around(Reader.plain($0), words) } ?? hit.snippet
-    }
-
-    /// Une newsletter commence souvent par répéter son objet, écrit juste au-dessus.
-    private func fresh(_ snippet: String) -> String {
-        let subject = conversation.subject
-        guard !subject.isEmpty, snippet.count > subject.count + 12, let same = snippet.range(of: subject, options: [.anchored, .caseInsensitive]) else { return snippet }
-        return String(snippet[same.upperBound...].drop { !$0.isLetter && !$0.isNumber })
     }
 
     private var preview: Text {
@@ -376,6 +380,7 @@ struct ConversationRow: View {
         let name = Text(marked(conversation.title, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, unread > 0 ? 700 : look.density == .zen ? 500 : 600)).foregroundStyle(Theme.foreground)
         let date = Text(Dates.list(last.date)).font(.pli(11.5 * scale, unread > 0 ? 600 : 400)).monospacedDigit().foregroundStyle(unread > 0 ? Theme.foreground : Theme.muted).help(Dates.full(last.date))
         let topic = Text(marked(second, words))
+        let ring = selected ? Theme.selection : over ? Theme.fill : Theme.background
         let archive = Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.primary).frame(width: 28, height: 24).background(Theme.background, in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect) }
             .buttonStyle(.plain).help("Archiver (E)").accessibilityHidden(true)
         let star = Image(systemName: "star.fill").font(.system(size: 9.5 * scale)).foregroundStyle(Theme.star)
@@ -393,7 +398,7 @@ struct ConversationRow: View {
             switch look.density {
             case .comfort:
                 HStack(spacing: 12) {
-                    Avatar(kind: conversation.kind, people: conversation.people, size: Density.comfort.avatar * scale)
+                    Avatar(kind: conversation.kind, people: conversation.people, size: Density.comfort.avatar * scale, ring: ring)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) { name; Spacer(minLength: 4); date.layoutPriority(1) }
                         topic.font(.pli(13 * scale, unread > 0 ? 600 : 400)).foregroundStyle(Theme.foreground.opacity(unread > 0 ? 1 : 0.88))
@@ -405,7 +410,7 @@ struct ConversationRow: View {
                 }
             case .compact:
                 HStack(spacing: 9) {
-                    Avatar(kind: conversation.kind, people: conversation.people, size: Density.compact.avatar * scale)
+                    Avatar(kind: conversation.kind, people: conversation.people, size: Density.compact.avatar * scale, ring: ring)
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) { name; Spacer(minLength: 4); date.layoutPriority(1) }
                         HStack(spacing: 5) {
@@ -510,7 +515,7 @@ private struct DraftList: View {
                     }
                     .lineLimit(1).padding(.horizontal, 10).frame(height: look.density.row * look.scale).background(NoSystemSelection()).tag(draft.id).listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4))
-                    .listRowBackground(RowHighlight(selected: picked == draft.id)).accessibilityElement(children: .combine)
+                    .listRowBackground(RowHighlight(selected: picked == draft.id, hovered: .constant(nil))).accessibilityElement(children: .combine)
                 }
                 if box.draftsNext != nil { Button("Voir les brouillons plus anciens") { Task { await box.loadMoreDrafts() } }.frame(maxWidth: .infinity) }
             }

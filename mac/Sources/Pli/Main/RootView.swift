@@ -65,7 +65,7 @@ struct MailboxView: View {
     /// Combien de colonnes la fenêtre peut montrer sans les écraser.
     private enum Room: Int {
         case one, two, three
-        init(_ width: CGFloat) { self = width < 640 ? .one : width < 940 ? .two : .three }
+        init(_ width: CGFloat) { self = width < 640 ? .one : width < 980 ? .two : .three }
     }
 
     var body: some View {
@@ -137,7 +137,7 @@ struct MailboxView: View {
             detail.padding(.trailing, open && beside ? InfoPanel.width : 0)
                 .overlay(alignment: .trailing) {
                     if open {
-                        InfoPanel(box: box).frame(width: InfoPanel.width).overlay(alignment: .leading) { Theme.border.frame(width: 1).ignoresSafeArea() }
+                        InfoPanel(box: box, covers: !beside).frame(width: InfoPanel.width).overlay(alignment: .leading) { Theme.border.frame(width: 1).ignoresSafeArea() }
                             .background { Theme.background.shadow(color: .black.opacity(beside ? 0 : 0.22), radius: 16).ignoresSafeArea() }
                     }
                 }
@@ -182,7 +182,7 @@ struct MailboxView: View {
                             VStack(spacing: 6) {
                                 hint("Passer d'une discussion à l'autre", "↑ ↓")
                                 hint("Écrire un message", "N")
-                                hint("Chercher", "/")
+                                hint("Rechercher", "/")
                                 hint("Voir tous les raccourcis", "?")
                             }.frame(width: 270).padding(.top, 14)
                         }
@@ -304,7 +304,7 @@ private struct NoticeBar: View {
                 }
                 .foregroundStyle(.white).padding(.horizontal, 16).frame(minHeight: 38)
                 .background(Theme.deep, in: .capsule)
-                .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
+                .overlay { Capsule(style: .circular).strokeBorder(.white.opacity(0.14)) }
                 .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
                 .transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity)).id(notice.id)
                 .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
