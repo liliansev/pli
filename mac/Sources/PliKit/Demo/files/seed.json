@@ -646,6 +646,20 @@
      "ago": 5400,
      "text": "Bonjour,\n\nBien reçu, merci. Votre déclaration sera prête mardi.\n\nCordialement,\nLe Cabinet Verdier",
      "html": "<html><body><div class=\"WordSection1\"><p class=\"MsoNormal\"><span>Bonjour,</span></p><p class=\"MsoNormal\"><span>&nbsp;</span></p><p class=\"MsoNormal\"><span>Bien reçu, merci. Votre déclaration sera prête mardi.</span></p><p class=\"MsoNormal\"><span>&nbsp;</span></p><p class=\"MsoNormal\"><span>Cordialement,</span></p><p class=\"MsoNormal\"><span>Le Cabinet Verdier</span></p><div style=\"border:none;border-top:solid #E1E1E1 1.0pt;padding:3.0pt 0cm 0cm 0cm\"><p class=\"MsoNormal\"><b>De :</b> Camille Roche &lt;camille@atelier-roche.example&gt;<br><b>Envoyé :</b> lundi 09:12<br><b>À :</b> Cabinet Verdier<br><b>Objet :</b> Re: Déclaration de TVA</p></div><p class=\"MsoNormal\"><span>Bonjour,</span></p><p class=\"MsoNormal\"><span>&nbsp;</span></p><p class=\"MsoNormal\"><span>Les voici. Bonne journée.</span></p><div style=\"border:none;border-top:solid #E1E1E1 1.0pt;padding:3.0pt 0cm 0cm 0cm\"><p class=\"MsoNormal\"><b>De :</b> Cabinet Verdier &lt;contact@cabinet-verdier.example&gt;<br><b>Envoyé :</b> vendredi 16:40<br><b>À :</b> Camille Roche<br><b>Objet :</b> Déclaration de TVA</p></div><p class=\"MsoNormal\"><span>Bonjour,</span></p><p class=\"MsoNormal\"><span>&nbsp;</span></p><p class=\"MsoNormal\"><span>Il nous manque les justificatifs d'achats du mois dernier pour finaliser votre déclaration. Pouvez-vous nous les transmettre avant le 18 ?</span></p><p class=\"MsoNormal\"><span>&nbsp;</span></p><p class=\"MsoNormal\"><span>Cordialement,</span></p><p class=\"MsoNormal\"><span>Le Cabinet Verdier</span></p><div style=\"border:none;border-top:solid #E1E1E1 1.0pt;padding:3.0pt 0cm 0cm 0cm\"><p class=\"MsoNormal\"><b>De :</b> Tom Ferrand &lt;tom@studio-lumen.example&gt;<br><b>Envoyé :</b> jeudi 11:05<br><b>À :</b> Cabinet Verdier<br><b>Objet :</b> Déclaration de TVA</p></div><p class=\"MsoNormal\"><span>Bonjour,</span></p><p class=\"MsoNormal\"><span>&nbsp;</span></p><p class=\"MsoNormal\"><span>Je vous confirme que Camille gère la TVA de l'atelier à partir de ce mois-ci.</span></p></div></body></html>"
+    },
+    {
+     "from": {
+      "name": "Camille Roche",
+      "email": "camille@atelier-roche.example"
+     },
+     "to": [
+      {
+       "name": "Cabinet Verdier",
+       "email": "contact@cabinet-verdier.example"
+      }
+     ],
+     "ago": 5310,
+     "text": "Merci. Pouvez-vous aussi me confirmer la date du prélèvement ?"
     }
    ]
   },

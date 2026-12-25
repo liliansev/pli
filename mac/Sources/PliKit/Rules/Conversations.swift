@@ -21,7 +21,8 @@ public enum Folder: String, CaseIterable, Sendable {
     }
 
     static func query(_ view: String) -> (label: String?, q: String?) {
-        view == Folder.archive.rawValue ? (nil, "-in:inbox -in:sent -in:draft") : (view, nil)
+        if view == "ALL" { return (nil, nil) }
+        return view == Folder.archive.rawValue ? (nil, "-in:inbox -in:sent -in:draft") : (view, nil)
     }
 
     /// La corbeille et le spam : on y restaure ou on y supprime, on n'y écrit pas.
@@ -37,7 +38,7 @@ public func isShown(_ message: MessageMeta, in view: String) -> Bool {
 public func belongs(_ thread: ThreadSummary, to view: String, searching: Bool = false) -> Bool {
     let messages = thread.messages.filter { isShown($0, in: view) }
     if messages.isEmpty { return false }
-    if searching || Folder.isElsewhere(view) { return true }
+    if searching || view == "ALL" || Folder.isElsewhere(view) { return true }
     if view == "ARCHIVE" { return !messages.contains { $0.has("INBOX") } && messages.contains { !$0.has("SENT") } }
     return messages.contains { $0.has(view) }
 }

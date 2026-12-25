@@ -30,13 +30,18 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     var question: Question?
     var labelling: LabelRequest?
     var ruling: RuleRequest?
+    /// La vue en cours de réglage.
+    var viewing: ViewRequest?
+    var showsFilters = false
+    func newView(_ view: SavedView = SavedView()) { viewing = ViewRequest(view: view, isNew: true) }
+    func edit(_ view: SavedView) { viewing = ViewRequest(view: view, isNew: false) }
     /// L'e-mail ouvert en grand par-dessus la discussion.
     var reading: Message?
     var showsInfo = false
     var showsShortcuts = false
     /// Une carte est posée sur la fenêtre : rien derrière elle ne doit réagir.
-    var isCovered: Bool { reading != nil || labelling != nil || ruling != nil || showsShortcuts }
-    func uncover() { (reading, labelling, ruling, showsShortcuts) = (nil, nil, nil, false) }
+    var isCovered: Bool { reading != nil || labelling != nil || ruling != nil || viewing != nil || showsShortcuts }
+    func uncover() { (reading, labelling, ruling, viewing, showsShortcuts, showsFilters) = (nil, nil, nil, nil, false, false) }
     var settingsTab = SettingsTab.general
     var ruleAsked: RuleAsked?
     /// E-mails dont on a demandé les couleurs d'origine.

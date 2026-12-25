@@ -1,0 +1,193 @@
+import PliKit
+import SwiftUI
+
+/// Une pastille : prise ou non, ou un filtre en cours qu'on retire d'un clic.
+struct Pill<Mark: View>: View {
+    var title: String
+    var on = false
+    var removes = false
+    /// Sur le fond d'une carte, le gris ne suffit pas à dessiner une pastille : elle prend un contour.
+    var outlined = false
+    var action: () -> Void
+    @ViewBuilder var mark: Mark
+
+    var body: some View {
+        let lit = on || removes
+        Button(action: action) {
+            HStack(spacing: 5) {
+                mark
+                Text(title).lineLimit(1).truncationMode(.tail)
+                if removes { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).opacity(0.8) }
+            }
+            .font(.pli(12, lit ? 600 : 500)).padding(.horizontal, outlined ? 10 : 8.5).frame(height: outlined ? 26 : 24).frame(maxWidth: 220)
+            .fixedSize(horizontal: true, vertical: false)
+            .foregroundStyle(lit ? Theme.onPrimary : outlined ? Theme.foreground : Theme.muted)
+            .background(lit ? Theme.primary : outlined ? .clear : Theme.fill, in: .capsule)
+            .overlay { if outlined, !lit { Capsule().strokeBorder(Theme.border) } }
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain).accessibilityLabel(removes ? "Retirer le filtre \(title)" : title).accessibilityAddTraits(on ? .isSelected : []).help(removes ? "Retirer ce filtre" : "")
+    }
+}
+extension Pill where Mark == EmptyView {
+    init(_ title: String, on: Bool = false, removes: Bool = false, outlined: Bool = false, action: @escaping () -> Void) {
+        self.init(title: title, on: on, removes: removes, outlined: outlined, action: action) { EmptyView() }
+    }
+}
+
+/// Des pastilles à la suite, qui passent à la ligne quand la place manque.
+struct PillFlow: Layout {
+    var gap: CGFloat = 6
+    private func place(_ width: CGFloat, _ views: Subviews) -> (spots: [CGPoint], size: CGSize) {
+        var (x, y, tall, wide): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        var spots: [CGPoint] = []
+        for view in views {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { (x, y, tall) = (0, y + tall + gap, 0) }
+            spots.append(CGPoint(x: x, y: y))
+            x += size.width + gap
+            (tall, wide) = (max(tall, size.height), max(wide, x - gap))
+        }
+        return (spots, CGSize(width: wide, height: y + tall))
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let found = place(proposal.width ?? .infinity, subviews)
+        return CGSize(width: proposal.width ?? found.size.width, height: found.size.height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, spot) in zip(subviews, place(bounds.width, subviews).spots) { view.place(at: CGPoint(x: bounds.minX + spot.x, y: bounds.minY + spot.y), proposal: .unspecified) }
+    }
+}
+
+struct FormGroup<Content: View>: View {
+    var title: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title).font(.pli(12, 600)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
+            content
+        }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .contain).accessibilityLabel(title)
+    }
+}
+
+/// Tous les critères. Les mêmes pour filtrer la liste et pour composer une vue.
+struct CriteriaForm: View {
+    var labels: [MailLabel]
+    @Binding var criteria: Criteria
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            FormGroup(title: "État") { PillFlow {
+                Pill("Non lus", on: criteria.unread, outlined: true) { criteria.unread.toggle() }
+                Pill("Favoris", on: criteria.starred, outlined: true) { criteria.starred.toggle() }
+                Pill("Pièce jointe", on: criteria.files, outlined: true) { criteria.files.toggle() }
+            } }
+            oneOf("Réponse", Criteria.Turn.allCases, \.turn) { $0.title }
+            oneOf("De qui", Criteria.Kind.allCases, \.kind) { switch $0 { case .people: "Personnes et groupes"; case .group: "Groupes seulement"; case .channel: $0.title } }
+            oneOf("Date", Criteria.Period.allCases, \.period) { $0.title }
+            if !labels.isEmpty {
+                FormGroup(title: "Libellés") { PillFlow { ForEach(labels) { label in
+                    let on = criteria.labels.contains(label.id)
+                    Pill(title: label.name, on: on, outlined: true) { if on { criteria.labels.remove(label.id) } else { criteria.labels.insert(label.id) } } mark: { LabelDot(label: label, size: 8) }
+                } } }
+            }
+            field("Nom, adresse ou domaine", "Léa, studio-lumen.fr", $criteria.who)
+            field("Contient les mots", "devis", $criteria.words)
+            field("Sans les mots", "facture", $criteria.without)
+        }
+    }
+
+    /// Des choix qui s'excluent : cliquer celui qui est pris le retire.
+    private func oneOf<T: Hashable>(_ title: String, _ all: [T], _ path: WritableKeyPath<Criteria, T?>, name: @escaping (T) -> String) -> some View {
+        FormGroup(title: title) { PillFlow { ForEach(all, id: \.self) { choice in
+            let on = criteria[keyPath: path] == choice
+            Pill(name(choice), on: on, outlined: true) { criteria[keyPath: path] = on ? nil : choice }
+        } } }
+    }
+    private func field(_ title: String, _ hint: String, _ text: Binding<String>) -> some View {
+        FormGroup(title: title) { TextField(title, text: text, prompt: Text(hint)).textFieldStyle(.roundedBorder).labelsHidden().autocorrectionDisabled() }
+    }
+}
+
+/// « 12 discussions », « plus de 50 discussions ».
+func foundText(_ count: Int, more: Bool) -> String {
+    count == 0 ? (more ? "Rien de récent." : "Rien pour l'instant.") : "\(more ? "Plus de " : "")\(plural(count, "discussion"))"
+}
+
+/// Filtrer sans quitter la liste, qui change à côté pendant qu'on choisit.
+private struct FilterPanel: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    @State private var criteria: Criteria
+    init(box: Mailbox) { self.box = box; _criteria = State(initialValue: box.criteria) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView { CriteriaForm(labels: box.labels.filter(\.isUser), criteria: $criteria).padding(16) }.scrollBounceBehavior(.basedOnSize)
+            Theme.border.frame(height: 1)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(box.status == .loading ? "Recherche…" : foundText(box.shown.count, more: box.hasMore)).font(.pli(12.5)).foregroundStyle(Theme.muted)
+                HStack {
+                    if let saved = box.saved {
+                        Button("Rétablir") { criteria = saved.criteria }.disabled(criteria.tidy == saved.criteria.tidy)
+                        Spacer()
+                        Button("Garder dans la vue") { settle(); app.showsFilters = false; box.save(SavedView(id: saved.id, name: saved.name, scope: saved.scope, criteria: criteria)) }
+                            .keyboardShortcut(.defaultAction).disabled(criteria.isEmpty || criteria.tidy == saved.criteria.tidy)
+                    } else {
+                        Button("Effacer") { criteria = Criteria() }.disabled(criteria.isEmpty)
+                        Spacer()
+                        Button("Créer une vue…") { settle(); app.showsFilters = false; app.newView(box.draftView) }.keyboardShortcut(.defaultAction).disabled(criteria.isEmpty)
+                    }
+                }
+            }.padding(14)
+        }
+        .frame(width: 372).frame(maxHeight: 620).background(Theme.background).font(.pli(13)).foregroundStyle(Theme.foreground).tint(Theme.primary)
+        .onChange(of: criteria) { old, now in
+            // Une pastille agit tout de suite. Un mot attend qu'on ait fini de le taper.
+            if (old.who, old.words, old.without) == (now.who, now.words, now.without) { settle() }
+        }
+        .task(id: criteria) {
+            do { try await Task.sleep(for: .seconds(0.4)); settle() } catch {}
+        }
+        .onDisappear(perform: settle)
+    }
+    private func settle() { box.filter(criteria.tidy) }
+}
+
+/// Les pastilles sous la recherche. Ce qui filtre déjà se voit, et se retire d'un clic.
+struct FilterBar: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+
+    var body: some View {
+        @Bindable var app = app
+        let criteria = box.criteria
+        let parts = criteria.parts(box.labels)
+        // Dans une vue, tout ce qui filtre vient en tête. Ailleurs, les pastilles courantes gardent leur place.
+        let usual = { (id: String) in box.saved == nil && (id == "unread" || (id == "kind" && criteria.kind != .group && !box.splits)) }
+        HStack(spacing: 4) {
+            Button { app.showsFilters.toggle() } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "line.3.horizontal.decrease").font(.system(size: 11, weight: .semibold))
+                    if !parts.isEmpty { Text("\(parts.count)").font(.pli(11.5, 700)).monospacedDigit() }
+                }.padding(.horizontal, 9).frame(height: 24).foregroundStyle(parts.isEmpty ? Theme.muted : Theme.foreground).background(Theme.fill, in: .capsule).contentShape(.capsule)
+            }
+            .buttonStyle(.plain).help("Filtres (⌥⌘F)").accessibilityLabel(parts.isEmpty ? "Filtres" : "Filtres, \(parts.count) en cours")
+            .popover(isPresented: $app.showsFilters, arrowEdge: .bottom) { FilterPanel(box: box).environment(app) }
+            // La rangée défile au lieu d'élargir la colonne.
+            ScrollView(.horizontal) { HStack(spacing: 4) {
+                if box.isChanged {
+                    Button { box.restoreView() } label: { Label("Rétablir", systemImage: "arrow.counterclockwise").font(.pli(12, 600)).padding(.horizontal, 9).frame(height: 24).overlay { Capsule().strokeBorder(Theme.border) }.contentShape(.capsule) }
+                        .buttonStyle(.plain).help("Revenir aux filtres de la vue")
+                }
+                ForEach(parts.filter { !usual($0.id) }) { part in Pill(part.text, removes: true) { box.filter(part.without) } }
+                if box.saved == nil { Pill("Tout", on: criteria.isEmpty) { box.filter(Criteria()) } }
+                if box.saved == nil || !criteria.unread { Pill("Non lus", on: criteria.unread) { box.filter(criteria.with { $0.unread.toggle() }) } }
+                if box.saved == nil, !box.splits { ForEach([Criteria.Kind.people, .channel], id: \.self) { kind in
+                    Pill(kind.title, on: criteria.kind == kind) { box.filter(criteria.with { $0.kind = $0.kind == kind ? nil : kind }) }
+                } }
+            }.padding(.trailing, 14) }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        }
+        .frame(height: 24).padding(.trailing, -14).accessibilityElement(children: .contain).accessibilityLabel("Filtrer les discussions")
+    }
+}

@@ -18,27 +18,6 @@ public func explain(_ error: any Error) -> String {
     }
 }
 
-public enum ListFilter: String, CaseIterable, Identifiable, Sendable {
-    case all, unread, people, channels
-    public var id: String { rawValue }
-    public var title: String {
-        switch self {
-        case .all: "Tout"
-        case .unread: "Non lus"
-        case .people: "Personnes"
-        case .channels: "Notifications"
-        }
-    }
-    func accepts(_ conversation: Conversation, _ shelf: Shelf) -> Bool {
-        switch self {
-        case .all: true
-        case .unread: conversation.unread > 0
-        case .people: shelf == .people
-        case .channels: shelf == .news
-        }
-    }
-}
-
 public enum LoadStatus: Equatable, Sendable { case loading, ready, failed(String) }
 
 /// Une liste de fils : un dossier, une recherche ou l'historique d'une discussion.
@@ -121,7 +100,11 @@ public struct Notice: Identifiable, Sendable {
     public var composers: [UUID: ComposeModel] = [:]
     var replies: [String: Reply] = [:]
 
-    public var filter = ListFilter.all { didSet { if filter != oldValue { rebuild() } } }
+    /// Le filtre en cours. Dans une vue, il part de celui qu'elle a gardé.
+    public private(set) var criteria = Criteria()
+    private var found: [ListKey: Found] = [:]
+    /// Non lus de chaque vue. `more` : Gmail en a d'autres qu'on n'a pas lus.
+    public private(set) var viewCounts: [String: Found] = [:]
     public var selection: Set<String> = [] { didSet { if selection != oldValue { selectionChanged(from: oldValue) } } }
     public var openKey: String? { selection.count == 1 ? selection.first : nil }
     public var searchText = "" { didSet { if searchText != oldValue { searchChanged() } } }
@@ -138,12 +121,14 @@ public struct Notice: Identifiable, Sendable {
 
     /* --- Coulisses --- */
 
-    struct ListKey: Hashable { var view: String; var search: String }
+    struct ListKey: Hashable { var view: String; var search = ""; var criteria = Criteria() }
     private var lists: [ListKey: Listing] = [:]
     private var histories: [String: Listing] = [:]
     @ObservationIgnored var summaries: [String: ThreadSummary] = [:]
     public internal(set) var bodies: [String: Message] = [:]
     private var hits: Set<String> = []
+    /// La discussion ouverte depuis cette liste : la lire ou y répondre ne la fait pas disparaître sous les yeux.
+    private var held: String?
     private var failedThreads: Set<String> = []
     private var depth = Mailbox.pageOfThreads
     @ObservationIgnored private var knowsFirstUnread = false
@@ -188,7 +173,7 @@ public struct Notice: Identifiable, Sendable {
         guard let saved = await library.state(SavedList.self, "list:\(view)"), !saved.ids.isEmpty else { return }
         let known = await library.take(ThreadSummary.self, from: .summaries, saved.ids)
         summaries.merge(known) { now, _ in now }
-        lists[ListKey(view: view, search: "")] = Listing(ids: saved.ids.filter { known[$0] != nil }, next: nil, status: .ready, readAt: .distantPast)
+        lists[ListKey(view: view)] = Listing(ids: saved.ids.filter { known[$0] != nil }, next: nil, status: .ready, readAt: .distantPast)
         rebuild()
     }
     private struct SavedList: Codable { var ids: [String] }
@@ -196,16 +181,17 @@ public struct Notice: Identifiable, Sendable {
     /// Relit la boîte. `me` est relu d'abord : rien ne peut arriver entre le repère de synchro et les listes.
     func start(_ fresh: Me? = nil) async {
         if let fresh { (me, historyId) = (fresh, fresh.historyId) }
-        async let list: Void = load(ListKey(view: view, search: ""), replace: true)
+        async let list: Void = load(listKey, replace: true)
         async let names: Void = loadLabels()
         _ = await (list, names)
         if draftCount > 0 { await loadDrafts() }
         await loadUnread()
+        await loadViewCounts()
     }
 
     /* --- Naviguer --- */
 
-    public var title: String { isSearching ? "Recherche" : splits ? shelf.title : Folder.title(of: view, labels: labels) }
+    public var title: String { isSearching ? "Recherche" : saved?.name ?? (splits ? shelf.title : Folder.title(of: view, labels: labels)) }
     /// La liste affichée est une moitié de la boîte.
     public var splits: Bool { preferences.splitsInbox && view == Folder.inbox.rawValue && !isSearching }
     public var isElsewhere: Bool { search.isEmpty && Folder.isElsewhere(view) }
@@ -215,7 +201,8 @@ public struct Notice: Identifiable, Sendable {
         guard next != view || side != shelf || isSearching || !searchText.isEmpty else { return }
         searchTask?.cancel()
         shelf = side
-        (view, searchText, search, filter, selection) = (next, "", "", .all, [])
+        (view, searchText, search, selection) = (next, "", "", [])
+        criteria = saved?.criteria ?? Criteria()
         rebuild()
         refreshIfOld()
     }
@@ -236,13 +223,15 @@ public struct Notice: Identifiable, Sendable {
     }
     public func split(_ on: Bool) {
         guard on != preferences.splitsInbox else { return }
-        (preferences.splitsInbox, shelf, filter, selection) = (on, .people, .all, [])
+        (preferences.splitsInbox, shelf, selection) = (on, .people, [])
+        if saved == nil { criteria = Criteria() }
         rebuild()
         if on { Task { await loadUnread() } }
     }
     /// Non lus d'une vue de la barre latérale.
     public func unread(_ view: String, _ side: Shelf = .people) -> Int {
-        view == Folder.inbox.rawValue && preferences.splitsInbox ? waiting[side] ?? 0 : labels.first { $0.id == view }?.unread ?? 0
+        if let count = viewCounts[view] { return count.count }
+        return view == Folder.inbox.rawValue && preferences.splitsInbox ? waiting[side] ?? 0 : labels.first { $0.id == view }?.unread ?? 0
     }
     /// Ce qui mérite la pastille du Dock : les personnes d'abord, quand la boîte est séparée.
     public var alerting: Int { unread(Folder.inbox.rawValue) }
@@ -270,7 +259,48 @@ public struct Notice: Identifiable, Sendable {
         rebuild()
     }
 
-    private var listKey: ListKey { ListKey(view: isSearching ? "ALL" : view, search: search) }
+    /* --- Filtrer --- */
+
+    /// Change le filtre de la liste, sans toucher à la vue ouverte.
+    public func filter(_ next: Criteria) {
+        guard next != criteria else { return }
+        criteria = next
+        prune()
+        rebuild()
+        refreshIfOld()
+    }
+    /// Retrouve les filtres gardés par la vue.
+    public func restoreView() { if let saved { filter(saved.criteria) } }
+
+    /// Compte ce que donnerait une vue. La liste lue sert ensuite à l'ouvrir sans attendre.
+    public func look(_ view: SavedView) async {
+        let key = ListKey(view: view.scope, criteria: view.criteria.tidy)
+        found = [key: found[key] ?? Found()]
+        rebuild()
+        if (lists[key]?.readAt ?? .distantPast).timeIntervalSinceNow < -60 { await load(key) }
+    }
+    public func found(_ view: SavedView) -> Found? { found[ListKey(view: view.scope, criteria: view.criteria.tidy)] }
+    public func stopLooking() { found = [:]; prune() }
+
+    func unreadKey(_ view: SavedView) -> ListKey { ListKey(view: view.scope, criteria: view.criteria.tidy.with { $0.unread = true }) }
+
+    /// Les non lus de chaque vue, relus sans se presser.
+    func loadViewCounts() async {
+        for view in views {
+            let key = unreadKey(view)
+            if (lists[key]?.readAt ?? .distantPast).timeIntervalSinceNow < -300, lists[key]?.status != .loading { await load(key) }
+        }
+        // Mes réponses récentes disent à qui il reste à répondre.
+        if views.contains(where: { $0.criteria.turn == .answer }) || criteria.turn == .answer, lists[ListKey(view: "SENT")] == nil { await load(ListKey(view: "SENT")) }
+    }
+
+    /// Chaque mot tapé dans un filtre fait une liste : on ne garde que celles qui servent encore.
+    private func prune() {
+        let used = Set(views.flatMap { [ListKey(view: $0.scope, criteria: $0.criteria.tidy), unreadKey($0)] } + [listKey] + found.keys)
+        lists = lists.filter { $0.key.criteria.isEmpty || used.contains($0.key) }
+    }
+
+    private var listKey: ListKey { ListKey(view: isSearching ? "ALL" : folder, search: search, criteria: criteria.tidy) }
 
     private func refreshIfOld() {
         if view == Folder.draft.rawValue, !isSearching { Task { await loadDrafts() }; return }
@@ -292,7 +322,7 @@ public struct Notice: Identifiable, Sendable {
         if text.isEmpty {
             guard isSearching else { return }
             lists = lists.filter { $0.key.search.isEmpty }
-            (search, hits, selection) = ("", [], [])
+            (search, hits, selection, criteria) = ("", [], [], saved?.criteria ?? Criteria())
             rebuild()
             return refreshIfOld()
         }
@@ -301,9 +331,11 @@ public struct Notice: Identifiable, Sendable {
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
             lists = lists.filter { $0.key.search.isEmpty }
+            // La recherche fouille toute la boîte : elle ne garde pas le filtre du dossier d'où elle part.
+            if !isSearching { criteria = Criteria() }
             (search, hits, selection) = (text, [], [])
             rebuild()
-            async let list: Void = load(ListKey(view: "ALL", search: text))
+            async let list: Void = load(listKey)
             async let found = try? api.matches(text)
             let ids = await found ?? []
             await list
@@ -318,6 +350,7 @@ public struct Notice: Identifiable, Sendable {
         guard openKey != before else { return }
         (depth, firstUnread, knowsFirstUnread, conversationError, reading) = (Self.pageOfThreads, nil, false, nil, [])
         aim = conversations.first { $0.key == openKey }?.hit?.id
+        held = shown.contains { $0.key == openKey } ? openKey : nil
         historyTask?.cancel()
         bodyTasks.values.forEach { $0.cancel() }
         bodyTasks = [:]
@@ -362,21 +395,26 @@ public struct Notice: Identifiable, Sendable {
         lists[key] = listing
         rebuild()
         let request = listing.request
-        let query = key.search.isEmpty ? Folder.query(key.view) : (nil, key.search)
+        var query = key.criteria.isEmpty ? Folder.query(key.view) : key.criteria.request(in: key.view, labels)
+        if !key.search.isEmpty { query.q = [key.search, query.q].compactMap { $0 }.joined(separator: " ") }
+        // Savoir qui a écrit en dernier demande de lire les discussions : on en prend plus à la fois.
+        let size = key.criteria.turn == nil && key.criteria.kind == nil ? 25 : 50
         let started = epoch
         do {
-            let page = try await loader.page(label: query.label, q: query.q, page: more ? listing.next : nil, max: 25, .reading)
+            let page = try await loader.page(label: query.label, q: query.q, page: more ? listing.next : nil, max: size, .reading)
             guard var now = lists[key], now.request == request else { return }
             receive(page.threads, since: started)
             let ids = page.threads.map(\.id)
             // Relire la première page ne referme pas les suivantes : la synchro les a gardées à jour.
             let keepsRest = !more && !replace && now.pages > 1
             now.next = keepsRest ? now.next : page.next
+            // Gmail range du plus récent au plus ancien : passé la date voulue, la suite ne donnera plus rien.
+            if let period = key.criteria.period, !period.isOld, let last = page.threads.last?.messages.map(\.date).max(), !period.holds(last) { now.next = nil }
             now.pages = more ? now.pages + 1 : max(1, keepsRest ? now.pages : 1)
             now.ids = more ? (now.ids + ids).unique : keepsRest ? (ids + now.ids).unique : ids
             (now.status, now.loadingMore, now.readAt) = (.ready, false, Date())
             lists[key] = now
-            if key.search.isEmpty, !more { await library.setState(SavedList(ids: ids), "list:\(key.view)") }
+            if key.search.isEmpty, key.criteria.isEmpty, !more { await library.setState(SavedList(ids: ids), "list:\(key.view)") }
         } catch {
             guard var now = lists[key], now.request == request else { return }
             now.loadingMore = false
@@ -450,7 +488,8 @@ public struct Notice: Identifiable, Sendable {
             labels = fresh
             await library.setState(fresh, "labels")
             // Un libellé supprimé ailleurs ramène aux discussions.
-            if Folder(rawValue: view) == nil, !fresh.contains(where: { $0.id == view }) { setView(Folder.inbox.rawValue) }
+            if saved == nil, Folder(rawValue: view) == nil, !fresh.contains(where: { $0.id == view }) { setView(Folder.inbox.rawValue) }
+            Task { await loadViewCounts() }
         } catch { if labels.isEmpty { _ = note(error) } }
     }
     /// Les compteurs sont déjà ajustés à l'écran ; Gmail confirme un peu plus tard, une seule fois par rafale.
@@ -479,6 +518,8 @@ public struct Notice: Identifiable, Sendable {
     func place(_ threads: [ThreadSummary]) {
         let ids = threads.map(\.id)
         for (key, listing) in lists where key.search.isEmpty && listing.status == .ready {
+            // Un filtre sur le contenu : seul Gmail sait si ce qui vient de changer en fait partie.
+            if key.criteria.needsGmail { lists[key]?.readAt = .distantPast; continue }
             let missing = threads.filter { belongs(summaries[$0.id] ?? $0, to: key.view) && !listing.ids.contains($0.id) }.map(\.id)
             if !missing.isEmpty { lists[key]?.ids = missing + listing.ids }
         }
@@ -488,6 +529,7 @@ public struct Notice: Identifiable, Sendable {
         }
         failedThreads.subtract(ids)
         rebuild()
+        if criteria.needsGmail, !isSearching { refreshIfOld() }
     }
 
     func forget(_ ids: [String]) {
@@ -509,23 +551,56 @@ public struct Notice: Identifiable, Sendable {
 
     /// Recalcule ce que l'écran montre. Tout passe par ici, après chaque changement.
     func rebuild() {
-        let listing = lists[listKey] ?? Listing()
-        let scope = isSearching ? "ALL" : view
-        var groups = Conversations.group(
-            listing.ids.compactMap { summaries[$0] }.filter { belongs($0, to: scope, searching: isSearching) },
-            mine: mine, grouping: preferences.grouping, view: scope)
+        let key = listKey
+        let listing = lists[key] ?? Listing()
+        let boxed = Dictionary(inbox.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        // Toute la discussion, pas seulement les sujets de la liste : ma réponse a pu partir dans un autre.
+        lazy var known = Dictionary(Conversations.group(Array(summaries.values), mine: mine, grouping: preferences.grouping, view: "ALL").map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        func side(_ conversation: Conversation) -> Shelf { shelf(of: boxed[conversation.key] ?? conversation) }
+        func fits(_ conversation: Conversation, _ c: Criteria, held: String? = nil) -> Bool {
+            if let kind = c.kind, kind == .group ? conversation.kind != .group : side(conversation) != (kind == .people ? .people : .news) { return false }
+            if conversation.key == held { return true }
+            if c.unread, conversation.unread == 0 { return false }
+            if c.starred, !conversation.starred { return false }
+            if !c.labels.isEmpty, conversation.labelIds.isDisjoint(with: c.labels) { return false }
+            guard c.turn != nil || c.period != nil else { return true }
+            let last = known[conversation.key]?.last ?? conversation.last
+            if let period = c.period, !period.holds(last.date) { return false }
+            guard let turn = c.turn else { return true }
+            // On ne répond ni à une newsletter ni à soi-même, et une réaction clôt l'échange.
+            if conversation.kind == .me || side(conversation) == .news || last.isReaction { return false }
+            return mine.contains(last.from.email) == (turn == .waiting)
+        }
+        func arrange(_ key: ListKey) -> [Conversation] {
+            var ids = lists[key]?.ids ?? []
+            // Le temps que Gmail réponde, le dossier déjà lu donne une première réponse.
+            if lists[key]?.status != .ready, !key.criteria.isEmpty, !key.criteria.needsGmail, key.search.isEmpty {
+                ids = (ids + (lists[ListKey(view: key.view)]?.ids ?? (key.view == "ALL" ? lists[ListKey(view: "INBOX")]?.ids ?? [] : []))).unique
+            }
+            return Conversations.group(
+                ids.compactMap { summaries[$0] }.filter { belongs($0, to: key.view, searching: !key.search.isEmpty) },
+                mine: mine, grouping: preferences.grouping, view: key.view)
+        }
+        var groups = arrange(key)
         if !hits.isEmpty {
             for i in groups.indices { groups[i].hit = groups[i].threads.flatMap(\.messages).filter { hits.contains($0.id) }.max { $0.date < $1.date } }
         }
         let splits = splits
-        let visible = groups.filter { conversation in
-            guard splits || filter == .people || filter == .channels else { return filter.accepts(conversation, .people) }
-            let side = shelf(of: conversation)
-            return (!splits || side == shelf) && filter.accepts(conversation, side)
+        let visible = groups.filter { (!splits || side($0) == shelf) && fits($0, key.criteria, held: held) }
+        for (asked, _) in found {
+            let count = arrange(asked).count { fits($0, asked.criteria) }
+            let now = Found(count: count, more: lists[asked]?.next != nil, isReady: lists[asked].map { $0.status != .loading } ?? false)
+            if found[asked] != now { found[asked] = now }
         }
+        var counts: [String: Found] = [:]
+        for view in views {
+            let asked = unreadKey(view)
+            counts[view.id] = Found(count: arrange(asked).count { $0.unread > 0 && fits($0, asked.criteria) }, more: lists[asked]?.next != nil)
+        }
+        if counts != viewCounts { viewCounts = counts }
         if loaded != listing.ids.count { loaded = listing.ids.count }
         if preferences.splitsInbox {
-            let counts = inbox.reduce(into: [Shelf: Int]()) { if $1.unread > 0 { $0[shelf(of: $1), default: 0] += 1 } }
+            let counts = boxed.values.reduce(into: [Shelf: Int]()) { if $1.unread > 0 { $0[shelf(of: $1), default: 0] += 1 } }
             if counts != waiting { waiting = counts }
         }
         if groups != conversations { conversations = groups }

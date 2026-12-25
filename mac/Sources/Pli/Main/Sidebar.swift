@@ -37,25 +37,48 @@ struct Sidebar: View {
                 }
             }
             Section {
+                ForEach(box.views) { view in
+                    let count = box.viewCounts[view.id]
+                    row(view.id, view.name, count: count?.count ?? 0, more: count?.more ?? false, loud: false) { Image(systemName: view.symbol).font(.system(size: 13)) }.help(view.criteria.parts(box.labels).map(\.text).joined(separator: ", "))
+                }.onMove { box.moveViews($0, $1) }
+                if box.views.isEmpty {
+                    Button { app.newView() } label: {
+                        HStack(spacing: 9) { Image(systemName: "plus").font(.system(size: 12)).frame(width: 18); Text("Créer une vue").font(.pli(13, 500)); Spacer(minLength: 0) }
+                            .foregroundStyle(side.text.opacity(0.8)).frame(height: Look.shared.density.side).contentShape(.rect)
+                    }.buttonStyle(.plain)
+                }
+            } header: { heading("Vues", "Nouvelle vue") { app.newView() } }
+            Section {
                 ForEach(own) { label in
                     let place = label.place(in: own)
                     row(label.id, place.title, count: label.unread, loud: false) { LabelDot(label: label) }
                         .padding(.leading, CGFloat(min(place.depth, 3)) * 14).help(label.name)
                 }
-            } header: {
-                HStack {
-                    Text("Libellés").font(.pli(11.5, 600)).foregroundStyle(side.text.opacity(0.75))
-                    Spacer()
-                    Button { app.settings(.labels) } label: { Image(systemName: "plus") }.buttonStyle(.plain).foregroundStyle(side.text.opacity(0.75))
-                        .help("Gérer les libellés").accessibilityLabel("Gérer les libellés")
-                }.padding(.trailing, 6)
-            }
+            } header: { heading("Libellés", "Gérer les libellés") { app.settings(.labels) } }
+        }
+        .contextMenu(forSelectionType: String.self) { ids in
+            if let id = ids.first, ids.count == 1 { EntryList(groups: entries(id)) }
         }
         .listStyle(.sidebar).scrollContentBackground(.hidden)
         .safeAreaInset(edge: .top, spacing: 0) { write }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .environment(\.colorScheme, .dark)
         .background { side.background.ignoresSafeArea() }
+    }
+
+    private func heading(_ title: String, _ help: String, _ add: @escaping () -> Void) -> some View {
+        HStack {
+            Text(title).font(.pli(11.5, 600)).foregroundStyle(side.text.opacity(0.75))
+            Spacer()
+            Button(action: add) { Image(systemName: "plus").frame(width: 20, height: 18).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(side.text.opacity(0.75)).help(help).accessibilityLabel(help)
+        }.padding(.trailing, 4)
+    }
+    private func entries(_ id: String) -> [[Entry]] {
+        if let view = box.views.first(where: { $0.id == id }) {
+            return [[Entry("Modifier la vue…", "slider.horizontal.3") { app.edit(view) }], [Entry("Supprimer la vue", "trash", destructive: true) { box.remove(view) }]]
+        }
+        guard let label = box.labels.first(where: { $0.id == id && $0.isUser }) else { return [] }
+        return [[Entry("Créer une vue…", "plus") { app.newView(SavedView(scope: label.id)) }, Entry("Gérer les libellés…", "tag") { app.settings(.labels) }]]
     }
 
     private static let news = "INBOX/NEWS"

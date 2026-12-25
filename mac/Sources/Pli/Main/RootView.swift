@@ -44,9 +44,10 @@ extension RootView {
                 if let message = app.reading { Modal(title: "E-mail") { app.reading = nil } content: { FullEmail(box: box, message: message) { app.reading = nil } }.id(message.id) }
                 if let request = app.labelling { Modal(title: "Libellés") { app.labelling = nil } content: { LabelPicker(threads: request.threads) { app.labelling = nil } }.id(request.id) }
                 if let request = app.ruling { Modal(title: "Nouvelle règle") { app.ruling = nil } content: { RuleCard(box: box, request: request) { app.ruling = nil } }.id(request.id) }
+                if let request = app.viewing { Modal(title: request.isNew ? "Nouvelle vue" : "Modifier la vue") { app.viewing = nil } content: { ViewCard(box: box, request: request) { app.viewing = nil } }.id(request.id) }
                 if app.showsShortcuts { Modal(title: "Raccourcis clavier") { app.showsShortcuts = false } content: { ShortcutsView { app.showsShortcuts = false } } }
             }
-        }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.ruling?.id.uuidString, app.showsShortcuts ? "?" : nil])
+        }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.showsShortcuts ? "?" : nil])
     }
 }
 

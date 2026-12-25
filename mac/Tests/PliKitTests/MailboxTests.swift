@@ -3,7 +3,7 @@ import Testing
 @testable import PliKit
 
 /// Une démo qu'on peut faire tomber en panne.
-private final class Flaky: GmailTransport, @unchecked Sendable {
+final class Flaky: GmailTransport, @unchecked Sendable {
     let demo = DemoServer(latency: 0, answerAfter: 0.05)
     var fails: GmailRequest.Method?
     var reads = 0
@@ -16,7 +16,7 @@ private final class Flaky: GmailTransport, @unchecked Sendable {
     }
 }
 
-@MainActor private func open(_ transport: Flaky = Flaky(), library: Library = Library(url: nil)) async throws -> Mailbox {
+@MainActor func open(_ transport: Flaky = Flaky(), library: Library = Library(url: nil)) async throws -> Mailbox {
     let api = GmailAPI(transport: transport, pace: Pace(unlimited: true))
     let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
     let preferences = Preferences(defaults)
@@ -27,7 +27,7 @@ private final class Flaky: GmailTransport, @unchecked Sendable {
     return box
 }
 
-@MainActor private func wait(_ what: String = "", _ condition: () -> Bool) async throws {
+@MainActor func wait(_ what: String = "", _ condition: () -> Bool) async throws {
     for _ in 0..<300 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
     #expect(condition(), "\(what)")
 }
@@ -277,7 +277,7 @@ private let lea = "p:lea.marchand@courriel.example"
         #expect(box.aim == box.shown[0].hit?.id)
         box.searchText = ""
         #expect(!box.isSearching && box.shown.count == 13)
-        box.filter = .channels
+        box.filter(Criteria { $0.kind = .channel })
         #expect(box.shown.allSatisfy { $0.kind == .channel } && !box.shown.isEmpty)
     }
 

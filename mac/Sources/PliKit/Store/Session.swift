@@ -143,8 +143,9 @@ struct ReadOnlyTransport: GmailTransport {
         await mailbox?.flush()
         close()
         let wasGoogle = account == .google
+        let known = mailbox?.me.email
         account = nil
-        preferences.forgetTexts()
+        preferences.forgetTexts(known)
         phase = .welcome(expired: false)
         if wasGoogle {
             await Library(url: Library.standard).erase()

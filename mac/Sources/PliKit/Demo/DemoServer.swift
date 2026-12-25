@@ -210,7 +210,7 @@ actor DemoServer: GmailTransport {
         case "larger": return size > bytes()
         case "smaller": return size < bytes()
         case "filename": return message.flat.contains { fold($0.filename ?? "").contains(value) }
-        case "label": return (message.labelIds ?? []).contains { id in fold(labels.first { $0.id == id }?.name ?? id) == value }
+        case "label": return (message.labelIds ?? []).contains { id in fold(String(Criteria.term(label: labels.first { $0.id == id }?.name ?? id).dropFirst(6))) == value }
         default: return [head("From"), head("To"), head("Subject"), fold(text(message))].contains { $0.contains(value) }
         }
     }

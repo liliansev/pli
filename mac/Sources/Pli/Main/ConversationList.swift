@@ -45,7 +45,8 @@ struct ConversationList: View {
         .navigationTitle(box.title).navigationSubtitle(unread)
         .onChange(of: app.focusList) { focusList() }
         .onAppear { focused = true }
-        .onChange(of: [box.view, box.shelf.rawValue, box.filter.rawValue, box.search]) { barren = 0 }
+        .onChange(of: [box.view, box.shelf.rawValue, box.search]) { barren = 0 }
+        .onChange(of: box.criteria) { barren = 0 }
     }
 
     private var unread: String {
@@ -76,18 +77,7 @@ struct ConversationList: View {
                         }
                     }
                 }.scrollIndicators(.never).frame(height: 24)
-            } else if !showsDrafts {
-                // Quatre filtres dépassent dans une fenêtre étroite : la rangée défile au lieu d'élargir la colonne.
-                ScrollView(.horizontal) { HStack(spacing: 4) {
-                    ForEach(box.splits ? [.all, .unread] : ListFilter.allCases) { filter in
-                        let on = box.filter == filter
-                        Button { box.filter = filter } label: {
-                            Text(filter.title).font(.pli(12, on ? 600 : 500)).lineLimit(1).fixedSize().padding(.horizontal, 8.5).frame(height: 24)
-                                .foregroundStyle(on ? Theme.onPrimary : Theme.muted).background(on ? Theme.primary : Theme.fill, in: .capsule).contentShape(.capsule)
-                        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                } }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal).frame(height: 24).padding(.trailing, -14).accessibilityElement(children: .contain).accessibilityLabel("Filtrer les discussions")
-            }
+            } else if box.canFilter { FilterBar(box: box) }
         }
         .padding(.horizontal, 14).padding(.bottom, 10)
     }
@@ -97,6 +87,7 @@ struct ConversationList: View {
         return [
             [Entry("Actualiser", "arrow.clockwise") { Task { await box.refresh() } }]
                 + (unread.isEmpty || showsDrafts ? [] : [Entry("Tout marquer comme lu", "envelope.open") { box.markRead(unread) }])
+                + (box.canFilter && !(box.criteria.isEmpty && !box.isSearching) && box.saved == nil ? [Entry("Créer une vue…", "plus.rectangle.on.rectangle") { app.newView(box.draftView) }] : [])
                 + [Entry("Raccourcis clavier", "keyboard") { app.showsShortcuts = true }],
             Density.allCases.map { density in Entry("Affichage \(density.title)", Look.shared.density == density ? "checkmark" : density.symbol) { Look.shared.density = density } },
             box.isElsewhere && !box.conversations.isEmpty ? [Entry(box.view == "TRASH" ? "Vider la corbeille…" : "Supprimer tous les spams…", "trash", destructive: true) { app.askEmpty() }] : [],
@@ -112,8 +103,10 @@ struct ConversationList: View {
             RowSkeletons().task(id: "\(box.loaded) \(box.status == .ready)") { if box.hasMore, box.status == .ready { await seek() } }
         } else if box.shown.isEmpty {
             centered {
-                if box.isSearching { EmptyState(title: "Aucun résultat", text: "Essaie un nom, un mot du message, ou une recherche Gmail comme from:marie has:attachment.", plain: true) }
-                else if box.filter != .all { EmptyState(title: "Rien avec ce filtre", text: "Reviens sur Tout pour voir toutes tes discussions.") { Button("Tout afficher") { box.filter = .all }.padding(.top, 12) } }
+                if box.isSearching, box.criteria.isEmpty { EmptyState(title: "Aucun résultat", text: "Essaie un nom, un mot du message, ou une recherche Gmail comme from:marie has:attachment.", plain: true) }
+                else if box.isChanged { EmptyState(title: "Rien avec ces filtres", text: "Retires-en un, ou reviens à ceux de la vue.") { Button("Rétablir la vue") { box.restoreView() }.padding(.top, 12) } }
+                else if box.saved != nil { EmptyState(title: "Rien dans cette vue", text: "Les discussions qui répondent à ses filtres arriveront ici toutes seules.") }
+                else if !box.criteria.isEmpty { EmptyState(title: "Rien avec ces filtres", text: "Retires-en un, ou affiche toutes tes discussions.") { Button("Tout afficher") { box.filter(Criteria()) }.padding(.top, 12) } }
                 else if box.splits, box.shelf == .news { EmptyState(title: "Aucune notification", text: "Newsletters, reçus et alertes arriveront ici, à l'écart de tes conversations.") }
                 else { EmptyState(title: emptiness(box.view).title, text: emptiness(box.view).text) }
             }
@@ -196,7 +189,7 @@ struct ConversationRow: View {
     private var unfinished: String? {
         let typed = box.replyText(conversation.key)
         if !typed.isEmpty { return typed }
-        guard conversation.hit == nil, !box.isElsewhere, box.view != "SENT", conversation.unread == 0,
+        guard conversation.hit == nil, !box.isElsewhere, box.folder != "SENT", conversation.unread == 0,
             let draft = box.draft(for: conversation)?.message, draft.date > last.date else { return nil }
         return draft.snippet.isEmpty ? "vide" : draft.snippet
     }

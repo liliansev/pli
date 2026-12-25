@@ -183,7 +183,7 @@ extension Mailbox {
 
     /// Les sujets d'une discussion qui sont dans le dossier affiché : trier ici ne touche pas au reste.
     public func scope(_ conversation: Conversation) -> [ThreadSummary] {
-        let here = isSearching ? conversations.first { $0.key == conversation.key }?.threads ?? [] : conversation.threads.filter { belongs($0, to: view) }
+        let here = isSearching || saved != nil || !criteria.isEmpty ? conversations.first { $0.key == conversation.key }?.threads ?? [] : conversation.threads.filter { belongs($0, to: view) }
         return here.isEmpty ? conversation.threads : here
     }
 

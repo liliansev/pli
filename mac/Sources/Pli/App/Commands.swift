@@ -40,6 +40,13 @@ struct PliCommands: Commands {
                 Button(split && folder == .inbox ? Shelf.people.title : folder.title) { app.showMain(); box?.setView(folder.rawValue) }.keyboardShortcut(KeyEquivalent(Character(String(i + 1)))).disabled(box == nil)
             }
             if split { Button(Shelf.news.title) { app.showMain(); box?.setView(Folder.inbox.rawValue, .news) }.keyboardShortcut("8").disabled(box == nil) }
+            if let box, !box.views.isEmpty {
+                Divider()
+                ForEach(box.views) { view in Button(view.name) { app.showMain(); box.setView(view.id) } }
+            }
+            Divider()
+            Button("Filtres") { app.showMain(); app.showsFilters = true }.keyboardShortcut("f", modifiers: [.command, .option]).disabled(box?.canFilter != true)
+            Button("Nouvelle vue…") { app.showMain(); app.newView(box?.canFilter == true && box?.saved == nil && box?.criteria.isEmpty == false ? box?.draftView ?? SavedView() : SavedView()) }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(box == nil)
             Divider()
             Picker("Liste des discussions", selection: Binding { look.density } set: { look.density = $0 }) { ForEach(Density.allCases) { Text($0.title).tag($0) } }
             Picker("Thème", selection: Binding { look.theme } set: { look.theme = $0 }) { ForEach(ThemeChoice.allCases) { Text($0.title).tag($0) } }

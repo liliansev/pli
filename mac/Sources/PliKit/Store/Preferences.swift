@@ -18,8 +18,15 @@ import Observation
     /// Textes commencés mais pas envoyés, par discussion.
     var unsent: [String: String] { didSet { defaults.set(unsent, forKey: "unsent") } }
 
+    /// Les vues de chaque compte. `Mailbox.views` donne celles du compte ouvert.
+    var views: [String: [SavedView]] { didSet { defaults.set(try? JSONEncoder().encode(views), forKey: "views") } }
+
     /// À la déconnexion, rien de ce qu'on écrivait ni aucune adresse ne reste sur ce Mac.
-    func forgetTexts() { (unsent, imageSenders, shelves) = ([:], [], [:]) }
+    func forgetTexts(_ account: String?) {
+        (unsent, imageSenders, shelves) = ([:], [], [:])
+        // Quitter la démo ne touche pas aux vues de la vraie boîte.
+        if let account { views[account] = nil }
+    }
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -35,6 +42,7 @@ import Observation
         imageSenders = Set(defaults.stringArray(forKey: "imageSenders") ?? [])
         signReplies = defaults.bool(forKey: "signReplies")
         notifications = defaults.bool(forKey: "notifications")
+        views = defaults.data(forKey: "views").flatMap { try? JSONDecoder().decode([String: [SavedView]].self, from: $0) } ?? [:]
         unsent = defaults.dictionary(forKey: "unsent") as? [String: String] ?? [:]
     }
 }

@@ -1,0 +1,172 @@
+import Foundation
+import Testing
+@testable import PliKit
+
+private let lea = "p:lea.marchand@courriel.example"
+private let names = [MailLabel(id: "Label_1", name: "Clients", isUser: true), MailLabel(id: "Label_2", name: "Projets/Été & co", isUser: true)]
+private func ask(_ folder: String, _ change: (inout Criteria) -> Void) -> [String?] { let r = Criteria(change).request(in: folder, names); return [r.label, r.q] }
+
+@MainActor @Suite struct ViewTests {
+    @Test func asksGmailWithoutLosingAnything() {
+        #expect(ask("INBOX") { $0.unread = true } == ["INBOX", "is:unread"])
+        #expect(ask("ALL") { ($0.files, $0.period) = (true, .quarter) } == [nil, "has:attachment newer_than:90d"])
+        #expect(ask("ARCHIVE") { $0.words = "devis" } == [nil, "-in:inbox -in:sent -in:draft devis"])
+        // Mes réponses n'ont pas l'étiquette de la boîte de réception.
+        #expect(ask("INBOX") { $0.turn = .waiting } == [nil, "from:me"])
+        #expect(ask("INBOX") { ($0.turn, $0.files) = (.waiting, true) } == [nil, "has:attachment"])
+        #expect(ask("INBOX") { ($0.turn, $0.period) = (.answer, .month) } == ["INBOX", "newer_than:30d"])
+        // Le favori et le non-lu peuvent être deux messages du même fil : un seul guide la recherche.
+        #expect(ask("INBOX") { ($0.unread, $0.starred) = (true, true) } == [nil, "is:starred"])
+        #expect(ask("INBOX") { ($0.unread, $0.labels, $0.period) = (true, ["Label_1"], .week) } == ["Label_1", nil])
+        #expect(ask("ALL") { $0.labels = ["Label_1", "Label_2"] } == [nil, "{label:clients label:projets-été---co}"])
+        #expect(ask("Label_1") { $0.unread = true } == ["Label_1", nil])
+        // Un libellé supprimé ne montre pas toute la boîte.
+        #expect(ask("ALL") { $0.labels = ["Label_9"] }[1] == "label:pli-libelle-supprime" && ask("Label_9") { $0.unread = true }[1] == "label:pli-libelle-supprime")
+        #expect(ask("ALL") { $0.who = "Léa Marchand, studio.fr ; " } == [nil, #"{from:"Léa Marchand" to:"Léa Marchand" from:studio.fr to:studio.fr}"#])
+        #expect(ask("ALL") { ($0.words, $0.without) = ("devis OR facture", #"promo "prix fou" -solde"#) } == [nil, #"(devis OR facture) -promo -"prix fou" -solde"#])
+    }
+
+    @Test func readsAndWrites() throws {
+        let full = Criteria { ($0.kind, $0.turn, $0.unread, $0.labels, $0.period, $0.who) = (.people, .answer, true, ["Label_1", "Label_9"], .overYear, " léa ") }
+        #expect(full.parts(names).map(\.text) == ["Non lus", "À répondre", "Personnes", "Avec léa", "Clients", "Libellé supprimé", "Plus d'un an"])
+        #expect(full.parts(names)[4].without.labels == ["Label_9"] && Criteria { $0.who = "  " }.isEmpty)
+        #expect(try JSONDecoder().decode(Criteria.self, from: JSONEncoder().encode(full)) == full)
+        // Une vue écrite ailleurs, avec un critère que cette version ne connaît pas.
+        let other = try JSONDecoder().decode(SavedView.self, from: Data(#"{"id":"vue-1","name":"A","scope":"ALL","criteria":{"kind":"robot","unread":true,"period":"3m","neuf":1}}"#.utf8))
+        #expect(other.criteria == Criteria { ($0.unread, $0.period) = (true, .quarter) })
+        #expect(Criteria.Period.week.holds(Date(timeIntervalSinceNow: -86_400)) && !Criteria.Period.overMonth.holds(Date(timeIntervalSinceNow: -86_400)))
+    }
+
+    @Test func filtersCombine() async throws {
+        let box = try await open()
+        let all = box.shown
+        func show(_ change: (inout Criteria) -> Void) async throws -> [Conversation] {
+            box.filter(Criteria(change))
+            try await wait("liste lue") { box.status == .ready && !box.hasMore }
+            return box.shown
+        }
+        let unread = try await show { $0.unread = true }
+        #expect(Set(unread.map(\.key)) == Set(all.filter { $0.unread > 0 }.map(\.key)) && !unread.isEmpty)
+        let both = try await show { ($0.unread, $0.kind) = (true, .people) }
+        #expect(!both.isEmpty && both.count < unread.count && both.allSatisfy { box.shelf(of: $0) == .people })
+        #expect(try await show { $0.kind = .group }.allSatisfy { $0.kind == .group })
+        let files = try await show { $0.files = true }
+        #expect(!files.isEmpty && files.count < all.count)
+        #expect(try await show { $0.who = "lea.marchand@courriel.example" }.contains { $0.key == lea })
+        #expect(try await show { $0.labels = ["Label_1"] }.allSatisfy { $0.labelIds.contains("Label_1") })
+
+        // Chaque discussion attend quelqu'un, ou personne. Jamais les deux.
+        let answer = try await show { $0.turn = .answer }, waiting = try await show { $0.turn = .waiting }
+        #expect(!answer.isEmpty && !waiting.isEmpty && Set(answer.map(\.key)).isDisjoint(with: waiting.map(\.key)))
+        #expect((answer + waiting).allSatisfy { $0.kind != .me && box.shelf(of: $0) == .people })
+        box.filter(Criteria())
+        #expect(box.shown == all)
+    }
+
+    @Test func viewsAreKeptAndUndone() async throws {
+        let box = try await open()
+        box.save(SavedView(name: " Non lus ", criteria: Criteria { $0.unread = true }))
+        let view = try #require(box.views.first)
+        #expect(box.view == view.id && box.title == "Non lus" && box.folder == "INBOX")
+        try await wait("comptée") { box.unread(view.id) == box.shown.count && box.status == .ready && !box.shown.isEmpty }
+        #expect(box.shown.allSatisfy { $0.unread > 0 })
+
+        // Lire une discussion la garde sous les yeux, puis elle quitte la vue.
+        let (first, count) = (box.shown[0].key, box.shown.count)
+        box.open(first)
+        try await wait("lue") { box.shown.first { $0.key == first }?.unread == 0 }
+        #expect(box.shown.count == count && box.unread(view.id) == count - 1)
+        box.step(1)
+        #expect(!box.shown.contains { $0.key == first } && box.openKey != nil && box.openKey != first)
+
+        // Changer les filtres ne change pas la vue tant qu'on ne l'enregistre pas.
+        box.filter(box.criteria.with { $0.starred = true })
+        #expect(box.isChanged && box.saved == view)
+        box.restoreView()
+        #expect(!box.isChanged)
+        var next = view
+        (next.name, next.criteria) = ("Favoris non lus", view.criteria.with { $0.starred = true })
+        box.save(next)
+        #expect(box.views == [next] && box.title == "Favoris non lus" && box.criteria.starred && !box.isChanged)
+        box.undoLast()
+        #expect(box.views == [view] && !box.criteria.starred)
+
+        // Quitter la vue rend la boîte entière. La supprimer s'annule.
+        box.setView("INBOX")
+        #expect(box.criteria.isEmpty && box.shown.count == 13)
+        box.setView(view.id)
+        await box.loadLabels()
+        #expect(box.view == view.id)
+        box.remove(view)
+        #expect(box.views.isEmpty && box.view == "INBOX")
+        box.undoLast()
+        #expect(box.views == [view] && box.view == view.id && box.criteria == view.criteria)
+        box.save(SavedView(name: "B", criteria: Criteria { $0.files = true }))
+        box.moveViews([1], 0)
+        #expect(box.views.map(\.name) == ["B", "Non lus"])
+        box.preferences.forgetTexts("quelquun@autre.example")
+        #expect(box.views.count == 2)
+        box.preferences.forgetTexts(box.me.email)
+        #expect(box.views.isEmpty)
+    }
+
+    @Test func newMailEntersTheView() async throws {
+        let box = try await open()
+        box.save(SavedView(name: "En attente", scope: "ALL", criteria: Criteria { $0.turn = .waiting }))
+        try await wait("lue") { box.status == .ready && !box.shown.isEmpty }
+        let quiet = "p:coucou@paniers.example"
+        #expect(!box.shown.contains { $0.key == quiet })
+        // J'écris à quelqu'un : la discussion entre dans la vue sans rien relire.
+        func write(to email: String) async {
+            let model = box.composers[box.compose()]!
+            (model.typedTo, model.subject, model.text) = (email, "Alors ?", "Tu viens ?")
+            let (view, filter) = (box.view, box.criteria)
+            #expect(await model.send())
+            // Un nouveau message ramène à la boîte : on revient à la liste d'avant.
+            box.setView(view)
+            box.filter(filter)
+            box.close()
+        }
+        await write(to: String(quiet.dropFirst(2)))
+        try await wait("envoyé") { box.outbox.isEmpty && box.shown.contains { $0.key == quiet } }
+
+        // Léa attend ma réponse. Je lui écris dans un autre sujet, puis elle répond.
+        box.setView("INBOX")
+        box.filter(Criteria { $0.turn = .answer })
+        try await wait("à répondre") { box.status == .ready && box.shown.contains { $0.key == lea } }
+        await write(to: String(lea.dropFirst(2)))
+        try await wait("plus rien à répondre") { box.outbox.isEmpty && !box.shown.contains { $0.key == lea } }
+        try await Task.sleep(for: .milliseconds(120))
+        await box.sync()
+        try await wait("répondu") { box.shown.contains { $0.key == lea } }
+
+        // Archiver depuis une vue ne range que les sujets qu'elle montre.
+        box.setView("INBOX")
+        box.filter(Criteria { $0.unread = true })
+        try await wait("lue") { box.status == .ready }
+        let one = try #require(box.shown.first { $0.key == lea } ?? box.shown.first)
+        #expect(box.scope(one).allSatisfy { thread in thread.messages.contains { $0.has("UNREAD") } })
+    }
+
+    @Test func becomesAView() async throws {
+        let box = try await open()
+        box.split(true)
+        box.setView("INBOX", .news)
+        box.filter(Criteria { $0.unread = true })
+        #expect(box.draftView.criteria == Criteria { ($0.unread, $0.kind) = (true, .channel) } && box.draftView.scope == "INBOX")
+        let shown = Set(box.shown.map(\.key))
+        box.save(SavedView(name: "V", scope: box.draftView.scope, criteria: box.draftView.criteria))
+        try await wait("même liste") { box.status == .ready && Set(box.shown.map(\.key)) == shown }
+        box.setView("STARRED")
+        #expect(box.draftView.scope == "ALL" && box.draftView.criteria.starred)
+        box.searchText = "gîte"
+        try await wait("trouvé") { box.isSearching && box.status == .ready && !box.shown.isEmpty }
+        #expect(box.criteria.isEmpty && box.draftView.criteria.words == "gîte" && box.draftView.scope == "ALL")
+
+        let view = SavedView(scope: "ALL", criteria: Criteria { $0.files = true })
+        await box.look(view)
+        #expect(box.found(view)?.isReady == true && box.found(view)!.count > 0)
+        box.stopLooking()
+        #expect(box.found(view) == nil)
+    }
+}

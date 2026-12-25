@@ -261,7 +261,7 @@ private struct AccountSettings: View {
             } else { Text("Aucune boîte ouverte.").foregroundStyle(.secondary) }
         }
         .formStyle(.grouped)
-        .confirmationDialog("Se déconnecter de Gmail ?", isPresented: $asks) { Button("Se déconnecter", role: .destructive, action: leave) } message: { Text("L'accès et la copie locale des messages sont effacés de ce Mac. Rien n'est supprimé dans Gmail.") }
+        .confirmationDialog("Se déconnecter de Gmail ?", isPresented: $asks) { Button("Se déconnecter", role: .destructive, action: leave) } message: { Text("L'accès, la copie locale des messages et tes vues sont effacés de ce Mac. Rien n'est supprimé dans Gmail.") }
     }
     private func leave() { Task { await app.session.signOut() } }
 }

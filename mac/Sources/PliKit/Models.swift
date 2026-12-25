@@ -38,6 +38,9 @@ public struct MessageMeta: Codable, Hashable, Sendable, Identifiable {
     public var bulk: Bool
 
     public func has(_ label: String) -> Bool { labelIds.contains(label) }
+    /// Un emoji posé sur un message. Gmail l'envoie comme un message, dans la langue de son auteur.
+    var isReaction: Bool { Self.reaction.test(snippet) }
+    private static let reaction = Pattern("^.{1,60}? (a réagi|reacted) ")
 }
 
 public struct Unsubscribe: Codable, Hashable, Sendable {
