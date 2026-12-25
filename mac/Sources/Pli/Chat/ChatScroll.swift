@@ -87,7 +87,9 @@ import SwiftUI
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.28
             scroller.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: min(max(0, goal), room)))
-        } completionHandler: { MainActor.assumeIsolated { self.settle() } }
+        }
+        // À l'arrivée, on se cale au point près. Écran en veille, l'animation ne se joue pas : on arrive quand même.
+        Task { try? await Task.sleep(for: .milliseconds(320)); settle() }
     }
     func toBottom() { pin = .bottom; glide(to: room) }
     func show(_ id: String) {
