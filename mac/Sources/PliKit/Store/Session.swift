@@ -36,6 +36,7 @@ struct ReadOnlyTransport: GmailTransport {
     @ObservationIgnored private let auth: GoogleAuth?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let readsOnly: Bool
+    @ObservationIgnored private let opened: OpenedFiles
     @ObservationIgnored private var pulse: Task<Void, Never>?
 
     private enum Account: String { case demo, google }
@@ -44,8 +45,8 @@ struct ReadOnlyTransport: GmailTransport {
         set { defaults.set(newValue?.rawValue, forKey: "account") }
     }
 
-    public init(client: GoogleClient? = .bundled, defaults: UserDefaults = .standard, readsOnly: Bool = false) {
-        (self.client, self.defaults, self.readsOnly) = (client, defaults, readsOnly)
+    public init(client: GoogleClient? = .bundled, defaults: UserDefaults = .standard, readsOnly: Bool = false, opened: OpenedFiles = .standard) {
+        (self.client, self.defaults, self.readsOnly, self.opened) = (client, defaults, readsOnly, opened)
         auth = client.map { GoogleAuth(client: $0) }
         preferences = Preferences(defaults)
     }
@@ -91,18 +92,18 @@ struct ReadOnlyTransport: GmailTransport {
         let api = GmailAPI(transport: readsOnly ? ReadOnlyTransport(inner: transport) : transport, pace: Pace(unlimited: transport.isDemo, onSlow: slow))
         // La dernière boîte ouverte s'affiche tout de suite, même sans réseau.
         if let known = await library.state(Me.self, "me") {
-            let box = Mailbox(me: known, api: api, library: library, preferences: preferences)
+            let box = Mailbox(me: known, api: api, library: library, preferences: preferences, opened: opened)
             await box.restore()
             show(box)
         }
         do {
             let me = try await api.me()
-            await library.claim(me.email)
+            if await library.claim(me.email) { opened.erase() }
             await library.setState(me, "me")
             if let box = mailbox, box.me.email == me.email, box.mine == Set(me.aliases) { await box.start(me) }
             else {
                 mailbox?.stop()
-                let box = Mailbox(me: me, api: api, library: library, preferences: preferences)
+                let box = Mailbox(me: me, api: api, library: library, preferences: preferences, opened: opened)
                 show(box)
                 await box.start()
             }
@@ -146,6 +147,7 @@ struct ReadOnlyTransport: GmailTransport {
         let known = mailbox?.me.email
         account = nil
         preferences.forgetTexts(known)
+        opened.erase()
         phase = .welcome(expired: false)
         if wasGoogle {
             await Library(url: Library.standard).erase()

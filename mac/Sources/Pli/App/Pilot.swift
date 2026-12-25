@@ -41,6 +41,8 @@ import PliKit
         switch parts.first ?? "" {
         case "etat": return state()
         case "image": return picture()
+        // Ce que l'app garde dans son dossier temporaire : le bac à sable le cache aux autres programmes.
+        case "temporaire": return (FileManager.default.subpaths(atPath: FileManager.default.temporaryDirectory.path) ?? []).sorted().joined(separator: "\n")
         case "devant": front(rest != "non"); return "ok"
         case "attends": try? await Task.sleep(for: .seconds(numbers.first ?? 0.5)); return "ok"
         case "vise": window?.resignKey(); target = Int(rest); Self.key = window; window?.becomeKey(); return "ok"

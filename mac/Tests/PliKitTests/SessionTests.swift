@@ -100,4 +100,28 @@ private final class FakeGoogle: URLProtocol, @unchecked Sendable {
         await box.settle()
         #expect(box.shown.count == 13 && box.notice?.isError == true)
     }
+
+    /// Une pièce jointe ouverte est un vrai fichier : la déconnexion efface leur dossier, et rien d'autre.
+    @Test func signOutErasesOpenedFiles() async throws {
+        #expect(OpenedFiles.standard.root.path == FileManager.default.temporaryDirectory.appending(path: "Pli").path)
+        let place = FileManager.default.temporaryDirectory.appending(path: "pli-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: place) }
+        let session = Session(client: nil, defaults: UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!, opened: OpenedFiles(root: place.appending(path: "Pli")))
+        await session.startDemo()
+        let box = try #require(session.mailbox)
+        let neighbour = place.appending(path: "Voisin/note.txt"), exists = { (url: URL) in FileManager.default.fileExists(atPath: url.path) }
+        try FileManager.default.createDirectory(at: neighbour.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("à garder".utf8).write(to: neighbour)
+
+        let file = try #require(try await box.api.messages(box.summaries.values.flatMap(\.messages).map(\.id), priority: .action).flatMap(\.attachments).first)
+        let url = try await box.open(file)
+        #expect(url.lastPathComponent == file.name && url.path.hasPrefix(place.path + "/Pli/"))
+        #expect(try Data(contentsOf: url) == (try await box.content(file)))
+        await session.signOut()
+        #expect(!exists(url) && !exists(place.appending(path: "Pli")) && exists(neighbour))
+
+        // Un téléchargement qui finit après la déconnexion ne remet rien sur le disque.
+        await #expect(throws: CancellationError.self) { try await box.open(file) }
+        #expect(!exists(place.appending(path: "Pli")))
+    }
 }

@@ -338,7 +338,7 @@ private let lea = "p:lea.marchand@courriel.example"
         await box.start()
         // La liste, un seul fil modifié par la lecture, les libellés (8 + la liste), les brouillons (1 + 1).
         #expect(box.shown.count == 13 && transport.reads <= 14)
-        await library.claim("quelquun@dautre.example")
+        _ = await library.claim("quelquun@dautre.example")
         #expect(await library.take(ThreadSummary.self, from: .summaries, box.shown.map(\.threads[0].id)).isEmpty)
     }
 

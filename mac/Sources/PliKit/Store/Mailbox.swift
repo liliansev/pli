@@ -168,12 +168,16 @@ public struct Notice: Identifiable, Sendable {
     /// Brouillons abandonnés, encore récupérables.
     @ObservationIgnored var discarding: [String: Task<Void, Never>] = [:]
     @ObservationIgnored let files = FileCache()
+    @ObservationIgnored let opened: OpenedFiles
+    /// On a quitté cette boîte : ce qui arrive encore ne doit plus rien écrire.
+    @ObservationIgnored private(set) var isClosed = false
     /// Ma signature en texte simple, relue après chaque modification.
     @ObservationIgnored var signature: String?
 
     private static let pageOfThreads = 6
 
-    init(me: Me, api: GmailAPI, library: Library, preferences: Preferences) {
+    init(me: Me, api: GmailAPI, library: Library, preferences: Preferences, opened: OpenedFiles = .standard) {
+        self.opened = opened
         (self.me, self.api, self.library, self.preferences) = (me, api, library, preferences)
         loader = Loader(api: api, library: library)
         mine = Set(me.aliases)
@@ -830,6 +834,7 @@ public struct Notice: Identifiable, Sendable {
     public func settle() async { while let task = lastWrite { await task.value; if lastWrite == task { break } } }
 
     func stop() {
+        isClosed = true
         [historyTask, searchTask, labelsTask, noticeTask].forEach { $0?.cancel() }
         bodyTasks.values.forEach { $0.cancel() }
     }

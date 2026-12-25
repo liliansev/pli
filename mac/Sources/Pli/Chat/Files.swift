@@ -42,14 +42,6 @@ private extension NSSavePanel {
 
 /// Télécharger, ouvrir, enregistrer une pièce jointe.
 @MainActor enum Files {
-    /// Un dossier par pièce jointe : deux fichiers du même nom ne se mélangent pas.
-    static func local(_ file: Attachment, _ box: Mailbox) async throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "Pli/\(stableHash(file.stableKey))", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appending(path: file.name.replacingOccurrences(of: "/", with: "-"))
-        if !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) { try await box.content(file).write(to: url, options: .atomic) }
-        return url
-    }
     static func save(_ file: Attachment, _ box: Mailbox) async {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = file.name
@@ -60,7 +52,7 @@ private extension NSSavePanel {
     }
     static func entries(_ file: Attachment, _ box: Mailbox) -> [[Entry]] {
         [[
-            Entry("Ouvrir", "arrow.up.forward.app") { Task { do { NSWorkspace.shared.open(try await local(file, box)) } catch { box.say(explain(error)) } } },
+            Entry("Ouvrir", "arrow.up.forward.app") { Task { do { NSWorkspace.shared.open(try await box.open(file)) } catch { box.say(explain(error)) } } },
             Entry("Enregistrer sous…", "square.and.arrow.down") { Task { await save(file, box) } },
         ]]
     }
@@ -69,7 +61,7 @@ private extension NSSavePanel {
         let provider = NSItemProvider()
         provider.suggestedName = file.name
         provider.registerFileRepresentation(forTypeIdentifier: UTType.of(file.mime, file.name).identifier, visibility: .all) { done in
-            Task { @MainActor in do { done(try await local(file, box), false, nil) } catch { done(nil, false, error) } }
+            Task { @MainActor in do { done(try await box.open(file), false, nil) } catch { done(nil, false, error) } }
             return nil
         }
         return provider
@@ -94,7 +86,7 @@ struct FileRow: View {
     var body: some View {
         Button {
             busy = true
-            Task { do { preview = try await Files.local(file, box) } catch { box.say(explain(error)) }; busy = false }
+            Task { do { preview = try await box.open(file) } catch { box.say(explain(error)) }; busy = false }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: Files.symbol(file.mime, file.name)).font(.system(size: 16)).foregroundStyle(Theme.onPrimary).frame(width: 36, height: 36).background(Theme.primary, in: .rect(cornerRadius: 8))
@@ -163,9 +155,9 @@ struct Pictures: View {
             Task {
                 do {
                     var urls: [URL] = []
-                    for other in files { urls.append(try await Files.local(other, box)) }
+                    for other in files { urls.append(try await box.open(other)) }
                     all = urls
-                    preview = try await Files.local(file, box)
+                    preview = try await box.open(file)
                 } catch { box.say(explain(error)) }
             }
         }

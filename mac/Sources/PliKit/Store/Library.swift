@@ -102,11 +102,12 @@ public actor Library {
     }
 
     /// Une copie n'est jamais montrée à quelqu'un d'autre.
-    func claim(_ email: String) {
-        if state(String.self, "owner") != email {
-            erase()
-            setState(email, "owner")
-        }
+    /// Rend vrai si la boîte n'est pas celle d'avant.
+    func claim(_ email: String) -> Bool {
+        if state(String.self, "owner") == email { return false }
+        erase()
+        setState(email, "owner")
+        return true
     }
 
     public func erase() {
