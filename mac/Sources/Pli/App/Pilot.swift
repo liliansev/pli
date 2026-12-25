@@ -65,6 +65,7 @@ import PliKit
             let own = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
             return (own.map { "\($0.key) = \($0.value)" }.filter { rest.isEmpty || $0.localizedCaseInsensitiveContains(rest) }.sorted() + windows.map { "fenêtre \($0.title) : identifiant \($0.identifier?.rawValue ?? "aucun")" }).joined(separator: "\n")
         case "clic", "clicdroit", "double": return await click(numbers, right: parts[0] == "clicdroit", choice: Array(rest.components(separatedBy: " > ").dropFirst()), count: parts[0] == "double" ? 2 : 1)
+        case "contour": return outline(point(numbers))
         case "survol": return hover(point(numbers))
         case "defile":
             guard let window, numbers.count == 3, let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(numbers[2]), wheel2: 0, wheel3: 0) else { return "?" }
@@ -130,7 +131,7 @@ import PliKit
         guard let window, let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1) else { return false }
         // Le relâchement attend dans la file : les contrôles d'AppKit l'y cherchent eux-mêmes.
-        if type == .leftMouseUp { NSApp.postEvent(event, atStart: false) } else { window.sendEvent(event) }
+        if type == .leftMouseUp { NSApp.postEvent(event, atStart: false) } else { NSApp.sendEvent(event) }
         return true
     }
     /// La vraie souris reste libre : on prévient nous-mêmes les zones de survol.
@@ -148,6 +149,14 @@ import PliKit
         }
         tell(root)
         return "ok, \(told) zones"
+    }
+    /// Le voile du clic droit, laissé deux secondes le temps d'une photo, sans ouvrir de menu à l'écran.
+    private func outline(_ spot: CGPoint) -> String {
+        guard let window, let event = NSEvent.mouseEvent(with: .rightMouseDown, location: spot, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return "?" }
+        guard let table = QuietMenus.table(event), let row = QuietMenus.row(event, table) else { return "pas de ligne ici" }
+        let veil = QuietMenus.veil(on: row)
+        Task { try? await Task.sleep(for: .seconds(2)); veil.removeFromSuperview() }
+        return "menu \(table.menu(for: event)?.items.count ?? 0), sélection \(table.selectionHighlightStyle.rawValue)"
     }
     private func click(_ numbers: [Double], right: Bool, choice: [String], count: Int) async -> String {
         let spot = point(numbers)

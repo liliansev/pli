@@ -122,7 +122,7 @@ private let lea = Address(name: "Léa Marchand", email: "lea.marchand@courriel.e
         try await api.updateLabel(label.id, "Privé", nil)
         #expect(try await api.labels().contains { $0.name == "Privé" && $0.color != nil })
         try await api.deleteLabel(label.id)
-        try await api.createFilter(FilterCriteria(from: "x@y.fr"), FilterAction(removeLabelIds: ["INBOX"]))
+        _ = try await api.createFilter(FilterCriteria(from: "x@y.fr"), FilterAction(removeLabelIds: ["INBOX"]))
         try await api.saveSignature("camille@atelier-roche.example", "Camille")
         var away = Vacation()
         (away.enableAutoReply, away.responseSubject, away.responseBodyPlainText) = (true, "Absente", "De retour lundi")

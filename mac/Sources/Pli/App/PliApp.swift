@@ -21,12 +21,6 @@ import SwiftUI
         .defaultSize(width: 640, height: 560)
         .commandsRemoved()
 
-        WindowGroup("E-mail", id: "email", for: String.self) { $id in
-            EmailWindow(id: id).environment(app).tint(Theme.primary)
-        }
-        .defaultSize(width: 760, height: 720)
-        .commandsRemoved()
-
         Settings { SettingsView().environment(app).tint(Theme.primary) }
     }
 }

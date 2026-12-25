@@ -1,0 +1,82 @@
+import AppKit
+import SwiftUI
+
+/// Une carte posée sur la fenêtre. Un clic à côté ou Échap la referme.
+struct Modal<Content: View>: View {
+    var title: String
+    var close: () -> Void
+    @ViewBuilder var content: Content
+    @State private var guardian = ModalGuard()
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea().contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true)
+            content
+                .background(Theme.background).clipShape(.rect(cornerRadius: 16, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.border, lineWidth: 1) }
+                .background { ModalFrame(guardian: guardian) }
+                .shadow(color: .black.opacity(0.3), radius: 30, y: 12).padding(24)
+        }
+        .transition(.opacity)
+        .accessibilityElement(children: .contain).accessibilityLabel(title).accessibilityAddTraits(.isModal).accessibilityAction(.escape, close)
+        .onAppear { guardian.start(close) }
+        .onDisappear { guardian.stop() }
+    }
+}
+
+/// Garde la carte : Échap et les clics à côté la referment, où que soit le curseur, barre du haut comprise.
+@MainActor private final class ModalGuard {
+    weak var card: NSView?
+    private var monitor: Any?
+    private weak var previous: NSResponder?
+
+    func start(_ close: @escaping () -> Void) {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard MainActor.assumeIsolated({ self?.closes(event) == true }) else { return event }
+            close()
+            return nil
+        }
+    }
+    func stop() {
+        monitor.map(NSEvent.removeMonitor)
+        monitor = nil
+        if let view = previous as? NSView, view.window != nil { view.window?.makeFirstResponder(view) }
+    }
+    /// Le champ de réponse, derrière, ne doit plus recevoir ce qu'on tape. Il retrouve le curseur à la fermeture.
+    func take(_ view: NSView) {
+        guard card == nil, let window = view.window else { return }
+        card = view
+        previous = window.firstResponder as? NSView
+        window.makeFirstResponder(nil)
+    }
+    private func closes(_ event: NSEvent) -> Bool {
+        guard let card, let window = card.window, event.window === window else { return false }
+        if event.type == .keyDown { return event.keyCode == 53 }
+        let holds = { (view: NSView) in view.bounds.contains(view.convert(event.locationInWindow, from: nil)) }
+        // Les trois boutons de la fenêtre gardent leur rôle.
+        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap(window.standardWindowButton)
+        return !holds(card) && !buttons.contains(where: holds)
+    }
+}
+
+/// La place de la carte dans la fenêtre.
+private struct ModalFrame: NSViewRepresentable {
+    var guardian: ModalGuard
+    final class Probe: NSView {
+        var guardian: ModalGuard?
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); guardian?.take(self) }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    func makeNSView(context: Context) -> Probe { let probe = Probe(); probe.guardian = guardian; return probe }
+    func updateNSView(_ probe: Probe, context: Context) {}
+}
+
+/// La croix en haut à droite d'une carte.
+struct CloseButton: View {
+    var close: () -> Void
+    var body: some View {
+        Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted).frame(width: 28, height: 28).background(Theme.secondary, in: .circle).contentShape(.circle) }
+            .buttonStyle(.plain).help("Fermer (Échap)").accessibilityLabel("Fermer")
+    }
+}

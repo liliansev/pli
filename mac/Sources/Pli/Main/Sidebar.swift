@@ -68,7 +68,7 @@ struct Sidebar: View {
             Spacer(minLength: 4)
             if count > 0 { Text("\(count)\(more ? "+" : "")").font(.pli(11.5, loud ? 700 : 500)).monospacedDigit().foregroundStyle(loud ? Theme.signal : side.text.opacity(0.8)) }
         }
-        .foregroundStyle(active ? .white : side.text).frame(height: Look.shared.density.side).tag(id)
+        .foregroundStyle(active ? .white : side.text).frame(height: Look.shared.density.side).background(NoSystemSelection()).tag(id)
         .listRowBackground(RoundedRectangle(cornerRadius: 8).fill(active ? side.accent : .clear).padding(.horizontal, 10))
         .accessibilityElement(children: .ignore).accessibilityLabel(title)
         .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : plural(count, "non lu", "non lus")) : "")

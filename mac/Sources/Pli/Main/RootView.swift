@@ -32,8 +32,21 @@ struct RootView: View {
             Button(question.action, role: question.destructive ? .destructive : nil, action: question.run)
             Button("Annuler", role: .cancel) {}
         } message: { Text($0.text) }
-        .sheet(item: $app.labelling) { LabelPicker(threads: $0.threads) }
-        .sheet(isPresented: $app.showsShortcuts) { ShortcutsView() }
+        .overlay { cards }
+    }
+}
+
+extension RootView {
+    /// Tout ce qui s'ouvre par-dessus la fenêtre, une carte à la fois.
+    private var cards: some View {
+        ZStack {
+            if let box = app.box {
+                if let message = app.reading { Modal(title: "E-mail") { app.reading = nil } content: { FullEmail(box: box, message: message) { app.reading = nil } }.id(message.id) }
+                if let request = app.labelling { Modal(title: "Libellés") { app.labelling = nil } content: { LabelPicker(threads: request.threads) { app.labelling = nil } }.id(request.id) }
+                if let request = app.ruling { Modal(title: "Nouvelle règle") { app.ruling = nil } content: { RuleCard(box: box, request: request) { app.ruling = nil } }.id(request.id) }
+                if app.showsShortcuts { Modal(title: "Raccourcis clavier") { app.showsShortcuts = false } content: { ShortcutsView { app.showsShortcuts = false } } }
+            }
+        }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.ruling?.id.uuidString, app.showsShortcuts ? "?" : nil])
     }
 }
 

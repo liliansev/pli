@@ -276,9 +276,9 @@ struct GmailAPI: Sendable {
     func saveSignature(_ email: String, _ html: String) async throws {
         try await paced(5) { _ = try await transport.send(GmailRequest(.patch, "settings", "sendAs", email).with(["signature": html])) }
     }
-    func createFilter(_ criteria: FilterCriteria, _ action: FilterAction) async throws {
+    func createFilter(_ criteria: FilterCriteria, _ action: FilterAction) async throws -> FilterRule {
         struct Rule: Encodable { var criteria: FilterCriteria; var action: FilterAction }
-        try await paced(5) { _ = try await transport.send(GmailRequest(.post, "settings", "filters").with(Rule(criteria: criteria, action: action))) }
+        return try await paced(5) { try await fetch(FilterRule.self, GmailRequest(.post, "settings", "filters").with(Rule(criteria: criteria, action: action))) }
     }
     func deleteFilter(_ id: String) async throws { try await paced(5) { _ = try await transport.send(GmailRequest(.delete, "settings", "filters", id)) } }
 }

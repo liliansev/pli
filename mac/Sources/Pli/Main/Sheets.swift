@@ -4,8 +4,8 @@ import SwiftUI
 /// Cocher, décocher ou créer un libellé : chaque geste s'applique tout de suite.
 struct LabelPicker: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
     var threads: [ThreadSummary]
+    var close: () -> Void
     @State private var search = ""
     @State private var changed: [String: Bool] = [:]
     @State private var busy = false
@@ -52,7 +52,7 @@ struct LabelPicker: View {
                     }
                 }.frame(height: 230)
                 if let error { Text(error).font(.pli(12)).foregroundStyle(Theme.destructive) }
-                HStack { Spacer(); Button("Terminé") { dismiss() }.keyboardShortcut(.cancelAction) }
+                HStack { Spacer(); Button("Terminé", action: close) }
             }
             .padding(18).frame(width: 340).onAppear { typing = true }
         }
@@ -77,7 +77,7 @@ struct LabelPicker: View {
 }
 
 struct ShortcutsView: View {
-    @Environment(\.dismiss) private var dismiss
+    var close: () -> Void
     private let groups: [(String, [(String, String)])] = [
         ("Dans la liste", [("↑ ↓", "Discussion précédente, suivante"), ("E", "Archiver"), ("L", "Libellés"), ("U", "Marquer comme non lue"), ("⌫", "Mettre à la corbeille"), ("R ou ↩", "Répondre"), ("/", "Rechercher")]),
         ("Partout", [("⌘N", "Nouveau message"), ("⌘F", "Rechercher"), ("⌘Z", "Revenir sur la dernière action"), ("⌘1 à ⌘8", "Changer de dossier"), ("⌘I", "Infos de la discussion"), ("⌘R", "Répondre"), ("⇧⌘N", "Relever le courrier")]),
@@ -94,7 +94,7 @@ struct ShortcutsView: View {
                     }
                 }
             }
-            HStack { Spacer(); Button("Fermer") { dismiss() }.keyboardShortcut(.defaultAction) }
+            HStack { Spacer(); Button("Fermer", action: close).keyboardShortcut(.defaultAction) }
         }.padding(20).frame(width: 370)
     }
 }

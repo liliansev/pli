@@ -244,6 +244,26 @@ extension Mailbox {
     public func settings() async throws -> MailSettings { try await api.settings() }
     public func save(_ vacation: Vacation) async throws { try await api.saveVacation(vacation) }
     public func saveSignature(_ email: String, _ html: String) async throws { try await api.saveSignature(email, html); signature = nil }
-    public func createFilter(_ criteria: FilterCriteria, _ action: FilterAction) async throws { try await api.createFilter(criteria, action) }
+    public func createFilter(_ criteria: FilterCriteria, _ action: FilterAction) async throws { _ = try await api.createFilter(criteria, action) }
+    /// Crée une règle depuis un e-mail et l'applique aussitôt aux sujets donnés. « Annuler » défait les deux.
+    public func addRule(_ criteria: FilterCriteria, _ action: FilterAction, title: String, also threads: [ThreadSummary]) async throws {
+        let rule = try await api.createFilter(criteria, action)
+        let (add, remove) = ((action.addLabelIds ?? []).filter { $0 != "TRASH" }, action.removeLabelIds ?? [])
+        let trashes = action.addLabelIds?.contains("TRASH") == true
+        let messages = threads.flatMap(\.messages).filter { !mine.contains($0.from.email) }
+        let added = add.map { label in (label, messages.filter { !$0.has(label) }.map(\.id)) }.filter { !$0.1.isEmpty }
+        let removed = (remove + (trashes ? ["INBOX"] : [])).map { label in (label, messages.filter { $0.has(label) }.map(\.id)) }.filter { !$0.1.isEmpty }
+        if trashes, !threads.isEmpty { move(threads, .trash) } else {
+            for (label, ids) in added { change(messages: ids, add: [label]) }
+            for (label, ids) in removed { change(messages: ids, remove: [label]) }
+        }
+        show(title) { [weak self] in
+            guard let self else { return }
+            if trashes, !threads.isEmpty { move(threads, .untrash) }
+            for (label, ids) in added { change(messages: ids, remove: [label]) }
+            for (label, ids) in removed { change(messages: ids, add: [label]) }
+            Task { do { try await self.api.deleteFilter(rule.id) } catch { self.showError(error) } }
+        }
+    }
     public func deleteFilter(_ rule: FilterRule) async throws { try await api.deleteFilter(rule.id) }
 }

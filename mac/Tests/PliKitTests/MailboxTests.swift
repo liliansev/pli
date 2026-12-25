@@ -60,6 +60,42 @@ private let lea = "p:lea.marchand@courriel.example"
         #expect(box.shelf == .news && box.openKey == moved.key)
     }
 
+    @Test func ruleFromAnEmail() async throws {
+        let transport = Flaky()
+        let box = try await open(transport)
+        func rules() async throws -> Int { try await box.api.settings().filters.count }
+        let before = try await rules()
+        let first = try #require(box.shown.first { $0.key == lea })
+        let kept = first.threads.flatMap(\.messages).map { ($0.id, Set($0.labelIds)) }
+        func labels() -> [String: Set<String>] { Dictionary(uniqueKeysWithValues: box.summaries.values.flatMap(\.messages).map { ($0.id, Set($0.labelIds)) }) }
+
+        // Archivée et lue tout de suite, puis tout revient, règle comprise.
+        try await box.addRule(FilterCriteria(from: "lea.marchand@courriel.example"), FilterAction(addLabelIds: ["STARRED"], removeLabelIds: ["INBOX", "UNREAD"]), title: "Règle créée", also: first.threads)
+        await box.settle()
+        #expect(!box.shown.contains { $0.key == lea } && box.notice?.action == "Annuler")
+        #expect(try await rules() == before + 1)
+        box.undoLast()
+        await box.settle()
+        try await wait("retour") { box.shown.contains { $0.key == lea } }
+        for (id, old) in kept { #expect(labels()[id] == old, "\(id)") }
+        for _ in 0..<100 { if try await rules() == before { break }; try await Task.sleep(for: .milliseconds(10)) }
+        #expect(try await rules() == before)
+
+        // La corbeille aussi, et sans rien toucher aux anciens si on ne le demande pas.
+        try await box.addRule(FilterCriteria(from: "lea.marchand@courriel.example"), FilterAction(addLabelIds: ["TRASH"]), title: "Règle créée", also: [])
+        #expect(box.shown.contains { $0.key == lea })
+        try await box.addRule(FilterCriteria(from: "lea.marchand@courriel.example"), FilterAction(addLabelIds: ["TRASH"]), title: "Règle créée", also: first.threads)
+        #expect(!box.shown.contains { $0.key == lea })
+        box.undoLast()
+        await box.settle()
+        for (id, old) in kept { #expect(labels()[id] == old, "corbeille \(id)") }
+
+        // Google refuse : rien ne bouge.
+        transport.fails = .post
+        await #expect(throws: GmailError.offline) { try await box.addRule(FilterCriteria(from: "x@y.fr"), FilterAction(removeLabelIds: ["INBOX"]), title: "Non", also: first.threads) }
+        #expect(box.shown.contains { $0.key == lea })
+    }
+
     @Test func opensAndReads() async throws {
         let box = try await open()
         #expect(box.shown.count == 13 && box.shown.first?.title == "Léa Marchand" && box.shown.first?.unread == 2)

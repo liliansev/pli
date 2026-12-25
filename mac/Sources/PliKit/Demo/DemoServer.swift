@@ -409,6 +409,7 @@ actor DemoServer: GmailTransport {
                 let rule = try read(Rule.self, request)
                 filters.append(FilterRule(id: "filtre_\(nextId)", criteria: rule.criteria, action: rule.action))
                 nextId += 1
+                return try json(filters.last)
             }
             return try json(["filter": filters])
         default: throw Self.missing

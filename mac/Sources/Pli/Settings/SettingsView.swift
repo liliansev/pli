@@ -10,7 +10,7 @@ struct SettingsView: View {
             LookSettings().tabItem { Label("Apparence", systemImage: "paintpalette") }.tag(SettingsTab.look)
             Group { online { SignatureSettings(box: $0, settings: $1) } }.tabItem { Label("Signature", systemImage: "signature") }.tag(SettingsTab.signature)
             Group { online { VacationSettings(box: $0, settings: $1) } }.tabItem { Label("Absence", systemImage: "airplane") }.tag(SettingsTab.vacation)
-            Group { online { FilterSettings(box: $0, settings: $1) } }.tabItem { Label("Filtres", systemImage: "line.3.horizontal.decrease.circle") }.tag(SettingsTab.filters)
+            Group { online { FilterSettings(box: $0, settings: $1) } }.tabItem { Label("Règles", systemImage: "wand.and.stars") }.tag(SettingsTab.filters)
             Group { if let box = app.box { LabelSettings(box: box) } else { signedOut } }.tabItem { Label("Libellés", systemImage: "tag") }.tag(SettingsTab.labels)
             Group { AccountSettings() }.tabItem { Label("Compte", systemImage: "person.crop.circle") }.tag(SettingsTab.account)
         }.frame(width: 580, height: 520)
@@ -205,31 +205,31 @@ private struct FilterSettings: View {
     var body: some View {
         Form {
             if creating { form } else {
-                Section { Button("Nouveau filtre", systemImage: "plus") { creating = true } } footer: { note }
+                Section { Button("Nouvelle règle", systemImage: "plus") { creating = true } } footer: { note }
             }
             if let error { Text(error).foregroundStyle(Theme.destructive) }
             if !rules.isEmpty {
-                Section("Tes filtres") {
+                Section("Tes règles") {
                     ForEach(rules) { rule in
                         let text = describe(rule)
                         HStack {
                             VStack(alignment: .leading, spacing: 2) { Text(text.when.prefix(1).uppercased() + text.when.dropFirst()); Label(text.then, systemImage: "arrow.right").font(.callout).foregroundStyle(.secondary) }
                             Spacer()
-                            Button("Supprimer", systemImage: "trash") { deleting = rule }.rowIcon().accessibilityLabel("Supprimer le filtre \(text.when)")
+                            Button("Supprimer", systemImage: "trash") { deleting = rule }.rowIcon().accessibilityLabel("Supprimer la règle \(text.when)")
                         }
                     }
                 }
-            } else if !creating { Text("Aucun filtre pour l'instant.").foregroundStyle(.secondary) }
+            } else if !creating { Text("Aucune règle pour l'instant.").foregroundStyle(.secondary) }
         }
         .formStyle(.grouped)
         .onChange(of: app.filterFrom, initial: true) { _, sender in if let sender { (from, creating, app.filterFrom) = (sender, true, nil) } }
-        .confirmationDialog("Supprimer ce filtre ?", isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, presenting: deleting) { rule in
-            Button("Supprimer le filtre", role: .destructive) { Task { do { try await box.deleteFilter(rule); rules.removeAll { $0.id == rule.id } } catch { self.error = explain(error) } } }
+        .confirmationDialog("Supprimer cette règle ?", isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, presenting: deleting) { rule in
+            Button("Supprimer la règle", role: .destructive) { Task { do { try await box.deleteFilter(rule); rules.removeAll { $0.id == rule.id } } catch { self.error = explain(error) } } }
         } message: { Text("Les prochains messages (\(describe($0).when)) ne seront plus rangés tout seuls. Ceux déjà rangés ne bougent pas.") }
     }
 
     private var note: some View {
-        Text("Un filtre range les nouveaux messages dès leur arrivée, même quand Pli est fermé.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        Text("Une règle range les nouveaux messages dès leur arrivée, même quand Pli est fermé. Ce sont les filtres de ton compte Gmail.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var form: some View {
@@ -248,7 +248,7 @@ private struct FilterSettings: View {
 
     private var actions: some View {
         HStack {
-            SaveRow(title: "Créer le filtre", disabled: !isReady, done: "") {
+            SaveRow(title: "Créer la règle", disabled: !isReady, done: "") {
                 let (add, remove) = (steps.compactMap(\.add) + (label.isEmpty ? [] : [label]), steps.compactMap(\.remove))
                 try await box.createFilter(FilterCriteria(from: clean(from), subject: clean(subject), query: clean(words), hasAttachment: hasFile ? true : nil), FilterAction(addLabelIds: add.isEmpty ? nil : add, removeLabelIds: remove.isEmpty ? nil : remove))
                 rules = try await box.settings().filters

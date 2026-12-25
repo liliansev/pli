@@ -40,7 +40,7 @@ let mine: Set = ["moi@x.fr"]
             Shelf.of(Conversations.group([ThreadSummary(id: "1", messages: messages)], mine: mine, grouping: .person, view: "INBOX")[0], mine: mine, choices: choices)
         }
         for email in ["lea@x.fr", "noemie@x.fr", "norbert.reply@x.fr", "contact@x.fr", "alertine@x.fr"] { #expect(side(meta("a", from: email)) == .people, "\(email)") }
-        for email in ["noreply@x.fr", "no-reply@x.fr", "ne-pas-repondre@x.fr", "donotreply@x.fr", "compte.noreply@x.fr", "notifications@x.fr", "alerts+12@x.fr", "mailer-daemon@x.fr"] {
+        for email in ["noreply@x.fr", "no-reply@x.fr", "ne-pas-repondre@x.fr", "donotreply@x.fr", "compte.noreply@x.fr", "notifications@x.fr", "alerts+12@x.fr", "mailer-daemon@x.fr", "account@x.fr", "security-alerts@x.fr"] {
             #expect(side(meta("a", from: email)) == .news, "\(email)")
         }
         #expect(side(meta("a", from: "news@x.fr", bulk: true)) == .news)
@@ -49,6 +49,7 @@ let mine: Set = ["moi@x.fr"]
         #expect(side(meta("a", from: "lea@gmail.com", labels: ["INBOX", "CATEGORY_UPDATES"])) == .people)
         #expect(side(meta("a", from: "aide@x.fr", labels: ["INBOX", "CATEGORY_UPDATES"]), meta("b", from: "moi@x.fr", to: ["aide@x.fr"], at: 2)) == .people)
         #expect(side(meta("a", from: "noreply@x.fr"), choices: ["noreply@x.fr": "people"]) == .people)
+        #expect(Shelf.company("Contact@Boutique.fr") == "boutique.fr" && Shelf.company("lea@gmail.com") == nil && Shelf.company("lea") == nil)
     }
 
     @Test func dossiers() {

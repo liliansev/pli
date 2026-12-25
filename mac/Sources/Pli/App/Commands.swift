@@ -14,7 +14,7 @@ struct PliCommands: Commands {
 
     private var box: Mailbox? { app.box }
     /// Une fenêtre d'écriture ou de lecture devant : les actions de tri ne la concernent pas.
-    private var list: [Conversation] { app.isFront ? box?.selected ?? [] : [] }
+    private var list: [Conversation] { app.isFront && !app.isCovered ? box?.selected ?? [] : [] }
     private var canSort: Bool { !list.isEmpty && box?.isElsewhere == false }
 
     /// ⌘Z revient d'abord sur ce qu'on tape, puis sur la dernière action.
@@ -68,10 +68,10 @@ struct PliCommands: Commands {
             Button("Mettre à la corbeille") { box?.dismiss(list, .trash) }.keyboardShortcut(.delete).disabled(!canSort)
             Button("Supprimer définitivement…") { app.askDestroy(list) }.disabled(list.isEmpty || box?.isElsewhere != true)
             Divider()
-            Button("Discussion précédente") { box?.step(-1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(box == nil)
-            Button("Discussion suivante") { box?.step(1) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(box == nil)
+            Button("Discussion précédente") { box?.step(-1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(box == nil || app.isCovered)
+            Button("Discussion suivante") { box?.step(1) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(box == nil || app.isCovered)
             Divider()
-            Button(app.showsInfo ? "Masquer les infos" : "Afficher les infos") { app.showsInfo.toggle() }.keyboardShortcut("i").disabled(box?.openKey == nil)
+            Button(app.showsInfo ? "Masquer les infos" : "Afficher les infos") { app.showsInfo.toggle() }.keyboardShortcut("i").disabled(box?.openKey == nil || app.isCovered)
         } }
         CommandGroup(replacing: .help) { Live {
             Button("Raccourcis clavier") { app.showMain(); app.showsShortcuts = true }.keyboardShortcut("/").disabled(box == nil)

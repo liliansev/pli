@@ -8,7 +8,7 @@ public enum Shelf: String, CaseIterable, Sendable {
 }
 
 /// Le début d'une adresse à laquelle personne ne répond.
-private let machine = Pattern(#"^(.*[._+-])?(no|not|do-?not|donot|ne-?pas)[._-]?(reply|repl|repondre|respond)|^(.*[._+-])?(notif(y|ication)?s?|alerts?|alertes?|mailer(-daemon)?|newsletters?|automated|automatique|updates?|digest|receipts?|bounces?|postmaster)([._+-].*)?$"#, .caseInsensitive)
+private let machine = Pattern(#"^(.*[._+-])?(no|not|do-?not|donot|ne-?pas)[._-]?(reply|repl|repondre|respond)|^(.*[._+-])?(notif(y|ication)?s?|alerts?|alertes?|mailer(-daemon)?|newsletters?|automated|automatique|updates?|digest|receipts?|bounces?|postmaster|accounts?|security|securite|verify|verification|billing|facturation|invoices?)([._+-].*)?$"#, .caseInsensitive)
 
 /// Les onglets où Gmail range ce qui n'est pas personnel.
 private let sorted: Set<String> = ["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_UPDATES", "CATEGORY_FORUMS"]
@@ -33,6 +33,11 @@ extension Shelf {
         let parts = message.from.email.split(separator: "@").map(String.init)
         if personal.contains(parts.last?.lowercased() ?? "") { return false }
         return message.labelIds.contains(where: sorted.contains) || machine.test(parts.first ?? "")
+    }
+    /// Le domaine d'une adresse d'entreprise. Rien pour une messagerie grand public : tout le monde y a son adresse.
+    public static func company(_ email: String) -> String? {
+        guard let domain = email.split(separator: "@").last?.lowercased(), email.contains("@"), !personal.contains(domain) else { return nil }
+        return domain
     }
     /// Un choix vaut pour l'expéditeur, ou pour le groupe entier.
     static func name(_ conversation: Conversation) -> String {

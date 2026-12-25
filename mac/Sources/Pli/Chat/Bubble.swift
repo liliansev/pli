@@ -217,6 +217,7 @@ struct Bubble: View {
         if Reader.body(message) == .rich, scheme == .dark, Look.shared.darkensMail {
             second.append(Entry(app.plainMails.contains(id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d'origine", "circle.lefthalf.filled") { app.toggleColors(id) })
         }
+        if !fromMe, !trashed { second.append(Entry("Créer une règle…", "wand.and.stars") { app.rule(for: message.from) }) }
         second.append(Entry("Voir l'e-mail complet", "envelope.open") { app.view(message) })
         return [first, second, [
             trashed ? Entry("Restaurer ce message", "arrow.uturn.backward") { box.trashMessage(id, restore: true) }

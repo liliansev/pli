@@ -26,8 +26,14 @@ enum SettingsTab: Hashable { case general, look, signature, vacation, filters, l
     let session: Session
     var question: Question?
     var labelling: LabelRequest?
+    var ruling: RuleRequest?
+    /// L'e-mail ouvert en grand par-dessus la discussion.
+    var reading: Message?
     var showsInfo = false
     var showsShortcuts = false
+    /// Une carte est posée sur la fenêtre : rien derrière elle ne doit réagir.
+    var isCovered: Bool { reading != nil || labelling != nil || ruling != nil || showsShortcuts }
+    func uncover() { (reading, labelling, ruling, showsShortcuts) = (nil, nil, nil, false) }
     var settingsTab = SettingsTab.general
     var filterFrom: String?
     /// E-mails dont on a demandé les couleurs d'origine.
@@ -59,6 +65,7 @@ enum SettingsTab: Hashable { case general, look, signature, vacation, filters, l
 
     func split(_ on: Bool) { box?.split(on) }
     func showMain() {
+        uncover()
         openWindow?(id: "main")
         NSApp.activate()
     }
@@ -73,7 +80,12 @@ enum SettingsTab: Hashable { case general, look, signature, vacation, filters, l
         openedComposers.insert(composer)
         openWindow?(id: "compose", value: composer)
     }
-    func view(_ message: Message) { openWindow?(id: "email", value: message.id) }
+    func view(_ message: Message) { reading = message }
+    /// Une règle à partir d'un e-mail reçu.
+    func rule(for sender: Address) {
+        guard let box else { return }
+        ruling = RuleRequest(sender: sender, threads: (box.current?.threads ?? []).filter { $0.messages.contains { $0.from.email == sender.email } })
+    }
     func settings(_ tab: SettingsTab, filterFrom: String? = nil) {
         (settingsTab, self.filterFrom) = (tab, filterFrom)
         openSettings?()
@@ -81,8 +93,8 @@ enum SettingsTab: Hashable { case general, look, signature, vacation, filters, l
     func closeAll() {
         openedComposers.forEach { dismissWindow?(id: "compose", value: $0) }
         openedComposers = []
-        dismissWindow?(id: "email")
-        (question, labelling, showsInfo) = (nil, nil, false)
+        (question, showsInfo) = (nil, false)
+        uncover()
     }
 
     /* --- Adresses « mailto: » cliquées ailleurs --- */
@@ -142,7 +154,8 @@ enum SettingsTab: Hashable { case general, look, signature, vacation, filters, l
                 unread ? Entry("Marquer comme lu", "envelope.open") { box.markRead(threads) } : Entry("Marquer comme non lu", "envelope.badge") { list.forEach(box.markUnread) },
                 Entry("Libellés…", "tag") { [weak self] in self?.labelling = LabelRequest(threads: list.flatMap(box.scope)) },
             ],
-            list.count == 1 && box.preferences.splitsInbox && !first.people.isEmpty ? [box.shelf(of: first).other].map { side in Entry("Ranger dans \(side.title)", side == .news ? "bell" : "bubble.left.and.bubble.right") { box.sort(first, side) } } : [],
+            list.count == 1 && box.preferences.splitsInbox && !first.people.isEmpty ? [box.shelf(of: first).other].map { side in Entry("Ranger dans \(side.title)", side == .news ? "bell" : "bubble.left.and.bubble.right") { box.sort(first, side) } }
+                + (first.kind == .group ? [] : first.people.prefix(1).map { sender in Entry("Créer une règle…", "wand.and.stars") { [weak self] in self?.ruling = RuleRequest(sender: sender, threads: threads) } }) : [],
             list.count == 1 && !first.people.isEmpty ? [Entry("Nouveau message à \(first.kind == .group ? "ce groupe" : first.title)", "square.and.pencil") { [weak self] in self?.compose(to: first.people) }] : [],
             [
                 Entry("Signaler comme spam", "exclamationmark.shield") { box.dismiss(list, .spam) },

@@ -1,37 +1,15 @@
 import PliKit
 import SwiftUI
 
-/// Un message en grand : qui, quand, et tout ce que la bulle abrège.
-struct EmailWindow: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
-    var id: String?
-    @State private var message: Message?
-
-    var body: some View {
-        Group {
-            if let message, let box = app.box { FullEmail(box: box, message: message) } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity) }
-        }
-        .frame(minWidth: 420, minHeight: 320).background { Theme.background.ignoresSafeArea() }.font(.pli(13)).foregroundStyle(Theme.foreground)
-        .task {
-            guard let id, let box = app.box else { return dismiss() }
-            await box.loadFound(id)
-            message = box.bodies[id]
-            if message == nil { dismiss() }
-        }
-    }
-}
-
-private extension View {
-    /// L'objet est déjà écrit en grand dessous : la fenêtre garde son nom pour le menu Fenêtre, sans le répéter à l'écran.
-    @ViewBuilder func hidesWindowTitle() -> some View { if #available(macOS 15, *) { toolbar(removing: .title) } else { self } }
-}
-
-private struct FullEmail: View {
+/// Un e-mail en grand par-dessus la discussion : qui, quand, et tout ce que la bulle abrège.
+struct FullEmail: View {
     @Environment(AppModel.self) private var app
     private var textSize: Double { Look.shared.textSize }
     var box: Mailbox
     var message: Message
+    var close: () -> Void
+    @State private var tall: CGFloat = 320
+    @Environment(\.colorScheme) private var scheme
     @State private var unfolded = false
     @State private var original = false
 
@@ -42,27 +20,37 @@ private struct FullEmail: View {
         // Une image glissée dans un simple message n'a plus sa place dans le texte : elle rejoint les pièces jointes.
         let pictures = message.attachments.filter { $0.isPicture && (!$0.inline || (letter != nil && $0.size > 12_000)) }
         let files = message.attachments.filter { !$0.inline && !$0.isPicture }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                head.padding(.horizontal, 26).padding(.top, 18).padding(.bottom, 14)
-                Theme.border.frame(height: 1)
-                if let letter, !original { reading(letter) } else { page }
-                if letter != nil { Button(original ? "Revenir à la version lisible" : "Voir la mise en page d'origine") { original.toggle() }.buttonStyle(.plain).font(.pli(12.5, 500)).foregroundStyle(Theme.muted).padding(.horizontal, 26).padding(.vertical, 14) }
-                if !pictures.isEmpty || !files.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if !pictures.isEmpty { Pictures(box: box, files: pictures, width: 320) }
-                        ForEach(files, id: \.stableKey) { FileRow(box: box, file: $0).frame(maxWidth: 380) }
-                    }.padding(.horizontal, 26).padding(.vertical, 16)
-                }
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 12) { head; Spacer(minLength: 0); tools }.padding(.leading, 26).padding(.trailing, 16).padding(.top, 18).padding(.bottom, 14)
+            Theme.border.frame(height: 1)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let letter, !original { reading(letter) } else { page }
+                    if letter != nil { Button(original ? "Revenir à la version lisible" : "Voir la mise en page d'origine") { original.toggle() }.buttonStyle(.plain).font(.pli(12.5, 500)).foregroundStyle(Theme.muted).padding(.horizontal, 26).padding(.vertical, 14) }
+                    if !pictures.isEmpty || !files.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if !pictures.isEmpty { Pictures(box: box, files: pictures, width: 320) }
+                            ForEach(files, id: \.stableKey) { FileRow(box: box, file: $0).frame(maxWidth: 380) }
+                        }.padding(.horizontal, 26).padding(.vertical, 16)
+                    }
+                }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+            }.frame(maxHeight: tall)
+        }.frame(maxWidth: 760)
+    }
+
+    private var tools: some View {
+        HStack(spacing: 4) {
+            if Reader.letter(message) == nil, !message.html.isEmpty, scheme == .dark, Look.shared.darkensMail {
+                tool(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d'origine", "circle.lefthalf.filled") { app.toggleColors(message.id) }
             }
+            if !box.mine.contains(message.from.email), !box.isElsewhere { tool("Créer une règle", "wand.and.stars") { close(); app.rule(for: message.from) } }
+            tool("Transférer", "arrowshape.turn.up.right") { close(); app.compose(forward: message) }
+            if !box.isElsewhere { tool("Répondre dans la discussion", "arrowshape.turn.up.left") { close(); reply() } }
+            CloseButton(close: close).padding(.leading, 6)
         }
-        .navigationTitle(message.subject.isEmpty ? "Sans objet" : message.subject).hidesWindowTitle()
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button("Transférer", systemImage: "arrowshape.turn.up.right") { app.compose(forward: message) }.help("Transférer")
-                if !box.isElsewhere { Button("Répondre", systemImage: "arrowshape.turn.up.left") { reply() }.help("Répondre dans la discussion") }
-            }
-        }
+    }
+    private func tool(_ title: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 30, height: 28).contentShape(.rect) }.buttonStyle(.plain).help(title).accessibilityLabel(title)
     }
 
     private func reply() {

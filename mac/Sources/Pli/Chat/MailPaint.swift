@@ -90,8 +90,9 @@ struct MailPaint: Equatable {
         for (const img of [...document.images]) {
             const source = img.getAttribute('src') || '';
             if (all ? /^(data|cid):/i.test(source) : !img.complete || img.naturalWidth || /svg/i.test(source)) continue;
-            const name = (img.alt || '').trim(), width = parseInt(img.getAttribute('width') || '99');
-            if (!name || name.length > 90 || width < 4) { img.style.setProperty('display', 'none', 'important'); continue; }
+            const name = (img.alt || '').trim(), width = parseInt(img.getAttribute('width') || '') || img.getBoundingClientRect().width || 99;
+            // Les pictogrammes du pied de page n'apprennent rien une fois réduits à leur nom.
+            if (!name || name.length > 90 || width < 48) { img.style.setProperty('display', 'none', 'important'); continue; }
             const label = document.createElement('span');
             label.textContent = name;
             label.style.cssText = 'font:600 13px/1.4 -apple-system,sans-serif;opacity:.75';

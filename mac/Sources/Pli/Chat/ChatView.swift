@@ -100,12 +100,14 @@ struct ChatView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
+            // Barre du haut : elle passe au-dessus du voile d'une carte ouverte, on l'éteint donc avec le reste.
+            let covered = app.isCovered
             if let conversation = box.current {
-                if conversation.inInbox, !box.isElsewhere { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver (E)") }
-                if !box.isElsewhere { Button("Libellés", systemImage: "tag") { app.labelling = LabelRequest(threads: box.scope(conversation)) }.help("Libellés (L)") }
-                Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).help("Autres actions")
+                if conversation.inInbox, !box.isElsewhere { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver (E)").disabled(covered) }
+                if !box.isElsewhere { Button("Libellés", systemImage: "tag") { app.labelling = LabelRequest(threads: box.scope(conversation)) }.help("Libellés (L)").disabled(covered) }
+                Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).help("Autres actions").disabled(covered)
             }
-            Button("Infos", systemImage: "info.circle") { app.showsInfo.toggle() }.help("Infos, sujets et fichiers (⌘I)")
+            Button("Infos", systemImage: "info.circle") { app.showsInfo.toggle() }.help("Infos, sujets et fichiers (⌘I)").disabled(covered)
         }
     }
 
@@ -115,7 +117,7 @@ struct ChatView: View {
         ScrollView {
             content.frame(maxWidth: 980).padding(.horizontal, 18).padding(.vertical, 12)
                 .frame(maxWidth: .infinity, minHeight: viewport, alignment: .bottom)
-                .background(ScrollMark(scroll: scroll)).environment(scroll)
+                .background(ScrollMark(scroll: scroll))
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             (viewport, room) = (size.height, min(size.width, 1016) - 36 - 28)
@@ -206,7 +208,7 @@ struct ChatView: View {
         HStack(spacing: 8) {
             if let conversation = box.current, conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver") }
             if let leave = unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { askLeave(leave) }.help("Se désabonner…") }
-            if let sender = box.identity?.people.first { Button("Filtrer…", systemImage: "line.3.horizontal.decrease") { app.settings(.filters, filterFrom: sender.email) }.help("Créer un filtre pour cet expéditeur") }
+            if let sender = box.identity?.people.first { Button("Règle…", systemImage: "wand.and.stars") { app.rule(for: sender) }.help("Ranger tout seul les e-mails de cet expéditeur") }
             Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }.help("Répondre")
         }.controlSize(.large).padding(.vertical, 12)
     }

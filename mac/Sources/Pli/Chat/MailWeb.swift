@@ -122,7 +122,6 @@ private struct WebPage: NSViewRepresentable {
 
 struct MailWeb: View {
     @Environment(AppModel.self) private var app
-    @Environment(ChatScroll.self) private var scroll: ChatScroll?
     @Environment(\.colorScheme) private var scheme
     var box: Mailbox
     var message: Message
@@ -132,10 +131,9 @@ struct MailWeb: View {
     @State private var size = MailSize()
     @State private var pictures: [String: String]?
     @State private var showsImages = false
-    @State private var expanded = false
-    /// On ne replie que les e-mails vraiment longs : une confirmation ou un reçu se lit d'un coup.
-    private static let folded: CGFloat = 480
-    private static let long: CGFloat = 720
+    /// Dans la discussion, un e-mail n'est qu'un aperçu : de quoi savoir de quoi il parle. Le reste se lit en grand.
+    private static let folded: CGFloat = 250
+    private static let long: CGFloat = 330
 
     private var sender: String { message.from.email }
     private var images: Bool { !box.preferences.blockImages || showsImages || box.preferences.imageSenders.contains(sender) }
@@ -169,10 +167,9 @@ struct MailWeb: View {
         let top = full ? 0 : size.top
         let height = full ? size.height : size.shown
         let long = !full && height > Self.long
-        let cut = long && !expanded
         let paint = paint
         let paper = paint == nil ? Color.white : full ? Theme.background : Theme.bubble
-        let shown = cut ? Self.folded : max(height, full ? 120 : 40)
+        let shown = long ? Self.folded : max(height, full ? 120 : 40)
         VStack(spacing: 0) {
             if !images, hasRemote { blocked }
             ZStack(alignment: .top) {
@@ -181,34 +178,27 @@ struct MailWeb: View {
                 if size.height == 0 { ProgressView().controlSize(.small).environment(\.colorScheme, paint == nil ? .light : .dark).frame(height: 120) }
             }
             .frame(height: size.height == 0 ? 120 : shown, alignment: .top).clipped()
-            // La suite se devine sous un voile. Cliquer dessus déplie aussi.
-            .overlay(alignment: .bottom) { if cut { LinearGradient(colors: [paper.opacity(0), paper.opacity(0.85), paper], startPoint: .top, endPoint: .bottom).frame(height: 110).contentShape(.rect).onTapGesture(perform: toggle).accessibilityHidden(true) } }
-            .overlay(alignment: .topTrailing) { if !full, size.height > 0 { tools(long: long, room: shown) } }
+            // La suite se devine sous un voile. Cliquer dessus ouvre aussi l'e-mail.
+            .overlay(alignment: .bottom) { if long { LinearGradient(colors: [paper.opacity(0), paper.opacity(0.85), paper], startPoint: .top, endPoint: .bottom).frame(height: 90).contentShape(.rect).onTapGesture { app.view(message) }.accessibilityHidden(true) } }
+            .overlay(alignment: .topTrailing) { if !full, size.height > 0 { tools(long: long) } }
         }
         .task { await readPictures() }
         .accessibilityElement(children: .contain).accessibilityLabel("E-mail : \(message.subject.isEmpty ? "sans objet" : message.subject)")
     }
 
-    private func toggle() { scroll?.unfold(message.id, !expanded); expanded.toggle() }
-
-    /// Les outils de l'e-mail, dans son coin en haut à droite. Ils suivent la lecture d'un long e-mail déplié.
-    private func tools(long: Bool, room: CGFloat) -> some View {
+    /// Les outils de l'e-mail, dans son coin en haut à droite.
+    private func tools(long: Bool) -> some View {
         HStack(spacing: 0) {
             if over {
+                if !box.mine.contains(sender), !box.isElsewhere { tool("Créer une règle", "wand.and.stars") { app.rule(for: message.from) } }
                 if scheme == .dark, Look.shared.darkensMail {
-                    let title = app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d'origine"
-                    tool(title, "circle.lefthalf.filled") { app.toggleColors(message.id) }
+                    tool(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d'origine", "circle.lefthalf.filled") { app.toggleColors(message.id) }
                 }
-                tool("Ouvrir dans une fenêtre", "macwindow") { app.view(message) }
             }
-            if long { tool(expanded ? "Réduire" : "Afficher en entier", expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", action: toggle) }
+            tool("Afficher en entier", "arrow.up.left.and.arrow.down.right") { app.view(message) }
         }
         .background(Theme.background.opacity(0.94), in: .capsule).overlay { Capsule().stroke(Theme.border, lineWidth: 1) }
         .shadow(color: .black.opacity(0.14), radius: 5, y: 1).opacity(over || long ? 1 : 0).padding(8)
-        .visualEffect { [expanded] content, place in
-            let hidden = place.bounds(of: .scrollView(axis: .vertical))?.minY ?? 0
-            return content.offset(y: expanded ? min(max(0, hidden), max(0, room - 60)) : 0)
-        }
     }
     private func tool(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 30, height: 28).contentShape(.rect) }

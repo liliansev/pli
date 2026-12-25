@@ -16,6 +16,7 @@ import UserNotifications
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         center?.delegate = self
+        QuietMenus.install()
         let session = app.session
         session.onOpen = { [weak self] box in self?.wire(box) }
         session.onClose = { [weak self] in self?.app.closeAll(); self?.badge(0) }
