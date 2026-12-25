@@ -167,6 +167,25 @@ private let lea = "p:lea.marchand@courriel.example"
         #expect(box.labels.first { $0.id == "INBOX" }!.unread == unread - 1)
     }
 
+    @Test func extendThenStepPastTheSelection() async throws {
+        let box = try await open()
+        defer { box.stop() }
+        box.isActive = false
+        let keys = box.shown.map(\.key)
+        box.open(keys[1])
+        box.step(1, extending: true)
+        #expect(box.selected.map(\.key) == [keys[1], keys[2]])
+        box.step(1)
+        #expect(box.openKey == keys[3])
+        box.step(-1, extending: true)
+        #expect(box.selected.map(\.key) == [keys[2], keys[3]])
+        box.step(-1)
+        #expect(box.openKey == keys[1])
+        box.step(-1)
+        box.step(-1, extending: true)
+        #expect(box.openKey == keys[0])
+    }
+
     @Test func archiveMovesOnAndUndoes() async throws {
         let box = try await open()
         let second = box.shown[1].key

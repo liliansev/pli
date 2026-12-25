@@ -39,8 +39,6 @@ struct ChatView: View {
         .onAppear {
             scroll.start(at: box.aim)
             scroll.firstNew = box.firstUnread
-            // À la souris on écrit tout de suite. Au clavier on parcourt : E, L et les flèches doivent répondre.
-            if let event = NSApp.currentEvent?.type, event == .leftMouseDown || event == .leftMouseUp, canWrite { focus += 1 }
         }
         .onChange(of: box.firstUnread) { _, id in scroll.firstNew = id; scroll.settle() }
         .onChange(of: app.focusReply) { write() }

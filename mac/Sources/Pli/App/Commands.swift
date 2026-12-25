@@ -90,7 +90,8 @@ struct PliCommands: Commands {
             Button(app.showsInfo ? "Masquer les infos" : "Afficher les infos") { app.showsInfo.toggle() }.keyboardShortcut("i").disabled(box?.openKey == nil || app.isCovered)
         } }
         CommandGroup(replacing: .help) { Live {
-            Button("Raccourcis clavier") { app.showMain(); app.showsShortcuts = true }.keyboardShortcut("/").disabled(box == nil)
+            Button("Raccourcis clavier") { app.showMain(); app.showsShortcuts = true }
+                .keyboardShortcut("/", modifiers: .command, localization: .custom).disabled(box == nil)
         } }
     }
 }

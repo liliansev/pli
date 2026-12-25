@@ -59,6 +59,7 @@ struct MailboxView: View {
     @AppStorage("showsSidebar") private var showsSidebar = true
     @State private var columns = UserDefaults.standard.object(forKey: "showsSidebar") as? Bool == false ? NavigationSplitViewVisibility.doubleColumn : .all
     @State private var room = Room.three
+    @FocusState private var reading: Bool
     @Environment(\.colorScheme) private var scheme
 
     /// Combien de colonnes la fenêtre peut montrer sans les écraser.
@@ -99,12 +100,25 @@ struct MailboxView: View {
 
     /// Une seule colonne : la liste, ou la discussion ouverte avec de quoi revenir.
     @ViewBuilder private var single: some View {
-        if box.selection.isEmpty {
+        if box.openKey == nil {
             GeometryReader { area in
-                ConversationList(box: box).overlay(alignment: .top) { filters(area.size.height) }
+                ConversationList(box: box)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if box.selection.count > 1 { SelectionBar(box: box) }
+                    }
+                    .overlay(alignment: .top) { filters(area.size.height) }
             }.toolbar { ToolbarItem(placement: .navigation) { sidebarButton } }
         } else {
-            chat.navigationTitle("").toolbar { ToolbarItem(placement: .navigation) {
+            chat.focusable().focusEffectDisabled().focused($reading)
+                .modifier(DiscussionKeys(box: box, detail: true))
+                .task {
+                    // J ou K peuvent avoir ouvert la discussion pendant le traitement d'une
+                    // touche par le tableau. Attendre qu'il ait rendu le clavier.
+                    await Task.yield()
+                    if !Task.isCancelled, !app.isCovered, !(NSApp.keyWindow?.firstResponder is NSText) { reading = true }
+                }
+                .onChange(of: app.focusList) { reading = true }
+                .navigationTitle("").toolbar { ToolbarItem(placement: .navigation) {
                 Button { box.close() } label: { Image(systemName: "chevron.left") }.help("Revenir à la liste").accessibilityLabel("Revenir à la liste").disabled(app.isCovered)
             } }
         }
@@ -187,6 +201,34 @@ private struct Drawer: View {
     }
 }
 
+/// Même dans la plus petite fenêtre, on garde les lignes sous les yeux pour ajuster la sélection.
+private struct SelectionBar: View {
+    @Environment(AppModel.self) private var app
+    let box: Mailbox
+
+    var body: some View {
+        let rows = box.selected
+        HStack(spacing: 10) {
+            IconButton(title: "Désélectionner tout (Échap)", symbol: "xmark", size: 24) { box.close() }
+            Text("\(rows.count) discussions").font(.pli(13, 600)).monospacedDigit()
+            Spacer(minLength: 4)
+            if !box.isElsewhere, rows.contains(where: { box.scope($0).contains(where: \.inInbox) }) {
+                Button { box.dismiss(rows, .archive) } label: {
+                    HStack(spacing: 7) {
+                        Label("Archiver", systemImage: "archivebox")
+                        KeyHint("E")
+                    }.padding(.horizontal, 4)
+                }.controlSize(.large).help("Archiver la sélection (E)")
+            }
+            Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries(rows)) }
+                .menuIndicator(.hidden).labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.plain)
+                .font(.system(size: 17)).help("Autres actions")
+        }
+        .padding(.horizontal, 14).frame(height: 54).background(Theme.background)
+        .overlay(alignment: .top) { Divider() }
+    }
+}
+
 /// Plusieurs discussions choisies dans la liste : ce qu'on peut en faire d'un coup.
 private struct SelectionCard: View {
     @Environment(AppModel.self) private var app
@@ -198,7 +240,7 @@ private struct SelectionCard: View {
             HStack(spacing: 8) {
                 Text("\(list.count) discussions sélectionnées").font(.pli(14, 700)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                IconButton(title: "Désélectionner tout", symbol: "xmark", size: 24) { box.close() }
+                IconButton(title: "Désélectionner tout (Échap)", symbol: "xmark", size: 24) { box.close() }
             }
             .padding(.leading, 8)
             ForEach(groups.indices, id: \.self) { i in
@@ -208,10 +250,13 @@ private struct SelectionCard: View {
                         HStack(spacing: 9) {
                             Image(systemName: entry.symbol).frame(width: 18)
                             Text(entry.title).font(.pli(13, 500))
+                            Spacer(minLength: 0)
+                            if let key = entry.shortcut { KeyHint(key) }
                         }
                         .foregroundStyle(entry.destructive ? Theme.destructive : Theme.foreground)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).frame(height: 26).contentShape(.rect)
-                    }.controlSize(.large)
+                    }.controlSize(.large).accessibilityLabel(entry.title)
+                        .help(entry.shortcut.map { "\(entry.title) (\($0))" } ?? entry.title)
                 }
             }
         }.padding(16).frame(width: 284)

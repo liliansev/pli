@@ -52,6 +52,23 @@ Gmail cherche message par message. `Sources/PliKit/Store/Hunt.swift` demande don
 
 Une action groupée ne touche que les sujets que la liste montrait. Sur une petite fenêtre, la barre latérale devient un tiroir.
 
+## Trier au clavier
+
+Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sélection. ⌘ clic ajoute ou retire une ligne et ⌘A sélectionne les discussions chargées de la liste courante. E archive la sélection en une fois. ⌘Z annule le geste. Après un tri groupé, les autres discussions restent fermées.
+
+| Touche dans la liste | Action |
+| --- | --- |
+| ↓ ou J, ↑ ou K | Passer à la discussion suivante ou précédente |
+| M | Marquer la sélection comme lue, ou non lue si tout est déjà lu |
+| U | Marquer comme non lu |
+| L | Gérer les libellés de la sélection |
+| ⌫ | Mettre à la corbeille |
+| R ou Entrée | Répondre à la discussion ouverte |
+| Échap | Quitter le champ de réponse ou désélectionner |
+| ? ou ⌘/ | Afficher les raccourcis |
+
+Un clic dans le champ de réponse permet aussi d'écrire. Les lettres saisies dans un champ ne déclenchent aucune action de tri.
+
 ## E-mails et règles
 
 Dans la discussion, un e-mail mis en page n'est qu'un aperçu. L'icône en haut à droite l'ouvre en grand dans une carte posée sur la fenêtre (`Sources/Pli/Main/Modal.swift`) : un clic à côté ou Échap la referme. Libellés, raccourcis et règles utilisent la même carte.

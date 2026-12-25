@@ -49,14 +49,13 @@ struct ConversationList: View {
         }
         .background { Theme.background.ignoresSafeArea() }
         .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle(app.showsDrawer ? "" : unread)
-        .onChange(of: app.focusList) { focusList() }
+        .onChange(of: app.focusList) { focused = true }
         .onAppear {
             if app.searchWhenVisible {
                 app.searchWhenVisible = false
                 // Laisser AppKit installer le champ avant de lui rendre le clavier.
                 Task { app.focusSearch += 1 }
             }
-            else { focused = true }
         }
         .onChange(of: [box.view, box.shelf.rawValue, box.search]) { restart() }
         .onChange(of: box.criteria) { restart() }
@@ -181,10 +180,25 @@ struct ConversationList: View {
                 }
             }
             .listStyle(.inset).scrollContentBackground(.hidden).focused($focused)
+            // Au démarrage, ou après avoir annulé le rangement de toute la liste,
+            // le tableau peut apparaître bien après la colonne qui le contient.
+            .task {
+                await Task.yield()
+                if !Task.isCancelled, !searching, !app.searchWhenVisible, !app.isCovered, !app.showsFilters,
+                   !(NSApp.keyWindow?.firstResponder is NSText) { focused = true }
+            }
+            .onDisappear { focused = false }
             .contextMenu(forSelectionType: String.self) { keys in EntryList(groups: app.entries(box.shown.filter { keys.contains($0.key) })) } primaryAction: { _ in app.focusReply += 1 }
-            .onKeyPress(phases: .down, action: press)
-            .onDeleteCommand { if !box.isElsewhere { box.dismiss(box.selected, .trash) } }
-            .onChange(of: box.openKey) { _, key in if let key { scroller.scrollTo(key) } }
+            .modifier(DiscussionKeys(box: box))
+            .task(id: box.openKey) {
+                guard let key = box.openKey else { return }
+                // Laisser le tableau finir de changer sa sélection avant de le faire défiler.
+                await Task.yield()
+                if !Task.isCancelled, box.openKey == key { scroller.scrollTo(key) }
+            }
+            // Une ligne de résultats peut avoir la même clé qu'une discussion mais un autre
+            // sujet et une autre position. Ne pas remanier le même tableau pendant Échap.
+            .id(box.isSearching)
         }
     }
 
@@ -201,18 +215,44 @@ struct ConversationList: View {
         }
     }
 
-    /// Une lettre suffit tant qu'on est dans la liste.
+}
+
+/// Les mêmes commandes dans la liste et dans la discussion quand elle occupe toute la fenêtre.
+struct DiscussionKeys: ViewModifier {
+    @Environment(AppModel.self) private var app
+    let box: Mailbox
+    var detail = false
+
+    private var available: Bool {
+        app.isFront && !app.isCovered && !app.showsFilters && app.question == nil
+            && !(NSApp.keyWindow?.firstResponder is NSText)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onKeyPress(phases: .down, action: press)
+            .onDeleteCommand {
+                if available, !box.isElsewhere { box.dismiss(box.selected, .trash) }
+            }
+    }
+
     private func press(_ press: KeyPress) -> KeyPress.Result {
-        guard press.modifiers.subtracting([.shift, .numericPad, .capsLock]).isEmpty else { return .ignored }
-        let list = box.selected
+        guard available, press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+        if detail, press.key == .downArrow || press.key == .upArrow {
+            box.step(press.key == .downArrow ? 1 : -1, extending: press.modifiers.contains(.shift))
+            return .handled
+        }
         switch press.characters.lowercased() {
-        case "e" where !box.isElsewhere && list.contains(where: \.inInbox): box.dismiss(list, .archive)
-        case "#" where !list.isEmpty && !box.isElsewhere: box.dismiss(list, .trash)
-        case "l" where !list.isEmpty && !box.isElsewhere: app.label(list)
-        case "u" where !list.isEmpty && !box.isElsewhere: box.markUnread(list)
-        case "r", "\r": if box.openKey == nil { return .ignored }; app.focusReply += 1
+        case "j": box.step(1)
+        case "k": box.step(-1)
+        case "e" where !box.isElsewhere: box.dismiss(box.selected, .archive)
+        case "#", "\u{7f}": if !box.isElsewhere { box.dismiss(box.selected, .trash) }
+        case "l" where !box.isElsewhere: app.label(box.selected)
+        case "m" where !box.isElsewhere: box.toggleRead(box.selected)
+        case "u" where !box.isElsewhere: box.markUnread(box.selected)
+        case "r", "\r": if box.openKey == nil || box.isElsewhere { return .ignored }; app.focusReply += 1
         case "n": app.compose()
-        case "/": app.focusSearch += 1
+        case "/": app.search()
         case "?": app.showsShortcuts = true
         case "\u{1b}" where !box.selection.isEmpty: box.close()
         default: return .ignored

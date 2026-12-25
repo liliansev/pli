@@ -69,7 +69,9 @@ import PliKit
         case "reglages":
             let own = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
             return (own.map { "\($0.key) = \($0.value)" }.filter { rest.isEmpty || $0.localizedCaseInsensitiveContains(rest) }.sorted() + windows.map { "fenêtre \($0.title) : identifiant \($0.identifier?.rawValue ?? "aucun")" }).joined(separator: "\n")
-        case "clic", "clicdroit", "double": return await click(numbers, right: parts[0] == "clicdroit", choice: Array(rest.components(separatedBy: " > ").dropFirst()), count: parts[0] == "double" ? 2 : 1)
+        case "clic", "clicdroit", "double", "cliccmd", "clicmaj":
+            let flags: NSEvent.ModifierFlags = parts[0] == "cliccmd" ? .command : parts[0] == "clicmaj" ? .shift : []
+            return await click(numbers, right: parts[0] == "clicdroit", choice: Array(rest.components(separatedBy: " > ").dropFirst()), count: parts[0] == "double" ? 2 : 1, flags: flags)
         case "contour": return outline(point(numbers))
         case "vraimenu": return realMenu(point(numbers), rest.components(separatedBy: " > ").dropFirst().first)
         case "survol": return hover(point(numbers))
@@ -133,8 +135,8 @@ import PliKit
     private func point(_ numbers: [Double]) -> CGPoint {
         CGPoint(x: numbers.first ?? 0, y: (window?.frame.height ?? 0) - (numbers.count > 1 ? numbers[1] : 0))
     }
-    @discardableResult private func send(_ type: NSEvent.EventType, at point: CGPoint, count: Int = 1) -> Bool {
-        guard let window, let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+    @discardableResult private func send(_ type: NSEvent.EventType, at point: CGPoint, count: Int = 1, flags: NSEvent.ModifierFlags = []) -> Bool {
+        guard let window, let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1) else { return false }
         // Le relâchement attend dans la file : les contrôles d'AppKit l'y cherchent eux-mêmes.
         if type == .leftMouseUp { NSApp.postEvent(event, atStart: false) } else { NSApp.sendEvent(event) }
@@ -184,7 +186,7 @@ import PliKit
         NotificationCenter.default.removeObserver(watch)
         return seen
     }
-    private func click(_ numbers: [Double], right: Bool, choice: [String], count: Int) async -> String {
+    private func click(_ numbers: [Double], right: Bool, choice: [String], count: Int, flags: NSEvent.ModifierFlags) async -> String {
         let spot = point(numbers)
         if right {
             guard let view = window?.contentView?.superview?.hitTest(spot), let event = NSEvent.mouseEvent(with: .rightMouseDown, location: spot, modifierFlags: [], timestamp: 0, windowNumber: window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return "rien ici" }
@@ -199,8 +201,8 @@ import PliKit
             return "pas de menu"
         }
         for number in 1...count {
-            send(.leftMouseUp, at: spot, count: number)
-            send(.leftMouseDown, at: spot, count: number)
+            send(.leftMouseUp, at: spot, count: number, flags: flags)
+            send(.leftMouseDown, at: spot, count: number, flags: flags)
             try? await Task.sleep(for: .milliseconds(60))
         }
         return "ok"
@@ -209,6 +211,7 @@ import PliKit
     private static let keys: [String: (String, UInt16)] = [
         "entree": ("\r", 36), "echap": ("\u{1b}", 53), "tab": ("\t", 48), "espace": (" ", 49), "suppr": ("\u{7f}", 51),
         "haut": ("\u{F700}", 126), "bas": ("\u{F701}", 125), "gauche": ("\u{F702}", 123), "droite": ("\u{F703}", 124),
+        "pagehaut": ("\u{F72C}", 116), "pagebas": ("\u{F72D}", 121),
     ]
     private func key(_ text: String) -> String {
         var flags: NSEvent.ModifierFlags = []

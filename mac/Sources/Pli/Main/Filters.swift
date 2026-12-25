@@ -35,24 +35,17 @@ extension Pill where Mark == EmptyView {
     }
 }
 
-private struct StripMark: NSViewRepresentable {
-    final class Target { weak var view: NSView? }
-    let target: Target
-    func makeNSView(context: Context) -> NSView { NSView() }
-    func updateNSView(_ view: NSView, context: Context) { target.view = view }
-}
-
 /// Sous la recherche, une seule ligne. Les flèches permettent aussi de la parcourir sans trackpad.
 struct PillStrip<Content: View>: View {
     @ViewBuilder var content: Content
-    @State private var target = StripMark.Target()
+    @State private var target = ScrollTarget()
     @State private var overflow: Edge.Set = []
 
     var body: some View {
         GeometryReader { area in
             let width = area.size.width
             ScrollView(.horizontal) {
-                content.background { StripMark(target: target).allowsHitTesting(false) }
+                content.background { target.allowsHitTesting(false) }
                     .onGeometryChange(for: Edge.Set.self) { proxy in
                         let frame = proxy.frame(in: .scrollView(axis: .horizontal))
                         var edges: Edge.Set = []
@@ -70,14 +63,9 @@ struct PillStrip<Content: View>: View {
     private func arrow(_ forward: Bool) -> some View {
         let title = forward ? "Voir les filtres suivants" : "Voir les filtres précédents"
         return Button {
-            guard let scroll = target.view?.enclosingScrollView, let document = scroll.documentView else { return }
-            let clip = scroll.contentView
             // Garder un morceau de la rangée précédente pour ne pas perdre sa place.
-            let step = max(1, clip.bounds.width - 72)
-            let x = clip.bounds.minX + (forward ? step : -step)
-            let goal = NSPoint(x: max(0, min(document.frame.width - clip.bounds.width, x)), y: clip.bounds.minY)
-            clip.scroll(to: goal)
-            scroll.reflectScrolledClipView(clip)
+            let step = max(1, target.size.width - 72)
+            target.move(x: forward ? step : -step)
         } label: {
             Image(systemName: forward ? "chevron.right" : "chevron.left")
                 .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)

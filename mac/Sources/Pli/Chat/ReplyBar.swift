@@ -22,13 +22,14 @@ struct ReplyBar: View {
             HStack(alignment: .bottom, spacing: 6) {
                 IconButton(title: "Joindre un fichier", symbol: "paperclip", size: 34) { Task { box.addFiles(await LocalFile.choose(), key) } }
                 HStack(alignment: .bottom, spacing: 2) {
-                    WritingField(text: text, placeholder: "Message", size: size, maxHeight: 170, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: focus, label: "Écrire un message") {
+                    WritingField(text: text, placeholder: "Répondre…", size: size, maxHeight: 170, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: focus, label: "Écrire un message") {
                         if $0.isEmpty { box.say(LocalFile.refused) } else { box.addFiles($0, key) }
                     } onSend: { send() } onEscape: {
                         if reply.target != nil { update { $0.target = nil } }
                         else if app.isSingle { box.close() }
                         else { app.focusList += 1 }
                     } onReady: { ready in Task { field = ready } }
+                    .help("Répondre (R ou Entrée)")
                     EmojiButton { field }.padding(.bottom, 3)
                 }
                 .padding(.leading, 14).padding(.trailing, 4).background(Theme.fill, in: .rect(cornerRadius: 17))

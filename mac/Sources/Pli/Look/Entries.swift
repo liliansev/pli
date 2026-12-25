@@ -6,10 +6,12 @@ struct Entry: Identifiable {
     var title: String
     var symbol: String
     var destructive = false
+    var shortcut: String?
     var run: @MainActor () -> Void
     var id: String { title }
-    init(_ title: String, _ symbol: String, destructive: Bool = false, _ run: @escaping @MainActor () -> Void) {
+    init(_ title: String, _ symbol: String, destructive: Bool = false, shortcut: String? = nil, _ run: @escaping @MainActor () -> Void) {
         (self.title, self.symbol, self.destructive, self.run) = (title, symbol, destructive, run)
+        self.shortcut = shortcut
     }
 }
 

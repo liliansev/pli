@@ -55,6 +55,11 @@ struct LabelPicker: View {
                 HStack { Spacer(); Button("Terminé", action: close) }
             }
             .padding(18).frame(width: 340).onAppear { typing = true }
+            .onDisappear {
+                Task {
+                    if !app.isCovered, !(NSApp.keyWindow?.firstResponder is NSText) { app.focusList += 1 }
+                }
+            }
         }
     }
 
@@ -76,25 +81,97 @@ struct LabelPicker: View {
     }
 }
 
-struct ShortcutsView: View {
-    var close: () -> Void
-    private let groups: [(String, [(String, String)])] = [
-        ("Dans la liste", [("↑ ↓", "Discussion précédente, suivante"), ("E", "Archiver"), ("L", "Libellés"), ("U", "Marquer comme non lue"), ("⌫", "Mettre à la corbeille"), ("R ou ↩", "Répondre"), ("/", "Rechercher")]),
-        ("Partout", [("⌘N", "Nouveau message"), ("⌘F", "Rechercher"), ("⌘Z", "Revenir sur la dernière action"), ("⌘1 à ⌘8", "Changer de dossier"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue"), ("⌘I", "Infos de la discussion"), ("⌘R", "Répondre"), ("⇧⌘N", "Relever le courrier")]),
-        ("Pendant l'écriture", [("↩", "Envoyer"), ("⇧↩", "Aller à la ligne"), ("Échap", "Revenir à la liste")]),
-    ]
+struct KeyHint: View {
+    let text: String
+    init(_ text: String) { self.text = text }
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Raccourcis clavier").font(.pli(16, 700))
-            ForEach(groups, id: \.0) { title, keys in
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(title).font(.pli(12)).foregroundStyle(Theme.muted)
-                    ForEach(keys, id: \.1) { key, action in
-                        HStack { Text(action).font(.pli(13)); Spacer(); Text(key).font(.pli(12, 600)).padding(.horizontal, 7).frame(minWidth: 24, minHeight: 22).background(Theme.secondary, in: .rect(cornerRadius: 6)) }.accessibilityElement(children: .combine)
-                    }
+        Text(text).font(.pli(11.5, 600)).foregroundStyle(Theme.muted)
+            .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 20)
+            .background(Theme.fill, in: .rect(cornerRadius: 5)).fixedSize()
+    }
+}
+
+struct ShortcutsView: View {
+    @Environment(AppModel.self) private var app
+    @FocusState private var focused: Bool
+    @State private var target = ScrollTarget()
+    var close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Raccourcis clavier").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                CloseButton(close: close)
+            }.padding(.horizontal, 20).padding(.vertical, 12)
+            Divider()
+            GeometryReader { area in
+                ScrollView {
+                    let layout = area.size.width >= 622
+                        ? AnyLayout(HStackLayout(alignment: .top, spacing: 32))
+                        : AnyLayout(VStackLayout(spacing: 22))
+                    layout { selection; other }.padding(20)
+                        .background { target.allowsHitTesting(false) }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .focusable().focusEffectDisabled().focused($focused)
+                .task { focused = true }
+                .onKeyPress(keys: [.upArrow, .downArrow, .pageUp, .pageDown], phases: [.down, .repeat]) { press in
+                    let step = press.key == .pageUp || press.key == .pageDown ? target.size.height - 30 : 75
+                    target.move(y: press.key == .upArrow || press.key == .pageUp ? -step : step)
+                    return .handled
                 }
             }
-            HStack { Spacer(); Button("Fermer", action: close).keyboardShortcut(.defaultAction) }
-        }.padding(20).frame(width: 370)
+            Divider()
+            HStack {
+                Text("Les lettres seules sont inactives pendant la saisie.")
+                    .font(.pli(12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 10)
+                Button("Fermer", action: close).keyboardShortcut(.defaultAction)
+            }.padding(.horizontal, 20).padding(.vertical, 12)
+        }.frame(maxWidth: 690, maxHeight: 520)
+    }
+
+    private var selection: some View {
+        VStack(spacing: 22) {
+            group("Sélectionner", [
+                ("⇧ ↑ ou ⇧ ↓", "Étendre la sélection"), ("⌘ clic", "Ajouter ou retirer une ligne"),
+                ("⌘A", "Tout sélectionner dans la liste"), ("Échap", "Désélectionner")
+            ])
+            group("Trier une ou plusieurs discussions", [
+                ("E ou ⌃⌘A", "Archiver"), ("⌘Z", "Annuler la dernière action"),
+                ("M", "Basculer entre lu et non lu"), ("U", "Marquer comme non lu"),
+                ("L ou ⌘L", "Libellés"), ("⌫", "Mettre à la corbeille"), ("⇧⌘J", "Signaler comme spam")
+            ])
+        }
+    }
+
+    private var other: some View {
+        VStack(spacing: 22) {
+            group("Parcourir la boîte", [
+                ("↓ ou J", "Discussion suivante"), ("↑ ou K", "Discussion précédente"),
+                ("/ ou ⌘F", "Rechercher"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue"),
+                ("⌘I", "Infos de la discussion"), ("⇧⌘N", "Relever le courrier"), ("? ou ⌘/", "Raccourcis clavier")
+            ])
+            group("Écrire", [
+                ("R ou ↩", "Répondre"), ("⌘N", "Nouveau message"),
+                (app.session.preferences.enterSends ? "↩ ou ⌘↩" : "⌘↩", "Envoyer la réponse"),
+                ("⇧↩", "Aller à la ligne"), ("Échap", "Revenir à la liste")
+            ])
+        }
+    }
+
+    private func group(_ title: String, _ rows: [(String, String)]) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.pli(13, 700)).foregroundStyle(Theme.primary).padding(.bottom, 4)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(rows, id: \.1) { key, action in
+                HStack(spacing: 8) {
+                    Text(action).font(.pli(13)).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    KeyHint(key)
+                }.accessibilityElement(children: .combine)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }

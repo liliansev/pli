@@ -439,10 +439,14 @@ public struct Notice: Identifiable, Sendable {
     public func close() { selection = [] }
 
     /// Passe à la discussion voisine dans la liste.
-    public func step(_ offset: Int) {
-        let at = openKey.flatMap { key in shown.firstIndex { $0.key == key } }
+    public func step(_ offset: Int, extending: Bool = false) {
+        let at = selection.isEmpty ? nil : offset < 0
+            ? shown.firstIndex { selection.contains($0.key) }
+            : shown.lastIndex { selection.contains($0.key) }
         let next = at.map { $0 + offset } ?? 0
-        if shown.indices.contains(next) { selection = [shown[next].key] }
+        guard shown.indices.contains(next) else { return }
+        if extending, at != nil { selection.insert(shown[next].key); return }
+        selection = [shown[next].key]
     }
 
     /// De qui il s'agit, même avant d'avoir lu le moindre message.

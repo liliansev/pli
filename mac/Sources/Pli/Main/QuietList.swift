@@ -1,6 +1,24 @@
 import AppKit
 import SwiftUI
 
+/// Un repère dans le contenu pour faire défiler la bonne zone depuis un bouton ou le clavier.
+struct ScrollTarget: NSViewRepresentable {
+    private final class Anchor { weak var view: NSView? }
+    private let anchor = Anchor()
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
+    var size: CGSize { anchor.view?.enclosingScrollView?.contentView.bounds.size ?? .zero }
+    func move(x: CGFloat = 0, y: CGFloat = 0) {
+        guard let scroll = anchor.view?.enclosingScrollView, let document = scroll.documentView else { return }
+        let clip = scroll.contentView
+        let bounds = clip.bounds
+        let goal = NSPoint(x: max(0, min(document.frame.width - bounds.width, bounds.minX + x)),
+                           y: max(0, min(document.frame.height - bounds.height, bounds.minY + y)))
+        clip.scroll(to: goal)
+        scroll.reflectScrolledClipView(clip)
+    }
+}
+
 /// macOS peint sa propre sélection grise derrière la nôtre, et elle dépasse aux coins. Posé dans une ligne, ceci l'éteint pour toute la liste.
 struct NoSystemSelection: NSViewRepresentable {
     final class Probe: NSView {
