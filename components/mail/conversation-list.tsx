@@ -2,27 +2,26 @@
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import {
-  ArchiveIcon, CheckCheckIcon, EllipsisVerticalIcon, KeyboardIcon, ListChecksIcon, MailOpenIcon, PencilLineIcon, RefreshCwIcon, SearchIcon, TagIcon, Trash2Icon, XIcon,
+  ArchiveIcon, CheckCheckIcon, CheckIcon, EllipsisVerticalIcon, KeyboardIcon, ListChecksIcon, MailOpenIcon, PencilLineIcon, RefreshCwIcon, SearchIcon, TagIcon, Trash2Icon, XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
-import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useMail } from "@/components/mail/context"
 import { ConversationRow } from "@/components/mail/conversation-row"
 import { OpenEnvelope } from "@/components/mail/lining"
 import { MenuItems } from "@/components/mail/menu"
-import { ListSkeleton } from "@/components/mail/skeletons"
-import { MailAvatar } from "@/components/mail/avatar"
+import { DENSITIES, ROW_HEIGHT, ROW_PLACE, RowContent } from "@/components/mail/row-content"
+import { ListSkeleton, RowSkeleton } from "@/components/mail/skeletons"
 import { useDrafts } from "@/hooks/use-mailbox"
 import { api } from "@/lib/api"
 import { viewTitle, type Conversation } from "@/lib/mail/conversations"
 import { listDate } from "@/lib/mail/dates"
 import { displayName } from "@/lib/mail/format"
-import { unsent } from "@/lib/store"
+import { preferences, unsent } from "@/lib/store"
 import { useTouch } from "@/hooks/use-media"
 import { cn } from "@/lib/utils"
 
@@ -100,6 +99,7 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
   const touch = useTouch()
   const client = useQueryClient()
   const texts = unsent.use()
+  const { density } = preferences.use()
   const [filter, setFilter] = useState<Filter>("all")
   const [selection, setSelection] = useState<Set<string> | null>(null)
   const [focused, setFocused] = useState(false)
@@ -164,6 +164,10 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
       { label: "Actualiser", icon: RefreshCwIcon, onSelect: () => void client.invalidateQueries({ queryKey: isDrafts ? ["drafts"] : ["threads"] }) },
       !touch && { label: "Raccourcis clavier", icon: KeyboardIcon, onSelect: openShortcuts },
     ],
+    DENSITIES.map(({ id, title: name, icon }) => ({
+      label: `Affichage ${name.toLowerCase()}`, icon: density === id ? CheckIcon : icon, current: density === id,
+      onSelect: () => preferences.set((p) => ({ ...p, density: id })),
+    })),
     [
       elsewhere && !search && conversations.length > 0 && {
         label: view === "TRASH" ? "Vider la corbeille" : "Supprimer tous les spams", icon: Trash2Icon, destructive: true, onSelect: emptyFolder,
@@ -279,9 +283,10 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
         ) : shown.length ? (
           <ul>
             {shown.map((conversation) => (
-              <li key={conversation.key} className="[contain-intrinsic-size:auto_84px] [content-visibility:auto]">
+              <li key={conversation.key} className={cn("[content-visibility:auto]", ROW_PLACE[density])}>
                 <ConversationRow
                   conversation={conversation}
+                  density={density}
                   active={openKey === conversation.key}
                   selecting={Boolean(selection)}
                   selected={selection?.has(conversation.key) ?? false}
@@ -302,10 +307,7 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
           <EmptyState {...(EMPTY[view] ?? { title: "Aucune discussion ici", text: "Ajoute ce libellé à une discussion pour la retrouver ici." })} />
         )}
         {hasMore ? (
-          <div ref={sentinel} role="status" aria-label="Chargement de la suite" className="flex h-19 items-center gap-3 px-3">
-            <Skeleton className="size-12 shrink-0 rounded-full" />
-            <div className="flex flex-1 flex-col gap-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-3.5 w-4/5" /></div>
-          </div>
+          <div ref={sentinel} role="status" aria-label="Chargement de la suite" ><RowSkeleton density={density} /></div>
         ) : null}
       </div>
 
@@ -326,6 +328,7 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
 function DraftList() {
   const { compose, me } = useMail()
   const drafts = useDrafts()
+  const { density } = preferences.use()
   const [opening, setOpening] = useState("")
   const openDraft = async (id: string) => {
     setOpening(id)
@@ -354,17 +357,17 @@ function DraftList() {
               aria-busy={opening === draft.id}
               disabled={Boolean(opening)}
               onClick={() => void openDraft(draft.id)}
-              className="flex h-21 w-full items-center gap-3 edge-3 text-left transition-colors hover:bg-muted focus-visible:-outline-offset-2 aria-busy:animate-pulse aria-busy:bg-muted"
+              className={cn("flex w-full items-center gap-3 edge-3 text-left transition-colors hover:bg-muted focus-visible:-outline-offset-2 aria-busy:animate-pulse aria-busy:bg-muted", ROW_HEIGHT[density], density === "zen" && "gap-2")}
             >
-              <MailAvatar kind={people.length > 1 ? "group" : "person"} people={people.length ? people : [{ name: me.name, email: me.email }]} />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="flex items-baseline gap-2">
-                  <span className="min-w-0 flex-1 truncate text-[0.9375rem] leading-6 font-semibold">{people.map(displayName).join(", ") || "Sans destinataire"}</span>
-                  <time className="shrink-0 text-xs text-muted-foreground tabular-nums">{listDate(date)}</time>
-                </span>
-                <span className="truncate text-sm leading-5">{subject || "Sans objet"}</span>
-                <span className="truncate text-sm leading-5 text-muted-foreground"><span className="font-medium text-destructive">Brouillon : </span>{snippet || "vide"}</span>
-              </span>
+              <RowContent
+                density={density}
+                kind={people.length > 1 ? "group" : "person"}
+                people={people.length ? people : [{ name: me.name, email: me.email }]}
+                name={people.map(displayName).join(", ") || "Sans destinataire"}
+                date={<time className="shrink-0 text-xs text-muted-foreground tabular-nums">{listDate(date)}</time>}
+                subject={subject || "Sans objet"}
+                preview={<><span className="font-medium text-destructive">Brouillon : </span>{snippet || "vide"}</>}
+              />
             </button>
           </li>
         )

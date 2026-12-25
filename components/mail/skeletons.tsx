@@ -1,20 +1,30 @@
+"use client"
+
 import { Skeleton } from "@/components/ui/skeleton"
+import { ROW_HEIGHT } from "@/components/mail/row-content"
+import { preferences, type Density } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
 const WIDTHS = ["w-32", "w-24", "w-40", "w-28", "w-36", "w-24", "w-32", "w-28", "w-40"]
 
+export function RowSkeleton({ density, width = "w-32" }: { density: Density; width?: string }) {
+  return (
+    <div className={cn("flex items-center gap-3 edge-3", ROW_HEIGHT[density])}>
+      {density === "zen" ? null : <Skeleton className={cn("shrink-0 rounded-full", density === "compact" ? "size-9" : "size-12")} />}
+      <div className={cn("flex min-w-0 flex-1 gap-2", density === "zen" ? "items-center pl-6" : "flex-col")}>
+        <Skeleton className={cn(density === "comfort" ? "h-4" : "h-3.5", width)} />
+        <Skeleton className={cn("h-3.5", density === "zen" ? "flex-1" : "w-4/5")} />
+      </div>
+    </div>
+  )
+}
+
 export function ListSkeleton() {
+  const { density } = preferences.use()
+  const count = density === "comfort" ? 1 : 2
   return (
     <div role="status" aria-label="Chargement des discussions" className="flex flex-col">
-      {WIDTHS.map((width, i) => (
-        <div key={i} className="flex h-21 items-center gap-3 edge-3">
-          <Skeleton className="size-12 shrink-0 rounded-full" />
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <Skeleton className={cn("h-4", width)} />
-            <Skeleton className="h-3.5 w-4/5" />
-          </div>
-        </div>
-      ))}
+      {Array.from({ length: count }, () => WIDTHS).flat().map((width, i) => <RowSkeleton key={i} density={density} width={width} />)}
     </div>
   )
 }

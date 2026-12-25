@@ -219,7 +219,7 @@ Pli lit Gmail comme une messagerie, et sa matière est le courrier papier. Chaqu
 
 L'interface est dense et calme. Les commandes restent dans des bleus froids et neutres, avec une encre bleu nuit pour la colonne et les actions courantes. Le jaune postal est la seule couleur vive de la structure et il garde toujours le même sens. Les autres couleurs viennent du contenu : avatars, libellés Gmail, photos.
 
-Le téléphone et l'ordinateur montrent les mêmes objets. La hauteur des lignes ne change pas, seules les cibles tactiles grandissent. Le mode sombre suit le système, sauf choix contraire dans les réglages : la nuit bleue remplace le papier, les bulles jaunes deviennent ocre foncé, et le motif reste visible.
+Le téléphone et l'ordinateur montrent les mêmes objets. La hauteur des lignes suit l'affichage choisi, pas l'appareil ; seules les cibles tactiles grandissent. Le mode sombre suit le système, sauf choix contraire dans les réglages : la nuit bleue remplace le papier, les bulles jaunes deviennent ocre foncé, et le motif reste visible.
 
 **Key Characteristics:**
 - Une doublure imprimée derrière chaque discussion, jamais un aplat nu.
@@ -300,9 +300,9 @@ La mise en page suit la place disponible, en largeur et en hauteur. Trois varian
 - **À partir de 1280 px :** la colonne passe à 240 px et affiche les noms.
 - **À partir de 1400 px :** le panneau d'infos (320 px) se range à droite de la discussion ; avant, il s'ouvre par-dessus.
 
-Les en-têtes font 64 px. Une ligne de discussion fait 84 px partout : avatar de 48 px, puis nom, sujet et extrait sur trois lignes tronquées. La gouttière de liste est de 12 px. Le fil est centré dans 64rem. Deux bulles de suite du même auteur sont à 2 px, un changement d'auteur ouvre 10 px.
+Les en-têtes font 64 px. Une ligne de discussion suit l'un des trois affichages, les mêmes que dans l'app Mac : Confort, par défaut (84 px, avatar de 48 px, puis nom, sujet et extrait sur trois lignes tronquées) ; Compact (56 px, avatar de 36 px, sujet et extrait sur la même ligne) ; Zen (44 px au doigt, 36 px à la souris, une ligne sans avatar, un point jaune pour le non-lu). Le choix se fait sur une image dans les réglages, ou dans le menu de la liste. La gouttière de liste est de 12 px. Le fil est centré dans 64rem. Deux bulles de suite du même auteur sont à 2 px, un changement d'auteur ouvre 10 px.
 
-Les squelettes de chargement reprennent la ligne de 84 px, l'avatar de 48 px et les largeurs des colonnes. Les photos réservent leur place en 4:3 avant d'arriver.
+Les squelettes de chargement reprennent la hauteur de ligne et l'avatar de l'affichage choisi, et les largeurs des colonnes. Les photos réservent leur place en 4:3 avant d'arriver.
 
 Les quatre bords respectent les zones sûres : `pt-safe` en haut, `pb-safe` en bas, `edge-*` sur les côtés pour l'encoche d'un téléphone couché. Les fonds vont jusqu'au bord, seul le contenu se retire. Quand le clavier s'ouvre, la hauteur de l'app suit la partie visible de l'écran (`--app-height`), et la marge du bas disparaît.
 

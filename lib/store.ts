@@ -39,8 +39,11 @@ export function createStore<T>(initial: T, storageKey?: string) {
   return { get, set, use: () => useSyncExternalStore(subscribe, get, () => initial) }
 }
 
+export type Density = "comfort" | "compact" | "zen"
+
 export const preferences = createStore(
   {
+    density: "comfort" as Density,
     grouping: "person" as "person" | "subject",
     enterSends: true,
     undoSeconds: 5,

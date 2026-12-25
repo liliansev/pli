@@ -21,7 +21,7 @@ Une discussion = un correspondant. Tous ses échanges s'enchaînent en bulles, l
 ## Capabilities and Constraints
 - Couvre l'API Gmail utile à un client mail : discussions, messages, envoi, brouillons, libellés, pièces jointes, recherche, spam, corbeille, historique, réponse d'absence, signature, filtres, réactions emoji.
 - L'API Gmail n'expose ni la mise en attente (snooze) ni l'envoi programmé : ne pas les simuler sans le dire.
-- Choix par défaut : regroupement par personne par défaut (un réglage permet « par sujet »), interface en français.
+- Choix par défaut : regroupement par personne par défaut (un réglage permet « par sujet »), liste en affichage Confort (Compact et Zen au choix), interface en français.
 
 ## Offres
 Logiciel libre (AGPL-3.0). Trois offres, source unique dans `lib/offers.ts` : Libre (gratuit, à installer), Hébergé (9 € par mois et par compte Gmail connecté, ouvert seulement après la validation de Google), Équipe (installation sur le serveur de l'entreprise, prix unique). Les trois offres sont sur l'accueil et sur `/tarifs`, la comparaison ligne par ligne seulement sur `/tarifs`.

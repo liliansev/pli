@@ -15,6 +15,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { DENSITIES } from "@/components/mail/row-content"
 import { useMail, type SettingsRequest, type SettingsTab } from "@/components/mail/context"
 import { LoadError } from "@/components/mail/conversation-list"
 import { LabelDot } from "@/components/mail/sidebar"
@@ -26,7 +28,7 @@ import { authClient } from "@/lib/auth-client"
 import type { FilterRule, Label as MailLabel } from "@/lib/gmail/types"
 import { LABEL_COLORS, labelColor } from "@/lib/mail/colors"
 import { escapeHtml, htmlToPlain } from "@/lib/mail/format"
-import { preferences } from "@/lib/store"
+import { preferences, type Density } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
 const TABS = [
@@ -122,6 +124,7 @@ function General() {
   return (
     <div>
       <Line id="theme" title="Apparence"><Choice id="theme" value={theme} onChange={setTheme} options={[["system", "Automatique"], ["light", "Claire"], ["dark", "Sombre"]]} /></Line>
+      <DensityChoice value={prefs.density} onChange={(density) => set({ density })} />
       <Line id="grouping" title="Regrouper les discussions" text="Par personne, comme une messagerie. Par sujet, comme Gmail.">
         <Choice id="grouping" value={prefs.grouping} onChange={(v) => { close(); set({ grouping: v as "person" | "subject" }) }} options={[["person", "Par personne"], ["subject", "Par sujet"]]} />
       </Line>
@@ -130,6 +133,54 @@ function General() {
       <Line id="images" title="Bloquer les images distantes" text="Empêche les expéditeurs de savoir que tu as ouvert leur e-mail."><Switch id="images" checked={prefs.blockImages} onCheckedChange={(blockImages) => set({ blockImages })} /></Line>
       <Line id="notifications" title="Notifications" text="Tant que l'app est ouverte dans un onglet."><Switch id="notifications" checked={prefs.notifications} onCheckedChange={(on) => void setNotifications(on)} /></Line>
     </div>
+  )
+}
+
+/** On choisit sur une image de la liste, comme dans l'app Mac. */
+function DensityChoice({ value, onChange }: { value: Density; onChange: (value: Density) => void }) {
+  return (
+    <div className="border-b py-3">
+      <p id="density" className="text-[0.9375rem] leading-snug font-medium">Liste des discussions</p>
+      <ToggleGroup type="single" value={value} onValueChange={(v) => v && onChange(v as Density)} aria-labelledby="density" spacing={2} className="mt-3 grid w-full grid-cols-3 items-stretch">
+        {DENSITIES.map(({ id, title, text }) => (
+          <ToggleGroupItem key={id} value={id} className="group/density flex h-auto min-w-0 flex-col items-stretch justify-start gap-2 rounded-2xl p-1.5 pb-2.5 whitespace-normal hover:bg-muted data-[state=on]:bg-accent data-[state=on]:text-accent-foreground">
+            <DensityPicture density={id} />
+            <span className="px-0.5 text-center">
+              <span className="block text-[0.9375rem] leading-5 group-data-[state=on]/density:font-semibold">{title}</span>
+              <span className="block text-xs leading-4 font-normal text-balance text-muted-foreground">{text}</span>
+            </span>
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  )
+}
+
+const PICTURE: Record<Density, { rows: number; gap: string; face: string }> = {
+  comfort: { rows: 3, gap: "gap-2.5", face: "size-5" },
+  compact: { rows: 5, gap: "gap-1.5", face: "size-3" },
+  zen: { rows: 7, gap: "gap-2", face: "" },
+}
+
+function DensityPicture({ density }: { density: Density }) {
+  const { rows, gap, face } = PICTURE[density]
+  return (
+    <span aria-hidden className={cn("flex h-22 flex-col overflow-hidden rounded-xl border-2 border-border bg-background px-2 pt-2.5 group-data-[state=on]/density:border-primary", gap)}>
+      {Array.from({ length: rows }, (_, i) => (
+        <span key={i} className="flex shrink-0 items-center gap-1.5">
+          {face ? <span className={cn("tint shrink-0 rounded-full", face)} style={{ "--hue": (i * 95) % 360 } as React.CSSProperties} /> : null}
+          {density === "zen" ? (
+            <><span className="h-1 w-1/3 rounded-full bg-foreground/75" /><span className="h-1 flex-1 rounded-full bg-muted-foreground/40" /></>
+          ) : (
+            <span className={cn("flex flex-1 flex-col", density === "comfort" ? "gap-1" : "gap-0.75")}>
+              <span className={cn("rounded-full bg-foreground/75", density === "comfort" ? "h-1" : "h-0.75")} style={{ width: `${50 + ((i * 17) % 30)}%` }} />
+              <span className={cn("rounded-full bg-muted-foreground/40", density === "comfort" ? "h-1" : "h-0.75")} />
+              {density === "comfort" ? <span className="h-1 w-3/4 rounded-full bg-muted-foreground/40" /> : null}
+            </span>
+          )}
+        </span>
+      ))}
+    </span>
   )
 }
 

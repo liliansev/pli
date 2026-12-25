@@ -2,24 +2,25 @@
 
 import { memo, useMemo, type CSSProperties } from "react"
 import {
-  ArchiveIcon, ArchiveRestoreIcon, CheckIcon, CornerUpLeftIcon, InboxIcon, ListChecksIcon, MailIcon, MailOpenIcon, ShieldAlertIcon, ShieldCheckIcon, StarIcon, TagIcon, Trash2Icon,
+  ArchiveIcon, ArchiveRestoreIcon, CornerUpLeftIcon, InboxIcon, ListChecksIcon, MailIcon, MailOpenIcon, ShieldAlertIcon, ShieldCheckIcon, StarIcon, TagIcon, Trash2Icon,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu"
-import { MailAvatar } from "@/components/mail/avatar"
 import { useMail } from "@/components/mail/context"
 import { MenuItems, type MenuGroups } from "@/components/mail/menu"
 import { Marked } from "@/components/mail/marked"
+import { ROW_HEIGHT, RowContent } from "@/components/mail/row-content"
 import { LabelDot, unreadCount } from "@/components/mail/sidebar"
 import { useFoundMessage } from "@/hooks/use-mailbox"
 import { useSwipe } from "@/hooks/use-swipe"
-import type { Conversation } from "@/lib/mail/conversations"
+import { peopleTitle, type Conversation } from "@/lib/mail/conversations"
 import { readBody } from "@/lib/mail/body"
 import { fullDate, listDate } from "@/lib/mail/dates"
 import { excerptAround, hasWord, searchWords } from "@/lib/mail/excerpt"
 import { displayName, stripSubjectPrefix } from "@/lib/mail/format"
 import type { MessageMeta } from "@/lib/gmail/types"
+import type { Density } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
 /** Actions d'une discussion, identiques dans la liste et dans l'en-tête. */
@@ -66,6 +67,7 @@ export function useConversationMenu(conversation: Conversation, extra?: { select
 
 type Props = {
   conversation: Conversation
+  density: Density
   active: boolean
   selecting: boolean
   selected: boolean
@@ -87,11 +89,14 @@ function Found({ hit, words }: { hit: MessageMeta; words: string[] }) {
   return <Marked text={excerpt || "Message sans texte"} words={words} />
 }
 
-export const ConversationRow = memo(function ConversationRow({ conversation, active, selecting, selected, draft, onOpen, onSelect }: Props) {
+export const ConversationRow = memo(function ConversationRow({ conversation, density, active, selecting, selected, draft, onOpen, onSelect }: Props) {
   const { actions, mine, labels, view, search, draftOf, dismiss } = useMail()
   const { key, hit, unread, threads } = conversation
   const last = hit ?? conversation.last
   const subject = hit ? stripSubjectPrefix(hit.subject) || "Sans objet" : conversation.subject
+  // Rangée par sujet, la discussion porte déjà son sujet en titre : serré, on montre aussi avec qui.
+  const withWhom = density !== "comfort" && !hit && key.startsWith("t:") ? peopleTitle(conversation.kind, conversation.people) : undefined
+  const [first, second] = !withWhom ? [conversation.title, subject] : density === "zen" ? [withWhom, conversation.title] : [conversation.title, withWhom]
   const words = useMemo(() => (hit ? searchWords(search) : []), [hit, search])
   const saved = hit || ["TRASH", "SPAM", "SENT"].includes(view) ? undefined : draftOf(key, threads)?.message
   // Un brouillon plus vieux que le dernier message, ou une nouveauté à lire, ne masque pas l'essentiel.
@@ -140,21 +145,21 @@ export const ConversationRow = memo(function ConversationRow({ conversation, act
             onClick={() => (selecting ? onSelect(key) : onOpen(key))}
             style={{ "--row": active ? "var(--accent)" : "var(--background)" } as CSSProperties}
             className={cn(
-              "relative flex h-21 w-full touch-pan-y items-center gap-3 bg-(--row) edge-3 text-left transition-colors select-none [-webkit-touch-callout:none] hover:bg-muted focus-visible:-outline-offset-2 data-[state=open]:bg-accent",
+              "relative flex w-full touch-pan-y items-center gap-3 bg-(--row) edge-3 text-left transition-colors select-none [-webkit-touch-callout:none] hover:bg-muted focus-visible:-outline-offset-2 data-[state=open]:bg-accent",
+              ROW_HEIGHT[density],
+              density === "zen" && "gap-2",
               selected && "bg-accent",
             )}
           >
-            <span className="relative">
-              <MailAvatar kind={conversation.kind} people={conversation.people} />
-              {selected ? (
-                <span className="absolute inset-0 flex items-center justify-center rounded-full bg-primary text-primary-foreground">
-                  <CheckIcon className="size-6" aria-hidden />
-                </span>
-              ) : null}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="flex items-baseline gap-2">
-                <span className={cn("min-w-0 flex-1 truncate text-[0.9375rem] leading-6", unread ? "font-bold" : "font-medium")}><Marked text={conversation.title} words={words} /></span>
+            <RowContent
+              density={density}
+              kind={conversation.kind}
+              people={conversation.people}
+              selected={selected}
+              covered={canArchive}
+              urgent={Boolean(unfinished)}
+              name={<Marked text={first} words={words} />}
+              date={
                 <time
                   dateTime={new Date(last.date).toISOString()}
                   title={fullDate(last.date)}
@@ -162,32 +167,25 @@ export const ConversationRow = memo(function ConversationRow({ conversation, act
                 >
                   {listDate(last.date)}
                 </time>
-              </span>
-              <span className={cn("truncate text-sm leading-5", unread ? "font-semibold" : "text-foreground/85")}><Marked text={subject} words={words} /></span>
-              <span className={cn("flex items-center gap-1.5", canArchive && "pointer-fine:group-hover/swipe:pr-10")}>
-                <span className="min-w-0 flex-1 truncate text-sm leading-5 text-muted-foreground">
-                  {unfinished ? (
-                    <><span className="font-medium text-destructive">Brouillon : </span>{unfinished}</>
-                  ) : (
-                    <>
-                      {fromMe && !reacted ? <CornerUpLeftIcon aria-label="Toi :" className="mr-1 inline size-3.5 align-[-2px]" /> : null}
-                      {conversation.kind === "group" && !fromMe ? `${displayName(last.from).split(" ")[0]} : ` : null}
-                      {hit ? <Found hit={hit} words={words} /> : (reacted ?? (last.snippet || "Message sans texte"))}
-                    </>
-                  )}
-                </span>
-                <span className={cn("flex shrink-0 items-center gap-1.5", canArchive && "pointer-fine:group-hover/swipe:hidden")}>
-                {own.map((label) => <LabelDot key={label.id} label={label} className="size-2.5" />)}
-                {own.length ? <span className="sr-only">Libellés : {own.map((l) => l.name).join(", ")}</span> : null}
-                {conversation.starred ? <StarIcon aria-label="Favori" className="size-3.5 shrink-0 fill-star text-star" /> : null}
-                {unread ? (
-                  <Badge className="h-5 min-w-5 shrink-0 bg-signal px-1.5 text-xs font-bold text-signal-foreground tabular-nums">
-                    {unread}<span className="sr-only"> {unreadCount(unread)}</span>
-                  </Badge>
-                ) : null}
-                </span>
-              </span>
-            </span>
+              }
+              subject={<Marked text={second} words={words} />}
+              preview={unfinished ? (
+                <><span className="font-medium text-destructive">Brouillon : </span>{unfinished}</>
+              ) : (
+                <>
+                  {fromMe && !reacted ? <CornerUpLeftIcon aria-label="Toi :" className="mr-1 inline size-3.5 align-[-2px]" /> : null}
+                  {conversation.kind === "group" && !fromMe ? `${displayName(last.from).split(" ")[0]} : ` : null}
+                  {hit ? <Found hit={hit} words={words} /> : (reacted ?? (last.snippet || "Message sans texte"))}
+                </>
+              )}
+              labels={own.length ? <>{own.map((label) => <LabelDot key={label.id} label={label} className="size-2.5" />)}<span className="sr-only">Libellés : {own.map((l) => l.name).join(", ")}</span></> : null}
+              star={conversation.starred ? <StarIcon aria-label="Favori" className="size-3.5 shrink-0 fill-star text-star" /> : null}
+              unread={unread ? (
+                <Badge className="h-5 min-w-5 shrink-0 bg-signal px-1.5 text-xs font-bold text-signal-foreground tabular-nums">
+                  {unread}<span className="sr-only"> {unreadCount(unread)}</span>
+                </Badge>
+              ) : null}
+            />
           </button>
         </ContextMenuTrigger>
         {canArchive ? (
@@ -198,7 +196,10 @@ export const ConversationRow = memo(function ConversationRow({ conversation, act
             aria-label={`Archiver ${conversation.title}`}
             title="Archiver"
             onClick={() => dismiss(conversation, "archive")}
-            className="absolute right-3 bottom-2 hidden rounded-full bg-background pointer-fine:group-hover/swipe:inline-flex dark:bg-background dark:hover:bg-secondary"
+            className={cn(
+              "absolute right-3 hidden rounded-full bg-background pointer-fine:group-hover/swipe:inline-flex dark:bg-background dark:hover:bg-secondary",
+              density === "comfort" ? "bottom-2" : density === "compact" ? "bottom-1 size-7" : "inset-y-0 my-auto size-7",
+            )}
           >
             <ArchiveIcon aria-hidden />
           </Button>
