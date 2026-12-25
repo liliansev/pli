@@ -35,6 +35,63 @@ extension Pill where Mark == EmptyView {
     }
 }
 
+private struct StripMark: NSViewRepresentable {
+    final class Target { weak var view: NSView? }
+    let target: Target
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) { target.view = view }
+}
+
+/// Sous la recherche, une seule ligne. Les flèches permettent aussi de la parcourir sans trackpad.
+struct PillStrip<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var target = StripMark.Target()
+    @State private var overflow: Edge.Set = []
+
+    var body: some View {
+        GeometryReader { area in
+            let width = area.size.width
+            ScrollView(.horizontal) {
+                content.background { StripMark(target: target).allowsHitTesting(false) }
+                    .onGeometryChange(for: Edge.Set.self) { proxy in
+                        let frame = proxy.frame(in: .scrollView(axis: .horizontal))
+                        var edges: Edge.Set = []
+                        if frame.minX < -1 { edges.insert(.leading) }
+                        if frame.maxX > width + 1 { edges.insert(.trailing) }
+                        return edges
+                    } action: { overflow = $0 }
+            }
+            .scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .overlay(alignment: .leading) { if overflow.contains(.leading) { arrow(false) } }
+            .overlay(alignment: .trailing) { if overflow.contains(.trailing) { arrow(true) } }
+        }.frame(height: 24)
+    }
+
+    private func arrow(_ forward: Bool) -> some View {
+        let title = forward ? "Voir les filtres suivants" : "Voir les filtres précédents"
+        return Button {
+            guard let scroll = target.view?.enclosingScrollView, let document = scroll.documentView else { return }
+            let clip = scroll.contentView
+            // Garder un morceau de la rangée précédente pour ne pas perdre sa place.
+            let step = max(1, clip.bounds.width - 72)
+            let x = clip.bounds.minX + (forward ? step : -step)
+            let goal = NSPoint(x: max(0, min(document.frame.width - clip.bounds.width, x)), y: clip.bounds.minY)
+            clip.scroll(to: goal)
+            scroll.reflectScrolledClipView(clip)
+        } label: {
+            Image(systemName: forward ? "chevron.right" : "chevron.left")
+                .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
+                .frame(width: 22, height: 24).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityLabel(title).help(title)
+        .background {
+            LinearGradient(colors: [Theme.background.opacity(0), Theme.background, Theme.background],
+                           startPoint: forward ? .leading : .trailing, endPoint: forward ? .trailing : .leading)
+                .padding(forward ? .leading : .trailing, -16).allowsHitTesting(false)
+        }
+    }
+}
+
 /// Des pastilles à la suite, qui passent à la ligne quand la place manque.
 struct PillFlow: Layout {
     var gap: CGFloat = 6
@@ -206,7 +263,7 @@ struct FilterBar: View {
             }
             .buttonStyle(.plain).help("Filtres (⌥⌘F)").accessibilityLabel(parts.isEmpty ? "Filtres" : "Filtres, \(parts.count) en cours")
             // La rangée défile au lieu d'élargir la colonne.
-            ScrollView(.horizontal) { HStack(spacing: 4) {
+            PillStrip { HStack(spacing: 4) {
                 if box.isChanged {
                     Button { box.restoreView() } label: { Label("Rétablir", systemImage: "arrow.counterclockwise").font(.pli(12, 600)).padding(.horizontal, 9).frame(height: 24).overlay { Capsule().strokeBorder(Theme.border) }.contentShape(.capsule) }
                         .buttonStyle(.plain).help("Revenir aux filtres de la vue")
@@ -217,8 +274,8 @@ struct FilterBar: View {
                 if box.saved == nil, !box.splits { ForEach([Criteria.Kind.people, .channel], id: \.self) { kind in
                     Pill(kind.title, on: criteria.kind == kind) { box.filter(criteria.with { $0.kind = $0.kind == kind ? nil : kind }) }
                 } }
-            }.padding(.trailing, 14) }.scrollIndicators(.never).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            }.padding(.trailing, 8) }
         }
-        .frame(height: 24).padding(.trailing, -14).accessibilityElement(children: .contain).accessibilityLabel("Filtrer les discussions")
+        .frame(height: 24).padding(.trailing, -8).accessibilityElement(children: .contain).accessibilityLabel("Filtrer les discussions")
     }
 }

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Recherches toutes prêtes : elles montrent aussi la syntaxe de Gmail.
 private let searches = [
-    ("Avec pièce jointe", "has:attachment"), ("Non lus", "is:unread"), ("Ces 7 derniers jours", "newer_than:7d"), ("Envoyés par moi", "from:me"), ("Gros fichiers", "larger:5M"),
+    ("Pièce jointe", "has:attachment"), ("Non lus", "is:unread"), ("7 derniers jours", "newer_than:7d"), ("Mes envois", "from:me"), ("Gros fichiers", "larger:5M"),
 ]
 
 private func emptiness(_ view: String) -> (title: String, text: String) {
@@ -24,6 +24,7 @@ struct ConversationList: View {
     @Bindable var box: Mailbox
     @State private var searching = false
     @State private var pendingResult: String?
+    @State private var hovered: String?
     @FocusState private var focused: Bool
 
     /// Pages lues d'affilée sans rien trouver à montrer. Au bout de quelques-unes, on ne lit pas toute la boîte pour rien : on demande.
@@ -98,13 +99,13 @@ struct ConversationList: View {
                     .help("Autres actions").accessibilityLabel("Autres actions")
             }
             if searching, box.searchText.isEmpty {
-                ScrollView(.horizontal) {
+                PillStrip {
                     HStack(spacing: 6) {
                         ForEach(searches.filter { !box.me.demo || !$0.1.hasPrefix("larger") }, id: \.1) { name, query in
                             Button(name) { box.searchText = query }.buttonStyle(.plain).font(.pli(12, 500)).padding(.horizontal, 10).frame(height: 24).background(Theme.secondary, in: .capsule)
                         }
                     }
-                }.scrollIndicators(.never).frame(height: 24)
+                }
             } else if box.canFilter { FilterBar(box: box) }
         }
         .padding(.horizontal, 14).padding(.bottom, 10)
@@ -166,7 +167,7 @@ struct ConversationList: View {
         return ScrollViewReader { scroller in
             List(selection: $box.selection) {
                 ForEach(box.shown) { conversation in
-                    ConversationRow(box: box, conversation: conversation).tag(conversation.key)
+                    ConversationRow(box: box, conversation: conversation, hovered: $hovered).tag(conversation.key)
                         .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
                         .listRowBackground(RowHighlight(selected: box.selection.contains(conversation.key), joins: joins[conversation.key] ?? []))
                         .swipeActions(edge: .trailing) { trailing(conversation) }
@@ -263,7 +264,8 @@ struct ConversationRow: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var conversation: Conversation
-    @State private var over = false
+    @Binding var hovered: String?
+    private var over: Bool { hovered == conversation.key }
     private var look: Look { .shared }
     private var scale: Double { look.scale }
 
@@ -363,7 +365,13 @@ struct ConversationRow: View {
                 RoundedRectangle(cornerRadius: 8).fill(Theme.fill).padding(.vertical, 2).allowsHitTesting(false)
             }
         }
-        .contentShape(.rect).onHover { over = $0 }
+        // Après un redimensionnement, l'entrée dans la nouvelle ligne peut précéder
+        // la sortie de l'ancienne. Un seul bouton d'archive peut être visible.
+        .contentShape(.rect).onHover { inside in
+            if inside { hovered = conversation.key }
+            else if over { hovered = nil }
+        }
+        .onDisappear { if over { hovered = nil } }
         .task(id: over) {
             guard over else { return }
             // Traverser la liste ou la faire défiler ne déclenche pas une lecture par ligne.
