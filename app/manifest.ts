@@ -9,7 +9,8 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "fr",
     id: APP_PATH,
     start_url: APP_PATH,
-    display: "standalone",
+    // « browser » : le navigateur ne propose pas d'installer la version web, en pause. « standalone » la rend de nouveau installable.
+    display: "browser",
     background_color: "#fcfdff",
     theme_color: "#fcfdff",
     icons: [

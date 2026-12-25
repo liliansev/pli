@@ -1,10 +1,13 @@
-import { ArchiveIcon, CalendarDaysIcon, PaperclipIcon, SearchIcon, SendHorizontalIcon, SmileIcon, UndoIcon } from "lucide-react"
+import { ArchiveIcon, ArrowRightIcon, CalendarDaysIcon, HourglassIcon, ListFilterIcon, PaperclipIcon, ReplyIcon, SearchIcon, SendHorizontalIcon, SmileIcon, UndoIcon } from "lucide-react"
 import { MailAvatar } from "@/components/mail/avatar"
 import { Lining } from "@/components/mail/lining"
 import { cn } from "@/lib/utils"
 
 const KARIM = { name: "Karim Benali", email: "karim@studio-lumen.example" }
 const LEA = { name: "Léa Marchand", email: "lea.marchand@courriel.example" }
+
+const FILTERS = ["En attente de réponse", "Clients", "Plus d'un mois"]
+const VIEWS = [["À répondre", ReplyIcon], ["Clients à relancer", HourglassIcon]] as const
 
 /** Ce qu'on fait dans Pli, montré avec ses propres pièces : bulles, ligne qui glisse, recherche. */
 export function Gestures() {
@@ -24,7 +27,7 @@ export function Gestures() {
         <span className="flex items-center gap-2 self-end rounded-full bg-sidebar-accent-foreground px-4 py-2.5 text-[0.9375rem] font-semibold text-signal-foreground"><UndoIcon className="size-4" /> Annuler l&apos;envoi</span>
       </Gesture>
 
-      <Gesture name="Trier" className="bg-secondary lg:col-span-5" text="Glisse du pouce pour archiver. Au clavier, E archive et L ouvre les libellés. Tu retrouves ceux de Gmail, avec tes filtres.">
+      <Gesture name="Trier" className="bg-secondary lg:col-span-5" text="Glisse une ligne vers la gauche pour archiver. Au clavier, E archive et L ouvre les libellés de Gmail. Une règle peut aussi ranger à ta place.">
         <div className="relative overflow-hidden rounded-2xl bg-primary text-primary-foreground">
           <span className="absolute inset-y-0 right-0 flex w-24 flex-col items-center justify-center gap-1 text-xs font-semibold"><ArchiveIcon className="size-5" /> Archiver</span>
           <div className="relative mr-24 flex items-center gap-3 rounded-r-2xl bg-background p-3 text-foreground">
@@ -46,6 +49,20 @@ export function Gestures() {
           </div>
         </div>
         <span className="mt-6 flex w-fit gap-2.5 self-center rounded-full bg-background px-4 py-2 text-2xl leading-none shadow-bubble sm:gap-4"><span>👍</span><span className="rounded-full bg-accent ring-4 ring-accent">❤️</span><span>😂</span><span>😮</span><span>🎉</span></span>
+      </Gesture>
+
+      <Gesture name="Filtrer" dark className="md:col-span-2 lg:col-span-12 lg:flex-row-reverse lg:items-center lg:gap-14 lg:py-10" text="Non lus, pièce jointe, libellé, date, mots : les filtres se cumulent. Garde ceux qui servent souvent dans une vue, à portée de main à gauche. Elle se met à jour toute seule et ne change rien dans Gmail.">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-8">
+          <p className="flex flex-wrap items-center gap-2 text-[0.9375rem] font-semibold sm:w-66 sm:shrink-0">
+            <span className="grid h-9 w-12 place-items-center rounded-full bg-sidebar-accent"><ListFilterIcon className="size-4.5" /></span>
+            {FILTERS.map((filter) => <span key={filter} className="rounded-full bg-sidebar-accent-foreground px-4 py-2 text-signal-foreground">{filter}</span>)}
+          </p>
+          <ArrowRightIcon className="size-7 shrink-0 text-sidebar-primary max-sm:ml-3 max-sm:rotate-90" />
+          <div className="w-full font-semibold sm:w-60">
+            <p className="px-3 text-sm">Vues</p>
+            {VIEWS.map(([view, Icon], i) => <p key={view} className={cn("mt-1 flex items-center gap-3 rounded-xl px-3 py-2", i === 1 && "bg-sidebar-accent text-sidebar-accent-foreground")}><Icon className="size-4.5 shrink-0" /> {view}</p>)}
+          </div>
+        </div>
       </Gesture>
 
       <Gesture name="Chercher" className="bg-chat lg:col-span-7" seed="tarifs" text="Par nom, par mot, ou avec la recherche avancée de Gmail : from:marie has:attachment.">

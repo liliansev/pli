@@ -1,7 +1,11 @@
 export const SITE_NAME = "Pli"
-export const SITE_DESCRIPTION = "Tes e-mails Gmail, comme une messagerie."
+export const SITE_DESCRIPTION = "Une app Mac gratuite qui présente Gmail comme une messagerie."
 export const REPO_URL = process.env.NEXT_PUBLIC_REPO_URL?.trim() || "https://github.com/liliansev/pli"
-export const GUIDE_URL = `${REPO_URL}/blob/main/docs/installation.md`
+/**
+ * Adresse de l'app à télécharger. Vide tant qu'aucune version signée n'existe.
+ * C'est le seul endroit à remplir : le site passe alors de lui-même à « Télécharger pour Mac ».
+ */
+export const MAC_DOWNLOAD_URL: string = ""
 /** Code de l'app Mac. À passer sur `tree/main/mac` quand la branche sera fusionnée. */
 export const MAC_CODE_URL = `${REPO_URL}/tree/claude/mac/mac`
 /** Adresse de contact affichée sur le site. Sans elle, on renvoie vers les demandes GitHub. */

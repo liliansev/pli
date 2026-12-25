@@ -1,16 +1,44 @@
 # Pli
 
-**Gmail, comme une messagerie.** Tu ouvres une personne, pas un fil : tous les échanges avec quelqu'un s'enchaînent en bulles, et les objets des e-mails deviennent des repères dans la discussion.
+**Gmail comme une app de messagerie, sur Mac.** Tu ouvres une personne, pas un fil : tous les échanges avec quelqu'un s'enchaînent en bulles, et les objets des e-mails deviennent des repères dans la discussion. Pli est gratuit et son code est public.
 
-![Pli sur ordinateur : les dossiers, la liste des personnes et une discussion ouverte en bulles](public/apercu-ordinateur.webp)
+![L'app Mac de Pli avec la boîte de démonstration : les dossiers, la liste des personnes et une discussion ouverte en bulles](public/mac/ouverture.webp)
 
-*In English: Pli is an open source Gmail client that looks and feels like a chat app. No database, no tracking: your mail stays in Gmail. The interface is in French for now.*
+*In English: Pli is a free, open source Mac app that turns Gmail into a chat app. Your mail goes from Gmail to your Mac, with no server in between and no tracking. There is no download yet. The interface is in French for now.*
 
-## Essayer sans connecter ton Gmail
+## Où en est l'app
 
-Il faut [Node.js](https://nodejs.org) 20 ou plus récent et [pnpm](https://pnpm.io/fr/installation).
+L'app est écrite en Swift, pour macOS 14 et plus récent. Elle n'a été essayée que sur macOS 27.
 
-Ouvre un terminal et colle ces lignes :
+- Elle marche avec la boîte de démonstration. Les essais avec un vrai compte Gmail viennent de commencer.
+- **Il n'y a pas encore de téléchargement.** Il reste à la faire signer par Apple et valider par Google.
+- Si tu sais te servir de Xcode, tu peux l'assembler toi-même : [le code et le mode d'emploi](https://github.com/liliansev/pli/tree/claude/mac/mac).
+
+Pli est sur Mac pour le moment, pas sur téléphone.
+
+## Ce que Pli sait faire
+
+- **Discuter** : réponses dans le bon fil, à tous ou en privé, réactions emoji, pièces jointes, brouillons, annulation d'envoi.
+- **Trier** : les personnes d'un côté, les newsletters, reçus et alertes de l'autre. Archives, favoris, libellés, spam, corbeille, et des règles qui rangent à ta place.
+- **Retrouver** : la recherche de Gmail, avec le mot trouvé surligné.
+- **Filtrer** : non lus, à répondre, en attente de réponse, pièce jointe, type de correspondant, date, libellés, mots. Un filtre utile se garde comme vue, à côté des dossiers.
+- **Régler** : signature, réponse d'absence, blocage des images distantes, trois thèmes, trois affichages de la liste, clair et sombre.
+
+## Limites
+
+Pli ne propose ni la mise en attente ni l'envoi programmé : Google ne les ouvre pas aux autres applications. Il gère une boîte à la fois.
+
+## Tes données
+
+Tes e-mails vont de Gmail à ton Mac, sans serveur de Pli entre les deux. L'app garde une copie des messages lus sur ton Mac, et range l'accès à Gmail dans le Trousseau. Quand tu te déconnectes, les deux sont effacés.
+
+## Ce dépôt
+
+La branche `main` et ce dossier contiennent le site et la démonstration dans le navigateur. L'app Mac avance dans [son propre dossier](https://github.com/liliansev/pli/tree/claude/mac/mac).
+
+La démonstration vient d'une version web de Pli, en pause. Son code reste là, avec [son guide](docs/installation.md), mais elle n'avance plus. Son écran est un peu différent de celui de l'app Mac.
+
+Pour lancer le site et la démo, il faut [Node.js](https://nodejs.org) 20 ou plus récent et [pnpm](https://pnpm.io/fr/installation) :
 
 ```bash
 git clone https://github.com/liliansev/pli.git
@@ -19,55 +47,22 @@ pnpm install
 pnpm dev
 ```
 
-Sans Git, télécharge le [dossier en ZIP](https://github.com/liliansev/pli/archive/refs/heads/main.zip), décompresse-le, puis lance `pnpm install` et `pnpm dev` depuis ce dossier.
-
-Ouvre http://localhost:3000 et clique sur « Essayer la démo ». Tu arrives dans la boîte d'une personne inventée. Tout y marche, mais aucun e-mail n'est vraiment envoyé.
-
-## Connecter ton Gmail
-
-Il faut créer ta propre clé chez Google. C'est gratuit et ça prend une dizaine de minutes : [le guide, étape par étape](docs/installation.md).
-
-## Ce que Pli sait faire
-
-- **Discuter** : réponses dans le bon fil, réponse à tous ou en privé, réactions emoji, pièces jointes, transfert, brouillons, annulation d'envoi.
-- **Trier** : archives, favoris, libellés et sous-libellés, lu et non lu, spam, corbeille, sélection multiple. Au pouce ou au clavier (`?` affiche les raccourcis).
-- **Retrouver** : la recherche de Gmail, avec le passage trouvé surligné et la discussion ouverte au bon message.
-- **Filtrer** : à répondre, en attente de réponse, pièce jointe, type de correspondant, date, libellés, mots. Un filtre utile se garde comme vue, à côté des dossiers.
-- **Régler** : signature, réponse d'absence, règles, regroupement par personne ou par sujet, blocage des images distantes, clair et sombre.
-
-## L'app Mac
-
-Une première version gratuite pour macOS 14 et plus récent, écrite en Swift, avance dans [son propre dossier](https://github.com/liliansev/pli/tree/claude/mac/mac). Elle parle directement à Gmail, sans serveur. Elle marche avec la boîte de démonstration, les essais avec un vrai compte Gmail viennent de commencer, et il n'y a pas de téléchargement pour l'instant.
-
-![L'app Mac de Pli, moitié en clair, moitié en sombre](public/apercu-mac.webp)
-
-## Limites
-
-Pli ne propose ni la mise en attente ni l'envoi programmé : Google ne les ouvre pas aux autres applications. Il gère une boîte à la fois.
-
-## Tes données
-
-Gmail reste le seul endroit où tes messages sont enregistrés. Le serveur de Pli les met en forme au passage, sans base de données. Ton navigateur garde une copie de ce que tu as ouvert, effacée à la déconnexion. La session et l'accès Google sont dans des cookies chiffrés.
-
-## Sous le capot
-
-Next.js 15, TypeScript, Tailwind CSS 4, shadcn/ui, Better Auth et TanStack Query.
+Ouvre ensuite http://localhost:3000. La boîte de la démo est celle d'une personne inventée, et aucun e-mail n'est vraiment envoyé.
 
 | Dossier | Contenu |
 | --- | --- |
-| `app/(site)` | Page d'accueil, tarifs, confidentialité, conditions |
-| `app/app` | La messagerie |
-| `app/api` | Le passage vers l'API Gmail |
-| `components/mail` | Les écrans de la messagerie |
-| `lib/gmail` | Lecture et écriture des e-mails, et la fausse boîte de la démo |
-| `lib/mail` | Regroupement par personne, copie locale, envois en attente |
-| `lib/pace.ts` | Respect des limites de débit de Gmail |
+| `app/(site)` | Page d'accueil, confidentialité, conditions |
+| `components/site` | Les morceaux de ces pages |
+| `lib/site.ts` | Nom, liens et adresse du téléchargement, vide pour l'instant |
+| `public/mac` | Les captures de l'app Mac |
+| `app/app`, `components/mail` | La démonstration, et la version web en pause |
+| `app/api`, `lib/gmail`, `lib/mail` | Ce qui les fait marcher, dont la fausse boîte |
 
-`PRODUCT.md` et `DESIGN.md` expliquent les choix de produit et de design.
+Le site est en Next.js 15, TypeScript, Tailwind CSS 4 et shadcn/ui. `PRODUCT.md` et `DESIGN.md` expliquent les choix de produit et de design.
 
 ## Participer
 
-Les [rapports de bug et les idées](https://github.com/liliansev/pli/issues) sont bienvenus. Avant de proposer du code, lance `pnpm typecheck` et `pnpm build`, et essaie ton changement dans la démo, sur ordinateur et sur téléphone.
+Les [rapports de bug et les idées](https://github.com/liliansev/pli/issues) sont bienvenus. Avant de proposer du code, lance `pnpm typecheck` et `pnpm build`, et essaie ton changement sur ordinateur et sur téléphone.
 
 Une faille de sécurité ? Ne l'écris pas dans un ticket public : utilise le [signalement privé](https://github.com/liliansev/pli/security/advisories/new).
 

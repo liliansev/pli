@@ -1,8 +1,10 @@
-# Connecter Pli à ton Gmail
+# Version web de Pli : la connecter à Gmail
 
-Pli tourne chez toi, avec ta propre clé Google. Personne d'autre n'y a accès. Compte une dizaine de minutes la première fois.
+> **Cette version est en pause.** Pli est maintenant une [app Mac gratuite](../README.md). Le code de la version web reste public, mais il n'avance plus et rien n'est prévu pour l'instant. Ce guide reste là pour qui voudrait l'étudier.
 
-Commence par [lancer Pli et essayer la démo](../README.md#essayer-sans-connecter-ton-gmail).
+La version web tourne chez toi, avec ta propre clé Google. Compte une dizaine de minutes la première fois.
+
+Commence par [lancer le site et la démo](../README.md#ce-dépôt).
 
 ## 1. Créer un projet Google
 
