@@ -45,9 +45,30 @@ private struct MailSize: Equatable {
         if recent.count > 4 { recent.removeFirst() }
     }
 
+    /// Une page vierge attend, son moteur déjà lancé : le premier e-mail ouvert n'a plus qu'à se dessiner.
+    @ObservationIgnored private var spare: WebPage.Page?
+    fileprivate func fresh() -> WebPage.Page {
+        defer { Task { warm() } }
+        guard let page = spare else { return .make() }
+        spare = nil
+        return page
+    }
+    func warm() {
+        guard spare == nil else { return }
+        let page = WebPage.Page.make()
+        page.loadHTMLString("", baseURL: nil)
+        spare = page
+    }
+
     // Au repos, une page ne navigue pas. Si macOS libère son processus, elle sera recréée.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy { .cancel }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { recent.removeAll { $0.page === webView } }
+}
+
+/// La page prévient quand son texte est posé, puis à chaque image reçue. Rien ne la retient en mémoire.
+private final class PageSignal: NSObject, WKScriptMessageHandler {
+    weak var page: WebPage.Page?
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { page?.onReady() }
 }
 
 /// Un e-mail mis en page par son auteur. Aucun script ne s'exécute, et les liens s'ouvrent dans le navigateur.
@@ -55,6 +76,8 @@ private struct WebPage: NSViewRepresentable {
     var id: String
     var cache: MailPages?
     var html: String
+    /// Les images jointes au message, dès qu'elles arrivent : la place de chacune est déjà marquée dans la page.
+    var pictures: [Int: String]
     /// Les couleurs du sombre, ou rien pour laisser l'e-mail tel quel.
     var paint: MailPaint?
     var hidesBlanks: Bool
@@ -65,6 +88,44 @@ private struct WebPage: NSViewRepresentable {
     final class Page: WKWebView {
         override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
         var onWidth: () -> Void = {}
+        var onReady: () -> Void = {}
+
+        /// Toutes les pages partagent la même mémoire : les images déjà vues reviennent aussitôt, et leur moteur est déjà lancé.
+        /// Elle disparaît avec l'app, et aucun cookie n'y entre.
+        private static let store: WKWebsiteDataStore = {
+            let store = WKWebsiteDataStore.nonPersistent()
+            store.httpCookieStore.setCookiePolicy(.disallow)
+            return store
+        }()
+        /// Notre seul script. Il vit dans un monde à part : ceux de l'e-mail restent interdits.
+        private static let signal = WKUserScript(source: """
+            if (document.documentElement.hasAttribute('data-pli-mail')) {
+                let waits = false;
+                const say = () => { waits = false; webkit.messageHandlers.pli.postMessage(0); };
+                const soon = () => { if (!waits) { waits = true; setTimeout(say, 25); } };
+                for (const name of ['load', 'error']) document.addEventListener(name, soon, true);
+                say();
+            }
+            """, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)
+
+        static func make() -> Page {
+            let configuration = WKWebViewConfiguration()
+            configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+            configuration.websiteDataStore = store
+            let signal = PageSignal()
+            configuration.userContentController.addUserScript(Self.signal)
+            configuration.userContentController.add(signal, contentWorld: .defaultClient, name: "pli")
+            let page = Page(frame: .zero, configuration: configuration)
+            signal.page = page
+            page.appearance = NSAppearance(named: .aqua)
+            // Tant que la page n'est pas dessinée, on voit la bulle et non un éclair blanc.
+            page.setValue(false, forKey: "drawsBackground")
+            #if DEBUG
+            // Les essais se passent derrière les autres fenêtres, où WebKit cesse sinon de dessiner.
+            page.setValue(false, forKey: "windowOcclusionDetectionEnabled")
+            #endif
+            return page
+        }
         override func setFrameSize(_ size: NSSize) {
             let changed = size.width != frame.width
             super.setFrameSize(size)
@@ -72,25 +133,12 @@ private struct WebPage: NSViewRepresentable {
         }
     }
 
-    private func newPage() -> Page {
-        let configuration = WKWebViewConfiguration()
-        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
-        configuration.websiteDataStore = .nonPersistent()
-        let page = Page(frame: .zero, configuration: configuration)
-        page.appearance = NSAppearance(named: .aqua)
-        // Tant que la page n'est pas dessinée, on voit la bulle et non un éclair blanc.
-        page.setValue(false, forKey: "drawsBackground")
-        #if DEBUG
-        // Les essais se passent derrière les autres fenêtres, où WebKit cesse sinon de dessiner.
-        page.setValue(false, forKey: "windowOcclusionDetectionEnabled")
-        #endif
-        return page
-    }
     func makeNSView(context: Context) -> Page {
         let saved = cache?.take(content)
-        let page = saved?.page ?? newPage()
+        let page = saved?.page ?? cache?.fresh() ?? .make()
         page.navigationDelegate = context.coordinator
         page.onWidth = { [weak coordinator = context.coordinator] in coordinator?.measure() }
+        page.onReady = { [weak coordinator = context.coordinator] in coordinator?.ready() }
         context.coordinator.page = page
         if let saved {
             #if DEBUG
@@ -99,6 +147,7 @@ private struct WebPage: NSViewRepresentable {
             let coordinator = context.coordinator
             let previousWidth = page.frame.width
             coordinator.loaded = saved.content
+            coordinator.isReady = true
             Task {
                 guard coordinator.loaded == saved.content else { return }
                 // La fenêtre a pu changer de largeur pendant qu'on lisait une autre discussion.
@@ -114,8 +163,9 @@ private struct WebPage: NSViewRepresentable {
     func updateNSView(_ page: Page, context: Context) {
         context.coordinator.parent = self
         let wanted = content
-        guard context.coordinator.loaded != wanted else { return }
+        guard context.coordinator.loaded != wanted else { return context.coordinator.fill() }
         context.coordinator.loaded = wanted
+        (context.coordinator.isReady, context.coordinator.filled) = (false, [])
         context.coordinator.retried = false
         context.coordinator.measured = MailSize()
         #if DEBUG
@@ -128,6 +178,7 @@ private struct WebPage: NSViewRepresentable {
     static func dismantleNSView(_ page: Page, coordinator: Coordinator) {
         coordinator.task?.cancel()
         page.onWidth = {}
+        page.onReady = {}
         page.navigationDelegate = nil
         if let cache = coordinator.parent.cache, let content = coordinator.loaded,
            !page.isLoading, coordinator.measured.height > 0 {
@@ -144,6 +195,9 @@ private struct WebPage: NSViewRepresentable {
         var loaded: Page?
         var retried = false
         var measured = MailSize()
+        /// Le texte est dans la page.
+        var isReady = false
+        var filled: Set<Int> = []
         weak var page: WebPage.Page?
         var task: Task<Void, Never>?
         init(_ parent: WebPage) { self.parent = parent }
@@ -164,14 +218,35 @@ private struct WebPage: NSViewRepresentable {
             measureWhileLoading()
         }
 
-        /// Les images arrivent après le texte : la hauteur se corrige en route.
+        func ready() {
+            isReady = true
+            fill()
+            measure()
+        }
+        /// Pose les images jointes à leur place. La page préviendra quand elles seront dessinées.
+        func fill() {
+            let new = parent.pictures.filter { !filled.contains($0.key) }
+            guard isReady, !new.isEmpty, let page else { return }
+            filled.formUnion(new.keys)
+            let script = """
+                const put = text => text.replace(/data:image\\/gif;base64,[^#"')]*#pli-(\\d+)-/g, (mark, n) => pictures[n] ?? mark);
+                for (const name of ['src', 'background', 'style'])
+                    for (const one of document.querySelectorAll(`[${name}*="#pli-"]`)) one.setAttribute(name, put(one.getAttribute(name)));
+                for (const sheet of document.querySelectorAll('style')) if (sheet.textContent.includes('#pli-')) sheet.textContent = put(sheet.textContent);
+                """
+            let pictures = Dictionary(uniqueKeysWithValues: new.map { (String($0.key), $0.value) })
+            Task { _ = try? await page.callAsyncJavaScript(script, arguments: ["pictures": pictures], contentWorld: .defaultClient) }
+        }
+
+        /// La page dit elle-même quand son texte et ses images sont là. Une image ou une feuille de style
+        /// qui traîne ne retient pas l'e-mail plus d'une demi-seconde.
         func measureWhileLoading() {
             task?.cancel()
             task = Task {
-                for pause in [80, 200, 500, 1000, 2000, 4000] {
+                for pause in [200, 350, 1000, 2000, 4000] {
                     try? await Task.sleep(for: .milliseconds(pause))
                     if Task.isCancelled { return }
-                    measure(late: pause >= 1000)
+                    measure(late: pause >= 350)
                 }
             }
         }
@@ -197,7 +272,7 @@ private struct WebPage: NSViewRepresentable {
                 const height = Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight * zoom));
                 \(MailPaint.hollow)
                 // Ne pas réduire l'aperçu tant que les images peuvent encore le remplir.
-                if (!late && document.readyState !== 'complete' && [...document.images].some(img => !img.complete)
+                if (!late && [...document.images].some(img => !img.complete || img.src.includes('#pli-'))
                     && height * (1 - hollow[0] - hollow[1]) <= \(MailWeb.long)) return 0;
                 return [height, hollow[0] * height, hollow[1] * height];
                 """
@@ -207,6 +282,9 @@ private struct WebPage: NSViewRepresentable {
                       found.count == 3, found[0] > 0, loaded == current, abs(page.frame.width - width) < 1 else { return }
                 // On garde une marge : le texte ne touche pas le bord de la bulle.
                 let size = MailSize(height: found[0], top: max(0, found[1] - 18).rounded(), bottom: max(0, found[2] - 18).rounded())
+                #if DEBUG
+                if measured.height == 0 { Pilot.shared.note("e-mail visible") }
+                #endif
                 measured = size
                 if abs(parent.size.height - size.height) > 1 || abs(parent.size.shown - size.shown) > 1 { parent.size = size }
             }
@@ -230,7 +308,7 @@ struct MailWeb: View {
     /// Le pointeur est sur le message : tous les outils se montrent.
     var over = false
     @State private var size = MailSize()
-    @State private var pictures: [String: String]?
+    @State private var pictures: [Int: String] = [:]
     @State private var showsImages = false
     /// Dans la discussion, un e-mail n'est qu'un aperçu : de quoi savoir de quoi il parle. Le reste se lit en grand.
     private static let folded: CGFloat = 250
@@ -244,9 +322,17 @@ struct MailWeb: View {
         return MailPaint(paper: NSColor(full ? Theme.background : Theme.bubble), ink: Theme.Ink.bubble)
     }
 
-    private func page(_ pictures: [String: String]) -> String {
+    /// Les images glissées dans l'e-mail voyagent en pièces jointes. Leur place est marquée : le texte n'attend pas leur arrivée.
+    private var embedded: [(place: Int, file: Attachment)] {
+        message.attachments.enumerated().compactMap { index, file in
+            guard let cid = file.cid, message.html.range(of: "cid:\(cid)", options: .caseInsensitive) != nil else { return nil }
+            return (index, file)
+        }.sorted { ($0.file.cid?.count ?? 0) > ($1.file.cid?.count ?? 0) } // « image1 » est aussi le début de « image10 ».
+    }
+    private static let blank = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+    private var page: String {
         var html = message.html
-        for (cid, data) in pictures { html = html.replacingOccurrences(of: "cid:\(cid)", with: data, options: .caseInsensitive) }
+        for (place, file) in embedded { html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "\(Self.blank)#pli-\(place)-", options: .caseInsensitive) }
         let policy = "default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:\(images ? " https: http:" : ""); style-src 'unsafe-inline'\(images ? " https:" : ""); font-src data:\(images ? " https:" : "")"
         return """
             <!doctype html><html data-pli-mail><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="\(policy)"><meta name="referrer" content="no-referrer">
@@ -254,18 +340,16 @@ struct MailWeb: View {
             """
     }
 
-    /// Les images glissées dans l'e-mail voyagent en pièces jointes : on les remet à leur place.
     private func readPictures() async {
-        var found: [String: String] = [:]
-        for file in message.attachments {
-            guard let cid = file.cid, message.html.range(of: "cid:\(cid)", options: .caseInsensitive) != nil, let data = try? await box.content(file) else { continue }
-            found[cid] = "data:\(file.mime);base64,\(data.base64EncodedString())"
+        await withTaskGroup(of: (Int, String)?.self) { group in
+            for (place, file) in embedded {
+                group.addTask { await box.picture(file).map { (place, "data:\(file.mime);base64,\($0.base64EncodedString())") } }
+            }
+            for await case let (place, picture)? in group { pictures[place] = picture }
         }
-        pictures = found
     }
 
     var body: some View {
-        let embedded = message.attachments.contains { $0.cid != nil }
         let top = full ? 0 : size.top
         let estimate = pages?.height(message.id, width: previewWidth) ?? Self.folded
         let height = full ? size.height : (size.height > 0 ? size.shown : estimate)
@@ -277,11 +361,9 @@ struct MailWeb: View {
             if !images, hasRemote { blocked }
             ZStack(alignment: .top) {
                 paper
-                if let pictures = pictures ?? (embedded ? nil : [:]) {
-                    // Ni la lecture en grand ni une autorisation d'images ponctuelle ne survivent à la fermeture.
-                    WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page(pictures), paint: paint, hidesBlanks: !images, size: $size)
-                        .frame(height: max(size.height, 60)).offset(y: -top).opacity(size.height > 0 ? 1 : 0)
-                }
+                // Ni la lecture en grand ni une autorisation d'images ponctuelle ne survivent à la fermeture.
+                WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, size: $size)
+                    .frame(height: max(size.height, 60)).offset(y: -top).opacity(size.height > 0 ? 1 : 0)
                 if size.height == 0 { ProgressView().controlSize(.small).environment(\.colorScheme, paint == nil ? .light : .dark).frame(height: shown) }
             }
             .frame(height: shown, alignment: .top).clipped()
@@ -290,7 +372,7 @@ struct MailWeb: View {
             .overlay(alignment: .topTrailing) { if !full, size.height > 0 { tools(long: long) } }
         }
         .preference(key: MailMeasured.self, value: size.height > 0)
-        .task { if embedded { await readPictures() } }
+        .task { await readPictures() }
         .accessibilityElement(children: .contain).accessibilityLabel("E-mail : \(message.subject.isEmpty ? "sans objet" : message.subject)")
     }
 

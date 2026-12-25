@@ -17,6 +17,8 @@ import Observation
     public var blockImages: Bool { didSet { defaults.set(blockImages, forKey: "blockImages") } }
     /// Expéditeurs dont on montre toujours les images.
     public var imageSenders: Set<String> { didSet { defaults.set(imageSenders.sorted(), forKey: "imageSenders") } }
+    /// Les messages gardés sur ce Mac. Se change avec `Mailbox.keepOffline`.
+    public internal(set) var offline: Offline { didSet { defaults.set(offline.rawValue, forKey: "offline") } }
     public var signReplies: Bool { didSet { defaults.set(signReplies, forKey: "signReplies") } }
     public var notifications: Bool { didSet { defaults.set(notifications, forKey: "notifications") } }
     /// Textes commencés mais pas envoyés, par discussion.
@@ -50,6 +52,7 @@ import Observation
         undoSeconds = defaults.integer(forKey: "undoSeconds")
         blockImages = defaults.bool(forKey: "blockImages")
         imageSenders = Set(defaults.stringArray(forKey: "imageSenders") ?? [])
+        offline = Offline(rawValue: defaults.string(forKey: "offline") ?? "") ?? .quarter
         signReplies = defaults.bool(forKey: "signReplies")
         notifications = defaults.bool(forKey: "notifications")
         views = defaults.data(forKey: "views").flatMap { try? JSONDecoder().decode([String: [SavedView]].self, from: $0) } ?? [:]

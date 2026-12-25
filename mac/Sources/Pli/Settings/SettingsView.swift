@@ -86,9 +86,10 @@ private struct AccountSettings: View {
                         Spacer(minLength: 0)
                     }.padding(.vertical, 16)
                     Divider()
-                    Text(me.demo ? "Les personnes et les messages sont fictifs. Tu peux tout essayer sans modifier ta boîte Gmail." : "Pli se connecte directement à Gmail. Le Trousseau du Mac conserve ton accès et les messages déjà consultés sont copiés sur ce Mac.")
+                    Text(me.demo ? "Les personnes et les messages sont fictifs. Tu peux tout essayer sans modifier ta boîte Gmail." : "Pli se connecte directement à Gmail, sans passer par un autre serveur. Le Trousseau du Mac conserve ton accès.")
                         .settingsHint().padding(.vertical, 13)
                 }
+                if let box = app.box { KeptMessages(box: box, preferences: app.session.preferences) }
                 HStack {
                     Spacer()
                     if leaving { ProgressView().controlSize(.small) }
@@ -114,5 +115,45 @@ private struct AccountSettings: View {
     private func leave() {
         leaving = true
         Task { await app.session.signOut(); leaving = false }
+    }
+}
+
+/// Les messages téléchargés d'avance, comme dans Mail : la période, l'avancement et la place prise.
+private struct KeptMessages: View {
+    let box: Mailbox
+    let preferences: Preferences
+    private var downloads: Downloads { box.downloads }
+
+    var body: some View {
+        SettingsGroup(title: "Messages sur ce Mac") {
+            SettingsRow(title: "Garder les messages récents", detail: "Ils s’ouvrent sans attendre Gmail.") {
+                Picker("Garder les messages récents", selection: Binding { preferences.offline } set: { box.keepOffline($0) }) {
+                    ForEach(Offline.allCases) { Text($0.title).tag($0) }
+                }.fixedSize()
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Text(progress)
+                    Spacer(minLength: 12)
+                    if downloads.weight > 0 { Text(Int64(downloads.weight).formatted(.byteCount(style: .file))) }
+                }.monospacedDigit().settingsHint()
+                if downloads.state == .running || (downloads.state == .waiting && downloads.total > 0) {
+                    ProgressView(value: Double(downloads.count), total: Double(max(downloads.total, 1)))
+                        .tint(Theme.primary).accessibilityLabel("Téléchargement des messages")
+                }
+            }.padding(.vertical, 12)
+        }
+    }
+
+    private var progress: String {
+        let (count, total) = (downloads.count.formatted(), downloads.total.formatted())
+        return switch downloads.state {
+        case .off: "Les autres messages se téléchargent quand tu les ouvres."
+        case .preparing: "Comparaison avec Gmail…"
+        case .running: "\(count) messages sur \(total). Tu peux continuer à utiliser Pli."
+        case .waiting: "En pause. Le téléchargement reprendra avec une bonne connexion."
+        case .done: downloads.total == 1 ? "À jour : 1 message." : "À jour : \(total) messages."
+        }
     }
 }

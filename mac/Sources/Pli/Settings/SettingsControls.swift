@@ -34,8 +34,10 @@ extension Text {
     func settingsHeading() -> some View {
         font(.pli(14, 700)).accessibilityAddTraits(.isHeader)
     }
+}
 
-    @MainActor func settingsHint() -> some View {
+extension View {
+    func settingsHint() -> some View {
         font(.pli(12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
     }
 }

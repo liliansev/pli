@@ -3,18 +3,18 @@ import SQLite3
 
 private let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
-/// Copie locale des messages déjà lus, sur ce Mac et nulle part ailleurs.
+/// Copie locale des messages, sur ce Mac et nulle part ailleurs.
 ///
 /// Un message ne change jamais une fois reçu et un fil porte un numéro de version : on ne redemande
 /// à Gmail que ce qui est inconnu ou modifié. Tout est effacé à la déconnexion.
 public actor Library {
     enum Shelf: String, CaseIterable {
         case summaries, messages
-        /// Au-delà, les plus anciennement lus s'en vont.
+        /// Hors de la période gardée, les plus anciennement lus s'en vont au-delà de ce nombre.
         var most: Int { self == .summaries ? 8000 : 3000 }
     }
     /// À augmenter quand la forme des données change : l'ancienne copie est jetée.
-    private static let version = 1
+    private static let version = 2
 
     private let url: URL?
     private var db: OpaquePointer?
@@ -30,26 +30,44 @@ public actor Library {
     }
 
     private static func open(_ url: URL?) -> OpaquePointer? {
-        if let url { try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true) }
+        if let url {
+            var folder = url.deletingLastPathComponent()
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            // Gmail garde l'original : inutile d'en remplir les sauvegardes, ni d'y laisser des messages après la déconnexion.
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? folder.setResourceValues(values)
+        }
         var db: OpaquePointer?
         guard sqlite3_open(url?.path(percentEncoded: false) ?? ":memory:", &db) == SQLITE_OK else {
             sqlite3_close(db)
             return nil
         }
-        if number(db, "PRAGMA user_version") != version {
+        let found = number(db, "PRAGMA user_version")
+        if found == 1 {
+            // Ce qui a déjà été lu reste : il ne manque que de quoi le retrouver par personne et par date.
+            run(db, "ALTER TABLE summaries ADD COLUMN who TEXT")
+            for shelf in Shelf.allCases { run(db, "ALTER TABLE \(shelf.rawValue) ADD COLUMN date REAL") }
+        } else if found != version {
             for shelf in Shelf.allCases { run(db, "DROP TABLE IF EXISTS \(shelf.rawValue)") }
             run(db, "DROP TABLE IF EXISTS state")
-            run(db, "PRAGMA user_version = \(version)")
+            run(db, "DROP TABLE IF EXISTS pictures")
         }
+        run(db, "PRAGMA user_version = \(version)")
         run(db, "PRAGMA journal_mode = WAL")
         run(db, "PRAGMA secure_delete = ON")
-        for shelf in Shelf.allCases {
-            run(db, "CREATE TABLE IF NOT EXISTS \(shelf.rawValue) (id TEXT PRIMARY KEY, json BLOB NOT NULL, at REAL NOT NULL)")
-            run(db, "DELETE FROM \(shelf.rawValue) WHERE id NOT IN (SELECT id FROM \(shelf.rawValue) ORDER BY at DESC LIMIT \(shelf.most))")
-        }
+        run(db, "CREATE TABLE IF NOT EXISTS summaries (id TEXT PRIMARY KEY, json BLOB NOT NULL, at REAL NOT NULL, who TEXT, date REAL)")
+        run(db, "CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, json BLOB NOT NULL, at REAL NOT NULL, date REAL)")
+        run(db, "CREATE INDEX IF NOT EXISTS people ON summaries (who, date)")
+        run(db, "CREATE INDEX IF NOT EXISTS days ON messages (date)")
         run(db, "CREATE TABLE IF NOT EXISTS state (id TEXT PRIMARY KEY, json BLOB NOT NULL)")
+        run(db, "CREATE TABLE IF NOT EXISTS pictures (id TEXT PRIMARY KEY, data BLOB NOT NULL, at REAL NOT NULL)")
         return db
     }
+
+    /* --- SQLite --- */
+
+    private enum Value { case text(String), real(Double), blob(Data), null }
 
     @discardableResult private static func run(_ db: OpaquePointer?, _ sql: String) -> Bool { sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK }
     private static func number(_ db: OpaquePointer?, _ sql: String) -> Int {
@@ -58,47 +76,150 @@ public actor Library {
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, sqlite3_step(statement) == SQLITE_ROW else { return 0 }
         return Int(sqlite3_column_int64(statement, 0))
     }
-
-    private func read(_ sql: String, _ id: String) -> Data? {
-        var statement: OpaquePointer?
-        defer { sqlite3_finalize(statement) }
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return nil }
-        sqlite3_bind_text(statement, 1, id, -1, transient)
-        guard sqlite3_step(statement) == SQLITE_ROW, let bytes = sqlite3_column_blob(statement, 0) else { return nil }
-        return Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, 0)))
+    private static func bind(_ statement: OpaquePointer?, _ values: [Value]) {
+        for (index, value) in values.enumerated() {
+            let at = Int32(index + 1)
+            switch value {
+            case .text(let text): sqlite3_bind_text(statement, at, text, -1, transient)
+            case .real(let number): sqlite3_bind_double(statement, at, number)
+            case .blob(let data): _ = data.withUnsafeBytes { sqlite3_bind_blob(statement, at, $0.baseAddress, Int32($0.count), transient) }
+            case .null: sqlite3_bind_null(statement, at)
+            }
+        }
     }
-    private func write(_ sql: String, _ rows: [(id: String, json: Data)]) {
+    /// Une même écriture pour plusieurs lignes, d'un seul tenant.
+    private func write(_ sql: String, _ rows: [[Value]]) {
         var statement: OpaquePointer?
         defer { sqlite3_finalize(statement) }
         guard !rows.isEmpty, sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return }
         Self.run(db, "BEGIN")
         for row in rows {
-            sqlite3_bind_text(statement, 1, row.id, -1, transient)
-            _ = row.json.withUnsafeBytes { sqlite3_bind_blob(statement, 2, $0.baseAddress, Int32($0.count), transient) }
+            Self.bind(statement, row)
             sqlite3_step(statement)
             sqlite3_reset(statement)
         }
         Self.run(db, "COMMIT")
     }
+    private func rows<T>(_ sql: String, _ values: [Value] = [], _ read: (OpaquePointer?) -> T?) -> [T] {
+        var statement: OpaquePointer?
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return [] }
+        Self.bind(statement, values)
+        var found: [T] = []
+        while sqlite3_step(statement) == SQLITE_ROW { if let row = read(statement) { found.append(row) } }
+        return found
+    }
+    private static func data(_ statement: OpaquePointer?) -> Data? {
+        sqlite3_column_blob(statement, 0).map { Data(bytes: $0, count: Int(sqlite3_column_bytes(statement, 0))) }
+    }
+    private static func name(_ statement: OpaquePointer?) -> String? { sqlite3_column_text(statement, 0).map { String(cString: $0) } }
+
+    /* --- Ranger et retrouver --- */
+
+    /// Un e-mail mis en page se compresse cinq fois environ.
+    private static func pack(_ item: some Encodable) -> Data? {
+        guard let json = try? JSONEncoder().encode(item) else { return nil }
+        return json.count < 1000 ? json : (try? (json as NSData).compressed(using: .lzfse) as Data) ?? json
+    }
+    private static func unpack<T: Decodable>(_ type: T.Type, _ data: Data?) -> T? {
+        guard let data else { return nil }
+        // Un objet JSON commence par une accolade, jamais un bloc compressé.
+        let json = data.first == UInt8(ascii: "{") ? data : (try? (data as NSData).decompressed(using: .lzfse) as Data) ?? data
+        return try? JSONDecoder().decode(type, from: json)
+    }
 
     func take<T: Decodable>(_ type: T.Type, from shelf: Shelf, _ ids: [String]) -> [String: T] {
+        var statement: OpaquePointer?
+        defer { sqlite3_finalize(statement) }
+        guard !ids.isEmpty, sqlite3_prepare_v2(db, "SELECT json FROM \(shelf.rawValue) WHERE id = ?", -1, &statement, nil) == SQLITE_OK else { return [:] }
         var found: [String: T] = [:]
         for id in ids {
-            if let data = read("SELECT json FROM \(shelf.rawValue) WHERE id = ?", id) { found[id] = try? JSONDecoder().decode(T.self, from: data) }
+            Self.bind(statement, [.text(id)])
+            if sqlite3_step(statement) == SQLITE_ROW { found[id] = Self.unpack(type, Self.data(statement)) }
+            sqlite3_reset(statement)
         }
         return found
     }
-    func keep<T: Encodable & Identifiable>(_ items: [T], in shelf: Shelf) where T.ID == String {
-        write("INSERT OR REPLACE INTO \(shelf.rawValue) (id, json, at) VALUES (?, ?, unixepoch('subsec'))",
-              items.compactMap { item in (try? JSONEncoder().encode(item)).map { (item.id, $0) } })
+
+    /// `ahead` : téléchargé d'avance. Ces messages s'en vont dès qu'ils sortent de la période choisie.
+    func keep(_ messages: [Message], ahead: Bool = false) {
+        let now = ahead ? 0 : Date().timeIntervalSince1970
+        write("INSERT OR REPLACE INTO messages (id, json, at, date) VALUES (?, ?, ?, ?)", messages.compactMap { message in
+            Self.pack(message).map { [.text(message.id), .blob($0), .real(now), .real(message.date.timeIntervalSince1970)] }
+        })
     }
+    /// `mine` : mes adresses, pour savoir avec qui se passe chaque fil. `ifMissing` ne remplace jamais ce qu'on sait déjà.
+    func keep(_ threads: [ThreadSummary], mine: Set<String>, ifMissing: Bool = false) {
+        let now = Date().timeIntervalSince1970
+        write("INSERT OR \(ifMissing ? "IGNORE" : "REPLACE") INTO summaries (id, json, at, who, date) VALUES (?, ?, ?, ?, ?)", threads.compactMap { thread in
+            Self.pack(thread).map {
+                [.text(thread.id), .blob($0), .real(now), .text(Conversations.key(of: thread, mine: mine, grouping: .person)),
+                 thread.messages.last.map { .real($0.date.timeIntervalSince1970) } ?? .null]
+            }
+        })
+    }
+
+    /// Tout ce que ce Mac sait d'une discussion, en une seule lecture : ses sujets passés, puis les messages des plus récents.
+    /// `key` est vide quand l'historique est déjà connu.
+    func recall(_ key: String?, with live: [ThreadSummary], depth: Int, except known: Set<String>) -> (past: [ThreadSummary], bodies: [Message]) {
+        let past = key.map { key in
+            rows("SELECT json FROM summaries WHERE who = ? ORDER BY date DESC LIMIT 60", [.text(key)]) { Self.unpack(ThreadSummary.self, Self.data($0)) }
+        } ?? []
+        let all = Dictionary((live + past).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }).values
+        let recent = all.sorted { ($0.messages.last?.date ?? .distantPast, $0.id) < ($1.messages.last?.date ?? .distantPast, $1.id) }.suffix(depth)
+        let wanted = recent.flatMap(\.messages).map(\.id).filter { !known.contains($0) }
+        return (past, Array(take(Message.self, from: .messages, wanted).values))
+    }
+
+    /// Les images glissées dans le texte d'un e-mail, une fois vues.
+    func picture(_ key: String) -> Data? { rows("SELECT data FROM pictures WHERE id = ?", [.text(key)]) { Self.data($0) }.first }
+    func keepPicture(_ data: Data, _ key: String) {
+        guard data.count <= 2_000_000 else { return }
+        write("INSERT OR REPLACE INTO pictures (id, data, at) VALUES (?, ?, ?)", [[.text(key), .blob(data), .real(Date().timeIntervalSince1970)]])
+    }
+
+    /* --- Garder une période --- */
+
+    func ids(of shelf: Shelf) -> Set<String> { Set(rows("SELECT id FROM \(shelf.rawValue)") { Self.name($0) }) }
+    /// Les fils dont le résumé est à jour : on peut les montrer sans demander à Gmail.
+    func trusted() -> Set<String> { Set(rows("SELECT id FROM summaries WHERE who IS NOT NULL") { Self.name($0) }) }
+    /// Ces fils ont changé pendant que Pli était fermé, ou tous si on ne sait plus lesquels.
+    func mistrust(_ threads: [String]?, readBefore date: Date) {
+        let before = Value.real(date.timeIntervalSince1970)
+        if let threads { write("UPDATE summaries SET who = NULL WHERE id = ? AND at < ?", threads.map { [.text($0), before] }) }
+        else { write("UPDATE summaries SET who = NULL WHERE at < ?", [[before]]) }
+    }
+
+    /// Ce qui n'existe plus dans Gmail ne reste pas sur ce Mac.
+    func sweep(keeping ids: Set<String>, since start: Date, readBefore date: Date) {
+        let known = rows("SELECT id FROM messages WHERE date >= ? AND at < ?", [.real(start.timeIntervalSince1970), .real(date.timeIntervalSince1970)]) { Self.name($0) }
+        write("DELETE FROM messages WHERE id = ?", known.filter { !ids.contains($0) }.map { [.text($0)] })
+    }
+
+    /// Retire ce qui est sorti de la période, sauf les derniers messages ouverts à la main.
+    func trim(before start: Date) {
+        let limit = Value.real(start.timeIntervalSince1970)
+        write("DELETE FROM messages WHERE at = 0 AND date < ?", [[limit]])
+        for shelf in Shelf.allCases {
+            write("DELETE FROM \(shelf.rawValue) WHERE (date IS NULL OR date < ?1) AND id NOT IN (SELECT id FROM \(shelf.rawValue) WHERE date IS NULL OR date < ?1 ORDER BY at DESC LIMIT \(shelf.most))", [[limit]])
+        }
+        write("DELETE FROM pictures WHERE id NOT IN (SELECT id FROM pictures ORDER BY at DESC LIMIT 400)", [[]])
+        // La place libérée revient au Mac quand elle en vaut la peine.
+        let free = Self.number(db, "PRAGMA freelist_count")
+        if free > 2000, free * 4 > Self.number(db, "PRAGMA page_count") { Self.run(db, "VACUUM") }
+    }
+
+    /// Place occupée, en octets.
+    func weight() -> Int { (Self.number(db, "PRAGMA page_count") - Self.number(db, "PRAGMA freelist_count")) * Self.number(db, "PRAGMA page_size") }
+
+    /* --- État --- */
 
     /// Ce qui permet d'ouvrir l'app sans attendre : qui je suis, mes libellés, les listes affichées la dernière fois.
     func state<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
-        read("SELECT json FROM state WHERE id = ?", name).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+        rows("SELECT json FROM state WHERE id = ?", [.text(name)]) { Self.data($0) }.first.flatMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
     func setState(_ value: some Encodable, _ name: String) {
-        if let json = try? JSONEncoder().encode(value) { write("INSERT OR REPLACE INTO state (id, json) VALUES (?, ?)", [(name, json)]) }
+        if let json = try? JSONEncoder().encode(value) { write("INSERT OR REPLACE INTO state (id, json) VALUES (?, ?)", [[.text(name), .blob(json)]]) }
     }
 
     /// Une copie n'est jamais montrée à quelqu'un d'autre.
@@ -123,12 +244,13 @@ public actor Library {
 struct Loader: Sendable {
     let api: GmailAPI
     let library: Library
+    let mine: Set<String>
 
     /// Résumés à jour, demandés à Gmail. Les fils supprimés manquent simplement à l'appel.
     func summaries(_ ids: [String], _ priority: Pace.Priority) async throws -> [ThreadSummary] {
         guard !ids.isEmpty else { return [] }
         let threads = try await api.summaries(ids, priority: priority)
-        await library.keep(threads, in: .summaries)
+        await library.keep(threads, mine: mine)
         return threads
     }
 
@@ -149,7 +271,7 @@ struct Loader: Sendable {
         let known = await library.take(Message.self, from: .messages, ids)
         let missing = ids.filter { known[$0] == nil }
         let read = missing.isEmpty ? [] : try await api.messages(missing, priority: priority)
-        await library.keep(read, in: .messages)
+        await library.keep(read)
         return Array(known.values) + read
     }
 
@@ -159,7 +281,7 @@ struct Loader: Sendable {
         let read = ids.count > 2 ? try await api.thread(thread, priority: .action).filter { wanted.contains($0.id) }
             : try await api.messages(ids, priority: .action)
         try Task.checkCancellation()
-        await library.keep(read, in: .messages)
+        await library.keep(read)
         return read
     }
 }

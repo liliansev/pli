@@ -22,7 +22,8 @@ L'identifiant Google de l'app reste hors du dépôt. Crée `google-client.json` 
 - Dans Google Cloud, le client est de type **iOS** avec l'identifiant `app.pli.mac` : pas de secret, la connexion est protégée par PKCE.
 - L'app demande `https://mail.google.com/` et `gmail.settings.basic`.
 - L'accès est rangé dans le Trousseau. L'app parle directement à Gmail, sans serveur entre les deux.
-- Une copie locale des messages permet d'ouvrir la boîte tout de suite.
+- Une copie locale des messages permet d'ouvrir la boîte et les discussions tout de suite. Pli télécharge d'avance les trois derniers mois, à un rythme qui laisse la priorité à ce que tu ouvres. La période se choisit dans Réglages > Compte.
+- Cette copie est compressée, exclue des sauvegardes Time Machine et effacée à la déconnexion. Un message supprimé dans Gmail en disparaît aussi.
 - `open build/Pli.app --args -lectureSeule YES` ouvre une vraie boîte sans pouvoir la modifier.
 
 ## macOS 14 au minimum

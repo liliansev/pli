@@ -16,12 +16,13 @@ final class Flaky: GmailTransport, @unchecked Sendable {
     }
 }
 
-@MainActor func open(_ transport: Flaky = Flaky(), library: Library = Library(url: nil)) async throws -> Mailbox {
+@MainActor func open(_ transport: Flaky = Flaky(), library: Library = Library(url: nil), offline: Offline = .opened) async throws -> Mailbox {
     let api = GmailAPI(transport: transport, pace: Pace(unlimited: true))
     let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
     let preferences = Preferences(defaults)
     preferences.undoSeconds = 0
     preferences.splitsInbox = false
+    preferences.offline = offline
     let box = Mailbox(me: try await api.me(), api: api, library: library, preferences: preferences)
     await box.start()
     return box
@@ -384,8 +385,8 @@ private let lea = "p:lea.marchand@courriel.example"
         await box.restore()
         #expect(box.shown.count == 13 && !box.labels.isEmpty && transport.reads == 0)
         await box.start()
-        // La liste, un seul fil modifié par la lecture, les libellés (8 + la liste), les brouillons (1 + 1).
-        #expect(box.shown.count == 13 && transport.reads <= 14)
+        // La liste, un seul fil modifié par la lecture, les libellés (8 + la liste), les brouillons (1 + 1), ce qui a changé depuis.
+        #expect(box.shown.count == 13 && transport.reads <= 15)
         _ = await library.claim("quelquun@dautre.example")
         #expect(await library.take(ThreadSummary.self, from: .summaries, box.shown.map(\.threads[0].id)).isEmpty)
     }

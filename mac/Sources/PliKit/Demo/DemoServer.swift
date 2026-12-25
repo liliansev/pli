@@ -277,7 +277,8 @@ actor DemoServer: GmailTransport {
     }
 
     private func list(_ request: GmailRequest) throws -> Data {
-        struct Out: Encodable { var threads: [ThreadRef]?; var messages: [ThreadRef]?; var nextPageToken: String? }
+        struct Ref: Encodable { var id: String; var threadId: String }
+        struct Out: Encodable { var threads: [ThreadRef]?; var messages: [Ref]?; var nextPageToken: String? }
         let query = request.first("q") ?? ""
         let label = request.first("labelIds")
         let everywhere = request.first("includeSpamTrash") != nil || elsewhere.test(query)
@@ -286,7 +287,7 @@ actor DemoServer: GmailTransport {
         }.sorted { $0.date > $1.date }
         if request.path[0] == "messages" {
             let (items, next) = page(hits, request)
-            return try json(Out(messages: items.map { ThreadRef(id: $0.id) }, nextPageToken: next))
+            return try json(Out(messages: items.map { Ref(id: $0.id, threadId: $0.threadId) }, nextPageToken: next))
         }
         let (ids, next) = page(hits.map(\.threadId).unique, request)
         return try json(Out(threads: ids.map { ThreadRef(id: $0, historyId: version($0)) }, nextPageToken: next))

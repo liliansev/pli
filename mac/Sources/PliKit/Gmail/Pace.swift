@@ -3,7 +3,8 @@ import Foundation
 /// Gmail accorde 6 000 unités par minute et par personne, et chaque lecture en coûte.
 /// On compte ce qu'on dépense pour attendre un peu de soi-même plutôt que de se faire refuser.
 public actor Pace {
-    public enum Priority: Int, Sendable { case background = 4000, reading = 5200, action = 5800 }
+    /// Plus le geste presse, plus il peut approcher de la limite. Le téléchargement d'avance passe après tout le reste.
+    public enum Priority: Int, Sendable { case download = 3600, background = 4000, reading = 5200, action = 5800 }
 
     private static let window: TimeInterval = 60
     private var spent: [(at: Date, units: Int)] = []
@@ -41,7 +42,7 @@ public actor Pace {
     func reservePreview(_ units: Int, now: Date = Date()) -> Bool {
         previews.removeAll { $0 <= now.addingTimeInterval(-Self.window) }
         guard !Task.isCancelled, waiting == 0, previews.count < 5,
-              delay(units, .background, now: now) <= 0, spent.reduce(units, { $0 + $1.units }) <= 3000 else { return false }
+              delay(units, .background, now: now) <= 0 else { return false }
         previews.append(now)
         spend(units, now: now)
         return true
@@ -51,7 +52,13 @@ public actor Pace {
         try Task.checkCancellation()
         if unlimited { return }
         var left = delay(units, priority)
-        if left > 0 {
+        if left > 0, priority == .download {
+            // Personne n'attend ces messages : ni avis de lenteur, ni place dans la file.
+            while left > 0 {
+                try await Task.sleep(for: .seconds(min(left + 0.05, 5)))
+                left = delay(units, priority)
+            }
+        } else if left > 0 {
             waiting += 1
             if left > 1.5 { onSlow(true) }
             defer { waiting -= 1; if waiting == 0 { onSlow(false) } }

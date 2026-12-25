@@ -8,6 +8,9 @@ import PliKit
     static let shared = Pilot()
     var newPages = 0
     var reusedPages = 0
+    /// Moments où un e-mail mis en page a trouvé sa hauteur, et où le contenu est apparu.
+    var shownAt: [(what: String, at: Double)] = []
+    func note(_ what: String) { shownAt.append((what, ProcessInfo.processInfo.systemUptime)) }
     private weak var app: AppModel?
     private var target: Int?
 
@@ -138,6 +141,7 @@ import PliKit
     private func measure(_ point: CGPoint) async -> String {
         guard let window, let root = window.contentView else { return "?" }
         let start = ProcessInfo.processInfo.systemUptime
+        shownAt = []
         send(.leftMouseUp, at: point)
         send(.leftMouseDown, at: point)
         var frames: [String] = []
@@ -161,6 +165,7 @@ import PliKit
                 previous = rows
             }
         }
+        result += shownAt.map { "\(Int(($0.at - start) * 1000)) ms   \($0.what)" }
         return result.joined(separator: "\n")
     }
 

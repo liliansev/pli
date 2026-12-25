@@ -39,6 +39,7 @@ private actor DelayedMail: GmailTransport {
     private func ready(_ server: DelayedMail) async throws -> Mailbox {
         let api = GmailAPI(transport: server, pace: Pace(unlimited: true))
         let preferences = Preferences(UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!)
+        preferences.offline = .opened
         let box = Mailbox(me: try await api.me(), api: api, library: Library(url: nil), preferences: preferences)
         box.isActive = false
         await box.start()
@@ -51,7 +52,7 @@ private actor DelayedMail: GmailTransport {
         let row = try #require(box.shown.first { $0.key.hasPrefix("p:lea.") })
         let thread = try #require(row.threads.first { $0.messages.count > 1 })
         let meta = try #require(thread.messages.first)
-        await box.library.keep([Message(meta: meta, text: "Déjà ici")], in: .messages)
+        await box.library.keep([Message(meta: meta, text: "Déjà ici")])
         box.open(row.key)
         try await server.started()
         #expect(box.timeline.first { $0.id == meta.id }?.message?.text == "Déjà ici")
@@ -152,7 +153,7 @@ private actor DelayedMail: GmailTransport {
         #expect(await pace.delay(120, .action, now: now) == 0)
         let later = now.addingTimeInterval(61)
         #expect(await pace.reservePreview(60, now: later))
-        await pace.spend(2900, now: later)
+        await pace.spend(3900, now: later)
         #expect(await !pace.reservePreview(60, now: later))
         await pace.coolDown(0, now: later.addingTimeInterval(61))
         #expect(await !pace.reservePreview(60, now: later.addingTimeInterval(62)))

@@ -302,6 +302,15 @@ extension Mailbox {
         return data
     }
 
+    /// Une image du texte d'un e-mail : ce Mac la garde, elle revient donc avec le message.
+    public func picture(_ file: Attachment) async -> Data? {
+        if let known = files[file] { return known }
+        if let kept = await library.picture(file.stableKey) { files[file] = kept; return kept }
+        guard let data = try? await content(file) else { return nil }
+        if !isClosed { await library.keepPicture(data, file.stableKey) }
+        return data
+    }
+
     /* --- Fenêtres d'écriture --- */
 
     /// Prépare une fenêtre d'écriture et rend son identifiant.

@@ -65,7 +65,13 @@ struct ReadOnlyTransport: GmailTransport {
 
     public func startDemo() async {
         account = .demo
+        #if DEBUG
+        // « -latence 0.35 » : une lecture aussi lente que chez Gmail, pour les mesures.
+        let latency = defaults.double(forKey: "latence")
+        await open(latency > 0 ? DemoServer(latency: latency) : DemoServer(), Library(url: nil))
+        #else
         await open(DemoServer(), Library(url: nil))
+        #endif
     }
 
     public func connect(_ browser: Browser) async {

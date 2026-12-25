@@ -94,6 +94,19 @@ struct GmailAPI: Sendable {
         return (ids, true)
     }
 
+    /// Tous les messages d'une période avec leur fil, du plus récent au plus ancien : seulement de quoi savoir ce qui manque.
+    func index(_ q: String, priority: Pace.Priority) async throws -> [(id: String, thread: String)] {
+        struct List: Decodable { struct Ref: Decodable { var id: String; var threadId: String }; var messages: [Ref]?; var nextPageToken: String? }
+        var (found, next): ([(id: String, thread: String)], String?) = ([], nil)
+        repeat {
+            let token = next
+            let list = try await paced(5, priority) { try await fetch(List.self, GmailRequest(.get, "messages", query: [("q", q), ("maxResults", "500"), ("pageToken", token)])) }
+            found += (list.messages ?? []).map { ($0.id, $0.threadId) }
+            next = list.nextPageToken
+        } while next != nil
+        return found
+    }
+
     /// Lit une série d'éléments. Un élément supprimé entre-temps est ignoré.
     private func each<T: Sendable>(_ ids: [String], cost: Int, _ priority: Pace.Priority, _ read: @escaping @Sendable (String) async throws -> T) async throws -> [T] {
         try await pool(ids, 10) { id in
@@ -120,9 +133,12 @@ struct GmailAPI: Sendable {
         catch let error as GmailError where error.status == 429 { await pace.coolDown(0); return nil }
         catch { return nil }
     }
-    func thread(_ id: String, priority: Pace.Priority) async throws -> [Message] {
+    func thread(_ id: String, priority: Pace.Priority) async throws -> [Message] { try await whole(id, priority: priority).messages }
+    /// Un fil entier : son résumé vient avec, sans rien coûter de plus.
+    func whole(_ id: String, priority: Pace.Priority) async throws -> (summary: ThreadSummary, messages: [Message]) {
         try await paced(120, priority) {
-            (try await fetch(RawThread.self, GmailRequest(.get, "threads", id, query: [("format", "full")])).messages ?? []).map(Parse.message)
+            let raw = try await fetch(RawThread.self, GmailRequest(.get, "threads", id, query: [("format", "full")]))
+            return (Parse.summary(raw), (raw.messages ?? []).map(Parse.message))
         }
     }
     private func rawMessage(_ id: String) async throws -> RawMessage { try await fetch(GmailRequest(.get, "messages", id, query: [("format", "full")])) }
@@ -149,8 +165,8 @@ struct GmailAPI: Sendable {
         }
     }
 
-    /// Ce qui a changé dans la boîte depuis le dernier passage.
-    func sync(since: String) async throws -> SyncResult {
+    /// Ce qui a changé dans la boîte depuis le dernier passage. Au-delà de `most` fils, mieux vaut tout relire.
+    func sync(since: String, most: Int = 40) async throws -> SyncResult {
         struct Page: Decodable {
             struct Entry: Decodable { struct Ref: Decodable { var threadId: String }; var messages: [Ref]? }
             var history: [Entry]?
@@ -158,7 +174,6 @@ struct GmailAPI: Sendable {
             var nextPageToken: String?
         }
         struct Profile: Decodable { var historyId: String }
-        let most = 40
         return try await paced(5) {
             var ids: [String] = []
             var latest = since

@@ -63,6 +63,8 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored let api: GmailAPI
     @ObservationIgnored let library: Library
     @ObservationIgnored let loader: Loader
+    /// Les messages gardés d'avance sur ce Mac.
+    public let downloads: Downloads
 
     /* --- Ce que l'écran lit --- */
 
@@ -150,10 +152,15 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored private var preparing: (id: String, task: Task<Message?, Never>)?
     @ObservationIgnored private var prepared: Message?
     @ObservationIgnored private var historyTask: Task<Void, Never>?
+    @ObservationIgnored private var recallTask: Task<Void, Never>?
+    /// La discussion ouverte se relit sur le Mac : rien ne se demande à Gmail avant de savoir ce qui manque.
+    @ObservationIgnored private var recalling = false
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var labelsTask: Task<Void, Never>?
     @ObservationIgnored private var historyId: String
     @ObservationIgnored private var syncing = false
+    /// La copie locale sait tout ce qui a changé pendant que Pli était fermé.
+    @ObservationIgnored private var caughtUp = false
     @ObservationIgnored private var announced: Set<String> = []
     @ObservationIgnored private let startedAt = Date()
     /// Depuis quand la synchro a tout vu passer.
@@ -185,8 +192,9 @@ public struct Notice: Identifiable, Sendable {
     init(me: Me, api: GmailAPI, library: Library, preferences: Preferences, opened: OpenedFiles = .standard) {
         self.opened = opened
         (self.me, self.api, self.library, self.preferences) = (me, api, library, preferences)
-        loader = Loader(api: api, library: library)
         mine = Set(me.aliases)
+        loader = Loader(api: api, library: library, mine: mine)
+        downloads = Downloads(loader)
         historyId = me.historyId
     }
 
@@ -208,10 +216,40 @@ public struct Notice: Identifiable, Sendable {
         if let fresh { (me, historyId, syncedSince, completeSince) = (fresh, fresh.historyId, Date(), [:]) }
         async let list: Void = load(listKey, replace: true)
         async let names: Void = loadLabels()
-        _ = await (list, names)
+        async let past: Void = catchUp()
+        _ = await (list, names, past)
+        guard !isClosed else { return }
+        downloads.start(preferences.offline, first: ahead)
         if draftCount > 0 { await loadDrafts() }
         await loadUnread()
         await loadViewCounts()
+    }
+
+    /// Les fils à l'écran, les premiers à garder d'avance.
+    private var ahead: [String] { shown.prefix(40).flatMap { $0.threads.map(\.id) } }
+
+    /// Choisit jusqu'où remontent les messages gardés sur ce Mac.
+    public func keepOffline(_ period: Offline) {
+        guard period != preferences.offline, !isClosed else { return }
+        preferences.offline = period
+        downloads.start(period, first: ahead)
+    }
+
+    /// Ce que d'autres appareils ont changé depuis la dernière fois : ces résumés ne sont plus dignes de confiance.
+    private func catchUp() async {
+        let (began, marker) = (Date(), historyId)
+        do {
+            // Mes adresses décident avec qui se passe chaque fil.
+            let same = await library.state(Set<String>.self, "mine") == mine
+            if same, let saved = await library.state(String.self, "history") {
+                let result = try await api.sync(since: saved, most: 5000)
+                await library.mistrust(result.reset ? nil : result.changed, readBefore: began)
+            } else { await library.mistrust(nil, readBefore: began) }
+            guard !isClosed else { return }
+            await library.setState(mine, "mine")
+            await library.setState(marker, "history")
+            caughtUp = true
+        } catch { _ = note(error) }
     }
 
     /* --- Naviguer --- */
@@ -454,10 +492,34 @@ public struct Notice: Identifiable, Sendable {
         if let message = prepared, message.id == row?.last.id {
             prepared = nil
             remember([message])
-            Task { if !isClosed { await library.keep([message], in: .messages) } }
+            Task { if !isClosed { await library.keep([message]) } }
         }
+        recallTask?.cancel()
+        recalling = false
+        if let key = openKey { recall(key, row) }
         if releasesRows { rebuild() } else { rebuildConversation(conversations) }
         if let key = openKey { historyTask = Task { await loadHistory(key) } }
+    }
+
+    /// Tout ce que ce Mac sait de la discussion arrive d'un coup : ses sujets passés et leurs messages.
+    private func recall(_ key: String, _ row: Conversation?) {
+        guard !isElsewhere, !isClosed else { return }
+        let known = histories[key]?.ids.compactMap { summaries[$0] }
+        let live = ((row?.threads ?? []) + (known ?? [])).unique
+        let asksPast = known == nil && !key.hasPrefix("t:")
+        let have = Set(live.flatMap { $0.messages.map(\.id) }.filter { bodies[$0] != nil })
+        guard asksPast || live.contains(where: { $0.messages.contains { !have.contains($0.id) && isShown($0, in: "ALL") } }) else { return }
+        recalling = true
+        recallTask = Task {
+            let found = await library.recall(asksPast ? key : nil, with: live, depth: Self.pageOfThreads, except: have)
+            guard !Task.isCancelled, !isClosed, openKey == key else { return }
+            // Ce qui est déjà en mémoire est au moins aussi frais que la copie.
+            for thread in found.past where summaries[thread.id] == nil { summaries[thread.id] = thread }
+            if !found.past.isEmpty { histories[key, default: Listing()].ids = ((histories[key]?.ids ?? []) + found.past.map(\.id)).unique }
+            remember(found.bodies)
+            recalling = false
+            rebuildConversation(conversations)
+        }
     }
 
     /// Retient ce que montrent les lignes choisies. Une ligne déjà retenue ne change plus tant qu'on ne la quitte pas.
@@ -836,10 +898,9 @@ public struct Notice: Identifiable, Sendable {
     /// les réactions du fil ouvert, même si elles n'ont pas de bulle à elles dans la chronologie.
     private func remember(_ messages: [Message]) {
         guard !messages.isEmpty else { return }
-        for message in messages {
-            bodies[message.id] = message
-            lastSeen[message.id] = visit
-        }
+        // Une seule annonce pour tout le lot : l'écran ne se recalcule qu'une fois.
+        bodies.merge(messages.map { ($0.id, $0) }) { _, new in new }
+        for message in messages { lastSeen[message.id] = visit }
         guard bodies.count > 600 else { return }
         let visible = Set(current?.threads.flatMap { $0.messages.map(\.id) } ?? [])
         let oldest = bodies.keys.filter { !visible.contains($0) }.sorted { lastSeen[$0, default: 0] < lastSeen[$1, default: 0] }
@@ -850,7 +911,7 @@ public struct Notice: Identifiable, Sendable {
     }
 
     private func loadBodies(_ threads: [ThreadSummary]) {
-        guard !isClosed else { return }
+        guard !isClosed, !recalling else { return }
         let scope = isElsewhere ? view : "ALL"
         for thread in threads.reversed() {
             let ids = thread.messages.filter { isShown($0, in: scope) }.map(\.id)
@@ -867,7 +928,7 @@ public struct Notice: Identifiable, Sendable {
                 if let preview, let message = await preview.value, wanted.contains(message.id), local[message.id] == nil {
                     guard !Task.isCancelled, !isClosed else { return }
                     remember([message])
-                    await library.keep([message], in: .messages)
+                    await library.keep([message])
                 }
                 guard !Task.isCancelled, !isClosed else { return }
                 let missing = wanted.filter { bodies[$0] == nil }
@@ -929,6 +990,7 @@ public struct Notice: Identifiable, Sendable {
             let result = try await api.sync(since: historyId)
             if result.reset {
                 (historyId, syncedSince, completeSince) = (result.historyId, Date(), [:])
+                await catchUp()
                 extraUnread = []
                 histories = [:]
                 for key in lists.keys { lists[key]?.readAt = .distantPast }
@@ -939,6 +1001,7 @@ public struct Notice: Identifiable, Sendable {
             let threads = try await loader.summaries(result.changed, .reading)
             // Le repère n'avance qu'une fois les changements lus : un raté se rattrape au passage suivant.
             historyId = result.historyId
+            if !caughtUp { await catchUp() } else if !result.changed.isEmpty { await library.setState(historyId, "history") }
             guard !result.changed.isEmpty else { return }
             let before = summaries
             receive(threads, since: started)
@@ -949,6 +1012,7 @@ public struct Notice: Identifiable, Sendable {
             if !removed.isEmpty || threads.contains(where: { before[$0.id]?.messages != summaries[$0.id]?.messages }) { scheduleLabels() }
             if !removed.isEmpty || threads.contains(where: { $0.messages.contains { $0.has("DRAFT") } }) { await loadDrafts() }
             announce(threads)
+            downloads.arrived(threads.filter { !displays($0.id) })
         } catch { _ = note(error) }
     }
 
@@ -1009,9 +1073,10 @@ public struct Notice: Identifiable, Sendable {
 
     func stop() {
         isClosed = true
+        downloads.stop()
         preparing?.task.cancel()
         prepared = nil
-        [historyTask, searchTask, labelsTask, noticeTask].forEach { $0?.cancel() }
+        [historyTask, recallTask, searchTask, labelsTask, noticeTask].forEach { $0?.cancel() }
         bodyTasks.values.forEach { $0.cancel() }
     }
 }

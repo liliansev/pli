@@ -42,7 +42,7 @@ extension Mailbox {
                 }
                 rebuild()
                 showError(failure)
-            } else { await library.keep(threads.compactMap { summaries[$0] }, in: .summaries) }
+            } else { await library.keep(threads.compactMap { summaries[$0] }, mine: mine) }
             scheduleLabels()
         }
     }

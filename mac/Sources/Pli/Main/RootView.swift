@@ -83,6 +83,11 @@ struct MailboxView: View {
             .onChange(of: box.openKey) { if box.openKey != nil { app.showsFilters = false } }
             .overlay(alignment: .leading) { drawer }
             .overlay(alignment: .bottom) { NoticeBar(box: box) }
+            // La fenêtre d'abord, puis de quoi afficher sans délai le premier e-mail mis en page.
+            .task {
+                try? await Task.sleep(for: .milliseconds(700))
+                if !Task.isCancelled { mailPages.warm() }
+            }
     }
 
     private var split: some View {
