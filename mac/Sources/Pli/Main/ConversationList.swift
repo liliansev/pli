@@ -83,7 +83,7 @@ struct ConversationList: View {
     }
 
     private var folderEntries: [[Entry]] {
-        let unread = box.shown.filter { $0.unread > 0 }.flatMap(\.threads)
+        let unread = box.shown.filter { $0.unread > 0 }.flatMap(box.scope)
         return [
             [Entry("Actualiser", "arrow.clockwise") { Task { await box.refresh() } }]
                 + (unread.isEmpty || showsDrafts ? [] : [Entry("Tout marquer comme lu", "envelope.open") { box.markRead(unread) }])
@@ -140,14 +140,14 @@ struct ConversationList: View {
     }
 
     @ViewBuilder private func trailing(_ conversation: Conversation) -> some View {
-        if box.view == "TRASH" { Button("Restaurer", systemImage: "arrow.uturn.backward") { box.untrash(conversation.threads) } }
-        else if box.view == "SPAM" { Button("Pas un spam", systemImage: "checkmark.shield") { box.notSpam(conversation.threads) } }
+        if box.view == "TRASH" { Button("Restaurer", systemImage: "arrow.uturn.backward") { box.untrash(box.scope(conversation)) } }
+        else if box.view == "SPAM" { Button("Pas un spam", systemImage: "checkmark.shield") { box.notSpam(box.scope(conversation)) } }
         else if conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.tint(Theme.Side.of(.light).accent) }
-        else { Button("Remettre", systemImage: "tray.and.arrow.down") { box.unarchive(conversation.threads) } }
+        else { Button("Remettre", systemImage: "tray.and.arrow.down") { box.unarchive(box.scope(conversation)) } }
     }
     @ViewBuilder private func leading(_ conversation: Conversation) -> some View {
         if !box.isElsewhere {
-            if conversation.unread > 0 { Button("Lu", systemImage: "envelope.open") { box.markRead(conversation.threads) } }
+            if conversation.unread > 0 { Button("Lu", systemImage: "envelope.open") { box.markRead(box.scope(conversation)) } }
             else { Button("Non lu", systemImage: "envelope.badge") { box.markUnread(conversation) } }
         }
     }
@@ -159,7 +159,7 @@ struct ConversationList: View {
         switch press.characters.lowercased() {
         case "e" where !list.isEmpty && !box.isElsewhere: box.dismiss(list, .archive)
         case "#" where !list.isEmpty && !box.isElsewhere: box.dismiss(list, .trash)
-        case "l" where !list.isEmpty && !box.isElsewhere: app.labelling = LabelRequest(threads: list.flatMap(box.scope))
+        case "l" where !list.isEmpty && !box.isElsewhere: app.label(list)
         case "u" where !list.isEmpty && !box.isElsewhere: list.forEach(box.markUnread)
         case "r", "\r": if box.openKey == nil { return .ignored }; app.focusReply += 1
         case "n": app.compose()

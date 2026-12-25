@@ -77,6 +77,8 @@ public struct ThreadSummary: Codable, Hashable, Sendable, Identifiable {
     public var id: String
     public var historyId: String?
     public var messages: [MessageMeta]
+    public var inInbox: Bool { messages.contains { $0.has("INBOX") } }
+    public var isUnread: Bool { messages.contains { $0.has("UNREAD") } }
 }
 
 public struct LabelColor: Codable, Hashable, Sendable {

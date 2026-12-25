@@ -69,7 +69,7 @@ struct RuleCard: View {
                 }
             }
             VStack(spacing: 2) { ForEach(Step.allCases) { step in row(step) } }.padding(4).background(Theme.secondary.opacity(0.6), in: .rect(cornerRadius: 12))
-            if !request.threads.isEmpty { Toggle("Faire pareil avec les e-mails de cette discussion", isOn: $now).toggleStyle(.checkbox).font(.pli(13)) }
+            if !request.threads.isEmpty { Toggle("Faire pareil avec les e-mails déjà dans cette liste", isOn: $now).toggleStyle(.checkbox).font(.pli(13)) }
             if let error { Text(error).font(.pli(12.5)).foregroundStyle(Theme.destructive) }
             HStack {
                 Button("Plus d'options…") { close(); app.settings(.filters, rule: .sender(request.sender.email)) }.buttonStyle(.plain).font(.pli(12.5, 500)).foregroundStyle(Theme.muted)

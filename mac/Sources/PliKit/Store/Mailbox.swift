@@ -127,8 +127,9 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var summaries: [String: ThreadSummary] = [:]
     public internal(set) var bodies: [String: Message] = [:]
     private var hits: Set<String> = []
-    /// La discussion ouverte depuis cette liste : la lire ou y répondre ne la fait pas disparaître sous les yeux.
-    private var held: String?
+    /// Les sujets que montrait chaque ligne choisie, au moment où on l'a choisie. Une action ne touche qu'eux,
+    /// et la ligne reste sous les yeux même si on la lit ou si on y répond.
+    private var frozen: [String: [String]] = [:]
     private var failedThreads: Set<String> = []
     private var depth = Mailbox.pageOfThreads
     @ObservationIgnored private var knowsFirstUnread = false
@@ -264,6 +265,8 @@ public struct Notice: Identifiable, Sendable {
     /// Change le filtre de la liste, sans toucher à la vue ouverte.
     public func filter(_ next: Criteria) {
         guard next != criteria else { return }
+        // La liste change : ce qui était choisi dans l'ancienne ne l'est plus dans la nouvelle.
+        selection = []
         criteria = next
         prune()
         rebuild()
@@ -346,16 +349,31 @@ public struct Notice: Identifiable, Sendable {
     }
 
     private func selectionChanged(from old: Set<String>) {
+        freeze(shown)
         let before = old.count == 1 ? old.first : nil
-        guard openKey != before else { return }
+        guard openKey != before else { return rebuild() }
         (depth, firstUnread, knowsFirstUnread, conversationError, reading) = (Self.pageOfThreads, nil, false, nil, [])
         aim = conversations.first { $0.key == openKey }?.hit?.id
-        held = shown.contains { $0.key == openKey } ? openKey : nil
         historyTask?.cancel()
         bodyTasks.values.forEach { $0.cancel() }
         bodyTasks = [:]
         rebuild()
         if let key = openKey { historyTask = Task { await loadHistory(key) } }
+    }
+
+    /// Retient ce que montrent les lignes choisies. Une ligne déjà retenue ne change plus tant qu'on ne la quitte pas.
+    private func freeze(_ rows: [Conversation]) {
+        var next = frozen.filter { selection.contains($0.key) }
+        for row in rows where selection.contains(row.key) && next[row.key] == nil { next[row.key] = row.threads.map(\.id) }
+        if next != frozen { frozen = next }
+    }
+
+    /// Les sujets qu'une action peut toucher : ceux que la liste montrait quand on a choisi la ligne, jamais plus.
+    /// Vide si la discussion n'est pas dans la liste, et alors il n'y a rien à ranger.
+    public func scope(_ conversation: Conversation) -> [ThreadSummary] {
+        let given = Set(conversation.threads.map(\.id))
+        let ids = frozen[conversation.key] ?? shown.first { $0.key == conversation.key }?.threads.map(\.id) ?? []
+        return ids.filter(given.contains).compactMap { summaries[$0] }
     }
 
     /// Ouvre une discussion, même si elle n'est pas dans la liste.
@@ -532,6 +550,17 @@ public struct Notice: Identifiable, Sendable {
         if criteria.needsGmail, !isSearching { refreshIfOld() }
     }
 
+    /// Des messages n'existent plus. Un fil qui en garde d'autres reste.
+    func drop(_ messages: Set<String>) {
+        var gone: [String] = []
+        for (id, thread) in summaries where thread.messages.contains(where: { messages.contains($0.id) }) {
+            var next = thread
+            next.messages.removeAll { messages.contains($0.id) }
+            if next.messages.isEmpty { gone.append(id) } else { summaries[id] = next }
+        }
+        forget(gone)
+    }
+
     func forget(_ ids: [String]) {
         let gone = Set(ids)
         ids.forEach { summaries[$0] = nil }
@@ -557,12 +586,9 @@ public struct Notice: Identifiable, Sendable {
         // Toute la discussion, pas seulement les sujets de la liste : ma réponse a pu partir dans un autre.
         lazy var known = Dictionary(Conversations.group(Array(summaries.values), mine: mine, grouping: preferences.grouping, view: "ALL").map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         func side(_ conversation: Conversation) -> Shelf { shelf(of: boxed[conversation.key] ?? conversation) }
-        func fits(_ conversation: Conversation, _ c: Criteria, held: String? = nil) -> Bool {
+        func fits(_ conversation: Conversation, _ c: Criteria, held: Bool = false) -> Bool {
             if let kind = c.kind, kind == .group ? conversation.kind != .group : side(conversation) != (kind == .people ? .people : .news) { return false }
-            if conversation.key == held { return true }
-            if c.unread, conversation.unread == 0 { return false }
-            if c.starred, !conversation.starred { return false }
-            if !c.labels.isEmpty, conversation.labelIds.isDisjoint(with: c.labels) { return false }
+            if held { return true }
             guard c.turn != nil || c.period != nil else { return true }
             let last = known[conversation.key]?.last ?? conversation.last
             if let period = c.period, !period.holds(last.date) { return false }
@@ -571,22 +597,32 @@ public struct Notice: Identifiable, Sendable {
             if conversation.kind == .me || side(conversation) == .news || last.isReaction { return false }
             return mine.contains(last.from.email) == (turn == .waiting)
         }
-        func arrange(_ key: ListKey) -> [Conversation] {
-            var ids = lists[key]?.ids ?? []
+        /// Chaque sujet doit répondre au filtre : la ligne ne montre, et on ne range, que ceux-là.
+        func fits(_ thread: ThreadSummary, _ c: Criteria) -> Bool {
+            let messages = thread.messages.filter { isShown($0, in: "ALL") }
+            if c.unread, !messages.contains(where: { $0.has("UNREAD") }) { return false }
+            if c.starred, !messages.contains(where: { $0.has("STARRED") }) { return false }
+            if !c.labels.isEmpty, !messages.contains(where: { !c.labels.isDisjoint(with: $0.labelIds) }) { return false }
+            if let period = c.period, !period.isOld, let last = messages.last, !period.holds(last.date) { return false }
+            return true
+        }
+        func arrange(_ key: ListKey, keeping held: Set<String> = []) -> [Conversation] {
+            var ids = ((lists[key]?.ids ?? []) + held).unique
             // Le temps que Gmail réponde, le dossier déjà lu donne une première réponse.
             if lists[key]?.status != .ready, !key.criteria.isEmpty, !key.criteria.needsGmail, key.search.isEmpty {
                 ids = (ids + (lists[ListKey(view: key.view)]?.ids ?? (key.view == "ALL" ? lists[ListKey(view: "INBOX")]?.ids ?? [] : []))).unique
             }
             return Conversations.group(
-                ids.compactMap { summaries[$0] }.filter { belongs($0, to: key.view, searching: !key.search.isEmpty) },
+                ids.compactMap { summaries[$0] }.filter { belongs($0, to: key.view, searching: !key.search.isEmpty) && (held.contains($0.id) || fits($0, key.criteria)) },
                 mine: mine, grouping: preferences.grouping, view: key.view)
         }
-        var groups = arrange(key)
+        var groups = arrange(key, keeping: Set(frozen.values.joined()))
         if !hits.isEmpty {
             for i in groups.indices { groups[i].hit = groups[i].threads.flatMap(\.messages).filter { hits.contains($0.id) }.max { $0.date < $1.date } }
         }
         let splits = splits
-        let visible = groups.filter { (!splits || side($0) == shelf) && fits($0, key.criteria, held: held) }
+        let visible = groups.filter { (!splits || side($0) == shelf) && fits($0, key.criteria, held: frozen[$0.key] != nil) }
+        freeze(visible)
         for (asked, _) in found {
             let count = arrange(asked).count { fits($0, asked.criteria) }
             let now = Found(count: count, more: lists[asked]?.next != nil, isReady: lists[asked].map { $0.status != .loading } ?? false)

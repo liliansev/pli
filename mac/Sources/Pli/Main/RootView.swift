@@ -77,7 +77,7 @@ struct MailboxView: View {
             .onChange(of: showsSidebar) { if room == .three { columns = showsSidebar ? .all : .doubleColumn } }
             .onChange(of: columns) { if room == .three { showsSidebar = columns != .doubleColumn } }
             .onChange(of: [box.view, box.shelf.rawValue, box.search]) { (app.showsDrawer, app.showsFilters) = (false, false) }
-            .onChange(of: box.openKey) { app.showsFilters = false }
+            .onChange(of: box.openKey) { if box.openKey != nil { app.showsFilters = false } }
             .overlay(alignment: .leading) { drawer }
             .overlay(alignment: .bottom) { NoticeBar(box: box) }
     }

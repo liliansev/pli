@@ -101,7 +101,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// Une règle à partir d'un e-mail reçu.
     func rule(for sender: Address) {
         guard let box else { return }
-        ruling = RuleRequest(sender: sender, threads: (box.current?.threads ?? []).filter { $0.messages.contains { $0.from.email == sender.email } })
+        ruling = RuleRequest(sender: sender, threads: (box.current.map(box.scope) ?? []).filter { $0.messages.contains { $0.from.email == sender.email } })
     }
     func settings(_ tab: SettingsTab, rule: RuleAsked? = nil) {
         (settingsTab, ruleAsked) = (tab, rule)
@@ -157,33 +157,43 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
 
     func entries(_ list: [Conversation]) -> [[Entry]] {
         guard let box, let first = list.first else { return [] }
-        let threads = list.flatMap(\.threads)
+        let threads = list.flatMap(box.scope)
+        // Ouverte sans être dans la liste : il n'y a rien à ranger ici.
+        let sorts = !threads.isEmpty
+        if !sorts, box.isElsewhere { return [] }
         if box.isElsewhere {
             return [
                 [box.view == "TRASH" ? Entry("Restaurer", "arrow.uturn.backward") { box.untrash(threads) } : Entry("Ce n'est pas un spam", "checkmark.shield") { box.notSpam(threads) }],
                 [Entry("Supprimer définitivement…", "trash", destructive: true) { [weak self] in self?.askDestroy(list) }],
             ]
         }
-        let unread = list.contains { $0.unread > 0 }
+        let unread = threads.contains(where: \.isUnread)
         return [
-            [
-                list.contains(where: \.inInbox) ? Entry("Archiver", "archivebox") { box.dismiss(list, .archive) } : Entry("Remettre dans la boîte de réception", "tray.and.arrow.down") { box.unarchive(threads) },
+            !sorts ? [] : [
+                threads.contains(where: \.inInbox) ? Entry("Archiver", "archivebox") { box.dismiss(list, .archive) } : Entry("Remettre dans la boîte de réception", "tray.and.arrow.down") { box.unarchive(threads) },
                 unread ? Entry("Marquer comme lu", "envelope.open") { box.markRead(threads) } : Entry("Marquer comme non lu", "envelope.badge") { list.forEach(box.markUnread) },
-                Entry("Libellés…", "tag") { [weak self] in self?.labelling = LabelRequest(threads: list.flatMap(box.scope)) },
+                Entry("Libellés…", "tag") { [weak self] in self?.label(list) },
             ],
             list.count == 1 && box.preferences.splitsInbox && !first.people.isEmpty ? [box.shelf(of: first).other].map { side in Entry("Ranger dans \(side.title)", side == .news ? "bell" : "bubble.left.and.bubble.right") { box.sort(first, side) } }
                 + (first.kind == .group ? [] : first.people.prefix(1).map { sender in Entry("Créer une règle…", "wand.and.stars") { [weak self] in self?.ruling = RuleRequest(sender: sender, threads: threads) } }) : [],
             list.count == 1 && !first.people.isEmpty ? [Entry("Nouveau message à \(first.kind == .group ? "ce groupe" : first.title)", "square.and.pencil") { [weak self] in self?.compose(to: first.people) }] : [],
-            [
+            !sorts ? [] : [
                 Entry("Signaler comme spam", "exclamationmark.shield") { box.dismiss(list, .spam) },
                 Entry("Mettre à la corbeille", "trash", destructive: true) { box.dismiss(list, .trash) },
             ],
-        ]
+        ].filter { !$0.isEmpty }
+    }
+    func label(_ list: [Conversation]) {
+        let threads = list.flatMap { box?.scope($0) ?? [] }
+        if !threads.isEmpty { labelling = LabelRequest(threads: threads) }
     }
     func askDestroy(_ list: [Conversation]) {
         guard let box, let first = list.first else { return }
+        // Ce qu'on efface est fixé avant la question, pas après la réponse.
+        let threads = list.flatMap(box.scope)
+        guard !threads.isEmpty else { return }
         let what = list.count == 1 ? "Les messages de « \(first.title) »" : "Les messages de ces \(list.count) discussions"
-        ask("Supprimer définitivement ?", "\(what) dans ce dossier seront effacés de Gmail. Impossible de revenir en arrière.", "Supprimer définitivement") { box.destroy(list.flatMap(\.threads)) }
+        ask("Supprimer définitivement ?", "\(what) dans ce dossier seront effacés de Gmail. Impossible de revenir en arrière.", "Supprimer définitivement") { box.destroy(threads) }
     }
     func askEmpty() {
         guard let box else { return }

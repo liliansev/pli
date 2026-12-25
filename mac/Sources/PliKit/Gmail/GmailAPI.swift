@@ -185,12 +185,28 @@ struct GmailAPI: Sendable {
         }
     }
 
-    enum Move: String, Sendable { case trash, untrash, delete }
+    /// Les messages d'un dossier, cinq cents au plus. Pour la corbeille et les spams.
+    func contents(_ folder: String) async throws -> [String] {
+        struct List: Decodable { struct Ref: Decodable { var id: String }; var messages: [Ref]? }
+        return try await paced(5) {
+            try await fetch(List.self, GmailRequest(.get, "messages", query: [("labelIds", folder), ("includeSpamTrash", "true"), ("maxResults", "500")])).messages?.map(\.id) ?? []
+        }
+    }
+    /// Efface pour de bon, message par message : effacer un fil emporterait aussi ce qui est resté dans la boîte.
+    func destroy(_ messages: [String]) async throws {
+        struct Ids: Encodable { var ids: [String] }
+        for start in stride(from: 0, to: messages.count, by: 1000) {
+            let ids = Array(messages[start..<min(start + 1000, messages.count)])
+            try await paced(50) { _ = try await transport.send(GmailRequest(.post, "messages", "batchDelete").with(Ids(ids: ids))) }
+        }
+    }
+
+    enum Move: String, Sendable { case trash, untrash }
     func move(_ move: Move, _ ids: [String], messages: Bool = false) async throws {
         let root = messages ? "messages" : "threads"
         try await paced(20 * ids.count) {
             _ = try await pool(ids, 8) {
-                try await transport.send(move == .delete ? GmailRequest(.delete, root, $0) : GmailRequest(.post, root, $0, move.rawValue))
+                try await transport.send(GmailRequest(.post, root, $0, move.rawValue))
             }
         }
     }

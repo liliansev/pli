@@ -64,7 +64,7 @@ struct InfoPanel: View {
 
     private func labels(_ conversation: Conversation) -> some View {
         let own = box.labels.filter { $0.isUser && conversation.labelIds.contains($0.id) }
-        return section("Libellés", action: ("Modifier", { app.labelling = LabelRequest(threads: conversation.threads) })) {
+        return section("Libellés", action: ("Modifier", { app.label([conversation]) })) {
             if own.isEmpty { Text("Aucun libellé sur cette discussion.").font(.pli(12.5)).foregroundStyle(Theme.muted) }
             ForEach(own) { label in HStack(spacing: 7) { LabelDot(label: label); Text(label.name).font(.pli(12.5, 500)) } }
         }

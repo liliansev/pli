@@ -105,8 +105,9 @@ struct ChatView: View {
             // Barre du haut : elle passe au-dessus du voile d'une carte ouverte, on l'éteint donc avec le reste.
             let covered = app.isCovered
             if let conversation = box.current {
-                if conversation.inInbox, !box.isElsewhere { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver (E)").disabled(covered) }
-                if !box.isElsewhere { Button("Libellés", systemImage: "tag") { app.labelling = LabelRequest(threads: box.scope(conversation)) }.help("Libellés (L)").disabled(covered) }
+                let threads = box.scope(conversation)
+                if threads.contains(where: \.inInbox), !box.isElsewhere { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver (E)").disabled(covered) }
+                if !threads.isEmpty, !box.isElsewhere { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.help("Libellés (L)").disabled(covered) }
                 Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).help("Autres actions").disabled(covered)
             }
             Button("Infos", systemImage: "info.circle") { app.showsInfo.toggle() }.help("Infos, sujets et fichiers (⌘I)").disabled(covered)
@@ -188,7 +189,7 @@ struct ChatView: View {
         if box.isElsewhere {
             if let conversation = box.current {
                 bar {
-                    Button(box.view == "SPAM" ? "Ce n'est pas un spam" : "Restaurer") { if box.view == "SPAM" { box.notSpam(conversation.threads) } else { box.untrash(conversation.threads) } }
+                    Button(box.view == "SPAM" ? "Ce n'est pas un spam" : "Restaurer") { if box.view == "SPAM" { box.notSpam(box.scope(conversation)) } else { box.untrash(box.scope(conversation)) } }
                     Button("Supprimer définitivement…", role: .destructive) { app.askDestroy([conversation]) }
                 }
             }
@@ -208,7 +209,7 @@ struct ChatView: View {
     }
     private var channelButtons: some View {
         HStack(spacing: 8) {
-            if let conversation = box.current, conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver") }
+            if let conversation = box.current, box.scope(conversation).contains(where: \.inInbox) { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver") }
             if let leave = unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { askLeave(leave) }.help("Se désabonner…") }
             if let sender = box.identity?.people.first { Button("Règle…", systemImage: "wand.and.stars") { app.rule(for: sender) }.help("Ranger tout seul les e-mails de cet expéditeur") }
             Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }.help("Répondre")

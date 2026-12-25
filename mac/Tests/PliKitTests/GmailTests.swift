@@ -111,7 +111,7 @@ private let lea = Address(name: "Léa Marchand", email: "lea.marchand@courriel.e
         try await api.move(.trash, [id])
         #expect(try await api.threads(label: "TRASH", priority: .reading).threads.count == 2)
         try await api.move(.untrash, [id])
-        try await api.move(.delete, [id])
+        try await api.destroy(try await api.thread(id, priority: .action).map(\.id))
         await #expect(throws: GmailError.self) { _ = try await api.thread(id, priority: .action) }
     }
 

@@ -65,10 +65,10 @@ struct PliCommands: Commands {
             }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!canSort || list.count > 1)
             Divider()
             Button("Archiver") { box?.dismiss(list, .archive) }.keyboardShortcut("a", modifiers: [.command, .control]).disabled(!canSort || !list.contains(where: \.inInbox))
-            Button("Libellés…") { if let box { app.labelling = LabelRequest(threads: list.flatMap(box.scope)) } }.keyboardShortcut("l").disabled(!canSort)
+            Button("Libellés…") { app.label(list) }.keyboardShortcut("l").disabled(!canSort)
             Button(list.contains { $0.unread > 0 } ? "Marquer comme lu" : "Marquer comme non lu") {
                 guard let box else { return }
-                if list.contains(where: { $0.unread > 0 }) { box.markRead(list.flatMap(\.threads)) } else { list.forEach(box.markUnread) }
+                if list.contains(where: { $0.unread > 0 }) { box.markRead(list.flatMap(box.scope)) } else { list.forEach(box.markUnread) }
             }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(!canSort)
             Button("Signaler comme spam") { box?.dismiss(list, .spam) }.keyboardShortcut("j", modifiers: [.command, .shift]).disabled(!canSort)
             Divider()

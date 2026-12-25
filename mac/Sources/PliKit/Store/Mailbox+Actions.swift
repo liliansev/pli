@@ -71,50 +71,66 @@ extension Mailbox {
     private func carrying(_ threads: [ThreadSummary], _ label: String) -> [String] {
         threads.flatMap(\.messages).filter { $0.has(label) }.map(\.id)
     }
+    private func lacking(_ threads: [ThreadSummary], _ label: String) -> [String] {
+        threads.flatMap(\.messages).filter { !$0.has(label) }.map(\.id)
+    }
     private func words(_ threads: [ThreadSummary], _ one: String, _ many: String) -> String {
         threads.count > 1 ? many.replacingOccurrences(of: "#", with: String(threads.count)) : one
     }
 
     public func archive(_ threads: [ThreadSummary]) {
+        let threads = threads.filter(\.inInbox)
         let inbox = carrying(threads, "INBOX")
         guard !inbox.isEmpty else { return }
         change(threads: threads, remove: ["INBOX"])
         show(words(threads, "Archivé", "# sujets archivés")) { [weak self] in self?.change(messages: inbox, add: ["INBOX"]) }
     }
     public func unarchive(_ threads: [ThreadSummary]) {
+        let away = lacking(threads, "INBOX")
+        guard !away.isEmpty else { return }
         change(threads: threads, add: ["INBOX"])
-        show("Remis dans les discussions") { [weak self] in self?.change(threads: threads, remove: ["INBOX"]) }
+        show("Remis dans les discussions") { [weak self] in self?.change(messages: away, remove: ["INBOX"]) }
     }
 
-    private func move(_ threads: [ThreadSummary], _ move: GmailAPI.Move) {
-        let ids = threads.map(\.id)
-        write(messages: Set(threads.flatMap(\.messages).map(\.id)),
-              patch: { move == .trash ? $0.filter { $0 != "INBOX" } + ["TRASH"] : $0.filter { $0 != "TRASH" } }) { [api] in try await api.move(move, ids) }
+    /// Met à la corbeille ou en ressort ces messages. Un fil entier se déplace d'un coup, sinon message par message.
+    private func move(_ threads: [ThreadSummary], _ messages: [String], _ move: GmailAPI.Move) {
+        guard !messages.isEmpty else { return }
+        let whole = Set(messages) == Set(threads.flatMap(\.messages).map(\.id))
+        let ids = whole ? threads.map(\.id) : messages
+        write(messages: Set(messages),
+              patch: { move == .trash ? $0.filter { $0 != "INBOX" } + ["TRASH"] : $0.filter { $0 != "TRASH" } }) { [api] in try await api.move(move, ids, messages: !whole) }
     }
     public func trash(_ threads: [ThreadSummary]) {
-        let inbox = carrying(threads, "INBOX")
-        move(threads, .trash)
+        // Ce qui y était déjà y restera si on annule.
+        let (inbox, moved) = (carrying(threads, "INBOX"), lacking(threads, "TRASH"))
+        guard !moved.isEmpty else { return }
+        move(threads, moved, .trash)
         show(words(threads, "Mis à la corbeille", "# sujets mis à la corbeille")) { [weak self] in
-            self?.move(threads, .untrash)
+            self?.move(threads, moved, .untrash)
             if !inbox.isEmpty { self?.change(messages: inbox, add: ["INBOX"]) }
         }
     }
     public func untrash(_ threads: [ThreadSummary]) {
-        move(threads, .untrash)
-        change(threads: threads, add: ["INBOX"])
-        show("Restauré dans les discussions") { [weak self] in self?.move(threads, .trash) }
+        let trashed = carrying(threads, "TRASH")
+        guard !trashed.isEmpty else { return }
+        move(threads, trashed, .untrash)
+        change(messages: trashed, add: ["INBOX"])
+        show("Restauré dans les discussions") { [weak self] in self?.move(threads, trashed, .trash) }
     }
     public func spam(_ threads: [ThreadSummary]) {
-        let inbox = carrying(threads, "INBOX")
+        let (inbox, moved) = (carrying(threads, "INBOX"), lacking(threads, "SPAM"))
+        guard !moved.isEmpty else { return }
         change(threads: threads, add: ["SPAM"], remove: ["INBOX"])
         show("Signalé comme spam") { [weak self] in
-            self?.change(threads: threads, remove: ["SPAM"])
+            self?.change(messages: moved, remove: ["SPAM"])
             if !inbox.isEmpty { self?.change(messages: inbox, add: ["INBOX"]) }
         }
     }
     public func notSpam(_ threads: [ThreadSummary]) {
-        change(threads: threads, add: ["INBOX"], remove: ["SPAM"])
-        show("Remis dans les discussions") { [weak self] in self?.change(threads: threads, add: ["SPAM"], remove: ["INBOX"]) }
+        let spam = carrying(threads, "SPAM")
+        guard !spam.isEmpty else { return }
+        change(messages: spam, add: ["INBOX"], remove: ["SPAM"])
+        show("Remis dans les discussions") { [weak self] in self?.change(messages: spam, add: ["SPAM"], remove: ["INBOX"]) }
     }
 
     public func markRead(_ threads: [ThreadSummary]) {
@@ -123,7 +139,7 @@ extension Mailbox {
     }
     /// Le dernier message reçu redevient non lu. La discussion se referme, sinon elle serait relue aussitôt.
     public func markUnread(_ conversation: Conversation) {
-        let last = conversation.threads.flatMap(\.messages).filter { !mine.contains($0.from.email) && !$0.has("DRAFT") }.max { $0.date < $1.date }
+        let last = scope(conversation).flatMap(\.messages).filter { !mine.contains($0.from.email) && !$0.has("DRAFT") }.max { $0.date < $1.date }
         guard let last else { return }
         if selection.contains(conversation.key) { close() }
         change(messages: [last.id], add: ["UNREAD"])
@@ -143,15 +159,18 @@ extension Mailbox {
     }
 
     /// Sans retour possible : toujours précédé d'une confirmation.
+    /// Seuls partent les messages de la corbeille ou des spams : le reste du fil, encore dans la boîte, n'y est pour rien.
     public func destroy(_ threads: [ThreadSummary]) {
-        let ids = threads.map(\.id)
+        guard isElsewhere else { return }
+        let ids = carrying(threads, view)
+        guard !ids.isEmpty else { return }
         close()
-        forget(ids)
+        drop(Set(ids))
         let previous = lastWrite
         lastWrite = Task {
             await previous?.value
             do {
-                try await api.move(.delete, ids)
+                try await api.destroy(ids)
                 show(words(threads, "Supprimé définitivement", "# sujets supprimés définitivement"))
             } catch {
                 showError(error)
@@ -164,15 +183,16 @@ extension Mailbox {
     /// Vide la corbeille ou les spams.
     public func emptyFolder() async {
         let folder = view
+        guard isElsewhere else { return }
         close()
         show("Suppression en cours…", seconds: 120)
         do {
             // On relit la première page tant qu'il en reste : supprimer décale la pagination.
             for _ in 0..<50 {
-                let ids = try await api.threads(label: folder, max: 100, priority: .action).threads.map(\.id)
+                let ids = try await api.contents(folder)
                 if ids.isEmpty { break }
-                try await api.move(.delete, ids)
-                forget(ids)
+                try await api.destroy(ids)
+                drop(Set(ids))
             }
             show("Dossier vidé")
         } catch { showError(error) }
@@ -180,12 +200,6 @@ extension Mailbox {
     }
 
     /* --- Trier depuis la liste --- */
-
-    /// Les sujets d'une discussion qui sont dans le dossier affiché : trier ici ne touche pas au reste.
-    public func scope(_ conversation: Conversation) -> [ThreadSummary] {
-        let here = isSearching || saved != nil || !criteria.isEmpty ? conversations.first { $0.key == conversation.key }?.threads ?? [] : conversation.threads.filter { belongs($0, to: view) }
-        return here.isEmpty ? conversation.threads : here
-    }
 
     public enum Dismissal: Sendable { case archive, trash, spam }
 
@@ -259,13 +273,14 @@ extension Mailbox {
         let messages = threads.flatMap(\.messages).filter { !mine.contains($0.from.email) }
         let added = add.map { label in (label, messages.filter { !$0.has(label) }.map(\.id)) }.filter { !$0.1.isEmpty }
         let removed = (remove + (trashes ? ["INBOX"] : [])).map { label in (label, messages.filter { $0.has(label) }.map(\.id)) }.filter { !$0.1.isEmpty }
-        if trashes, !threads.isEmpty { move(threads, .trash) } else {
+        let trashed = trashes ? lacking(threads, "TRASH") : []
+        if trashes { move(threads, trashed, .trash) } else {
             for (label, ids) in added { change(messages: ids, add: [label]) }
             for (label, ids) in removed { change(messages: ids, remove: [label]) }
         }
         show(title) { [weak self] in
             guard let self else { return }
-            if trashes, !threads.isEmpty { move(threads, .untrash) }
+            move(threads, trashed, .untrash)
             for (label, ids) in added { change(messages: ids, remove: [label]) }
             for (label, ids) in removed { change(messages: ids, add: [label]) }
             Task { do { try await self.deleteRule(rule) } catch { self.showError(error) } }

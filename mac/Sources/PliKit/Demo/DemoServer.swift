@@ -35,7 +35,7 @@ actor DemoServer: GmailTransport {
     private let seed = Seed.load()
     private let latency: Double
     private let answerAfter: Double
-    private var messages: [RawMessage] = []
+    var messages: [RawMessage] = []
     private var files: [String: Data] = [:]
     /// Brouillon → message, dans l'ordre de création.
     private var drafts: [(id: String, message: String)] = []
@@ -225,7 +225,7 @@ actor DemoServer: GmailTransport {
 
     private static let missing = GmailError(status: 404, message: "Requested entity was not found.")
 
-    private func touch(_ thread: String) { historyId += 1; history.append((historyId, thread)) }
+    func touch(_ thread: String) { historyId += 1; history.append((historyId, thread)) }
     /// Comme chez Gmail, le numéro de version d'un fil change à chaque modification.
     private func version(_ thread: String) -> String {
         "\(history.last { $0.thread == thread }?.id ?? 1).\(messages.last { $0.threadId == thread }?.id ?? "0")"
@@ -290,6 +290,13 @@ actor DemoServer: GmailTransport {
         if id == "batchModify" {
             let changes = try read(Changes.self, request)
             try relabel(Set(changes.ids ?? []), add: changes.addLabelIds ?? [], remove: changes.removeLabelIds ?? [])
+            return Data()
+        }
+        if id == "batchDelete" {
+            let ids = Set(try read(Changes.self, request).ids ?? [])
+            let gone = messages.filter { ids.contains($0.id) }
+            messages.removeAll { ids.contains($0.id) }
+            gone.map(\.threadId).unique.forEach(touch)
             return Data()
         }
         let threads = request.path[0] == "threads"
