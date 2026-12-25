@@ -30,7 +30,7 @@ public struct VacationDraft: Sendable {
     public var reply: Vacation
     public var hasStart, hasEnd: Bool
     public var start, end: Date
-    private let calendar: Calendar
+    let calendar: Calendar
     private var saved: Vacation
 
     public init(_ vacation: Vacation, now: Date = Date(), calendar: Calendar = .current) {

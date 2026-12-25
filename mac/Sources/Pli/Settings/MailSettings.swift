@@ -158,20 +158,35 @@ struct SignatureSettings: View {
 struct VacationSettings: View {
     let box: Mailbox
     @Bindable var edits: MailEdits
+    @State private var dates: VacationCalendar?
 
     var body: some View {
-        let draft = edits.vacation
         SettingsPage {
             SettingsGroup {
                 SettingsToggle(title: "Réponse automatique", detail: "Gmail répond au plus une fois tous les quatre jours par personne.",
                                isOn: $edits.vacation.reply.enableAutoReply)
                 Divider()
-                HStack(spacing: 16) {
-                    date("Premier jour", use: $edits.vacation.hasStart, date: $edits.vacation.start)
-                    Divider().frame(height: 22)
-                    date("Dernier jour", use: $edits.vacation.hasEnd, date: $edits.vacation.end)
-                }.padding(.vertical, 12)
+                VacationDates(draft: $edits.vacation, editing: $dates)
             }
+            if let current = dates {
+                // SwiftUI peut encore lire la sélection pendant la fermeture du calendrier.
+                VacationMonth(selection: Binding(get: { dates ?? current }, set: { dates = $0 })) { result in
+                    if let result { edits.vacation.apply(result) }
+                    dates = nil
+                }
+            } else {
+                message
+            }
+        }
+        .disabled(edits.vacationSave.busy)
+        .onChange(of: edits.vacation.value) {
+            if !edits.vacationSave.busy && edits.vacation.changed { edits.vacationSave.clear() }
+        }
+    }
+
+    private var message: some View {
+        let draft = edits.vacation
+        return Group {
             VStack(alignment: .leading, spacing: 9) {
                 Text("Message d’absence").settingsHeading()
                 SubjectField(text: $edits.vacation.reply.responseSubject)
@@ -190,17 +205,6 @@ struct VacationSettings: View {
                 }
             }
         }
-        .disabled(edits.vacationSave.busy)
-        .onChange(of: draft.value) { if !edits.vacationSave.busy && draft.changed { edits.vacationSave.clear() } }
-    }
-
-    private func date(_ title: String, use: Binding<Bool>, date: Binding<Date>) -> some View {
-        HStack(spacing: 6) {
-            Toggle(title, isOn: use).toggleStyle(.checkbox)
-            Spacer(minLength: 0)
-            DatePicker(title, selection: date, displayedComponents: .date)
-                .labelsHidden().datePickerStyle(.field).disabled(!use.wrappedValue)
-        }.frame(maxWidth: .infinity)
     }
 }
 
