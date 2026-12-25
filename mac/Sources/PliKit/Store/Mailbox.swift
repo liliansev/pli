@@ -27,6 +27,12 @@ struct Listing {
     var status = LoadStatus.loading
     var loadingMore = false
     var pages = 0
+    /// Lectures terminées, avec ou sans résultat.
+    var steps = 0
+    /// Une liste filtrée avance dans plusieurs listes à la fois.
+    var hunt: Hunt?
+    var moreFailed = false
+    @MainActor var isOpen: Bool { hunt.map { !$0.isOver } ?? (next != nil) }
     var readAt = Date.distantPast
     var request = 0
 }
@@ -67,7 +73,7 @@ public struct Notice: Identifiable, Sendable {
     public private(set) var waiting: [Shelf: Int] = [:]
     /// Il reste dans Gmail des non lus qu'on n'a pas encore vus : le compte des notifications est un minimum.
     public private(set) var waitsForMore = false
-    /// Combien de fils la liste a lus, qu'ils soient affichés ou non.
+    /// Change à chaque lecture terminée, même quand elle n'a rien donné à montrer.
     public private(set) var loaded = 0
     public internal(set) var labels: [MailLabel] = []
     /// Les règles du compte, telles que Gmail les a renvoyées la dernière fois.
@@ -77,6 +83,8 @@ public struct Notice: Identifiable, Sendable {
     public private(set) var shown: [Conversation] = []
     public private(set) var status = LoadStatus.loading
     public private(set) var hasMore = false
+    /// La suite n'est pas arrivée : on propose de réessayer au lieu de tourner sans fin.
+    public private(set) var moreFailed = false
     public private(set) var current: Conversation?
     public private(set) var timeline: [TimelineItem] = []
     public private(set) var isLoadingConversation = false
@@ -122,7 +130,7 @@ public struct Notice: Identifiable, Sendable {
     /* --- Coulisses --- */
 
     struct ListKey: Hashable { var view: String; var search = ""; var criteria = Criteria() }
-    private var lists: [ListKey: Listing] = [:]
+    var lists: [ListKey: Listing] = [:]
     private var histories: [String: Listing] = [:]
     @ObservationIgnored var summaries: [String: ThreadSummary] = [:]
     public internal(set) var bodies: [String: Message] = [:]
@@ -142,6 +150,12 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored private var syncing = false
     @ObservationIgnored private var announced: Set<String> = []
     @ObservationIgnored private let startedAt = Date()
+    /// Depuis quand la synchro a tout vu passer.
+    @ObservationIgnored var syncedSince = Date()
+    /// Les discussions dont tout est lu depuis cette date.
+    @ObservationIgnored var completeSince: [String: Date] = [:]
+    /// Les messages qui ressemblaient à une réaction, une fois ouverts.
+    @ObservationIgnored var reactions: [String: Bool] = [:]
 
     /// Compte les écritures : une lecture commencée avant l'une d'elles ne doit pas défaire ce qu'on vient de faire.
     @ObservationIgnored var epoch = 0
@@ -181,7 +195,7 @@ public struct Notice: Identifiable, Sendable {
 
     /// Relit la boîte. `me` est relu d'abord : rien ne peut arriver entre le repère de synchro et les listes.
     func start(_ fresh: Me? = nil) async {
-        if let fresh { (me, historyId) = (fresh, fresh.historyId) }
+        if let fresh { (me, historyId, syncedSince, completeSince) = (fresh, fresh.historyId, Date(), [:]) }
         async let list: Void = load(listKey, replace: true)
         async let names: Void = loadLabels()
         _ = await (list, names)
@@ -281,6 +295,8 @@ public struct Notice: Identifiable, Sendable {
         found = [key: found[key] ?? Found()]
         rebuild()
         if (lists[key]?.readAt ?? .distantPast).timeIntervalSinceNow < -60 { await load(key) }
+        // Encore rien : on va un peu plus loin avant de le dire.
+        for _ in 0..<3 where found[key]?.count == 0 && lists[key]?.isOpen == true && !Task.isCancelled { await load(key, more: true, .background) }
     }
     public func found(_ view: SavedView) -> Found? { found[ListKey(view: view.scope, criteria: view.criteria.tidy)] }
     public func stopLooking() { found = [:]; prune() }
@@ -291,10 +307,8 @@ public struct Notice: Identifiable, Sendable {
     func loadViewCounts() async {
         for view in views {
             let key = unreadKey(view)
-            if (lists[key]?.readAt ?? .distantPast).timeIntervalSinceNow < -300, lists[key]?.status != .loading { await load(key) }
+            if (lists[key]?.readAt ?? .distantPast).timeIntervalSinceNow < -300, lists[key]?.status != .loading { await load(key, .background) }
         }
-        // Mes réponses récentes disent à qui il reste à répondre.
-        if views.contains(where: { $0.criteria.turn == .answer }) || criteria.turn == .answer, lists[ListKey(view: "SENT")] == nil { await load(ListKey(view: "SENT")) }
     }
 
     /// Chaque mot tapé dans un filtre fait une liste : on ne garde que celles qui servent encore.
@@ -404,47 +418,48 @@ public struct Notice: Identifiable, Sendable {
         return explain(error)
     }
 
-    private func load(_ key: ListKey, more: Bool = false, replace: Bool = false) async {
+    private func load(_ key: ListKey, more: Bool = false, replace: Bool = false, _ priority: Pace.Priority = .reading) async {
+        if !key.criteria.isEmpty { return await hunt(key, more: more, priority) }
         var listing = lists[key] ?? Listing()
         if more, listing.next == nil || listing.loadingMore { return }
         listing.request += 1
-        listing.loadingMore = more
+        (listing.loadingMore, listing.moreFailed) = (more, false)
         if listing.ids.isEmpty, !more { listing.status = .loading }
         lists[key] = listing
         rebuild()
         let request = listing.request
-        var query = key.criteria.isEmpty ? Folder.query(key.view) : key.criteria.request(in: key.view, labels)
+        var query = Folder.query(key.view)
         if !key.search.isEmpty { query.q = [key.search, query.q].compactMap { $0 }.joined(separator: " ") }
-        // Savoir qui a écrit en dernier demande de lire les discussions : on en prend plus à la fois.
-        let size = key.criteria.turn == nil && key.criteria.kind == nil ? 25 : 50
         let started = epoch
         do {
-            let page = try await loader.page(label: query.label, q: query.q, page: more ? listing.next : nil, max: size, .reading)
+            let page = try await loader.page(label: query.label, q: query.q, page: more ? listing.next : nil, max: 25, priority)
             guard var now = lists[key], now.request == request else { return }
             receive(page.threads, since: started)
             let ids = page.threads.map(\.id)
             // Relire la première page ne referme pas les suivantes : la synchro les a gardées à jour.
             let keepsRest = !more && !replace && now.pages > 1
             now.next = keepsRest ? now.next : page.next
-            // Gmail range du plus récent au plus ancien : passé la date voulue, la suite ne donnera plus rien.
-            if let period = key.criteria.period, !period.isOld, let last = page.threads.last?.messages.map(\.date).max(), !period.holds(last) { now.next = nil }
             now.pages = more ? now.pages + 1 : max(1, keepsRest ? now.pages : 1)
             now.ids = more ? (now.ids + ids).unique : keepsRest ? (ids + now.ids).unique : ids
             (now.status, now.loadingMore, now.readAt) = (.ready, false, Date())
+            now.steps += 1
             lists[key] = now
-            if key.search.isEmpty, key.criteria.isEmpty, !more { await library.setState(SavedList(ids: ids), "list:\(key.view)") }
-        } catch {
-            guard var now = lists[key], now.request == request else { return }
-            now.loadingMore = false
-            if let text = note(error) { now.status = now.ids.isEmpty ? .failed(text) : .ready }
-            // La suite ne se redemande pas en boucle : elle repart au prochain défilement.
-            if more { showError(error) }
-            lists[key] = now
-        }
+            if key.search.isEmpty, !more { await library.setState(SavedList(ids: ids), "list:\(key.view)") }
+        } catch { failed(key, request, more, error) }
         rebuild()
     }
+    func failed(_ key: ListKey, _ request: Int, _ more: Bool, _ error: any Error) {
+        guard var now = lists[key], now.request == request else { return }
+        now.loadingMore = false
+        if let text = note(error) {
+            // La suite ne se redemande pas en boucle : c'est à la personne de réessayer.
+            if more { now.moreFailed = true } else { now.status = now.ids.isEmpty ? .failed(text) : .ready }
+        }
+        lists[key] = now
+    }
 
-    public func loadMore() async { await load(listKey, more: true) }
+    /// La suite de la liste. `asked` : la personne l'a demandée, sinon le défilement suffit à attendre un peu.
+    public func loadMore(asked: Bool = false) async { await load(listKey, more: true, asked ? .reading : .background) }
 
     private func loadHistory(_ key: String, more: Bool = false) async {
         if isElsewhere { return }
@@ -458,13 +473,13 @@ public struct Notice: Identifiable, Sendable {
         do {
             if key.hasPrefix("t:") {
                 let id = String(key.dropFirst(2))
-                if summaries[id] == nil { receive(try await loader.summaries([id], .reading), since: started) }
+                if summaries[id] == nil { receive(try await loader.summaries([id], .action), since: started) }
                 listing.ids = [id]
             } else {
                 // En passant vite d'une discussion à l'autre, on ne va pas chercher l'historique de chacune.
                 if !more, current != nil { try await Task.sleep(for: .milliseconds(250)) }
                 let who = current.map { ($0.kind, $0.people) } ?? Conversations.fromKey(key)
-                let page = try await loader.page(label: nil, q: Conversations.historyQuery(who.0, who.1), page: more ? listing.next : nil, max: 10, current == nil ? .reading : .background)
+                let page = try await loader.page(label: nil, q: Conversations.historyQuery(who.0, who.1), page: more ? listing.next : nil, max: 10, current == nil ? .action : .background)
                 receive(page.threads, since: started)
                 listing.ids = ((histories[key]?.ids ?? []) + page.threads.map(\.id)).unique
                 listing.next = page.next
@@ -547,6 +562,7 @@ public struct Notice: Identifiable, Sendable {
         }
         failedThreads.subtract(ids)
         rebuild()
+        recheck(threads)
         if criteria.needsGmail, !isSearching { refreshIfOld() }
     }
 
@@ -583,19 +599,14 @@ public struct Notice: Identifiable, Sendable {
         let key = listKey
         let listing = lists[key] ?? Listing()
         let boxed = Dictionary(inbox.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
-        // Toute la discussion, pas seulement les sujets de la liste : ma réponse a pu partir dans un autre.
-        lazy var known = Dictionary(Conversations.group(Array(summaries.values), mine: mine, grouping: preferences.grouping, view: "ALL").map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        lazy var known = wholes()
         func side(_ conversation: Conversation) -> Shelf { shelf(of: boxed[conversation.key] ?? conversation) }
         func fits(_ conversation: Conversation, _ c: Criteria, held: Bool = false) -> Bool {
             if let kind = c.kind, kind == .group ? conversation.kind != .group : side(conversation) != (kind == .people ? .people : .news) { return false }
             if held { return true }
-            guard c.turn != nil || c.period != nil else { return true }
-            let last = known[conversation.key]?.last ?? conversation.last
-            if let period = c.period, !period.holds(last.date) { return false }
-            guard let turn = c.turn else { return true }
-            // On ne répond ni à une newsletter ni à soi-même, et une réaction clôt l'échange.
-            if conversation.kind == .me || side(conversation) == .news || last.isReaction { return false }
-            return mine.contains(last.from.email) == (turn == .waiting)
+            guard c.judgesAll else { return true }
+            let whole = known[conversation.key] ?? conversation
+            return judge(whole, c, isNews: c.turn != nil && side(conversation) == .news) && isSure(whole, c)
         }
         /// Chaque sujet doit répondre au filtre : la ligne ne montre, et on ne range, que ceux-là.
         func fits(_ thread: ThreadSummary, _ c: Criteria) -> Bool {
@@ -603,7 +614,8 @@ public struct Notice: Identifiable, Sendable {
             if c.unread, !messages.contains(where: { $0.has("UNREAD") }) { return false }
             if c.starred, !messages.contains(where: { $0.has("STARRED") }) { return false }
             if !c.labels.isEmpty, !messages.contains(where: { !c.labels.isDisjoint(with: $0.labelIds) }) { return false }
-            if let period = c.period, !period.isOld, let last = messages.last, !period.holds(last.date) { return false }
+            // « En attente » juge toute la discussion : ma réponse récente peut suivre une question ancienne.
+            if c.turn != .waiting, let period = c.period, !period.isOld, let last = messages.last, !period.holds(last.date) { return false }
             return true
         }
         func arrange(_ key: ListKey, keeping held: Set<String> = []) -> [Conversation] {
@@ -625,16 +637,16 @@ public struct Notice: Identifiable, Sendable {
         freeze(visible)
         for (asked, _) in found {
             let count = arrange(asked).count { fits($0, asked.criteria) }
-            let now = Found(count: count, more: lists[asked]?.next != nil, isReady: lists[asked].map { $0.status != .loading } ?? false)
+            let now = Found(count: count, more: lists[asked]?.isOpen ?? false, isReady: lists[asked].map { $0.status != .loading } ?? false)
             if found[asked] != now { found[asked] = now }
         }
         var counts: [String: Found] = [:]
         for view in views {
             let asked = unreadKey(view)
-            counts[view.id] = Found(count: arrange(asked).count { $0.unread > 0 && fits($0, asked.criteria) }, more: lists[asked]?.next != nil)
+            counts[view.id] = Found(count: arrange(asked).count { $0.unread > 0 && fits($0, asked.criteria) }, more: lists[asked]?.isOpen ?? false)
         }
         if counts != viewCounts { viewCounts = counts }
-        if loaded != listing.ids.count { loaded = listing.ids.count }
+        if loaded != listing.steps { loaded = listing.steps }
         if preferences.splitsInbox {
             let counts = boxed.values.reduce(into: [Shelf: Int]()) { if $1.unread > 0 { $0[shelf(of: $1), default: 0] += 1 } }
             if counts != waiting { waiting = counts }
@@ -642,7 +654,8 @@ public struct Notice: Identifiable, Sendable {
         if groups != conversations { conversations = groups }
         if visible != shown { shown = visible }
         if status != listing.status { status = listing.status }
-        if hasMore != (listing.next != nil) { hasMore = listing.next != nil }
+        if hasMore != listing.isOpen { hasMore = listing.isOpen }
+        if moreFailed != listing.moreFailed { moreFailed = listing.moreFailed }
         rebuildConversation(groups)
     }
 
@@ -692,7 +705,7 @@ public struct Notice: Identifiable, Sendable {
             guard thread.messages.contains(where: { bodies[$0.id] == nil && !$0.has("DRAFT") }) else { continue }
             bodyTasks[thread.id] = Task {
                 do {
-                    let read = try await loader.bodies(thread, .reading)
+                    let read = try await loader.bodies(thread, .action)
                     if Task.isCancelled { return }
                     // Un message que Gmail ne rend plus ne doit pas être redemandé sans fin.
                     if !Set(thread.messages.filter { !$0.has("DRAFT") }.map(\.id)).isSubset(of: Set(read.map(\.id)).union(bodies.keys)) { failedThreads.insert(thread.id) }
@@ -738,7 +751,7 @@ public struct Notice: Identifiable, Sendable {
         do {
             let result = try await api.sync(since: historyId)
             if result.reset {
-                historyId = result.historyId
+                (historyId, syncedSince, completeSince) = (result.historyId, Date(), [:])
                 histories = [:]
                 for key in lists.keys { lists[key]?.readAt = .distantPast }
                 await refresh()

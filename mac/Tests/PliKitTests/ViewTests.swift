@@ -4,26 +4,41 @@ import Testing
 
 private let lea = "p:lea.marchand@courriel.example"
 private let names = [MailLabel(id: "Label_1", name: "Clients", isUser: true), MailLabel(id: "Label_2", name: "Projets/Été & co", isUser: true)]
-private func ask(_ folder: String, _ change: (inout Criteria) -> Void) -> [String?] { let r = Criteria(change).request(in: folder, names); return [r.label, r.q] }
+/// Les listes demandées à Gmail, groupe par groupe : « libellé|recherche ».
+private func ask(_ folder: String, _ change: (inout Criteria) -> Void) -> [[String]] { Criteria(change).plan(in: folder, names).groups.map { $0.lists.map { "\($0.label ?? "")|\($0.q ?? "")" } } }
+private func refused(_ text: String) -> String? { Criteria { $0.without = text }.plan(in: "ALL", names).minus.first?.q }
+private func words(_ text: String) -> String? { Criteria { $0.words = text }.plan(in: "ALL", names).groups.first?.lists.first?.q }
 
 @MainActor @Suite struct ViewTests {
-    @Test func asksGmailWithoutLosingAnything() {
-        #expect(ask("INBOX") { $0.unread = true } == ["INBOX", "is:unread"])
-        #expect(ask("ALL") { ($0.files, $0.period) = (true, .quarter) } == [nil, "has:attachment newer_than:90d"])
-        #expect(ask("ARCHIVE") { $0.words = "devis" } == [nil, "-in:inbox -in:sent -in:draft devis"])
-        // Mes réponses n'ont pas l'étiquette de la boîte de réception.
-        #expect(ask("INBOX") { $0.turn = .waiting } == [nil, "from:me"])
-        #expect(ask("INBOX") { ($0.turn, $0.files) = (.waiting, true) } == [nil, "has:attachment"])
-        #expect(ask("INBOX") { ($0.turn, $0.period) = (.answer, .month) } == ["INBOX", "newer_than:30d"])
-        // Le favori et le non-lu peuvent être deux messages du même fil : un seul guide la recherche.
-        #expect(ask("INBOX") { ($0.unread, $0.starred) = (true, true) } == [nil, "is:starred"])
-        #expect(ask("INBOX") { ($0.unread, $0.labels, $0.period) = (true, ["Label_1"], .week) } == ["Label_1", nil])
-        #expect(ask("ALL") { $0.labels = ["Label_1", "Label_2"] } == [nil, "{label:clients label:projets-été---co}"])
-        #expect(ask("Label_1") { $0.unread = true } == ["Label_1", nil])
+    @Test func oneListPerCriterion() {
+        let nothing = [["|label:pli-libelle-supprime"]]
+        #expect(ask("INBOX") { $0.unread = true } == [["INBOX|is:unread", "|is:unread"], ["INBOX|"]])
+        // Deux messages du même fil peuvent répondre chacun à un critère.
+        #expect(ask("ALL") { ($0.unread, $0.files) = (true, true) } == [["|is:unread"], ["|has:attachment"]])
+        #expect(ask("ALL") { $0.labels = ["Label_1", "Label_2"] } == [["Label_1|", "Label_2|"]])
+        #expect(ask("Label_1") { $0.starred = true } == [["|is:starred"], ["Label_1|"]])
+        #expect(ask("ARCHIVE") { $0.words = "devis" } == [["|(devis)"], ["|-in:inbox -in:sent -in:draft"]])
+        // La date n'est demandée qu'une fois.
+        #expect(ask("INBOX") { ($0.turn, $0.period) = (.answer, .month) } == [["INBOX|newer_than:30d"], ["INBOX|"]])
+        #expect(ask("INBOX") { $0.period = .week } == [["INBOX|newer_than:7d", "SENT|newer_than:7d"], ["INBOX|"]])
+        #expect(ask("INBOX") { $0.period = .overMonth } == [["INBOX|older_than:30d"]])
+        // « En attente » part de mes envois, alias compris.
+        let waiting = Criteria { ($0.turn, $0.period) = (.waiting, .month) }
+        #expect(waiting.plan(in: "ALL", names).sent == Search(q: "in:sent newer_than:30d") && waiting.plan(in: "ALL", names).groups.isEmpty)
+        #expect(!waiting.plan(in: "ARCHIVE", names).groups.isEmpty)
         // Un libellé supprimé ne montre pas toute la boîte.
-        #expect(ask("ALL") { $0.labels = ["Label_9"] }[1] == "label:pli-libelle-supprime" && ask("Label_9") { $0.unread = true }[1] == "label:pli-libelle-supprime")
-        #expect(ask("ALL") { $0.who = "Léa Marchand, studio.fr ; " } == [nil, #"{from:"Léa Marchand" to:"Léa Marchand" from:studio.fr to:studio.fr}"#])
-        #expect(ask("ALL") { ($0.words, $0.without) = ("devis OR facture", #"promo "prix fou" -solde"#) } == [nil, #"(devis OR facture) -promo -"prix fou" -solde"#])
+        #expect(ask("ALL") { $0.labels = ["Label_9"] } == nothing && ask("Label_9") { $0.unread = true } == nothing)
+    }
+
+    @Test func typedTextIsUnderstood() {
+        #expect(ask("ALL") { $0.who = "Léa Marchand, from:studio.fr ; -\"" } == [[#"|{from:"Léa Marchand" to:"Léa Marchand" cc:"Léa Marchand" from:studio.fr to:studio.fr cc:studio.fr}"#]])
+        #expect(ask("ALL") { $0.who = "\"" } == [["|"]])
+        #expect(words("devis OR facture") == "(devis OR facture)" && words("\"bon de commande") == "(\"bon de commande\")" && words("(devis") == "(devis)" && words("\"") == nil)
+        // Sans virgule, une suite de mots est une phrase : « de » seul n'écarte rien.
+        #expect(refused("bon de commande") == "{\"bon de commande\"}")
+        #expect(refused("facture, bon de commande") == "{facture \"bon de commande\"}")
+        #expect(refused("facture OR devis") == "{facture devis}" && refused("(facture devis)") == "{\"facture devis\"}")
+        #expect(refused(#"promo "prix fou" -solde"#) == #"{promo "prix fou" solde}"# && refused(" , ") == nil)
     }
 
     @Test func readsAndWrites() throws {

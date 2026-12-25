@@ -26,6 +26,7 @@ public struct Criteria: Hashable, Sendable {
         }
         var days: Int { switch self { case .day: 1; case .week: 7; case .month, .overMonth: 30; case .quarter: 90; case .overYear: 365 } }
         var isOld: Bool { self == .overMonth || self == .overYear }
+        var cutoff: Date { Date(timeIntervalSinceNow: -Double(days) * 86_400) }
         var query: String { "\(isOld ? "older" : "newer")_than:\(days)d" }
         /// Un vieil échange est un échange sans rien de récent : c'est le dernier message qui compte.
         func holds(_ last: Date, now: Date = Date()) -> Bool { (last < now.addingTimeInterval(-Double(days) * 86_400)) == isOld }
@@ -109,55 +110,11 @@ extension Criteria {
     }
 }
 
-/* --- Demander à Gmail --- */
-
 extension Criteria {
-    /// Un libellé supprimé ne doit rien trouver, plutôt que de laisser passer toute la boîte.
-    private static let nothing = "label:pli-libelle-supprime"
-
-    private static func quote(_ text: String) -> String {
-        let clean = String(text.map { "\"{}()".contains($0) ? " " : $0 }).trimmed
-        return clean.contains(where: \.isWhitespace) ? "\"\(clean)\"" : clean
-    }
+    /// Il faut savoir qui a écrit en dernier, ou que plus rien ne s'est dit depuis : un fil seul ne le dit pas.
+    var judgesAll: Bool { turn != nil || period?.isOld == true }
     /// Dans une recherche, Gmail écrit les libellés en minuscules et avec des tirets.
     static func term(label name: String) -> String { "label:" + String(name.lowercased().map { $0.isWhitespace || "/&|(){}\"".contains($0) ? "-" : $0 }) }
-
-    /// Ce qu'il faut demander à Gmail pour ne rien manquer. `Mailbox` vérifie ensuite chaque discussion.
-    ///
-    /// L'API cherche message par message, pas dans tout l'échange. Un favori et un non-lu peuvent être deux messages du même fil,
-    /// et mes réponses ne sont ni dans la boîte de réception ni sous le libellé du fil. On ne demande donc ensemble que
-    /// ce qui peut être vrai d'un seul message : l'état le plus rare guide la recherche, le reste se lit sur place.
-    func request(in folder: String, _ names: [MailLabel]) -> (label: String?, q: String?) {
-        let c = tidy
-        let base = Folder.query(folder)
-        let isLabel = Folder(rawValue: folder) == nil && folder != "ALL"
-        let known = c.labels.sorted().compactMap { id in names.first { $0.id == id } }
-        if isLabel, !names.isEmpty, !names.contains(where: { $0.id == folder }) { return (nil, Self.nothing) }
-        if !c.labels.isEmpty, known.isEmpty { return (nil, Self.nothing) }
-
-        var terms: [String] = []
-        let byLabel = isLabel || !known.isEmpty
-        let byStar = !byLabel && c.starred
-        let byUnread = !byLabel && !byStar && c.unread
-        let byMe = !byLabel && !byStar && !byUnread && c.turn == .waiting && !c.files && c.words.isEmpty && folder != "ARCHIVE"
-        if byStar { terms.append("is:starred") }
-        if byUnread { terms.append("is:unread") }
-        if byMe { terms.append("from:me") }
-        if c.files { terms.append("has:attachment") }
-        let people = c.who.split { ",;".contains($0) }.map { Self.quote(String($0)) }.filter { !$0.isEmpty }
-        if !people.isEmpty { terms.append("{" + people.flatMap { ["from:\($0)", "to:\($0)"] }.joined(separator: " ") + "}") }
-        // Une réponse récente dans un fil rangé ne porte pas toujours son libellé : la date se lit alors sur place.
-        if let period = c.period, !byLabel, !byStar { terms.append(period.query) }
-        if !c.words.isEmpty { terms.append(c.words.contains(" OR ") || c.words.contains("|") ? "(\(c.words))" : c.words) }
-        terms += Pattern(#""[^"]+"|\S+"#).matches(c.without).map { "-" + $0[0].drop { $0 == "-" } }.filter { $0.count > 1 }
-
-        var label = base.label
-        if !isLabel, byLabel {
-            if known.count > 1 { terms.append("{" + known.map { Self.term(label: $0.name) }.joined(separator: " ") + "}") }
-            label = known.count == 1 ? known[0].id : nil
-        } else if byStar || c.turn == .waiting { label = nil } else if let q = base.q { terms.insert(q, at: 0) }
-        return (label, terms.isEmpty ? nil : terms.joined(separator: " "))
-    }
 }
 
 /// Un filtre gardé sous un nom. Il ne change rien dans Gmail : les discussions y entrent et en sortent toutes seules.

@@ -5,6 +5,7 @@ private let betweenTags = Pattern(">[^<]+<")
 private let tokens = Pattern(#"-?\w+:"[^"]*"|-?\w+:\S+|-?"[^"]*"|[^\s]+"#)
 private let fieldTerm = Pattern(#"^(\w+):(.+)$"#)
 private let group = Pattern(#"(-?)\{([^}]*)\}"#)
+private let brackets = Pattern(#"\(([^()]*)\)"#)
 private let elsewhere = Pattern(#"\bin:(anywhere|spam|trash)\b"#)
 private let age = Pattern(#"^(\d+)([dmy])$"#)
 private let weight = Pattern(#"^(\d+)([km]?)b?$"#)
@@ -200,6 +201,8 @@ actor DemoServer: GmailTransport {
         var size: Double { Double(message.flat.reduce(0) { $0 + ($1.body?.size ?? $1.body?.data?.count ?? 0) }) }
         switch field {
         case "from": return head("From").contains(value)
+        case "cc": return head("Cc").contains(value)
+        case "after": return message.date >= (Double(value) ?? .infinity) * 1000
         case "to": return "\(head("To")) \(head("Cc"))".contains(value)
         case "subject": return head("Subject").contains(value)
         case "in": return value == "anywhere" || message.has(value == "drafts" ? "DRAFT" : value.uppercased())
@@ -216,6 +219,10 @@ actor DemoServer: GmailTransport {
     }
 
     private func matches(_ message: RawMessage, query: String) -> Bool {
+        // « (devis OR facture) » se lit comme « {devis facture} », et des parenthèses seules ne changent rien.
+        let query = brackets.matches(query).reversed().reduce(into: query) { text, found in
+            text.replaceSubrange(found.range, with: found[1].contains(" OR ") ? "{\(found[1].replacingOccurrences(of: " OR ", with: " "))}" : found[1])
+        }
         func terms(_ text: String) -> [String] { tokens.matches(text).map { $0[0] } }
         return terms(group.replace(query, " ")).allSatisfy { matches(message, term: $0) }
             && group.matches(query).allSatisfy { found in terms(found[2]).contains { matches(message, term: $0) } != (found[1] == "-") }

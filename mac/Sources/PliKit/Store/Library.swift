@@ -133,11 +133,15 @@ struct Loader: Sendable {
 
     func page(label: String?, q: String?, page: String?, max: Int, _ priority: Pace.Priority) async throws -> (threads: [ThreadSummary], next: String?) {
         let list = try await api.threads(label: label, q: q, page: page, max: max, priority: priority)
-        var known = await library.take(ThreadSummary.self, from: .summaries, list.threads.map(\.id))
-        let outdated = list.threads.filter { $0.historyId == nil || known[$0.id]?.historyId != $0.historyId }.map(\.id)
+        return (try await read(list.threads, priority), list.next)
+    }
+    /// Ne demande à Gmail que les fils inconnus ou modifiés.
+    func read(_ refs: [ThreadRef], _ priority: Pace.Priority) async throws -> [ThreadSummary] {
+        var known = await library.take(ThreadSummary.self, from: .summaries, refs.map(\.id))
+        let outdated = refs.filter { $0.historyId == nil || known[$0.id]?.historyId != $0.historyId }.map(\.id)
         outdated.forEach { known[$0] = nil }
         for thread in try await summaries(outdated, priority) { known[thread.id] = thread }
-        return (list.threads.compactMap { known[$0.id] }, list.next)
+        return refs.compactMap { known[$0.id] }
     }
 
     func messages(_ ids: [String], _ priority: Pace.Priority) async throws -> [Message] {
