@@ -163,8 +163,9 @@ extension Criteria {
         let anywhere = { (q: String) in Search(q: q) }
 
         if !search.isEmpty { plan.groups.append(Plan.Group([anywhere(search)])) }
-        // Dans un dossier, ses propres non-lus suffisent : un non-lu archivé dans un fil encore en boîte est rarissime.
-        if c.unread { plan.groups.append(Plan.Group([here("is:unread"), anywhere("is:unread")], enough: 1, local: true)) }
+        // Dans la boîte, ses propres non-lus suffisent : un non-lu archivé dans un fil encore en boîte est rarissime.
+        // Ailleurs, la réponse non lue n'a ni le libellé du fil, ni celui des envois.
+        if c.unread { plan.groups.append(Plan.Group(folder == "INBOX" ? [here("is:unread"), anywhere("is:unread")] : [anywhere("is:unread")], enough: 1, local: true)) }
         if c.starred { plan.groups.append(Plan.Group([anywhere("is:starred")], local: true)) }
         if !known.isEmpty { plan.groups.append(Plan.Group(known.map { Search(label: $0) }, local: true)) }
         for q in [c.files ? "has:attachment" : nil, c.people.isEmpty ? nil : "{" + c.people.flatMap { ["from:\($0)", "to:\($0)", "cc:\($0)"] }.joined(separator: " ") + "}", c.text] {

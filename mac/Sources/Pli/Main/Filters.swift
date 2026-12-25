@@ -93,7 +93,7 @@ struct CriteriaForm: View {
             }
             field("Nom, adresse ou domaine", "Léa, studio-lumen.fr", $criteria.who)
             field("Contient les mots", "devis", $criteria.words)
-            field("Sans les mots", "facture", $criteria.without)
+            field("Sans les mots", "facture, bon de commande", $criteria.without)
         }
     }
 
@@ -109,9 +109,10 @@ struct CriteriaForm: View {
     }
 }
 
-/// « 12 discussions », « plus de 50 discussions ».
+/// « 12 discussions », ou « 12+ discussions » tant que Gmail n'a pas tout donné. « Rien » ne se dit qu'après avoir tout lu.
 func foundText(_ count: Int, more: Bool) -> String {
-    count == 0 ? (more ? "Rien de récent." : "Rien pour l'instant.") : "\(more ? "Plus de " : "")\(plural(count, "discussion"))"
+    if count == 0 { return more ? "Pas encore trouvé." : "Rien pour l'instant." }
+    return more ? "\(count)+ discussions" : plural(count, "discussion")
 }
 
 /// Filtrer sans quitter la liste, qui change à côté pendant qu'on choisit.

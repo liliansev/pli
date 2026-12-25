@@ -16,7 +16,7 @@ private func words(_ text: String) -> String? { Criteria { $0.words = text }.pla
         // Deux messages du même fil peuvent répondre chacun à un critère.
         #expect(ask("ALL") { ($0.unread, $0.files) = (true, true) } == [["|is:unread"], ["|has:attachment"]])
         #expect(ask("ALL") { $0.labels = ["Label_1", "Label_2"] } == [["Label_1|", "Label_2|"]])
-        #expect(ask("Label_1") { $0.starred = true } == [["|is:starred"], ["Label_1|"]])
+        #expect(ask("Label_1") { $0.starred = true } == [["|is:starred"], ["Label_1|"]] && ask("SENT") { $0.unread = true } == [["|is:unread"], ["SENT|"]])
         #expect(ask("ARCHIVE") { $0.words = "devis" } == [["|(devis)"], ["|-in:inbox -in:sent -in:draft"]])
         // La date n'est demandée qu'une fois.
         #expect(ask("INBOX") { ($0.turn, $0.period) = (.answer, .month) } == [["INBOX|newer_than:30d"], ["INBOX|"]])

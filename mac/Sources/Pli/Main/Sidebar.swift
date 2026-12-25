@@ -94,7 +94,7 @@ struct Sidebar: View {
         .foregroundStyle(active ? .white : side.text).frame(height: Look.shared.density.side).background(NoSystemSelection()).tag(id)
         .listRowBackground(RoundedRectangle(cornerRadius: 8).fill(active ? side.accent : .clear).padding(.horizontal, 10))
         .accessibilityElement(children: .ignore).accessibilityLabel(title)
-        .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : plural(count, "non lu", "non lus")) : "")
+        .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : (more ? "au moins " : "") + plural(count, "non lu", "non lus")) : "")
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
     }
 

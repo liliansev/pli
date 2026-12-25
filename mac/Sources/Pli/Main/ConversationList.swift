@@ -28,11 +28,15 @@ struct ConversationList: View {
     /// Pages lues d'affilée sans rien trouver à montrer. Au bout de quelques-unes, on ne lit pas toute la boîte pour rien : on demande.
     @State private var barren = 0
     private static let patience = 6
+    /// La personne a demandé la suite : sa recherche passe devant les lectures de fond.
+    @State private var asked = false
     private func seek() async {
         let before = box.shown.count
-        await box.loadMore()
-        barren = box.shown.count > before ? 0 : barren + 1
+        await box.loadMore(asked: asked)
+        if box.shown.count > before { (barren, asked) = (0, false) } else { barren += 1 }
     }
+    private func goOn() { (barren, asked) = (0, true); if box.moreFailed { Task { await seek() } } }
+    private func restart() { (barren, asked) = (0, false) }
 
     private var showsDrafts: Bool { box.view == Folder.draft.rawValue && !box.isSearching }
 
@@ -45,12 +49,13 @@ struct ConversationList: View {
         .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle(app.showsDrawer ? "" : unread)
         .onChange(of: app.focusList) { focusList() }
         .onAppear { focused = true }
-        .onChange(of: [box.view, box.shelf.rawValue, box.search]) { barren = 0 }
-        .onChange(of: box.criteria) { barren = 0 }
+        .onChange(of: [box.view, box.shelf.rawValue, box.search]) { restart() }
+        .onChange(of: box.criteria) { restart() }
     }
 
     private var unread: String {
         let count = box.isSearching || showsDrafts ? 0 : box.unread(box.view, box.shelf)
+        if count > 0, box.viewCounts[box.view]?.more == true { return "\(count)+ discussions non lues" }
         return count > 0 ? plural(count, "discussion non lue", "discussions non lues") : ""
     }
 
@@ -99,8 +104,15 @@ struct ConversationList: View {
     @ViewBuilder private var conversations: some View {
         if case .failed(let message) = box.status, box.conversations.isEmpty {
             centered { LoadError(message: message) { Task { await box.refresh() } } }
-        } else if box.shown.isEmpty, box.status == .loading || (box.hasMore && barren < Self.patience) {
+        } else if box.shown.isEmpty, box.status == .loading || (box.hasMore && !box.moreFailed && barren < Self.patience) {
             RowSkeletons().task(id: "\(box.loaded) \(box.status == .ready)") { if box.hasMore, box.status == .ready { await seek() } }
+        } else if box.shown.isEmpty, box.hasMore {
+            // Tout n'est pas lu : on ne peut pas dire qu'il n'y a rien.
+            centered {
+                EmptyState(title: box.moreFailed ? "La recherche s'est arrêtée" : "Pas encore trouvé", text: box.moreFailed ? "Gmail n'a pas répondu. Ce qui est déjà lu est gardé." : "Rien dans les messages les plus récents. Pli peut continuer plus loin.") {
+                    Button(box.moreFailed ? "Réessayer" : "Chercher plus loin", action: goOn).padding(.top, 12)
+                }
+            }
         } else if box.shown.isEmpty {
             centered {
                 if box.isSearching, box.criteria.isEmpty { EmptyState(title: "Aucun résultat", text: "Essaie un nom, un mot du message, ou une recherche Gmail comme from:marie has:attachment.", plain: true) }
@@ -112,7 +124,7 @@ struct ConversationList: View {
             }
         } else { list }
     }
-    private func centered(@ViewBuilder _ content: () -> some View) -> some View { content().frame(maxWidth: .infinity, maxHeight: .infinity) }
+    private func centered(@ViewBuilder _ content: () -> some View) -> some View { content().fillsColumn() }
 
     private var list: some View {
         ScrollViewReader { scroller in
@@ -124,8 +136,8 @@ struct ConversationList: View {
                         .swipeActions(edge: .trailing) { trailing(conversation) }
                         .swipeActions(edge: .leading) { leading(conversation) }
                 }
-                if box.hasMore, barren >= Self.patience {
-                    Button("Chercher plus loin") { barren = 0 }.controlSize(.small).frame(maxWidth: .infinity).frame(height: 50).listRowSeparator(.hidden)
+                if box.hasMore, box.moreFailed || barren >= Self.patience {
+                    Button(box.moreFailed ? "Réessayer" : "Chercher plus loin", action: goOn).controlSize(.small).frame(maxWidth: .infinity).frame(height: 50).listRowSeparator(.hidden)
                 } else if box.hasMore {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 50).listRowSeparator(.hidden)
                         .task(id: box.loaded) { await seek() }.accessibilityLabel("Chargement de la suite")
@@ -280,6 +292,12 @@ struct ConversationRow: View {
     }
 }
 
+private extension View {
+    /// Un texte qui passe à la ligne réclame une hauteur énorme quand la fenêtre mesure sa plus petite taille,
+    /// et pousse alors les trois colonnes hors de l'écran. Un minimum de zéro l'en empêche.
+    func fillsColumn() -> some View { frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped() }
+}
+
 private struct RowSkeletons: View {
     var body: some View {
         let look = Look.shared
@@ -295,7 +313,7 @@ private struct RowSkeletons: View {
                 }.frame(height: look.density.row * look.scale).padding(.horizontal, 24)
             }
             Spacer()
-        }.foregroundStyle(Theme.accent).accessibilityElement(children: .ignore).accessibilityLabel("Chargement des discussions")
+        }.foregroundStyle(Theme.accent).fillsColumn().accessibilityElement(children: .ignore).accessibilityLabel("Chargement des discussions")
     }
 }
 
@@ -308,9 +326,9 @@ private struct DraftList: View {
     private var look: Look { .shared }
 
     var body: some View {
-        if case .failed(let message) = box.draftsStatus { LoadError(message: message) { Task { await box.refresh() } }.frame(maxHeight: .infinity) }
+        if case .failed(let message) = box.draftsStatus { LoadError(message: message) { Task { await box.refresh() } }.fillsColumn() }
         else if box.shownDrafts.isEmpty, box.draftsStatus == .loading { RowSkeletons() }
-        else if box.shownDrafts.isEmpty { EmptyState(title: emptiness("DRAFT").title, text: emptiness("DRAFT").text).frame(maxWidth: .infinity, maxHeight: .infinity) }
+        else if box.shownDrafts.isEmpty { EmptyState(title: emptiness("DRAFT").title, text: emptiness("DRAFT").text).fillsColumn() }
         else {
             List(selection: $picked) {
                 ForEach(box.shownDrafts) { draft in

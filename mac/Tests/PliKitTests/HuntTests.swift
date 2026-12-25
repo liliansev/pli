@@ -73,7 +73,7 @@ private func news(_ s: DemoServer, _ me: String, _ count: Int) async {
         for (folder, c) in [
             ("STARRED", Criteria { $0.unread = true }), ("INBOX", Criteria { ($0.unread, $0.starred) = (true, true) }), ("INBOX", Criteria { ($0.unread, $0.files) = (true, true) }),
             ("INBOX", Criteria { $0.words = "kayak" }), ("ALL", Criteria { ($0.words, $0.unread) = ("kayak", true) }), ("Label_1", Criteria { ($0.unread, $0.period) = (true, .week) }),
-            ("ALL", Criteria { ($0.labels, $0.period, $0.unread) = (["Label_1", "Label_2"], .week, true) }), ("ALL", Criteria { $0.without = "bon de relance" }),
+            ("ALL", Criteria { ($0.labels, $0.period, $0.unread) = (["Label_1", "Label_2"], .week, true) }), ("ALL", Criteria { $0.without = "bon de relance" }), ("SENT", Criteria { $0.unread = true }),
         ] { #expect(try await shows(folder, c, thread), "\(folder) \(c.parts([]).map(\.text))") }
         for c in [Criteria { $0.without = "promo" }, Criteria { $0.without = "rien, relance promo" }, Criteria { ($0.labels, $0.unread) = (["Label_2"], true) }, Criteria { $0.period = .overMonth }] {
             #expect(try await !shows("ALL", c, thread), "\(c.parts([]).map(\.text))")
