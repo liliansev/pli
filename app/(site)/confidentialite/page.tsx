@@ -27,7 +27,7 @@ export default function Privacy() {
         <li>Tes préférences d&apos;affichage.</li>
         <li>Les pièces jointes que tu ouvres, dans le dossier temporaire de l&apos;app.</li>
       </ul>
-      <p>Quand tu te déconnectes, l&apos;accès, la copie des messages, les réponses commencées, les choix par expéditeur et tes vues sont effacés. Tes préférences d&apos;affichage et les pièces jointes ouvertes restent. Si l&apos;accès expire tout seul, la copie des messages reste aussi.</p>
+      <p>Quand tu te déconnectes, l&apos;accès, la copie des messages, les pièces jointes ouvertes, les réponses commencées, les choix par expéditeur et tes vues sont effacés. Tes préférences d&apos;affichage restent. Si l&apos;accès expire tout seul, la copie des messages et les pièces jointes ouvertes restent aussi.</p>
 
       <h2>Images dans les e-mails</h2>
       <p>Une image distante est chargée chez l&apos;expéditeur, qui peut alors savoir que tu as ouvert son message. Tu peux bloquer ces images dans les réglages, puis les autoriser expéditeur par expéditeur.</p>
