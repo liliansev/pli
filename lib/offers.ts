@@ -18,7 +18,7 @@ export type Offer = {
   action: { label: string; href: string }
 }
 
-export const OFFERS_SUMMARY = "Les trois offres ouvrent exactement le même Pli. Ce qui change : qui l'installe, et où il tourne."
+export const OFFERS_SUMMARY = "C'est le même Pli dans les trois offres. Tu choisis qui l'installe, et où il tourne."
 
 /** Prix de l'offre Hébergé, en euros et par compte Gmail connecté. L'année revient au prix de dix mois. */
 export const HOSTED = { month: 9, year: 90 }

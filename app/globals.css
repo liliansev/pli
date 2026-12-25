@@ -23,7 +23,7 @@
     --font-heading: var(--font-madefor);
     --font-display: var(--font-madefor-display);
     --text-hero: clamp(2.75rem, 6.6vw + 0.6rem, 6rem);
-    --text-split: clamp(2.75rem, 5.3vw, 5.25rem);
+    --text-split: clamp(2.625rem, 5.3vw, 5rem);
     --text-answer: clamp(2.125rem, 3.6vw + 1rem, 4rem);
     --text-price: clamp(4rem, 5vw + 2rem, 6.5rem);
     --text-question: clamp(1.5rem, 2.2vw + 0.9rem, 2.5rem);

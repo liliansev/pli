@@ -1,1 +1,1 @@
-Pli : ta boîte Gmail comme une messagerie. Ouvre une personne, pas un fil.
+Pli : gère ta boîte Gmail comme une app de messagerie. Tu ouvres une personne, pas un fil.

@@ -13,7 +13,7 @@ export function Mark({ className }: { className?: string }) {
   )
 }
 
-const LINKS = [["/#gestes", "Ce qu'on y fait"], ["/#mac", "App Mac"], ["/#donnees", "Tes données"], ["/#tarifs", "Tarifs"]] as const
+const LINKS = [["/#gestes", "Fonctions"], ["/#mac", "App Mac"], ["/#donnees", "Tes données"], ["/#tarifs", "Tarifs"]] as const
 
 export function SiteHeader({ className }: { className?: string }) {
   return (

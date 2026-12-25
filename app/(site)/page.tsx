@@ -20,14 +20,14 @@ import desk from "@/public/apercu-ordinateur.webp"
 import phone from "@/public/apercu-telephone.webp"
 
 export const metadata: Metadata = {
-  title: `${SITE_NAME} · Gmail, comme une messagerie`,
-  description: `${SITE_NAME} affiche ta boîte Gmail comme une messagerie : tu ouvres une personne, et tous vos échanges s'enchaînent en bulles. Gratuit à installer, démo sans compte.`,
+  title: `${SITE_NAME} · Gmail comme une app de messagerie`,
+  description: `Gère ta boîte Gmail comme une app de messagerie : tu ouvres une personne, et tous vos échanges s'enchaînent en bulles. Gratuit à installer, démo sans compte.`,
   alternates: { canonical: "/" },
 }
 
 const ROUTE: [string, string][] = [
   ["Gmail", "Il garde tes messages, comme avant. Pli ne les déplace pas."],
-  ["Le serveur de Pli", "Il les met en forme au passage. Il n'a pas de base de données : rien n'y est enregistré."],
+  ["Le serveur de Pli", "Il les met en forme au passage, sans les enregistrer. Il n'a même pas de base de données."],
   ["Ton navigateur", "Il garde une copie de ce que tu as ouvert, pour aller vite. Elle s'efface quand tu te déconnectes."],
 ]
 
@@ -54,9 +54,9 @@ export default function Home() {
         <SiteHeader />
         <div className="relative mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-10 edge-5 pt-8 pb-16 md:edge-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-center lg:gap-14 lg:pt-6 lg:pb-24">
           <div>
-            <h1 className="font-display text-[length:var(--text-split)] leading-[0.96] font-extrabold tracking-[-0.04em]">Ouvre une <br className="sm:max-lg:hidden" />personne, <br />pas un fil.</h1>
+            <h1 className="font-display text-[length:var(--text-split)] leading-[0.96] font-extrabold tracking-[-0.04em]">Gère ta boîte <br className="sm:max-lg:hidden" />Gmail comme <br />une app de <br className="sm:max-lg:hidden" />messagerie.</h1>
             <p className="mt-6 max-w-[36ch] text-[length:var(--text-lead)] leading-normal font-medium text-pretty md:mt-8">
-              {SITE_NAME} affiche ta boîte Gmail comme une messagerie. Tous les échanges avec quelqu&apos;un, au même endroit, en bulles.
+              Tu ouvres une personne, pas un fil. Tous vos échanges sont là, en bulles, et tu réponds comme à un message.
             </p>
             <div className="mt-8 flex flex-col gap-2.5 sm:flex-row">
               <DemoButton className="h-14 rounded-2xl bg-signal-foreground px-7 text-lg font-semibold text-signal hover:bg-signal-foreground/90" />
@@ -72,8 +72,8 @@ export default function Home() {
 
       <section aria-labelledby="gestes" className="bg-background">
         <div className="mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
-          <Exchange id="gestes" question="Je peux tout faire sans rouvrir Gmail ?" answer={<>Oui, pour <br className="max-sm:hidden" />tous les jours.</>}>
-            Écrire, trier, chercher, prévenir d&apos;une absence : ça se passe ici. Google garde pour lui la mise en attente et l&apos;envoi programmé.
+          <Exchange id="gestes" question="Je peux tout faire sans rouvrir Gmail ?" answer="Pour le quotidien, oui.">
+            Tu écris, tu tries, tu cherches, tu préviens d&apos;une absence. Pour mettre un message en attente ou programmer un envoi, tu repasses par Gmail : Google ne l&apos;ouvre pas aux autres apps.
           </Exchange>
           <div className="mt-10 md:mt-14"><Gestures /></div>
         </div>
@@ -82,7 +82,7 @@ export default function Home() {
       <section aria-labelledby="ecrans" className="relative overflow-hidden bg-chat">
         <Lining seed="chat" />
         <div className="relative mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
-          <Exchange id="ecrans" question="Montre-moi en vrai." answer={<>Sur l&apos;ordinateur <br className="max-sm:hidden" />et dans la poche.</>} />
+          <Exchange id="ecrans" question="Montre-moi en vrai." answer={<>Sur ton ordinateur <br className="max-sm:hidden" />et sur ton téléphone.</>} />
           <figure className="mt-10 md:mt-14">
             <div className="flex flex-col items-center gap-6 md:flex-row md:items-stretch md:gap-[2.5%]">
               <Image src={desk} sizes="(min-width: 1280px) 930px, (min-width: 768px) 74vw, 100vw" alt="Pli sur ordinateur : les dossiers, la liste des personnes et la discussion avec Karim, ouverte en bulles." className="min-w-0 rounded-xl shadow-2xl shadow-[oklch(0.3_0.06_264/0.25)] md:flex-[1.6] md:rounded-2xl" />
@@ -129,7 +129,7 @@ export default function Home() {
 
       <section aria-labelledby="tarifs" className="bg-background">
         <div className="mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
-          <Exchange id="tarifs" question="Combien ça coûte ?" answer={<>{euros(HOSTED.month)} par mois et par compte. <br className="max-sm:hidden" />Ou rien, chez toi.</>}>{OFFERS_SUMMARY}</Exchange>
+          <Exchange id="tarifs" question="Combien ça coûte ?" answer={<>{euros(HOSTED.month)} par mois et par compte. <br />Gratuit si tu l&apos;installes.</>}>{OFFERS_SUMMARY}</Exchange>
           <div className="mt-10 md:mt-14"><Pricing /></div>
           <Link href="/tarifs" className="group mt-7 flex min-h-11 w-fit items-center gap-2 rounded-lg text-[1.0625rem] font-bold underline decoration-2 underline-offset-4">Comparer les offres ligne par ligne <ArrowRightIcon aria-hidden className="size-5 shrink-0 transition-transform group-hover:translate-x-1" /></Link>
         </div>
