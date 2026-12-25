@@ -44,6 +44,14 @@ Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de
 
 La boîte de réception est séparée en deux : `Sources/PliKit/Rules/Shelf.swift` décide du côté. Dans l'ordre : le choix fait par clic droit, puis les newsletters et listes, puis les gens à qui on a déjà écrit, enfin les adresses automatiques et les catégories de Gmail. Rien n'est changé dans Gmail. Réglages > Général permet de tout remettre ensemble.
 
+## Vues et filtres
+
+Un filtre combine état, réponse attendue, expéditeur, date, libellés et mots. Gardé sous un nom, il devient une vue dans la barre latérale. À la différence d'un libellé, une vue ne colle rien sur les messages : les discussions y entrent et en sortent toutes seules. Gmail n'a pas cette notion, les vues sont donc gardées sur ce Mac, compte par compte.
+
+Gmail cherche message par message. `Sources/PliKit/Store/Hunt.swift` demande donc une liste par critère, puis garde les fils présents dans toutes. Avant d'afficher « À répondre », « En attente de réponse » ou « Plus d'un mois », `Mailbox+Hunt.swift` vérifie qu'aucun autre fil avec la même personne ne dit le contraire. Tant que tout n'est pas lu, l'app affiche « 12+ » et propose « Chercher plus loin ».
+
+Une action groupée ne touche que les sujets que la liste montrait. Sur une petite fenêtre, la barre latérale devient un tiroir.
+
 ## E-mails et règles
 
 Dans la discussion, un e-mail mis en page n'est qu'un aperçu. L'icône en haut à droite l'ouvre en grand dans une carte posée sur la fenêtre (`Sources/Pli/Main/Modal.swift`) : un clic à côté ou Échap la referme. Libellés, raccourcis et règles utilisent la même carte.
