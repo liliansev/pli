@@ -54,6 +54,8 @@ extension RootView {
 struct MailboxView: View {
     @Environment(AppModel.self) private var app
     @Bindable var box: Mailbox
+    // Même durée de vie que la boîte. Une déconnexion ou un changement de compte jette les pages.
+    @State private var mailPages = MailPages()
     @AppStorage("showsSidebar") private var showsSidebar = true
     @State private var columns = UserDefaults.standard.object(forKey: "showsSidebar") as? Bool == false ? NavigationSplitViewVisibility.doubleColumn : .all
     @State private var room = Room.three
@@ -146,7 +148,7 @@ struct MailboxView: View {
     @ViewBuilder private var detail: some View {
         if let key = box.openKey {
             // Une discussion neuve à chaque fois : ni son défilement ni son champ ne passent à la suivante.
-            ChatView(box: box, conversationKey: key).id(key)
+            ChatView(box: box, conversationKey: key).id(key).environment(mailPages)
         } else {
             ZStack {
                 Theme.chat

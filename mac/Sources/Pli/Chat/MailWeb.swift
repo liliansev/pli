@@ -10,13 +10,46 @@ private struct MailSize: Equatable {
     var shown: CGFloat { height - top - bottom }
 }
 
+/// Les derniers aperçus déjà dessinés. Le HTML comprend la politique d'images et les fichiers
+/// intégrés : changer l'un d'eux, ou le thème, impose une nouvelle mise en page.
+@MainActor @Observable final class MailPages: NSObject, WKNavigationDelegate {
+    fileprivate struct Saved {
+        let content: WebPage.Coordinator.Page
+        let page: WebPage.Page
+        let size: MailSize
+    }
+    @ObservationIgnored private var recent: [Saved] = []
+
+    fileprivate func take(_ content: WebPage.Coordinator.Page) -> Saved? {
+        guard let i = recent.firstIndex(where: { $0.content.id == content.id }) else { return nil }
+        let saved = recent.remove(at: i)
+        guard saved.content == content, saved.page.superview == nil else { return nil }
+        return saved
+    }
+
+    fileprivate func keep(_ saved: Saved) {
+        guard saved.content.html.utf8.count <= 4_000_000 else { return }
+        saved.page.navigationDelegate = self
+        recent.removeAll { $0.content.id == saved.content.id }
+        recent.append(saved)
+        if recent.count > 4 { recent.removeFirst() }
+    }
+
+    // Au repos, une page ne navigue pas. Si macOS libère son processus, elle sera recréée.
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy { .cancel }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { recent.removeAll { $0.page === webView } }
+}
+
 /// Un e-mail mis en page par son auteur. Aucun script ne s'exécute, et les liens s'ouvrent dans le navigateur.
 private struct WebPage: NSViewRepresentable {
+    var id: String
+    var cache: MailPages?
     var html: String
     /// Les couleurs du sombre, ou rien pour laisser l'e-mail tel quel.
     var paint: MailPaint?
     var hidesBlanks: Bool
     @Binding var size: MailSize
+    private var content: Coordinator.Page { .init(id: id, html: html, paint: paint) }
 
     /// Le défilement traverse l'e-mail : c'est la discussion qui bouge.
     final class Page: WKWebView {
@@ -29,12 +62,11 @@ private struct WebPage: NSViewRepresentable {
         }
     }
 
-    func makeNSView(context: Context) -> Page {
+    private func newPage() -> Page {
         let configuration = WKWebViewConfiguration()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         configuration.websiteDataStore = .nonPersistent()
         let page = Page(frame: .zero, configuration: configuration)
-        page.navigationDelegate = context.coordinator
         page.appearance = NSAppearance(named: .aqua)
         // Tant que la page n'est pas dessinée, on voit la bulle et non un éclair blanc.
         page.setValue(false, forKey: "drawsBackground")
@@ -42,26 +74,62 @@ private struct WebPage: NSViewRepresentable {
         // Les essais se passent derrière les autres fenêtres, où WebKit cesse sinon de dessiner.
         page.setValue(false, forKey: "windowOcclusionDetectionEnabled")
         #endif
+        return page
+    }
+    func makeNSView(context: Context) -> Page {
+        let saved = cache?.take(content)
+        let page = saved?.page ?? newPage()
+        page.navigationDelegate = context.coordinator
         page.onWidth = { [weak coordinator = context.coordinator] in coordinator?.measure() }
         context.coordinator.page = page
+        if let saved {
+            #if DEBUG
+            Pilot.shared.reusedPages += 1
+            #endif
+            let coordinator = context.coordinator
+            coordinator.loaded = saved.content
+            coordinator.measured = saved.size
+            Task {
+                guard coordinator.loaded == saved.content else { return }
+                coordinator.parent.size = coordinator.measured
+                coordinator.measure()
+            }
+        }
         return page
     }
     func updateNSView(_ page: Page, context: Context) {
         context.coordinator.parent = self
-        let wanted = Coordinator.Page(html: html, paint: paint)
+        let wanted = content
         guard context.coordinator.loaded != wanted else { return }
         context.coordinator.loaded = wanted
+        context.coordinator.retried = false
+        context.coordinator.measured = MailSize()
+        #if DEBUG
+        Pilot.shared.newPages += 1
+        #endif
         page.underPageBackgroundColor = paint.map { NSColor(srgbRed: $0.paper[0] / 255, green: $0.paper[1] / 255, blue: $0.paper[2] / 255, alpha: 1) } ?? .white
         page.loadHTMLString(html, baseURL: nil)
         context.coordinator.measureWhileLoading()
     }
-    static func dismantleNSView(_ page: Page, coordinator: Coordinator) { coordinator.task?.cancel(); page.stopLoading() }
+    static func dismantleNSView(_ page: Page, coordinator: Coordinator) {
+        coordinator.task?.cancel()
+        page.onWidth = {}
+        page.navigationDelegate = nil
+        if let cache = coordinator.parent.cache, let content = coordinator.loaded,
+           !page.isLoading, coordinator.measured.height > 0 {
+            cache.keep(.init(content: content, page: page, size: coordinator.measured))
+        } else { page.stopLoading() }
+        coordinator.loaded = nil
+        coordinator.page = nil
+    }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
-        struct Page: Equatable { var html: String; var paint: MailPaint? }
+        struct Page: Equatable { var id: String; var html: String; var paint: MailPaint? }
         var parent: WebPage
         var loaded: Page?
+        var retried = false
+        var measured = MailSize()
         weak var page: WebPage.Page?
         var task: Task<Void, Never>?
         init(_ parent: WebPage) { self.parent = parent }
@@ -75,6 +143,12 @@ private struct WebPage: NSViewRepresentable {
             return action.navigationType == .other && action.request.url?.absoluteString == "about:blank" ? .allow : .cancel
         }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { task?.cancel(); measure() }
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            guard let loaded, !retried else { measured = MailSize(); return }
+            retried = true
+            webView.loadHTMLString(loaded.html, baseURL: nil)
+            measureWhileLoading()
+        }
 
         /// Les images arrivent après le texte : la hauteur se corrige en route.
         func measureWhileLoading() {
@@ -89,7 +163,7 @@ private struct WebPage: NSViewRepresentable {
         }
         /// Prépare la page une fois lue, puis donne sa hauteur. Les newsletters ont une largeur fixe : on les réduit au lieu de les couper.
         func measure(late: Bool = false) {
-            guard let page, page.frame.width > 10 else { return }
+            guard let page, page.frame.width > 10, loaded != nil else { return }
             let (paint, current) = (parent.paint, loaded)
             let script = """
                 const body = document.body, root = document.documentElement; if (!body) return 0;
@@ -114,6 +188,7 @@ private struct WebPage: NSViewRepresentable {
                 guard let found = try? await page.callAsyncJavaScript(script, arguments: values, contentWorld: .defaultClient) as? [Double], found.count == 3, found[0] > 0, loaded == current else { return }
                 // On garde une marge : le texte ne touche pas le bord de la bulle.
                 let size = MailSize(height: found[0], top: max(0, found[1] - 18).rounded(), bottom: max(0, found[2] - 18).rounded())
+                measured = size
                 if abs(parent.size.height - size.height) > 1 || abs(parent.size.shown - size.shown) > 1 { parent.size = size }
             }
         }
@@ -122,6 +197,7 @@ private struct WebPage: NSViewRepresentable {
 
 struct MailWeb: View {
     @Environment(AppModel.self) private var app
+    @Environment(MailPages.self) private var pages: MailPages?
     @Environment(\.colorScheme) private var scheme
     var box: Mailbox
     var message: Message
@@ -174,7 +250,11 @@ struct MailWeb: View {
             if !images, hasRemote { blocked }
             ZStack(alignment: .top) {
                 paper
-                if let pictures { WebPage(html: page(pictures), paint: paint, hidesBlanks: !images, size: $size).frame(height: max(size.height, 60)).offset(y: -top).opacity(size.height > 0 ? 1 : 0) }
+                if let pictures {
+                    // Ni la lecture en grand ni une autorisation d'images ponctuelle ne survivent à la fermeture.
+                    WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page(pictures), paint: paint, hidesBlanks: !images, size: $size)
+                        .frame(height: max(size.height, 60)).offset(y: -top).opacity(size.height > 0 ? 1 : 0)
+                }
                 if size.height == 0 { ProgressView().controlSize(.small).environment(\.colorScheme, paint == nil ? .light : .dark).frame(height: 120) }
             }
             .frame(height: size.height == 0 ? 120 : shown, alignment: .top).clipped()

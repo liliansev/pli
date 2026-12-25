@@ -6,6 +6,8 @@ import PliKit
 /// une réponse sur la sortie. Absent des versions livrées. Voir scripts/pilote.sh.
 @MainActor final class Pilot {
     static let shared = Pilot()
+    var newPages = 0
+    var reusedPages = 0
     private weak var app: AppModel?
     private var target: Int?
 
@@ -40,6 +42,7 @@ import PliKit
         let numbers = rest.split(separator: " ").compactMap { Double($0) }
         switch parts.first ?? "" {
         case "etat": return state()
+        case "cache": return "\(app?.box?.bodies.count ?? 0) messages en mémoire, \(newPages) pages chargées, \(reusedPages) réutilisées"
         case "image": return picture()
         // Ce que l'app garde dans son dossier temporaire : le bac à sable le cache aux autres programmes.
         case "temporaire": return (FileManager.default.subpaths(atPath: FileManager.default.temporaryDirectory.path) ?? []).sorted().joined(separator: "\n")
