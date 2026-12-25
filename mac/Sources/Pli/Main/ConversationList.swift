@@ -115,7 +115,7 @@ struct ConversationList: View {
         return [
             [Entry("Actualiser", "arrow.clockwise") { Task { await box.refresh() } }]
                 + (unread.isEmpty || showsDrafts ? [] : [Entry("Tout marquer comme lu", "envelope.open") { box.markRead(unread) }])
-                + (box.canFilter && !(box.criteria.isEmpty && !box.isSearching) && box.saved == nil ? [Entry("Créer une vue…", "plus.rectangle.on.rectangle") { app.newView(box.draftView) }] : [])
+                + (box.canCreateViewFromList ? [Entry("Créer une vue…", "plus.rectangle.on.rectangle") { app.newView(box.draftView) }] : [])
                 + [Entry("Raccourcis clavier", "keyboard") { app.showsShortcuts = true }],
             Density.allCases.map { density in Entry("Affichage \(density.title)", Look.shared.density == density ? "checkmark" : density.symbol) { Look.shared.density = density } },
             box.isElsewhere && !box.conversations.isEmpty ? [Entry(box.view == "TRASH" ? "Vider la corbeille…" : "Supprimer tous les spams…", "trash", destructive: true) { app.askEmpty() }] : [],

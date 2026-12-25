@@ -120,8 +120,13 @@ struct FilterPanel: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     @State private var criteria: Criteria
+    @State private var origin: Mailbox.FilterContext
     @State private var escape: Any?
-    init(box: Mailbox) { self.box = box; _criteria = State(initialValue: box.criteria) }
+    init(box: Mailbox) {
+        self.box = box
+        _criteria = State(initialValue: box.criteria)
+        _origin = State(initialValue: box.filterContext)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -143,7 +148,7 @@ struct FilterPanel: View {
                     } else {
                         Button("Effacer") { criteria = Criteria() }.disabled(criteria.isEmpty)
                         Spacer()
-                        Button("Créer une vue…") { settle(); app.showsFilters = false; app.newView(box.draftView) }.keyboardShortcut(.defaultAction).disabled(criteria.isEmpty)
+                        Button("Créer une vue…") { settle(); app.showsFilters = false; app.newView(box.draftView) }.keyboardShortcut(.defaultAction).disabled(criteria.isEmpty && !box.isSearching)
                     }
                 }
             }.padding(14)
@@ -153,6 +158,11 @@ struct FilterPanel: View {
         .shadow(color: .black.opacity(0.22), radius: 22, y: 8)
         .accessibilityElement(children: .contain).accessibilityLabel("Filtres")
         .font(.pli(13)).foregroundStyle(Theme.foreground).tint(Theme.primary)
+        .onChange(of: box.criteria) {
+            // Une pastille sous la recherche reste utilisable pendant que le panneau est ouvert.
+            origin = box.filterContext
+            if criteria.tidy != box.criteria { criteria = box.criteria }
+        }
         .onChange(of: criteria) { old, now in
             // Une pastille agit tout de suite. Un mot attend qu'on ait fini de le taper.
             if (old.who, old.words, old.without) == (now.who, now.words, now.without) { settle() }
@@ -174,7 +184,7 @@ struct FilterPanel: View {
             settle()
         }
     }
-    private func settle() { box.filter(criteria.tidy) }
+    private func settle() { box.filter(criteria.tidy, from: origin) }
 }
 
 /// Les pastilles sous la recherche. Ce qui filtre déjà se voit, et se retire d'un clic.

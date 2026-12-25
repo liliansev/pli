@@ -284,9 +284,25 @@ public struct Notice: Identifiable, Sendable {
 
     /* --- Filtrer --- */
 
+    /// La liste à laquelle appartient une saisie en attente dans le panneau des filtres.
+    public struct FilterContext: Equatable {
+        fileprivate let view: String
+        fileprivate let shelf: Shelf
+        fileprivate let search: String
+        fileprivate let criteria: Criteria
+        fileprivate let selection: Set<String>
+    }
+
+    public var filterContext: FilterContext {
+        FilterContext(view: view, shelf: shelf, search: search, criteria: criteria, selection: selection)
+    }
+
     /// Change le filtre de la liste, sans toucher à la vue ouverte.
-    public func filter(_ next: Criteria) {
-        guard next != criteria else { return }
+    public func filter(_ next: Criteria, from context: FilterContext? = nil) {
+        guard next != criteria, !isClosed else { return }
+        // Ni un changement de dossier, ni une pastille, ni un clic sur une discussion
+        // ne doivent être annulés par la fermeture du panneau ou la fin du délai de frappe.
+        if let context, context != filterContext { return }
         // La liste change : ce qui était choisi dans l'ancienne ne l'est plus dans la nouvelle.
         selection = []
         criteria = next
@@ -325,7 +341,7 @@ public struct Notice: Identifiable, Sendable {
         lists = lists.filter { $0.key.criteria.isEmpty || used.contains($0.key) }
     }
 
-    private var listKey: ListKey { ListKey(view: isSearching ? "ALL" : folder, search: search, criteria: criteria.tidy) }
+    private var listKey: ListKey { ListKey(view: folder, search: search, criteria: criteria.tidy) }
 
     private func refreshIfOld() {
         if view == Folder.draft.rawValue, !isSearching { Task { await loadDrafts() }; return }
@@ -347,7 +363,7 @@ public struct Notice: Identifiable, Sendable {
         if text.isEmpty {
             guard isSearching else { return }
             lists = lists.filter { $0.key.search.isEmpty }
-            (search, hits, selection, criteria) = ("", [], [], saved?.criteria ?? Criteria())
+            (search, hits, selection, criteria) = ("", [], [], underlyingView?.criteria ?? Criteria())
             rebuild()
             return refreshIfOld()
         }
@@ -564,7 +580,7 @@ public struct Notice: Identifiable, Sendable {
             labels = fresh
             await library.setState(fresh, "labels")
             // Un libellé supprimé ailleurs ramène aux discussions.
-            if saved == nil, Folder(rawValue: view) == nil, !fresh.contains(where: { $0.id == view }) { setView(Folder.inbox.rawValue) }
+            if underlyingView == nil, Folder(rawValue: view) == nil, !fresh.contains(where: { $0.id == view }) { setView(Folder.inbox.rawValue) }
             Task { await loadViewCounts() }
         } catch { if labels.isEmpty { _ = note(error) } }
     }

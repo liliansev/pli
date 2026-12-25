@@ -50,7 +50,10 @@ struct PliCommands: Commands {
                 if app.isSingle { box?.close() }
                 app.showsFilters = true
             }.keyboardShortcut("f", modifiers: [.command, .option]).disabled(box?.canFilter != true)
-            Button("Nouvelle vue…") { app.showMain(); app.newView(box?.canFilter == true && box?.saved == nil && box?.criteria.isEmpty == false ? box?.draftView ?? SavedView() : SavedView()) }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(box == nil)
+            Button("Nouvelle vue…") {
+                app.showMain()
+                if let box, box.canCreateViewFromList { app.newView(box.draftView) } else { app.newView() }
+            }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(box == nil)
             Divider()
             Picker("Liste des discussions", selection: Binding { look.density } set: { look.density = $0 }) { ForEach(Density.allCases) { Text($0.title).tag($0) } }
             Picker("Thème", selection: Binding { look.theme } set: { look.theme = $0 }) { ForEach(ThemeChoice.allCases) { Text($0.title).tag($0) } }

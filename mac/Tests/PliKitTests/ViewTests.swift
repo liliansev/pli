@@ -78,6 +78,51 @@ private func words(_ text: String) -> String? { Criteria { $0.words = text }.pla
         #expect(box.shown == all)
     }
 
+    @Test func pendingFilterStaysWithItsOriginalList() async throws {
+        let box = try await open()
+        defer { box.stop() }
+        box.split(true)
+        let unread = Criteria { $0.unread = true }
+        box.filter(unread, from: box.filterContext)
+        #expect(box.criteria == unread)
+        let people = box.filterContext
+        box.setView("INBOX", .news)
+        box.filter(unread, from: people)
+        #expect(box.criteria.isEmpty)
+        let news = box.filterContext
+        box.setView("STARRED")
+        box.filter(unread, from: news)
+        #expect(box.criteria.isEmpty)
+        let favorites = box.filterContext
+        box.filter(Criteria { $0.files = true })
+        box.filter(unread, from: favorites)
+        #expect(box.criteria.files && !box.criteria.unread)
+
+        box.setView("INBOX")
+        let panel = box.filterContext
+        let row = try #require(box.shown.first)
+        box.open(row.key)
+        box.filter(unread, from: panel)
+        #expect(box.openKey == row.key && box.criteria.isEmpty)
+    }
+
+    @Test func searchIsIndependentFromTheSavedViewUnderneath() async throws {
+        let box = try await open()
+        defer { box.stop() }
+        let view = SavedView(name: "À lire", criteria: Criteria { $0.unread = true })
+        box.save(view)
+        let panel = box.filterContext
+        box.searchText = "Karim"
+        try await wait { box.isSearching && box.status == .ready }
+        box.filter(view.criteria, from: panel)
+        #expect(box.saved == nil && !box.isChanged && box.criteria.isEmpty)
+        #expect(box.canCreateViewFromList && box.draftView.criteria.words == "Karim")
+        await box.loadLabels()
+        #expect(box.isSearching && box.draftView.scope == "ALL")
+        box.searchText = ""
+        #expect(box.saved == view && box.criteria == view.criteria && !box.canCreateViewFromList)
+    }
+
     @Test func viewsAreKeptAndUndone() async throws {
         let box = try await open()
         box.save(SavedView(name: " Non lus ", criteria: Criteria { $0.unread = true }))
@@ -176,7 +221,7 @@ private func words(_ text: String) -> String? { Criteria { $0.words = text }.pla
         #expect(box.draftView.scope == "ALL" && box.draftView.criteria.starred)
         box.searchText = "gîte"
         try await wait("trouvé") { box.isSearching && box.status == .ready && !box.shown.isEmpty }
-        #expect(box.criteria.isEmpty && box.draftView.criteria.words == "gîte" && box.draftView.scope == "ALL")
+        #expect(box.criteria.isEmpty && box.draftView.criteria == Criteria { $0.words = "gîte" } && box.draftView.scope == "ALL")
 
         let view = SavedView(scope: "ALL", criteria: Criteria { $0.files = true })
         await box.look(view)

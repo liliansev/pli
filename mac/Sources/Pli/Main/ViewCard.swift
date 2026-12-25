@@ -38,7 +38,11 @@ struct ViewCard: View {
         _typed = State(initialValue: request.view.name.isEmpty ? nil : request.view.name)
     }
 
-    private var suggestion: String { String(view.criteria.parts(box.labels).prefix(2).map(\.text).joined(separator: ", ").prefix(60)) }
+    private var suggestion: String {
+        let parts = view.criteria.parts(box.labels).prefix(2)
+        // Les guillemets d'une pastille ne font pas partie du nom de la vue.
+        return String(parts.map { $0.id == "words" ? view.criteria.tidy.words : $0.text }.joined(separator: ", ").prefix(60))
+    }
     private var name: String { typed ?? suggestion }
     private var isReady: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && !view.criteria.isEmpty }
     private var examples: [SavedView] { request.isNew && request.view.criteria.isEmpty ? SavedView.examples.filter { one in !box.views.contains { $0.name == one.name } } : [] }

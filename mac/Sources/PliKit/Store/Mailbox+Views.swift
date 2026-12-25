@@ -13,14 +13,16 @@ extension Mailbox {
         get { preferences.views[me.email] ?? [] }
         set { preferences.views[me.email] = newValue }
     }
-    /// La vue ouverte.
-    public var saved: SavedView? { views.first { $0.id == view } }
+    /// Une recherche explore toute la boîte. Elle ne modifie pas la vue qui se trouve dessous.
+    var underlyingView: SavedView? { views.first { $0.id == view } }
+    public var saved: SavedView? { isSearching ? nil : underlyingView }
     /// Le dossier où la liste cherche.
-    public var folder: String { saved?.scope ?? view }
+    public var folder: String { isSearching ? "ALL" : saved?.scope ?? view }
     /// Les filtres ne sont plus ceux que la vue a gardés.
     public var isChanged: Bool { saved.map { $0.criteria.tidy != criteria.tidy } ?? false }
     /// Les brouillons, la corbeille et les spams se parcourent, ils ne se filtrent pas.
     public var canFilter: Bool { isSearching || !(isElsewhere || view == Folder.draft.rawValue) }
+    public var canCreateViewFromList: Bool { canFilter && saved == nil && (isSearching || !criteria.isEmpty) }
 
     /// Le filtre affiché, prêt à devenir une vue.
     public var draftView: SavedView {
@@ -29,7 +31,7 @@ extension Mailbox {
         // Les favoris sont un critère, pas un dossier où chercher.
         if folder == Folder.starred.rawValue { next.starred = true }
         if isSearching { next.words = [search, next.words].filter { !$0.isEmpty }.joined(separator: " ") }
-        return SavedView(scope: isSearching || folder == Folder.starred.rawValue ? "ALL" : folder, criteria: next)
+        return SavedView(scope: folder == Folder.starred.rawValue ? "ALL" : folder, criteria: next)
     }
 
     /// Crée la vue ou remplace celle qui porte le même identifiant, puis l'ouvre.
