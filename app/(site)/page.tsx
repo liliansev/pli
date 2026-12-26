@@ -19,6 +19,10 @@ import { REPO_URL, SITE_NAME } from "@/lib/site"
 import { cn } from "@/lib/utils"
 import contacts from "@/public/mac/contacts.webp"
 import contactsSmall from "@/public/mac/contacts-petit.webp"
+import openingStart from "@/public/mac/film/ouverture-debut.webp"
+import openingEnd from "@/public/mac/film/ouverture-fin.webp"
+import openingSmallStart from "@/public/mac/film/ouverture-petit-debut.webp"
+import openingSmallEnd from "@/public/mac/film/ouverture-petit-fin.webp"
 import sortingStart from "@/public/mac/film/tri-debut.webp"
 import sortingEnd from "@/public/mac/film/tri-fin.webp"
 import sortingSmallStart from "@/public/mac/film/tri-petit-debut.webp"
@@ -26,13 +30,17 @@ import sortingSmallEnd from "@/public/mac/film/tri-petit-fin.webp"
 import fresh from "@/public/mac/neuf.webp"
 import batch from "@/public/mac/newsletters.webp"
 import news from "@/public/mac/notifications.webp"
-import opening from "@/public/mac/ouverture.webp"
 import records from "@/public/mac/records.webp"
 
 export const metadata: Metadata = {
   title: `${SITE_NAME} · Traite tes e-mails Gmail plus vite, et avec plaisir`,
   description: "Une app Mac pour Gmail : chaque personne a sa discussion, en bulles. Un geste, et tu passes à la suivante. Un seul paiement, sans abonnement. Démo sans compte.",
   alternates: { canonical: "/" },
+}
+
+const OPENING: { large: Shot; small: Shot } = {
+  large: { video: "/mac/film/ouverture.mp4", start: openingStart, end: openingEnd },
+  small: { video: "/mac/film/ouverture-petit.mp4", start: openingSmallStart, end: openingSmallEnd },
 }
 
 const SORTING: { large: Shot; small: Shot } = {
@@ -87,15 +95,17 @@ export default function Home() {
               <p className="mt-3 max-w-[46ch] font-medium text-pretty max-sm:text-center">{BUY_URL ? `Remboursé pendant ${REFUND}. La démo s'ouvre sans compte.` : "Pas encore en vente. La démo s'ouvre dans ton navigateur, sans compte."}</p>
             </div>
           </div>
-          {/* La fenêtre dépasse sur la section suivante, comme une lettre qui sort de son enveloppe. Au téléphone, on cadre la discussion : la fenêtre entière y serait illisible. */}
-          <div className="relative mt-9 -mb-[var(--spacing-section)] overflow-hidden rounded-2xl shadow-2xl shadow-[oklch(0.2_0_0/0.4)] max-sm:aspect-[1064/1204] md:mt-12">
-            <Image src={opening} priority sizes="(min-width: 1280px) 1216px, (min-width: 640px) 100vw, 200vw" alt="L'app Mac de Pli avec la boîte de démonstration : les dossiers à gauche, la liste des personnes au milieu et la discussion avec Léa, en bulles." className="h-auto w-full max-sm:-ml-[99.25%] max-sm:w-[199.25%] max-sm:max-w-none" />
+          {/* La fenêtre dépasse sur la section suivante, comme une lettre qui sort de son enveloppe. */}
+          <div className="relative mt-9 -mb-[var(--spacing-section)] md:mt-12">
+            <Film {...OPENING} lead title="la scène d'ouverture" alt="L'app Mac de Pli avec la boîte de démonstration. On ouvre Karim : ses deux sujets s'affichent en bulles, chacun dans son cadre de couleur. La réponse « Oui, lundi c'est parfait ! » s'écrit et part.">
+              <span className="text-muted-foreground">Scène montée à partir de l&apos;app, boîte inventée.</span>
+            </Film>
           </div>
         </div>
       </div>
 
       <section aria-labelledby="difference" className="bg-background">
-        <div className="mx-auto max-w-7xl edge-5 pt-[calc(var(--spacing-section)*2)] pb-[var(--spacing-section)] md:edge-8">
+        <div className="mx-auto max-w-7xl edge-5 pt-[calc(var(--spacing-section)*2+4.5rem)] pb-[var(--spacing-section)] md:edge-8">
           <Exchange id="difference" question="Ça change quoi ?" answer="Une personne, pas un fil">
             Dans une boîte mail, l&apos;échange avec Karim est en morceaux, mélangé au reste. Dans Pli, il tient dans une seule discussion.
           </Exchange>
