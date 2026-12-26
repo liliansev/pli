@@ -109,7 +109,7 @@ extension Mailbox {
 
     /// Une arrivée peut changer qui doit répondre : on lève les doutes sans attendre la prochaine lecture.
     func recheck(_ threads: [ThreadSummary]) {
-        guard criteria.turn != nil || views.contains(where: { $0.criteria.turn != nil }) else { return }
+        guard criteria.turn != nil || showsHome || views.contains(where: { $0.criteria.turn != nil }) else { return }
         let keys = Set(threads.map { Conversations.key(of: $0, mine: mine, grouping: preferences.grouping) })
         Task {
             for turn in Criteria.Turn.allCases { try? await check(keys, Criteria { $0.turn = turn }, .background) }

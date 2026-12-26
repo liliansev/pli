@@ -169,7 +169,7 @@ public struct CutTransport: GmailTransport {
     /// Le battement de l'app : relever le courrier, ou retrouver Google si le lancement s'est fait sans réseau.
     func beat() async {
         guard let box = mailbox else { return }
-        if box.isConfirmed { await box.sync() } else { await confirm(again: true) }
+        if box.isConfirmed { await box.sync() } else { await confirm(again: true); await mailbox?.landReminders() }
     }
 
     /// Le réseau revient : ce qui attendait part tout de suite, sans attendre le prochain battement.

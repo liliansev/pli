@@ -34,11 +34,12 @@ extension Mailbox {
         let threads = threads.filter(\.inInbox)
         let inbox = carrying(threads, "INBOX")
         guard !inbox.isEmpty else { return }
+        let remindAgain = dropReminders(threads)
         // À partir de cinq sujets, un lot de mille messages coûte au plus autant que
         // les modifications séparées. La même liste d'identifiants sert à annuler.
         if threads.count >= 5 { change(messages: inbox, remove: ["INBOX"]) }
         else { change(threads: threads, remove: ["INBOX"]) }
-        show(words(threads, "Archivé", "# sujets archivés")) { [weak self] in self?.change(messages: inbox, add: ["INBOX"]) }
+        show(words(threads, "Archivé", "# sujets archivés")) { [weak self] in self?.change(messages: inbox, add: ["INBOX"]); remindAgain() }
     }
     public func unarchive(_ threads: [ThreadSummary]) {
         let away = lacking(threads, "INBOX")
@@ -57,10 +58,12 @@ extension Mailbox {
         // Ce qui y était déjà y restera si on annule.
         let (inbox, moved) = (carrying(threads, "INBOX"), lacking(threads, "TRASH"))
         guard !moved.isEmpty else { return }
+        let remindAgain = dropReminders(threads)
         move(threads, moved, .trash)
         show(words(threads, "Mis à la corbeille", "# sujets mis à la corbeille")) { [weak self] in
             self?.move(threads, moved, .untrash)
             if !inbox.isEmpty { self?.change(messages: inbox, add: ["INBOX"]) }
+            remindAgain()
         }
     }
     public func untrash(_ threads: [ThreadSummary]) {
@@ -73,10 +76,12 @@ extension Mailbox {
     public func spam(_ threads: [ThreadSummary]) {
         let (inbox, moved) = (carrying(threads, "INBOX"), lacking(threads, "SPAM"))
         guard !moved.isEmpty else { return }
+        let remindAgain = dropReminders(threads)
         change(threads: threads, add: ["SPAM"], remove: ["INBOX"])
         show("Signalé comme spam") { [weak self] in
             self?.change(messages: moved, remove: ["SPAM"])
             if !inbox.isEmpty { self?.change(messages: inbox, add: ["INBOX"]) }
+            remindAgain()
         }
     }
     public func notSpam(_ threads: [ThreadSummary]) {
@@ -203,21 +208,22 @@ extension Mailbox {
         let keys = Set(list.map(\.key))
         let threads = list.flatMap { scope($0) }
         guard !threads.isEmpty, how != .archive || threads.contains(where: \.inInbox) else { return }
-        if !selection.isDisjoint(with: keys) {
-            if keys.count > 1 {
-                // Ne pas ouvrir (et donc marquer lue) une discussion hors de la sélection.
-                close()
-            } else {
-                let last = shown.lastIndex { keys.contains($0.key) } ?? -1
-                let next: Conversation? = last < 0 ? nil : shown[(last + 1)...].first ?? shown[..<last].last { !keys.contains($0.key) }
-                selection = next.map { [$0.key] } ?? []
-            }
-        }
+        leave(keys)
         switch how {
         case .archive: archive(threads)
         case .trash: trash(threads)
         case .spam: spam(threads)
         }
+    }
+
+    /// Ces lignes s'en vont : on passe à la suivante.
+    func leave(_ keys: Set<String>) {
+        guard !selection.isDisjoint(with: keys) else { return }
+        // Ne pas ouvrir (et donc marquer lue) une discussion hors de la sélection.
+        if keys.count > 1 { return close() }
+        let last = shown.lastIndex { keys.contains($0.key) } ?? -1
+        let next: Conversation? = last < 0 ? nil : shown[(last + 1)...].first ?? shown[..<last].last { !keys.contains($0.key) }
+        selection = next.map { [$0.key] } ?? []
     }
 
     /// Les discussions sélectionnées dans la liste, ou celle qui est ouverte.

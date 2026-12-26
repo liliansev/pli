@@ -9,6 +9,7 @@ private let searches = [
 private func emptiness(_ view: String) -> (title: String, text: String) {
     switch Folder(rawValue: view) {
     case .inbox: ("Tout est trié", "Les nouveaux messages arriveront ici. Ce que tu as archivé reste dans Archives.")
+    case .reminders: ("Aucun rappel", "Mets une discussion de côté avec B : elle revient dans Inbox au moment choisi.")
     case .contacts: ("Pas encore de contacts", "Les personnes avec qui tu échanges se rangeront ici.")
     case .starred: ("Aucun favori", "Ajoute une étoile à un message pour le retrouver ici.")
     case .sent: ("Rien d'envoyé", "Tes messages envoyés s'afficheront ici.")
@@ -47,7 +48,7 @@ struct ConversationList: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if showsDrafts { DraftList(box: box) } else if box.isDirectory { ContactList(box: box, focused: $focused) } else { conversations }
+            if showsDrafts { DraftList(box: box, focused: $focused) } else if box.isDirectory { ContactList(box: box, focused: $focused) } else { conversations }
         }
         .background { Theme.background.ignoresSafeArea() }
         .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle((app.isNarrow ? app.showsDrawer : showsSidebar) ? "" : unread)
@@ -298,6 +299,7 @@ struct DiscussionKeys: ViewModifier {
         case "k": box.step(-1)
         case "e" where !box.isElsewhere: box.dismiss(box.selected, .archive)
         case "#", "\u{7f}": if !box.isElsewhere { box.dismiss(box.selected, .trash) }
+        case "b" where !box.isElsewhere: app.remind(box.selected)
         case "l" where !box.isElsewhere: app.label(box.selected)
         case "m" where !box.isElsewhere: box.toggleRead(box.selected)
         case "u" where !box.isElsewhere: box.markUnread(box.selected)
@@ -410,18 +412,29 @@ struct ConversationRow: View {
         // Rangées par sujet, les discussions portent déjà leur sujet en titre : on montre avec qui.
         let second = conversation.key.hasPrefix("t:") && conversation.hit == nil ? Conversations.title(conversation.kind, conversation.people) : subject
         // Sur une seule ligne, l'objet dit ce qui est nouveau : ce qui est lu s'efface, et la date reste discrète.
-        let zen = look.density == .zen, loudDate = unread > 0 && !zen
-        let name = Text(marked(conversation.title, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, unread > 0 ? 700 : zen ? 500 : 600)).foregroundStyle(Theme.foreground.opacity(zen && unread == 0 ? 0.8 : 1))
-        let date = Text(Dates.list(last.date)).font(.pli(11.5 * scale, loudDate ? 600 : 400)).monospacedDigit().foregroundStyle(loudDate ? Theme.foreground : Theme.muted).help(Dates.full(last.date))
+        let reminder = conversation.hit == nil ? box.reminder(for: conversation) : nil
+        let isLoud = unread > 0 || reminder?.isNew == true
+        let zen = look.density == .zen, loudDate = isLoud && !zen
+        let name = Text(marked(conversation.title, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, isLoud ? 700 : zen ? 500 : 600)).foregroundStyle(Theme.foreground.opacity(zen && !isLoud ? 0.8 : 1))
+        // Un rappel dit quand il revient dans sa propre liste, et qu'il est revenu partout ailleurs.
+        let stamp = reminder.flatMap { $0.landed ? "Rappel" : box.view == Folder.reminders.rawValue && !box.isSearching ? Dates.brief($0.due, now: box.clock()) : nil }
+        let time = Text(Dates.list(last.date)).font(.pli(11.5 * scale, loudDate ? 600 : 400)).monospacedDigit().foregroundStyle(loudDate ? Theme.foreground : Theme.muted).help(Dates.full(last.date))
+        let date = HStack(spacing: 4) {
+            if let stamp, let reminder {
+                Image(systemName: reminder.landed ? "clock.fill" : "clock").font(.system(size: 10 * scale))
+                Text(stamp).font(.pli(11.5 * scale, reminder.isNew ? 700 : 600)).monospacedDigit()
+            } else { time }
+        }.foregroundStyle(Theme.primary)
         let topic = Text(marked(second, words))
         let ring = selected ? Theme.selection : over ? Theme.fill : Theme.background
-        let archive = Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.primary).frame(width: 28, height: 24).background(Theme.background, in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect) }
+        let archive = Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.primary).frame(width: 28, height: look.density == .compact ? 19 : 24).background(Theme.background, in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect) }
             .buttonStyle(.plain).help("Archiver (E)").accessibilityHidden(true)
         let star = Image(systemName: "star.fill").font(.system(size: 9.5 * scale)).foregroundStyle(Theme.star)
         let badge = Text(unread, format: .number).font(.pli(10.5 * scale, 700)).monospacedDigit().foregroundStyle(Theme.onSignal).padding(.horizontal, 5).frame(minWidth: 17 * scale, minHeight: 17 * scale).background(Theme.signal, in: .capsule)
         let marks = HStack(spacing: 5) {
             ForEach(labels) { LabelDot(label: $0, size: look.density == .compact ? 7 : 8) }
             if conversation.starred { star }
+            if let reminder, stamp == nil { Image(systemName: "clock").font(.system(size: 10.5 * scale)).foregroundStyle(Theme.muted).help("Reviendra \(Dates.moment(reminder.due, now: box.clock()))") }
             if unread > 0 { badge }
         }
         // La place du bouton n'est prise qu'au survol : le reste du temps, elle revient au texte.
@@ -435,7 +448,7 @@ struct ConversationRow: View {
                     Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: Density.comfort.avatar * scale, ring: ring)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) { name; Spacer(minLength: 4); date.layoutPriority(1) }
-                        topic.font(.pli(13 * scale, unread > 0 ? 600 : 400)).foregroundStyle(Theme.foreground.opacity(unread > 0 ? 1 : 0.88))
+                        topic.font(.pli(13 * scale, isLoud ? 600 : 400)).foregroundStyle(Theme.foreground.opacity(isLoud ? 1 : 0.88))
                         HStack(spacing: 5) {
                             preview.font(.pli(12.5 * scale)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
                             marks
@@ -454,7 +467,7 @@ struct ConversationRow: View {
                     }
                 }
             case .zen:
-                ZenLine(name: name, subject: unfinished == nil ? topic : preview, unread: unread > 0) {
+                ZenLine(name: name, subject: unfinished == nil ? topic : preview, unread: isLoud) {
                     HStack(spacing: 5) {
                         if conversation.starred { star }
                         date.opacity(showArchive ? 0 : 1).overlay(alignment: .trailing) { if showArchive { archive } }
@@ -482,7 +495,7 @@ struct ConversationRow: View {
             if let hit = conversation.hit, !words.isEmpty, !Excerpt.has("\(hit.snippet) \(hit.subject) \(hit.from.name) \(hit.from.email)", words) { await box.loadFound(hit.id) }
         }
         .accessibilityElement(children: .ignore).accessibilityAddTraits(box.selection.contains(conversation.key) ? [.isButton, .isSelected] : .isButton)
-        .accessibilityLabel([conversation.title, unread > 0 ? plural(unread, "non lu", "non lus") : nil, subject, conversation.starred ? "favori" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([conversation.title, unread > 0 ? plural(unread, "non lu", "non lus") : nil, subject, conversation.starred ? "favori" : nil, reminder.map { $0.landed ? "rappel revenu" : "rappel \(Dates.moment($0.due, now: box.clock()))" }].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue("\(unfinished.map { "Brouillon : \($0)" } ?? excerpt), \(Dates.list(last.date))\(labels.isEmpty ? "" : ", libellés : " + labels.map(\.name).joined(separator: ", "))")
         .accessibilityAction(named: "Archiver") { if canArchive { box.dismiss([conversation], .archive) } }
     }
@@ -518,7 +531,9 @@ private struct RowSkeletons: View {
 private struct DraftList: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
+    var focused: FocusState<Bool>.Binding
     @State private var picked: String?
+    @State private var opening = false
     private var look: Look { .shared }
 
     var body: some View {
@@ -549,13 +564,22 @@ private struct DraftList: View {
                     }
                     .lineLimit(1).padding(.horizontal, 10).frame(height: look.density.row * look.scale).background(NoSystemSelection()).tag(draft.id).listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4))
-                    .listRowBackground(RowHighlight(selected: picked == draft.id, hovered: .constant(nil))).accessibilityElement(children: .combine)
+                    .listRowBackground(RowHighlight(selected: picked == draft.id, hovered: .constant(nil)))
+                    // Un clic ouvre le brouillon, comme une discussion. Les flèches ne font que le choisir.
+                    .contentShape(.rect).onTapGesture { picked = draft.id; open() }
+                    .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction { picked = draft.id; open() }
                 }
                 if box.draftsNext != nil { Button("Voir les brouillons plus anciens") { Task { await box.loadMoreDrafts() } }.frame(maxWidth: .infinity) }
             }
-            .listStyle(.inset).scrollContentBackground(.hidden)
-            // Un clic ouvre le brouillon, comme une discussion.
-            .onChange(of: picked) { _, id in if let draft = box.drafts.first(where: { $0.id == id }) { Task { await app.resume(draft); picked = nil } } }
+            .listStyle(.inset).scrollContentBackground(.hidden).focused(focused)
+            .task { await Task.yield(); if !Task.isCancelled, !app.isCovered, !(NSApp.keyWindow?.firstResponder is NSText) { focused.wrappedValue = true } }
+            .onKeyPress(.return) { open(); return .handled }
         }
+    }
+
+    private func open() {
+        guard !opening, let draft = box.drafts.first(where: { $0.id == picked }) else { return }
+        opening = true
+        Task { await app.resume(draft); opening = false }
     }
 }

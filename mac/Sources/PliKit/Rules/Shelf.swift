@@ -84,17 +84,18 @@ struct InboxIndex {
     init() {}
 
     init(_ threads: Dictionary<String, ThreadSummary>.Values, mine: Set<String>, grouping: Grouping,
-         choices: [String: String], extras: Set<Shelf>) {
+         choices: [String: String], extras: Set<Shelf>, asleep: Set<String> = [], raised: Set<String> = []) {
         var unread: [Shelf: Set<String>] = [:]
         for thread in threads where thread.inInbox {
             let messages = thread.messages.filter { isShown($0, in: "INBOX") }
             guard let last = messages.last(where: { $0.has("INBOX") }) else { continue }
             let who = Conversations.identify(messages, mine: mine)
             let key = grouping == .subject ? "t:\(thread.id)" : who.key
-            let category = Shelf.of(messages, who: who, mine: mine, choices: choices)
+            // Un rappel revient toujours dans Inbox : c'est là qu'on l'attend.
+            let category = raised.contains(thread.id) ? .people : Shelf.of(messages, who: who, mine: mine, choices: choices)
             categories[thread.id] = category
             if last.date > (latest[key]?.date ?? .distantPast) { latest[key] = (last.date, category) }
-            if messages.contains(where: { $0.has("UNREAD") }) {
+            if !asleep.contains(thread.id), messages.contains(where: { $0.has("UNREAD") }) {
                 unread[category.displayed(in: extras), default: []].insert(key)
             }
         }

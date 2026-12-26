@@ -137,6 +137,10 @@ public struct Notice: Identifiable, Sendable {
     /// La couleur de chaque sujet de la discussion ouverte.
     public private(set) var hues: [String: Double] = [:]
     var replies: [String: Reply] = [:]
+    /// Le rappel de chaque sujet mis de côté ou revenu.
+    public private(set) var reminded: [String: Reminder] = [:]
+    /// Ce qui m'attend, quand aucune discussion n'est ouverte.
+    public internal(set) var home = Home()
 
     /// Le filtre en cours. Dans une vue, il part de celui qu'elle a gardé.
     public private(set) var criteria = Criteria()
@@ -147,7 +151,7 @@ public struct Notice: Identifiable, Sendable {
     public var openKey: String? { selection.count == 1 ? selection.first : nil }
     public var searchText = "" { didSet { if searchText != oldValue { searchChanged() } } }
     /// La fenêtre est devant : ce qu'on voit est lu.
-    public var isActive = true { didSet { if isActive, !oldValue { readOpen(); Task { await sync() } } } }
+    public var isActive = true { didSet { if isActive, !oldValue { readOpen(); seeReminder(); Task { await sync() } } } }
 
     /// On regarde sans toucher : ouvrir une discussion ne la marque pas comme lue.
     @ObservationIgnored var readsOnly = false
@@ -198,7 +202,9 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored private var sought = ""
     @ObservationIgnored private var labelsTask: Task<Void, Never>?
     @ObservationIgnored private var historyId: String
-    @ObservationIgnored private var syncing = false
+    /// La relève en cours : qui en veut une attend celle-ci.
+    @ObservationIgnored private var pulling: Task<Bool, Never>?
+    @ObservationIgnored private var pulledAt = Date.distantPast
     /// La copie locale sait tout ce qui a changé pendant que Pli était fermé.
     @ObservationIgnored private var caughtUp = false
     @ObservationIgnored private var announced: Set<String> = []
@@ -209,6 +215,27 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var completeSince: [String: Date] = [:]
     /// Les messages qui ressemblaient à une réaction, une fois ouverts.
     @ObservationIgnored var reactions: [String: Bool] = [:]
+
+    /// Les sujets mis de côté, absents d'Inbox, puis ceux qui en sont revenus.
+    @ObservationIgnored private(set) var asleep: Set<String> = []
+    @ObservationIgnored private(set) var raised: Set<String> = []
+    @ObservationIgnored var isLanding = false
+    /// Les sujets des rappels ont été relus chez Gmail depuis l'ouverture.
+    @ObservationIgnored var areRemindersRead = false
+    /// Revenus sans avoir pu demander à Gmail, tels qu'ils étaient avant.
+    @ObservationIgnored var blind: [UUID: Reminder] = [:]
+    /// L'heure qu'il est pour les rappels et l'accueil. Les essais la font avancer.
+    @ObservationIgnored public var clock: () -> Date = { Date() }
+    @ObservationIgnored var showsHome = false
+    @ObservationIgnored var isLoadingHome = false
+    /// La dernière lecture de l'accueil à laquelle Gmail n'a pas répondu.
+    @ObservationIgnored var homeFailedAt: Date?
+    /// Ce que demande chaque message, une fois lu. Vide : rien.
+    @ObservationIgnored var asks: [String: String] = [:]
+    /// Ceux qu'on n'a pu juger que sur leur extrait : à relire.
+    @ObservationIgnored var guessed: Set<String> = []
+    @ObservationIgnored var homeTask: Task<Void, Never>?
+    @ObservationIgnored var askTask: Task<Void, Never>?
 
     /// Compte les écritures : une lecture commencée avant l'une d'elles ne doit pas défaire ce qu'on vient de faire.
     @ObservationIgnored var epoch = 0
@@ -260,6 +287,7 @@ public struct Notice: Identifiable, Sendable {
         labels = LabelColors.spread(await library.state([MailLabel].self, "labels") ?? [])
         await recallWaiting()
         await recallAcquaintances()
+        await recallReminders()
         fillContacts()
         Task(priority: .utility) { [library] in await library.fillIndex() }
         guard let saved = await library.state(SavedList.self, "list:\(view)"), !saved.ids.isEmpty else { return }
@@ -284,7 +312,7 @@ public struct Notice: Identifiable, Sendable {
     /// Relit la boîte. `me` est relu d'abord : rien ne peut arriver entre le repère de synchro et les listes.
     func start(_ fresh: Me? = nil) async {
         if let fresh { (me, historyId, syncedSince, completeSince) = (fresh, fresh.historyId, Date(), [:]) }
-        isConfirmed = true
+        (isConfirmed, areRemindersRead) = (true, false)
         resume()
         async let list: Void = load(listKey, replace: true)
         async let names: Void = loadLabels()
@@ -295,6 +323,8 @@ public struct Notice: Identifiable, Sendable {
         if isDirectory { openDirectory() }
         downloads.start(preferences.offline, first: ahead)
         if draftCount > 0 { await loadDrafts() }
+        await landReminders()
+        if showsHome { homeTask = Task { await loadHome() } }
         await loadUnread()
         await loadViewCounts()
     }
@@ -349,6 +379,7 @@ public struct Notice: Identifiable, Sendable {
     /* --- Catégories de la boîte --- */
 
     private func category(_ thread: ThreadSummary) -> Shelf {
+        if raised.contains(thread.id) { return .people }
         if let known = inbox.categories[thread.id] { return known }
         let messages = thread.messages.filter { isShown($0, in: "ALL") }
         return Shelf.of(messages, who: Conversations.identify(messages, mine: mine), mine: mine, choices: preferences.shelves)
@@ -406,10 +437,15 @@ public struct Notice: Identifiable, Sendable {
     /// Non lus d'une vue de la barre latérale.
     public func unread(_ view: String, _ side: Shelf = .people) -> Int {
         if let count = viewCounts[view] { return count.count }
-        return view == Folder.inbox.rawValue && preferences.splitsInbox ? waiting[side] ?? 0 : labels.first { $0.id == view }?.unread ?? 0
+        if view == Folder.inbox.rawValue, preferences.splitsInbox { return waiting[side] ?? 0 }
+        // Gmail compte encore ce que Pli a mis de côté.
+        let away = view == Folder.inbox.rawValue ? asleep.count { summaries[$0].map { $0.inInbox && $0.isUnread } ?? false } : 0
+        return max(0, (labels.first { $0.id == view }?.unread ?? 0) - away)
     }
     /// Ce qui mérite la pastille du Dock : les personnes d'abord, quand la boîte est séparée.
-    public var alerting: Int { unread(Folder.inbox.rawValue) }
+    public var alerting: Int { unread(Folder.inbox.rawValue) + returned }
+    /// Les rappels revenus qu'on n'a pas rouverts. Un message non lu compte déjà.
+    private var returned: Int { Set(reminded.values).count { one in one.landed && !one.seen && !one.threads.contains { summaries[$0]?.isUnread == true } } }
     public func hasCustomShelf(_ conversation: Conversation) -> Bool { preferences.shelves[Shelf.name(conversation)] != nil }
     /// Range les messages passés et à venir de cet expéditeur. Sans choix, Pli reprend le tri automatique.
     public func sort(_ conversation: Conversation, _ side: Shelf?) {
@@ -491,7 +527,7 @@ public struct Notice: Identifiable, Sendable {
 
     /// Chaque mot tapé dans un filtre fait une liste : on ne garde que celles qui servent encore.
     private func prune() {
-        let used = Set(views.flatMap { [ListKey(view: $0.scope, criteria: $0.criteria.tidy), unreadKey($0)] } + [listKey] + found.keys)
+        let used = Set(views.flatMap { [ListKey(view: $0.scope, criteria: $0.criteria.tidy), unreadKey($0)] } + [listKey] + found.keys + Self.homeKeys)
         lists = lists.filter { $0.key.criteria.isEmpty || used.contains($0.key) }
     }
 
@@ -632,6 +668,8 @@ public struct Notice: Identifiable, Sendable {
     func reloadFailed() {
         if isSearching { let text = search; searchTask = Task { await askGmail(text) } } else { refreshIfOld() }
         if conversationError != nil || hasFailedBodies { retryConversation() }
+        homeFailedAt = nil
+        retryHome()
     }
 
     private func selectionChanged(from old: Set<String>) {
@@ -745,6 +783,7 @@ public struct Notice: Identifiable, Sendable {
 
     private func load(_ key: ListKey, more: Bool = false, replace: Bool = false, _ priority: Pace.Priority = .reading, round: Int = 0) async {
         guard key.view != Folder.contacts.rawValue else { return }
+        if key.view == Folder.reminders.rawValue { return await loadReminders(key) }
         if more, let older = lists[key]?.hereNext { return lists[key]?.loadingMore == true ? () : await loadHere(key, older: older) }
         if !more { await prefill(key) }
         if !key.criteria.isEmpty { return await hunt(key, more: more, priority) }
@@ -917,7 +956,7 @@ public struct Notice: Identifiable, Sendable {
         }
     }
     /// Des résumés relus sur ce Mac. Ce qui est déjà en mémoire est au moins aussi frais.
-    private func meet(_ threads: some Sequence<ThreadSummary>) {
+    func meet(_ threads: some Sequence<ThreadSummary>) {
         for thread in threads where summaries[thread.id] == nil {
             summaries[thread.id] = dressed(thread)
             Contacts.meet(thread, mine: mine, known: &acquaintances)
@@ -980,15 +1019,21 @@ public struct Notice: Identifiable, Sendable {
     func rebuild() {
         let key = listKey
         let listing = lists[key] ?? Listing()
+        tidyReminders()
+        let (nap, back) = sleepers()
+        (asleep, raised) = (nap, back)
+        let byThread = Dictionary(reminders.flatMap { one in one.threads.map { ($0, one) } }, uniquingKeysWith: { a, _ in a })
+        if byThread != reminded { reminded = byThread }
         inbox = InboxIndex(summaries.values, mine: mine, grouping: preferences.grouping,
-                           choices: preferences.shelves, extras: preferences.extraShelves)
+                           choices: preferences.shelves, extras: preferences.extraShelves, asleep: nap, raised: back)
         lazy var known = wholes()
-        func fits(_ conversation: Conversation, _ c: Criteria, held: Bool = false) -> Bool {
+        /// `trusts` : ce que ce Mac croit savoir suffit, faute de pouvoir demander à Gmail.
+        func fits(_ conversation: Conversation, _ c: Criteria, held: Bool = false, trusts: Bool = false) -> Bool {
             if c.kind == .group, conversation.kind != .group { return false }
             if held { return true }
             guard c.judgesAll else { return true }
             let whole = known[conversation.key] ?? conversation
-            return judge(whole, c, isNews: c.turn != nil && shelf(of: conversation) != .people) && isSure(whole, c)
+            return judge(whole, c, isNews: c.turn != nil && shelf(of: conversation) != .people) && (trusts || isSure(whole, c))
         }
         /// Chaque sujet doit répondre au filtre : la ligne ne montre, et on ne range, que ceux-là.
         func fits(_ thread: ThreadSummary, _ c: Criteria) -> Bool {
@@ -1009,13 +1054,26 @@ public struct Notice: Identifiable, Sendable {
             if lists[key]?.status != .ready, !key.criteria.isEmpty, !key.criteria.needsGmail, key.search.isEmpty {
                 ids = (ids + (lists[ListKey(view: key.view)]?.ids ?? (key.view == "ALL" ? lists[ListKey(view: "INBOX")]?.ids ?? [] : []))).unique
             }
-            return Conversations.group(
+            // Un rappel revenu se voit toujours dans Inbox, même trop ancien pour les pages déjà lues.
+            if key.view == Folder.inbox.rawValue, key.search.isEmpty, !key.criteria.needsGmail, !back.isEmpty { ids = (back.sorted() + ids).unique }
+            let isAside = key.view == Folder.reminders.rawValue
+            if isAside { ids = reminders.flatMap(\.threads).unique }
+            // Mis de côté : plus dans Inbox, ni dans une vue qui demande qui doit répondre. Partout ailleurs, la discussion se retrouve.
+            let hides = !nap.isEmpty && key.search.isEmpty && (key.view == Folder.inbox.rawValue || key.criteria.turn != nil)
+            let rows = Conversations.group(
                 ids.compactMap { summaries[$0] }.filter { thread in
-                    guard belongs(thread, to: key.view, searching: !key.search.isEmpty) else { return false }
+                    guard belongs(thread, to: isAside ? "ALL" : key.view, searching: !key.search.isEmpty) else { return false }
+                    if hides, nap.contains(thread.id), !held.contains(thread.id) { return false }
                     if let target = key.criteria.kind?.shelf, !matches(thread, target) { return false }
                     return held.contains(thread.id) || fits(thread, key.criteria)
                 },
                 mine: mine, grouping: preferences.grouping, view: key.view, knows: knows)
+            func due(_ row: Conversation) -> Date? { row.threads.compactMap { byThread[$0.id]?.due }.min() }
+            if isAside { return rows.sorted { due($0) ?? .distantFuture < due($1) ?? .distantFuture } }
+            // Un rappel revient à sa place : celle d'un message arrivé à l'heure dite.
+            guard !back.isEmpty, key.view == Folder.inbox.rawValue, key.search.isEmpty else { return rows }
+            func place(_ row: Conversation) -> Date { row.threads.contains { back.contains($0.id) } ? max(row.last.date, due(row) ?? row.last.date) : row.last.date }
+            return rows.sorted { place($0) > place($1) }
         }
         var groups = arrange(key, keeping: Set(frozen.values.joined()))
         if !hits.isEmpty || !echoes.isEmpty {
@@ -1038,6 +1096,10 @@ public struct Notice: Identifiable, Sendable {
             counts[view.id] = Found(count: arrange(asked).count { $0.unread > 0 && fits($0, asked.criteria) }, more: lists[asked]?.isOpen ?? false)
         }
         if counts != viewCounts { viewCounts = counts }
+        if showsHome {
+            func rows(_ key: ListKey) -> [Conversation] { arrange(key).filter { fits($0, key.criteria, trusts: isOffline) } }
+            arrangeHome(rows(Self.answerKey), rows(Self.chaseKey), known)
+        }
         if loaded != listing.steps { loaded = listing.steps }
         if inbox.counts != waiting { waiting = inbox.counts }
         if groups != conversations { conversations = groups }
@@ -1107,6 +1169,7 @@ public struct Notice: Identifiable, Sendable {
         if loadingOlder != (history?.loadingMore ?? false) { loadingOlder = history?.loadingMore ?? false }
         loadBodies(threads)
         readOpen()
+        seeReminder()
     }
 
     /// La souris s'est posée sur une ligne. Un seul message est gardé à l'avance, en mémoire
@@ -1221,19 +1284,35 @@ public struct Notice: Identifiable, Sendable {
 
     /// Demande à Gmail ce qui a changé. À appeler régulièrement tant que l'app est ouverte.
     public func sync() async {
-        guard !syncing, isConfirmed else { return }
-        syncing = true
-        defer { syncing = false }
+        let isFresh = await pull()
+        await landReminders()
+        if isFresh { retryHome() }
+    }
+    /// Ce Mac sait tout ce qui a changé chez Gmail, à l'instant.
+    var isUpToDate: Bool { pulledAt.timeIntervalSinceNow > -10 }
+    func pull() async -> Bool {
+        if let pulling { return await pulling.value }
+        guard isConfirmed, !isClosed else { return false }
+        let task = Task { await readChanges() }
+        pulling = task
+        let isRead = await task.value
+        pulling = nil
+        if isRead { pulledAt = Date() }
+        return isRead
+    }
+    /// Faux : Gmail n'a pas répondu.
+    private func readChanges() async -> Bool {
         if !deeds.isEmpty {
             // Ce qui attend part d'abord. Si Gmail ne répond toujours pas, inutile de lui demander autre chose.
             push()
             await settle()
-            if isOffline { return }
+            if isOffline { return false }
         }
         let started = epoch
         do {
             let result = try await api.sync(since: historyId)
             if result.reset {
+                areRemindersRead = false
                 (historyId, syncedSince, completeSince) = (result.historyId, Date(), [:])
                 await catchUp()
                 extraUnread = []
@@ -1241,13 +1320,13 @@ public struct Notice: Identifiable, Sendable {
                 for key in lists.keys { lists[key]?.readAt = .distantPast }
                 await refresh()
                 if let key = openKey { await loadHistory(key) }
-                return
+                return true
             }
             let threads = try await loader.summaries(result.changed, .reading)
             // Le repère n'avance qu'une fois les changements lus : un raté se rattrape au passage suivant.
             historyId = result.historyId
             if !caughtUp { await catchUp() } else if !result.changed.isEmpty { await library.setState(historyId, "history") }
-            guard !result.changed.isEmpty else { return }
+            guard !result.changed.isEmpty else { return true }
             let before = summaries
             receive(threads, since: started)
             let removed = Set(result.changed).subtracting(threads.map(\.id))
@@ -1258,7 +1337,11 @@ public struct Notice: Identifiable, Sendable {
             if !removed.isEmpty || threads.contains(where: { $0.messages.contains { $0.has("DRAFT") } }) { await loadDrafts() }
             announce(threads)
             downloads.arrived(threads.filter { !displays($0.id) })
-        } catch { _ = note(error) }
+            return true
+        } catch {
+            _ = note(error)
+            return false
+        }
     }
 
     private func announce(_ threads: [ThreadSummary]) {
@@ -1322,7 +1405,8 @@ public struct Notice: Identifiable, Sendable {
         downloads.stop()
         preparing?.task.cancel()
         prepared = nil
-        [historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask].forEach { $0?.cancel() }
+        [historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask, homeTask, askTask].forEach { $0?.cancel() }
+        pulling?.cancel()
         bodyTasks.values.forEach { $0.cancel() }
     }
 }

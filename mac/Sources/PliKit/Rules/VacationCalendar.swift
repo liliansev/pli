@@ -26,6 +26,18 @@ public struct VacationCalendar: Sendable {
         month = cursor
     }
 
+    /// Un seul jour à choisir.
+    public init(day: Date, now: Date = Date()) {
+        var draft = VacationDraft(Vacation(), now: day)
+        (draft.hasStart, draft.hasEnd, draft.start, draft.end) = (true, true, day, day)
+        self.init(draft, field: .start, now: now)
+    }
+    public mutating func pick(_ date: Date) {
+        field = .start
+        select(date)
+        (end, field) = (start, .start)
+    }
+
     private static func initialDay(_ field: Field, start: Date?, end: Date?, today: Date) -> Date {
         switch field {
         case .start: start ?? min(today, end ?? today)

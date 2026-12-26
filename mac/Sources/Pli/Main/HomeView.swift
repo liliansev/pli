@@ -1,0 +1,168 @@
+import PliKit
+import SwiftUI
+
+/// Ce qui m'attend, quand aucune discussion n'est ouverte : les rappels revenus, ce qu'on me demande, ce qu'on ne m'a pas répondu.
+struct HomeView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var still
+    var box: Mailbox
+    @State private var opened: Set<String> = []
+    @State private var late = false
+    /// Au-delà, la liste dépasserait ce qu'on lit d'un coup d'œil.
+    private static let few = 4
+
+    var body: some View {
+        let home = box.home
+        GeometryReader { area in
+            ScrollView {
+                card(home)
+                    .frame(maxWidth: 560).background(Theme.background, in: .rect(cornerRadius: 22, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.border) }
+                    .padding(area.size.width < 460 ? 14 : 24).frame(maxWidth: .infinity, minHeight: area.size.height)
+            }.scrollBounceBehavior(.basedOnSize)
+        }
+        .animation(still ? nil : .snappy(duration: 0.22), value: home)
+        .onAppear { box.lookHome(true) }
+        .onDisappear { box.lookHome(false) }
+        .task {
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { late = true }
+        }
+    }
+
+    @ViewBuilder private func card(_ home: Home) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(hello).font(.pli(22, 700)).accessibilityAddTraits(.isHeader)
+                Text(summary(home)).font(.pli(13.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }.padding(.horizontal, 10)
+            if home.isEmpty {
+                if home.isReady || isCut(home) { calm } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 80).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t'attend") }
+            }
+            section("Rappels", home.reminders)
+            section("À répondre", home.answers)
+            section("À relancer", home.chases)
+            if !box.pendingReminders.isEmpty { planned }
+        }.padding(.horizontal, 14).padding(.vertical, 22)
+    }
+
+    private var hello: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        let name = box.me.name.split(separator: " ").first.map { " \($0)" } ?? ""
+        return ((5..<18).contains(hour) ? "Bonjour" : "Bonsoir") + name
+    }
+    private func isCut(_ home: Home) -> Bool { !home.isReady && (home.isCut || box.isOffline) }
+    private func summary(_ home: Home) -> String {
+        if home.isEmpty {
+            if isCut(home) { return "Gmail ne répond pas. Je regarderai ce qui t'attend dès son retour." }
+            return home.isReady ? "Rien ne t'attend pour l'instant." : "Je regarde ce qui t'attend."
+        }
+        let (back, answers, chases) = (home.reminders.count, home.answers.count, home.chases.count)
+        return [
+            back == 0 ? nil : back == 1 ? "Un rappel est revenu." : "\(back) rappels sont revenus.",
+            answers == 0 ? nil : answers == 1 ? "Une personne attend ta réponse." : "\(answers) personnes attendent ta réponse.",
+            chases == 0 ? nil : chases == 1 ? "Une \(answers > 0 ? "autre " : answers == 0 && back == 0 ? "personne " : "personne ")ne t'a pas répondu." : "\(chases) \(answers > 0 ? "autres" : "personnes") ne t'ont pas répondu.",
+        ].compactMap { $0 }.joined(separator: " ")
+    }
+
+    @ViewBuilder private func section(_ title: String, _ items: [Home.Item]) -> some View {
+        if !items.isEmpty {
+            let all = opened.contains(title) || items.count <= Self.few + 1
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(title).font(.pli(12.5, 700)).accessibilityAddTraits(.isHeader)
+                    if items.count > 1 { Text("\(items.count)").font(.pli(12, 600)).monospacedDigit().foregroundStyle(Theme.muted) }
+                }.padding(.horizontal, 10).padding(.bottom, 3)
+                ForEach(all ? items : Array(items.prefix(Self.few))) { HomeRow(box: box, item: $0) }
+                if !all { Button("Voir les \(items.count - Self.few) autres") { opened.insert(title) }.buttonStyle(.pliQuiet) }
+            }
+        }
+    }
+
+    private var planned: some View {
+        let count = box.pendingReminders.count
+        return Button { box.setView(Folder.reminders.rawValue) } label: { Label(plural(count, "rappel prévu", "rappels prévus"), systemImage: "clock") }
+            .buttonStyle(.pliQuiet).help("Voir les discussions mises de côté")
+    }
+
+    private var calm: some View {
+        VStack(spacing: 6) {
+            OpenEnvelope(seed: "pli", width: 104).padding(.vertical, 14)
+            hint("Passer d'une discussion à l'autre", "↑ ↓")
+            hint("Mettre une discussion de côté", "B")
+            hint("Écrire un message", "N")
+            hint("Voir tous les raccourcis", "?")
+        }.frame(maxWidth: 300).frame(maxWidth: .infinity)
+    }
+}
+
+private struct HomeRow: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var item: Home.Item
+    @State private var over = false
+
+    private var isChase: Bool { item.reminder == nil && box.mine.contains(item.message.from.email) }
+    private var text: String {
+        if let reminder = item.reminder { return reminder.unlessAnswered ? "Toujours pas de réponse : \(item.text)" : item.text }
+        return item.conversation.kind == .group && !isChase ? "\(firstName(item.message.from)) : \(item.text)" : item.text
+    }
+    private var date: String {
+        if let reminder = item.reminder { return Dates.list(reminder.due, now: box.clock()) }
+        return isChase ? "il y a \(Dates.span(item.message.date, now: box.clock()))" : Dates.list(item.message.date)
+    }
+    private var done: String { item.reminder == nil ? "C'est bon, retirer d'ici" : "C'est fait" }
+
+    var body: some View {
+        let conversation = item.conversation
+        Button(action: open) {
+            HStack(alignment: .top, spacing: 11) {
+                Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: 34, ring: over ? Theme.fill : Theme.background).padding(.top, 1)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(conversation.title).font(.pli(13.5, 650)).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(date).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1).fixedSize().opacity(over ? 0 : 1)
+                    }
+                    Text(text).font(.pli(13)).foregroundStyle(Theme.foreground.opacity(0.86)).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, over ? 62 : 0)
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous)).contentShape(.rect)
+        }
+        .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 12))
+        // Hors du bouton : cliquer dessus n'ouvre pas la discussion.
+        .overlay(alignment: .trailing) {
+            if over {
+                HStack(spacing: 2) {
+                    IconButton(title: "Me le rappeler plus tard", symbol: "clock", size: 30) { remind() }
+                    IconButton(title: done, symbol: "checkmark", size: 30) { box.settle(item) }
+                }.padding(.trailing, 8)
+            }
+        }
+        .onHover { over = $0 }
+        .contextMenu {
+            Button("Me le rappeler plus tard…", systemImage: "clock") { remind() }
+            Button(done, systemImage: "checkmark") { box.settle(item) }
+        }
+        .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
+        .accessibilityLabel("\(conversation.title), \(date)").accessibilityValue(text)
+        .accessibilityAction(.default, open)
+        .accessibilityAction(named: "Me le rappeler plus tard") { remind() }
+        .accessibilityAction(named: Text(done)) { box.settle(item) }
+    }
+
+    private func remind() { app.remind([item.conversation], only: item.threads) }
+    private func open() {
+        let key = item.conversation.key
+        if box.shown.contains(where: { $0.key == key }) { box.open(key) } else { box.reveal(key) }
+        // Le champ de réponse n'existe qu'une fois la discussion en place.
+        Task { try? await Task.sleep(for: .milliseconds(120)); app.focusReply += 1 }
+    }
+}
+
+/// Un geste, et la touche qui le fait.
+@MainActor func hint(_ text: String, _ key: String) -> some View {
+    HStack { Text(text).font(.pli(13)); Spacer(minLength: 12); KeyHint(key) }.accessibilityElement(children: .combine)
+}

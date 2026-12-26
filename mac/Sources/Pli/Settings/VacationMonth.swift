@@ -201,10 +201,12 @@ struct VacationMonth: View {
 }
 
 /// Chaque jour gère son propre survol pour ne pas recalculer la grille au passage de la souris.
-private struct VacationDay: View {
+struct VacationDay: View {
     let date: Date
     let selection: VacationCalendar
     let keyboard: Bool
+    /// Ce jour ne peut pas être choisi.
+    var isOff = false
     let choose: () -> Void
     @State private var hovered = false
 
@@ -230,8 +232,8 @@ private struct VacationDay: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).focusable(false)
-        .onHover { hovered = $0 }
+        .buttonStyle(.plain).focusable(false).disabled(isOff).opacity(isOff ? 0.4 : 1)
+        .onHover { hovered = $0 && !isOff }
         .accessibilityLabel(date.formatted(.dateTime.locale(.init(identifier: "fr_FR")).weekday(.wide).day().month(.wide).year()))
         .accessibilityValue(first && last ? "Jour unique" : first ? "Premier jour" : last ? "Dernier jour" : today ? "Aujourd’hui" : "")
         .accessibilityAddTraits(edge || between ? .isSelected : [])

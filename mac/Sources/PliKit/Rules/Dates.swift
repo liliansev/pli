@@ -14,6 +14,8 @@ public enum Dates {
     private static let digits = formatter("dd/MM/yyyy")
     private static let day = formatter("EEEE d MMMM")
     private static let dayYear = formatter("d MMMM yyyy")
+    private static let weekdayYear = formatter("EEEE d MMMM yyyy")
+    private static let shortDay = formatter("EEE")
     private static let complete = formatter("EEEE d MMMM yyyy 'à' HH:mm")
     private static let quote = formatter("EEE d MMM yyyy 'à' HH:mm")
     private static let english = [
@@ -42,6 +44,31 @@ public enum Dates {
         if days <= 0 { return "Aujourd'hui" }
         if days == 1 { return "Hier" }
         return (sameYear(date, now) ? day : dayYear).string(from: date)
+    }
+
+    /// Un moment à venir ou qui vient de passer : « demain à 09:00 », « lundi à 09:00 », « jeudi 14 janvier à 09:00 ».
+    public static func moment(_ date: Date, now: Date = Date()) -> String {
+        let days = -daysAgo(date, now)
+        let name = switch days {
+        case -1: "hier"
+        case 0: "aujourd'hui"
+        case 1: "demain"
+        case 2...6: weekday.string(from: date)
+        // En décembre, « 4 janvier » suffit : l'année ne sert que si elle est loin.
+        default: (days < 300 ? day : weekdayYear).string(from: date)
+        }
+        return "\(name) à \(timeOf(date))"
+    }
+    /// La même chose en court, pour une colonne : « 18:00 », « demain 09:00 », « lun. 09:00 », « 14 janv. 09:00 ».
+    public static func brief(_ date: Date, now: Date = Date()) -> String {
+        let days = -daysAgo(date, now)
+        let name = days == 0 ? "" : days == 1 ? "demain " : days == -1 ? "hier " : ((2...6).contains(days) ? shortDay : short).string(from: date) + " "
+        return name + timeOf(date)
+    }
+    /// Depuis combien de jours : « 3 jours », « 2 semaines ».
+    public static func span(_ date: Date, now: Date = Date()) -> String {
+        let days = max(1, daysAgo(date, now))
+        return days == 1 ? "1 jour" : days < 14 ? "\(days) jours" : "\(days / 7) semaines"
     }
 
     public static func full(_ date: Date) -> String { complete.string(from: date) }

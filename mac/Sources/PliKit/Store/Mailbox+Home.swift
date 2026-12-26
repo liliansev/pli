@@ -1,0 +1,143 @@
+import Foundation
+
+/// Ce qui m'attend : les rappels revenus, ce qu'on me demande, et ce qu'on ne m'a pas répondu.
+public struct Home: Equatable, Sendable {
+    public struct Item: Identifiable, Equatable, Sendable {
+        public var conversation: Conversation
+        /// Le message qui demande quelque chose, et ce qu'il demande.
+        public var message: MessageMeta
+        public var text: String
+        public var reminder: Reminder?
+        public var id: String { conversation.key }
+        /// Ce qu'un rappel posé d'ici emporte : la question, et ce que la discussion a dans Inbox. Pas ses vieux sujets archivés.
+        public var threads: [ThreadSummary] {
+            let own = conversation.threads.filter { $0.inInbox || $0.id == message.threadId }
+            return own.isEmpty ? conversation.threads : own
+        }
+    }
+    public var reminders: [Item] = []
+    public var answers: [Item] = []
+    public var chases: [Item] = []
+    /// Tout est lu : s'il n'y a rien, c'est qu'il n'y a rien.
+    public var isReady = false
+    /// Gmail n'a pas répondu : on ne peut rien affirmer.
+    public var isCut = false
+    public var isEmpty: Bool { reminders.isEmpty && answers.isEmpty && chases.isEmpty }
+    public init() {}
+}
+
+extension Mailbox {
+    static let answerKey = ListKey(view: "INBOX", criteria: Criteria { ($0.kind, $0.turn, $0.period) = (.people, .answer, .month) })
+    static let chaseKey = ListKey(view: "ALL", criteria: Criteria { ($0.kind, $0.turn, $0.period) = (.people, .waiting, .month) })
+    static let homeKeys = [answerKey, chaseKey]
+    /// Avant, on laisse aux gens le temps de répondre.
+    static let patience: TimeInterval = 3 * 86_400
+
+    /// L'accueil est à l'écran, ou ne l'est plus. Rien ne se calcule tant qu'on ne le regarde pas.
+    public func lookHome(_ on: Bool) {
+        guard on != showsHome else { return }
+        showsHome = on
+        guard on else { return }
+        rebuild()
+        homeTask = Task { await loadHome() }
+    }
+    /// Ferme la discussion. L'accueil prend sa place, sauf là où il n'a rien à faire.
+    public func goHome() {
+        if isSearching || isElsewhere || isDirectory || view == Folder.draft.rawValue { setView(Folder.inbox.rawValue) }
+        close()
+    }
+    func loadHome() async {
+        for key in Self.homeKeys where showsHome { await prefill(key) }
+        // Tant que Google n'a pas confirmé à qui est cette boîte, ce Mac suffit : `start` y revient.
+        guard showsHome, isConfirmed, !isClosed, !isLoadingHome else { return }
+        isLoadingHome = true
+        defer { isLoadingHome = false }
+        await withTaskGroup(of: Void.self) { group in
+            for key in Self.homeKeys where (lists[key]?.readAt ?? .distantPast).timeIntervalSinceNow < -300 { group.addTask { await self.hunt(key, .background) } }
+        }
+        // Rien dans les plus récents : un peu plus loin, avant de le dire.
+        for key in Self.homeKeys {
+            for _ in 0..<2 where rowsAtHome(key) == 0 && lists[key]?.isOpen == true && !isClosed { await hunt(key, more: true, .background) }
+        }
+        homeFailedAt = Self.homeKeys.allSatisfy(isRead) ? nil : Date()
+        if !isClosed { rebuild() }
+    }
+    private func rowsAtHome(_ key: ListKey) -> Int { key == Self.answerKey ? home.answers.count : home.chases.count }
+    private func isRead(_ key: ListKey) -> Bool { lists[key].map { $0.status != .loading && $0.readAt > .distantPast } ?? false }
+    /// Gmail répond de nouveau : ce qu'il n'avait pas pu dire se redemande, sans insister s'il vient de refuser.
+    func retryHome() {
+        guard showsHome, isConfirmed, !isClosed else { return }
+        if !isLoadingHome, !Self.homeKeys.allSatisfy(isRead), (homeFailedAt ?? .distantPast).timeIntervalSinceNow < -60 { homeTask = Task { await loadHome() } }
+        if !guessed.isEmpty { readAsks(guessed.sorted()) }
+    }
+
+    /// « C'est bon » : ce message n'attend rien. Le suivant pourra revenir ici.
+    public func settle(_ item: Home.Item) {
+        if let reminder = item.reminder { return finish(reminder) }
+        let id = item.message.id
+        mark(id, settled: true)
+        rebuild()
+        show("Retiré de l'accueil") { [weak self] in
+            self?.mark(id, settled: false)
+            self?.rebuild()
+        }
+    }
+    /// Ce message et ceux d'avant n'attendent plus rien.
+    func mark(_ id: String, settled: Bool) {
+        var all = preferences.settled[me.email] ?? [:]
+        all[id] = settled ? clock() : nil
+        // Au-delà d'un mois, l'accueil n'en parle plus de toute façon.
+        preferences.settled[me.email] = all.filter { $0.value > clock().addingTimeInterval(-40 * 86_400) }
+    }
+
+    func arrangeHome(_ answers: [Conversation], _ chases: [Conversation], _ wholes: [String: Conversation]) {
+        let now = clock(), settled = preferences.settled[me.email] ?? [:]
+        var unread: [String] = []
+        /// Les messages écrits depuis que l'autre a parlé pour la dernière fois, du plus récent au plus ancien. L'un d'eux demande-t-il quelque chose ?
+        func item(_ row: Conversation, mineLast: Bool) -> Home.Item? {
+            let all = (wholes[row.key] ?? row).threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }
+            // « C'est bon » vaut pour ce message et ce qui le précède, pas pour la suite.
+            let run = all.prefix { mine.contains($0.from.email) == mineLast && settled[$0.id] == nil }.prefix(5)
+            for message in run {
+                guard let text = asks[message.id] else { unread.append(message.id); continue }
+                // Mise de côté : elle reviendra en rappel.
+                if !text.isEmpty { return asleep.contains(message.threadId) ? nil : Home.Item(conversation: row, message: message, text: text) }
+            }
+            return nil
+        }
+        var next = Home()
+        let back = Dictionary(grouping: summaries.values.filter { raised.contains($0.id) }) { reminded[$0.id]?.id }
+        next.reminders = reminders.filter(\.landed).compactMap { one in
+            guard let row = Conversations.group(back[one.id] ?? [], mine: mine, grouping: preferences.grouping, view: "INBOX", knows: knows).first else { return nil }
+            // Ce qu'il y avait à faire se dit mieux avec la question qu'avec l'objet.
+            return Home.Item(conversation: row, message: row.last, text: item(row, mineLast: isWaiting(row))?.text ?? row.subject, reminder: one)
+        }.sorted { ($0.reminder?.due ?? now) > ($1.reminder?.due ?? now) }
+        let taken = Set(next.reminders.map(\.id))
+        next.answers = answers.filter { !taken.contains($0.key) }.compactMap { item($0, mineLast: false) }
+        next.chases = chases.filter { !taken.contains($0.key) }.compactMap { item($0, mineLast: true) }.filter { $0.message.date < now.addingTimeInterval(-Self.patience) }
+        next.isReady = unread.isEmpty && Self.homeKeys.allSatisfy(isRead)
+        next.isCut = !next.isReady && homeFailedAt != nil
+        if next != home { home = next }
+        if !unread.isEmpty { readAsks(unread.unique) }
+    }
+
+    /// Lit ces messages, sur ce Mac d'abord, pour savoir ce qu'ils demandent.
+    private func readAsks(_ ids: [String]) {
+        guard askTask == nil else { return }
+        askTask = Task {
+            let batch = Array(ids.prefix(40))
+            var read = try? await loader.messages(batch, .background)
+            let isCut = read == nil
+            if isCut { read = Array(await library.take(Message.self, from: .messages, batch).values) }
+            for message in read ?? [] { asks[message.id] = message.reaction == nil ? Ask.find(Reader.plain(message)) ?? "" : "" }
+            guessed.subtract(read?.map(\.id) ?? [])
+            // Gmail ne répond pas : l'extrait suffit pour l'instant, et le message se relira.
+            let left = Set(batch).subtracting(read?.map(\.id) ?? [])
+            if isCut { guessed.formUnion(left) } else { guessed.subtract(left) }
+            if !left.isEmpty { for message in summaries.values.flatMap(\.messages) where left.contains(message.id) { asks[message.id] = Ask.find(message.snippet) ?? "" } }
+            for id in batch where asks[id] == nil { asks[id] = "" }
+            askTask = nil
+            if !isClosed { rebuild() }
+        }
+    }
+}

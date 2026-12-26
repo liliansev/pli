@@ -19,6 +19,7 @@ private extension Folder {
     var symbol: String {
         switch self {
         case .inbox: "tray"
+        case .reminders: "clock"
         case .contacts: "person.crop.circle"
         case .starred: "star"
         case .sent: "paperplane"
@@ -51,10 +52,10 @@ struct Sidebar: View {
                             Image(systemName: shelf.symbol).font(.system(size: 13))
                         }
                         // Le carnet suit Inbox : les autres catégories viennent après.
-                        if shelf == .people { contacts }
+                        if shelf == .people { reminders; contacts }
                     }
-                } else if folder == .contacts {
-                    if !box.preferences.splitsInbox { contacts }
+                } else if folder == .contacts || folder == .reminders {
+                    if folder == .contacts, !box.preferences.splitsInbox { reminders; contacts }
                 } else {
                     row(folder.rawValue, folder.title, count: folder == .draft ? box.draftCount : folder == .trash || folder == .sent ? 0 : box.unread(folder.rawValue), loud: folder == .inbox) {
                         Image(systemName: folder.symbol).font(.system(size: 13))
@@ -94,6 +95,11 @@ struct Sidebar: View {
         .background { side.background.ignoresSafeArea() }
     }
 
+    /// Sans aucun rappel, la ligne n'apprendrait rien.
+    @ViewBuilder private var reminders: some View {
+        let folder = Folder.reminders, count = box.reminderCount
+        if count > 0 || box.view == folder.rawValue { row(folder.rawValue, folder.title, count: count, loud: false) { Image(systemName: folder.symbol).font(.system(size: 13)) } }
+    }
     private var contacts: some View {
         row(Folder.contacts.rawValue, Folder.contacts.title, count: 0, loud: false) { Image(systemName: Folder.contacts.symbol).font(.system(size: 13)) }
     }
@@ -148,7 +154,7 @@ struct Sidebar: View {
         .foregroundStyle(active ? .white : side.text).frame(height: Look.shared.density.side).background(NoSystemSelection()).tag(id)
         .listRowBackground(RoundedRectangle(cornerRadius: 8).fill(active ? side.accent : .clear).padding(.horizontal, 10))
         .accessibilityElement(children: .ignore).accessibilityLabel(title)
-        .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : (more ? "au moins " : "") + plural(count, "non lu", "non lus")) : "")
+        .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : id == "REMINDERS" ? plural(count, "discussion") : (more ? "au moins " : "") + plural(count, "non lu", "non lus")) : "")
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
     }
 

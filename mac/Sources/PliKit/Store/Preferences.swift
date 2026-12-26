@@ -30,6 +30,12 @@ import Observation
     var views: [String: [SavedView]] { didSet { defaults.set(try? JSONEncoder().encode(views), forKey: "views") } }
     /// Les identifiants de libellés sont propres à chaque boîte.
     var foldedLabels: [String: [String]] { didSet { defaults.set(foldedLabels, forKey: "foldedLabels") } }
+    /// Les discussions mises de côté, par compte. `Mailbox.reminders` donne celles du compte ouvert.
+    var reminders: [String: [Reminder]] { didSet { defaults.set(try? JSONEncoder().encode(reminders), forKey: "reminders") } }
+    /// Tous comptes confondus : ce que le Mac peut encore annoncer quand aucune boîte n'est ouverte.
+    public var reminderIDs: Set<String> { Set(reminders.values.joined().map(\.id.uuidString)) }
+    /// Les messages écartés de l'accueil, et quand : « C'est bon » vaut jusqu'au prochain message.
+    var settled: [String: [String: Date]] { didSet { defaults.set(settled, forKey: "settled") } }
 
     /// À la déconnexion, rien de ce qu'on écrivait ni aucune adresse ne reste sur ce Mac.
     func forgetTexts(_ account: String?) {
@@ -38,6 +44,8 @@ import Observation
         if let account {
             views[account] = nil
             foldedLabels[account] = nil
+            reminders[account] = nil
+            settled[account] = nil
         }
     }
 
@@ -59,6 +67,8 @@ import Observation
         signReplies = defaults.bool(forKey: "signReplies")
         notifications = defaults.bool(forKey: "notifications")
         views = defaults.data(forKey: "views").flatMap { try? JSONDecoder().decode([String: [SavedView]].self, from: $0) } ?? [:]
+        reminders = defaults.data(forKey: "reminders").flatMap { try? JSONDecoder().decode([String: [Reminder]].self, from: $0) } ?? [:]
+        settled = defaults.dictionary(forKey: "settled") as? [String: [String: Date]] ?? [:]
         foldedLabels = defaults.dictionary(forKey: "foldedLabels") as? [String: [String]] ?? [:]
         unsent = defaults.dictionary(forKey: "unsent") as? [String: String] ?? [:]
     }

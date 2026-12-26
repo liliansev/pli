@@ -1,0 +1,87 @@
+import Foundation
+
+/// Une discussion mise de côté jusqu'à une date. Rien ne change dans Gmail : Pli la cache dans Inbox, puis la ramène.
+public struct Reminder: Codable, Hashable, Sendable, Identifiable {
+    public var id = UUID()
+    public var threads: [String]
+    /// Les messages déjà là quand on l'a posé, ou quand il est revenu : tout autre est une nouveauté.
+    var known: Set<String>
+    var made: Date
+    public internal(set) var due: Date
+    /// Une relance : elle n'a plus lieu d'être si on m'a répondu.
+    public internal(set) var unlessAnswered = false
+    /// C'est l'heure : la discussion est revenue, et attend qu'on s'en occupe.
+    public internal(set) var landed = false
+    /// On l'a rouverte depuis son retour.
+    var seen = false
+    /// Revenue, et pas encore rouverte.
+    public var isNew: Bool { landed && !seen }
+}
+
+/// Les moments qu'on propose d'un geste.
+public enum ReminderTime {
+    public struct Choice: Hashable, Sendable, Identifiable {
+        public var title: String
+        public var date: Date
+        public var id: String { title }
+    }
+    public static let hours = [9, 12, 14, 18, 20]
+
+    /// `waits` : j'attends une réponse, on compte donc en jours. Sinon, c'est à moi d'agir : ce soir convient aussi.
+    public static func choices(now: Date = Date(), waits: Bool = false, _ calendar: Calendar = .current) -> [Choice] {
+        func at(_ days: Int, _ hour: Int) -> Date? { calendar.date(byAdding: .day, value: days, to: now).flatMap { calendar.date(bySettingHour: hour, minute: 0, second: 0, of: $0) } }
+        let (hour, weekday) = (calendar.component(.hour, from: now), calendar.component(.weekday, from: now))
+        // Le prochain lundi, jamais aujourd'hui.
+        let monday = (9 - weekday) % 7 == 0 ? 7 : (9 - weekday) % 7
+        var list: [(String, Date?)] = []
+        // En pleine nuit, « demain matin » serait dans plus de vingt-quatre heures.
+        if hour < 5 { list.append(("Ce matin", at(0, 9))) }
+        if !waits, hour < 17 { list.append(("Ce soir", at(0, 18))) }
+        list.append(("Demain matin", at(1, 9)))
+        if waits { list.append(("Dans trois jours", at(3, 9))) } else if (2...5).contains(weekday) { list.append(("Samedi", at(7 - weekday, 9))) }
+        list.append(("Lundi prochain", at(monday, 9)))
+        list.append(("Dans une semaine", at(7, 9)))
+        // Deux noms pour le même moment : le premier suffit.
+        var taken: Set<Date> = []
+        return list.compactMap { title, date in date.flatMap { taken.insert($0).inserted ? Choice(title: title, date: $0) : nil } }.sorted { $0.date < $1.date }
+    }
+}
+
+/// Ce qu'un message demande, s'il demande quelque chose.
+public enum Ask {
+    private static let request = Pattern(#"\b(re)?(dis|dites|envoie|envoyez|donne|donnez|tiens|tenez|confirme|confirmez|rappelle|rappelez|appelle|appelez|transmets|transmettez|reponds|repondez|fais|faites|explique|expliquez|montre|montrez|previens|prevenez|indique|indiquez|precise|precisez|passe|passez|laisse|laissez)[- ](moi|nous)\b|\b(peux|pourrais|veux|voudrais|sais)[- ]tu\b|\b(pouvez|pourriez|voulez|voudriez|savez|auriez|avez)[- ]vous\b|\b(peut|pourrait)[- ]on\b|\bmerci de (bien vouloir|m[e' ]|nous |confirmer|valider|signer|envoyer|repondre|completer|verifier|transmettre|proceder|regler)|\b(j'attends|nous attendons|on attend) (ta|ton|tes|votre|vos)\b|\bil (me|nous) (faut|faudrait|manque)\b|\b(j'ai|j'aurais|nous avons|on a) besoin\b|\bqu'en (penses|pensez|dis|dites)\b|\bn'oublie[zs]? pas\b|\btu me (dis|diras|redis|confirmes)\b|\bvous me (dites|direz|confirmez)\b|\b(let me know|can you|could you|would you|will you|please (send|confirm|review|sign|reply|let|share|check))\b"#)
+    /// Une politesse ouvre le message ou le ferme : elle ne demande rien.
+    private static let courtesy = Pattern(#"n'hesite|si besoin|si (tu as|vous avez) (des|une|la moindre) question|^(des|une) questions? ?\?|\bcomment (vas|allez|va|ca)\b|\bca va\b|\b(tu vas|vous allez) bien\b|\bquoi de neuf\b|\bhow are you\b"#)
+
+    /// La dernière demande du message, dans ses mots. `nil` : il n'attend pas de réponse.
+    public static func find(_ text: String) -> String? {
+        let all = sentences(String(text.prefix(6000)))
+        var polite: String?
+        for i in all.indices.reversed() {
+            let flat = all[i].folded.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "\u{a0}", with: " ")
+            let asks = flat.last { !$0.isWhitespace && !"»\")".contains($0) } == "?" && flat.contains(where: \.isLetter)
+            guard asks || request.test(flat) else { continue }
+            if courtesy.test(flat) { polite = polite ?? all[i]; continue }
+            // « Et toi ? » ne se comprend qu'avec ce qui précède.
+            return all[i].count < 14 && i > 0 && all[i - 1].count < 90 ? all[i - 1] + " " + all[i] : all[i]
+        }
+        // « Ça va ? » tout seul attend bien quelque chose.
+        return all.count <= 2 && polite?.hasSuffix("?") == true ? polite : nil
+    }
+
+    /// Une adresse web ou une abréviation ne coupe pas une phrase : il faut une espace après le point.
+    private static func sentences(_ text: String) -> [String] {
+        var found: [String] = []
+        for line in text.unixLines.lines {
+            var now = ""
+            var ended = false
+            for character in line {
+                if ended, character.isWhitespace { found.append(now.trimmed); (now, ended) = ("", false); continue }
+                now.append(character)
+                if ".!?…".contains(character) { ended = true } else if !"»\")".contains(character) { ended = false }
+            }
+            found.append(now.trimmed)
+        }
+        return found.filter { !$0.isEmpty }
+    }
+}

@@ -1,0 +1,496 @@
+import Foundation
+import Testing
+@testable import PliKit
+
+private var calendar: Calendar { var one = Calendar(identifier: .gregorian); one.timeZone = TimeZone(identifier: "Europe/Paris")!; return one }
+private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))! }
+private let ana = "ana@exemple.example", A = "p:ana@exemple.example"
+private let day: TimeInterval = 86_400
+
+@Suite struct ReminderRulesTests {
+    /// Le 21 décembre 2026 est un lundi.
+    @Test func offersTheRightMoments() {
+        func names(_ now: Date, waits: Bool = false) -> [String] { ReminderTime.choices(now: now, waits: waits, calendar).map { "\($0.title) \(calendar.component(.day, from: $0.date)) à \(calendar.component(.hour, from: $0.date))" } }
+        #expect(names(at(22, 10)) == ["Ce soir 22 à 18", "Demain matin 23 à 9", "Samedi 26 à 9", "Lundi prochain 28 à 9", "Dans une semaine 29 à 9"])
+        // Passé 17 h, « ce soir » serait tout de suite. Le lundi, « lundi prochain » et « dans une semaine » se confondent.
+        #expect(names(at(21, 17, 5)) == ["Demain matin 22 à 9", "Samedi 26 à 9", "Lundi prochain 28 à 9"])
+        // Le vendredi, demain est samedi ; le dimanche, demain est lundi.
+        #expect(names(at(25, 20)) == ["Demain matin 26 à 9", "Lundi prochain 28 à 9", "Dans une semaine 1 à 9"])
+        #expect(names(at(27, 20)) == ["Demain matin 28 à 9", "Dans une semaine 3 à 9"])
+        #expect(names(at(23, 2)) == ["Ce matin 23 à 9", "Ce soir 23 à 18", "Demain matin 24 à 9", "Samedi 26 à 9", "Lundi prochain 28 à 9", "Dans une semaine 30 à 9"])
+        #expect(names(at(22, 10), waits: true) == ["Demain matin 23 à 9", "Dans trois jours 25 à 9", "Lundi prochain 28 à 9", "Dans une semaine 29 à 9"])
+        for hour in 0..<240 { let now = at(21, 0).addingTimeInterval(Double(hour) * 3600); #expect(ReminderTime.choices(now: now, calendar).allSatisfy { $0.date > now }) }
+    }
+
+    @Test(arguments: [
+        ("Salut Camille,\n\nLe chantier avance bien. Tu peux m'envoyer le plan corrigé avant jeudi ?\n\nMerci,\nKarim", "Tu peux m'envoyer le plan corrigé avant jeudi ?"),
+        ("Bonjour,\nMerci de me retourner le devis signé.\nCordialement", "Merci de me retourner le devis signé."),
+        ("Dis-moi si ça te va.", "Dis-moi si ça te va."),
+        ("Je te laisse m'envoyer la facture du solde ? Bonne soirée !", "Je te laisse m'envoyer la facture du solde ?"),
+        ("On dit mardi à 14 h. Et toi ?", "On dit mardi à 14 h. Et toi ?"),
+        ("Voir https://exemple.example/page?id=3 pour les horaires. Bonne journée.", nil),
+        ("C'est noté, merci beaucoup !", nil),
+        ("Merci pour ton retour.", nil),
+        ("Voici le compte rendu. N'hésite pas si tu as des questions.", nil),
+        ("Bonjour, comment vas-tu ?\nVoici les photos du chantier.\nBon week-end", nil),
+        ("Salut, ça va ?", "ça va ?"),
+        ("Could you confirm the date? Thanks", "Could you confirm the date?"),
+        ("???", nil),
+        ("", nil),
+    ] as [(String, String?)])
+    func findsWhatIsAsked(_ text: String, _ wanted: String?) {
+        let found = Ask.find(text)
+        if text.hasPrefix("Salut, ça va") { #expect(found?.hasSuffix(wanted!) == true) } else { #expect(found == wanted) }
+    }
+
+    @Test func tellsWhen() {
+        let now = at(22, 10)
+        #expect(Dates.moment(at(22, 18), now: now).contains("18:00") && Dates.moment(at(23, 9), now: now).hasPrefix("demain"))
+        #expect(!Dates.moment(at(28, 9), now: now).isEmpty && !Dates.brief(at(28, 9), now: now).isEmpty)
+    }
+}
+
+private extension DemoServer {
+    /// Supprimer pour de bon.
+    func erase(_ thread: String) { messages.removeAll { $0.threadId == thread }; touch(thread) }
+    /// Archiver sur le téléphone.
+    func shelve(_ id: String) { for i in messages.indices where messages[i].id == id { messages[i].labelIds?.removeAll { $0 == "INBOX" }; touch(messages[i].threadId) } }
+}
+
+@MainActor @Suite struct ReminderTests {
+    /// Zoé m'a écrit hier, Ana attend sous une autre ligne.
+    private func plain(_ more: (DemoServer, String) async throws -> Void = { _, _ in }) async throws -> (box: Mailbox, server: DemoServer) {
+        let (box, server) = try await mailbox { s, me in
+            await s.put("z1", "TZ", from: zoe, to: me, days: 1, ["INBOX", "UNREAD", "CATEGORY_PERSONAL"], "Tu me confirmes la date ?")
+            await s.put("a1", "TA", from: ana, to: me, days: 2, ["INBOX", "CATEGORY_PERSONAL"], "Bonjour")
+            try await more(s, me)
+        }
+        try await quiet(box)
+        return (box, server)
+    }
+    private func row(_ box: Mailbox, _ key: String) -> Conversation? { box.shown.first { $0.key == key } }
+    private func later(_ box: Mailbox, _ days: Double) async { box.clock = { Date().addingTimeInterval(days * day) }; await box.landReminders() }
+
+    /// La discussion quitte Inbox et ses compteurs sans que Gmail n'en sache rien, puis revient en tête, à l'heure dite.
+    @Test func leavesThenComesBack() async throws {
+        let (box, server) = try await plain()
+        let (before, unread) = (await server.kept(), box.alerting)
+        #expect(unread >= 1)
+        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(2 * day))
+        #expect(row(box, Z) == nil && row(box, A) != nil && box.alerting == unread - 1)
+        #expect(box.notice?.text.hasPrefix("Reviendra") == true && box.pendingReminders.count == 1)
+        await box.landReminders()
+        await box.sync()
+        #expect(row(box, Z) == nil)
+        #expect(await server.kept() == before)
+
+        await later(box, 2.1)
+        #expect(box.shown.first?.key == Z && box.pendingReminders.isEmpty && box.reminder(for: box.shown[0])?.landed == true)
+        // Le message était non lu : il ne compte pas deux fois.
+        #expect(box.alerting == unread)
+        #expect(await server.kept() == before)
+        // L'ouvrir suffit à éteindre la pastille, pas à terminer le rappel.
+        box.isActive = true
+        box.open(Z)
+        await box.settle()
+        try await wait("pastille éteinte") { box.alerting == unread - 1 }
+        #expect(box.reminders.count == 1 && box.reminders.first?.seen == true)
+        box.finish(box.reminders[0])
+        #expect(box.reminders.isEmpty && row(box, Z) != nil)
+        box.undoLast()
+        #expect(box.reminders.count == 1)
+    }
+
+    /// Elle reste trouvable ailleurs, et la vue Rappels la montre avec les autres, la plus proche d'abord.
+    @Test func staysFindable() async throws {
+        let (box, _) = try await plain()
+        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(5 * day))
+        box.remind([try #require(row(box, A))], at: Date().addingTimeInterval(2 * day))
+        box.setView(Folder.reminders.rawValue)
+        try await quiet(box)
+        #expect(box.shown.map(\.key) == [A, Z] && !box.canFilter)
+        box.setView(Folder.contacts.rawValue)
+        try await quiet(box)
+        #expect(box.directory.contains { $0.address.email == zoe })
+        box.setView("INBOX")
+        box.searchText = "date"
+        for _ in 0..<200 where !box.shown.contains(where: { $0.key == Z }) { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(row(box, Z) != nil)
+    }
+
+    @Test func undoPutsItBack() async throws {
+        let (box, _) = try await plain()
+        let order = box.shown.map(\.key)
+        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day))
+        box.undoLast()
+        #expect(box.shown.map(\.key) == order && box.reminders.isEmpty)
+        // Changer d'heure remplace, et l'annulation rend la première heure.
+        let (first, second) = (Date().addingTimeInterval(day), Date().addingTimeInterval(3 * day))
+        let zed = try #require(row(box, Z))
+        box.remind([zed], at: first)
+        box.remind([zed], at: second)
+        #expect(box.reminders.map(\.due) == [second])
+        box.undoLast()
+        #expect(box.reminders.map(\.due) == [first])
+    }
+
+    /// Un message reçu entre-temps ramène la discussion tout de suite, sans perdre le rappel.
+    @Test func newMessageWakes() async throws {
+        let (box, server) = try await plain()
+        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(2 * day))
+        await server.put("z2", "TZ", from: zoe, to: box.me.email, days: 0, ["INBOX", "UNREAD"], "Finalement non")
+        await box.sync()
+        #expect(row(box, Z) != nil && box.pendingReminders.count == 1)
+        await later(box, 2.1)
+        #expect(box.reminders.count == 1 && box.reminders[0].landed)
+        // Ma réponse termine le rappel revenu.
+        await server.put("z3", "TZ", from: box.me.email, to: zoe, days: 0, ["SENT"], "C'est noté")
+        await box.sync()
+        #expect(box.reminders.isEmpty)
+    }
+
+    /// Une relance ne revient que si personne n'a répondu, dans ce sujet ou dans un autre.
+    @Test(arguments: ["rien", "ici", "ailleurs", "absence", "moi"])
+    func chasesOnlySilence(_ what: String) async throws {
+        let (box, server) = try await plain { s, me in await s.put("z2", "TZ", from: me, to: zoe, days: 0.5, ["SENT"], "Peux-tu m'envoyer le devis ?") }
+        let zed = try #require(row(box, Z))
+        #expect(box.isWaiting(zed))
+        box.archive(zed.threads)
+        box.setView("SENT")
+        try await quiet(box)
+        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(3 * day), unlessAnswered: true)
+        let me = box.me.email
+        switch what {
+        case "ici": await server.put("z3", "TZ", from: zoe, to: me, days: 0, ["INBOX", "UNREAD"], "Le voilà")
+        case "ailleurs": await server.put("z3", "TZ2", from: zoe, to: me, days: -0.001, ["INBOX", "UNREAD"], "Le voilà")
+        case "absence": await server.put("z3", "TZ", from: zoe, to: me, days: 0, ["INBOX", "UNREAD"], "Je suis absente", headers: ["Auto-Submitted": "auto-replied"])
+        case "moi": await server.put("z3", "TZ", from: me, to: zoe, days: 0, ["SENT"], "Je relance")
+        default: break
+        }
+        // Rien n'a été synchronisé entre-temps : c'est au moment de revenir qu'on demande à Gmail.
+        await later(box, 3.1)
+        await box.settle()
+        let comes = what != "ici" && what != "ailleurs"
+        #expect(box.reminders.count == (comes ? 1 : 0), "\(what)")
+        box.setView("INBOX")
+        await box.sync()
+        try await quiet(box)
+        // Le message d'absence l'avait déjà remise dans Inbox.
+        #expect(await server.kept()["z2"]?.contains("INBOX") == (comes && what != "absence"), "\(what)")
+        #expect(row(box, Z) != nil)
+    }
+
+    /// Réagir d'un emoji n'attend rien : ce sera un simple rappel.
+    @Test func reactionExpectsNothing() async throws {
+        let (box, _) = try await plain { s, me in await s.put("z2", "TZ", from: me, to: zoe, days: 0.5, ["SENT"], "👍 Camille a réagi", emoji: "👍") }
+        box.open(Z)
+        try await wait("messages lus") { box.bodies["z2"] != nil }
+        let zed = try #require(row(box, Z))
+        #expect(!box.isWaiting(zed))
+        box.remind([zed], at: Date().addingTimeInterval(day), unlessAnswered: true)
+        #expect(box.reminders.first?.unlessAnswered == false)
+    }
+
+    /// Hors connexion, une relance attend : on ne réveille personne sur un doute.
+    @Test func waitsForNetwork() async throws {
+        let transport = Flaky()
+        await transport.demo.put("z1", "TZ", from: "camille@atelier-roche.example", to: zoe, days: 1, ["SENT"], "Peux-tu m'envoyer le devis ?")
+        let box = try await open(transport)
+        box.setView("SENT")
+        try await quiet(box)
+        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day), unlessAnswered: true)
+        transport.isCut = true
+        await later(box, 1.1)
+        #expect(box.pendingReminders.count == 1)
+        transport.isCut = false
+        await box.landReminders()
+        #expect(box.pendingReminders.isEmpty && box.reminders.count == 1)
+    }
+
+    /// Ranger ou jeter, c'est en avoir fini. Annuler remet tout.
+    @Test func filingEndsIt() async throws {
+        let (box, server) = try await plain()
+        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day))
+        await later(box, 1.1)
+        await box.sync()
+        box.dismiss([try #require(row(box, Z))], .archive)
+        #expect(box.reminders.isEmpty && row(box, Z) == nil)
+        box.undoLast()
+        #expect(box.reminders.count == 1 && row(box, Z) != nil)
+        await box.settle()
+        // Archivée sur le téléphone : le rappel revenu n'a plus rien à dire.
+        await server.shelve("z1")
+        await box.sync()
+        #expect(box.reminders.isEmpty)
+    }
+
+    /// Archivée puis rappelée : elle revient vraiment dans Inbox.
+    @Test func bringsBackArchived() async throws {
+        let (box, server) = try await plain()
+        box.archive(try #require(row(box, A)).threads)
+        await box.settle()
+        box.setView(Folder.archive.rawValue)
+        try await quiet(box)
+        box.remind([try #require(row(box, A))], at: Date().addingTimeInterval(day))
+        // Elle n'a pas bougé d'Archives.
+        #expect(row(box, A) != nil)
+        await later(box, 1.1)
+        await box.settle()
+        #expect(await server.kept()["a1"]?.contains("INBOX") == true)
+        box.setView("INBOX")
+        try await quiet(box)
+        #expect(box.shown.first?.key == A)
+    }
+
+    /// Fermer Pli ne perd aucun rappel, même si l'heure passe entre-temps et sans réseau.
+    @Test func survivesQuitting() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "pli-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (transport, url) = (Flaky(), folder.appending(path: "boite.sqlite"))
+        await transport.demo.put("z1", "TZ", from: zoe, to: "camille@atelier-roche.example", days: 1, ["INBOX", "CATEGORY_PERSONAL"], "Coucou")
+        let box = try await open(transport, library: Library(url: url))
+        try await quiet(box)
+        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day))
+        await box.settle()
+        box.stop()
+        let saved = try JSONEncoder().encode(box.preferences.reminders)
+        #expect(try JSONDecoder().decode([String: [Reminder]].self, from: saved) == box.preferences.reminders)
+
+        let next = Mailbox(me: box.me, api: GmailAPI(transport: transport, pace: Pace(unlimited: true)), library: Library(url: url), preferences: box.preferences)
+        await next.restore()
+        #expect(!next.shown.contains { $0.key == Z } && next.pendingReminders.count == 1)
+        next.clock = { Date().addingTimeInterval(1.1 * day) }
+        transport.isCut = true
+        await next.landReminders()
+        #expect(next.shown.first?.key == Z)
+    }
+
+    /// Trop ancien pour la première page, le rappel revenu reste en tête à chaque relecture, et seulement là où il a sa place.
+    @Test func staysOnTopAfterReading() async throws {
+        let (box, _) = try await mailbox { s, me in
+            await s.put("z1", "TZ", from: zoe, to: me, days: 200, ["INBOX", "CATEGORY_PERSONAL"], "Le devis")
+            for i in 0..<40 { await s.put("f\(i)", "TF\(i)", from: "f\(i)@exemple.example", to: me, days: 0.1 + Double(i) / 100, ["INBOX", "CATEGORY_PERSONAL"]) }
+        }
+        try await quiet(box)
+        #expect(row(box, Z) == nil)
+        box.searchText = "devis"
+        for _ in 0..<200 where row(box, Z) == nil { try await Task.sleep(for: .milliseconds(10)) }
+        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day))
+        box.searchText = ""
+        await later(box, 1.1)
+        try await quiet(box)
+        #expect(box.shown.first?.key == Z)
+        await box.refresh()
+        #expect(box.shown.first?.key == Z)
+        // Lu : il n'a rien à faire parmi les non lus.
+        box.filter(Criteria { $0.unread = true })
+        try await quiet(box)
+        #expect(row(box, Z) == nil)
+        box.filter(Criteria())
+        try await quiet(box)
+        #expect(box.shown.first?.key == Z)
+    }
+
+    /// Ce qui s'est passé sur le téléphone pendant que Pli était fermé compte, même sur des sujets que rien d'autre ne relit.
+    @Test(arguments: ["archivé", "répondu", "supprimé", "nouveau"])
+    func hearsWhatHappenedElsewhere(_ what: String) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "pli-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (transport, url, me) = (Flaky(), folder.appending(path: "boite.sqlite"), "camille@atelier-roche.example")
+        await transport.demo.put("z1", "TZ", from: zoe, to: me, days: 200, ["INBOX", "CATEGORY_PERSONAL"], "Le devis")
+        for i in 0..<40 { await transport.demo.put("f\(i)", "TF\(i)", from: "f\(i)@exemple.example", to: me, days: 0.1 + Double(i) / 100, ["INBOX", "CATEGORY_PERSONAL"]) }
+        let box = try await open(transport, library: Library(url: url))
+        box.searchText = "devis"
+        for _ in 0..<200 where row(box, Z) == nil { try await Task.sleep(for: .milliseconds(10)) }
+        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(what == "nouveau" ? 9 * day : day))
+        if what != "nouveau" { await later(box, 1.1) }
+        #expect(box.reminders.first?.landed == (what != "nouveau"))
+        await box.settle()
+        box.stop()
+        switch what {
+        case "archivé": await transport.demo.shelve("z1")
+        case "répondu": await transport.demo.put("z2", "TZ", from: me, to: zoe, days: -2, ["SENT"], "Je m'en occupe")
+        case "supprimé": await transport.demo.erase("TZ")
+        default: await transport.demo.put("z2", "TZ", from: zoe, to: me, days: 0, ["INBOX", "UNREAD", "CATEGORY_PERSONAL"], "Finalement non")
+        }
+        let next = Mailbox(me: try await box.api.me(), api: GmailAPI(transport: transport, pace: Pace(unlimited: true)), library: Library(url: url), preferences: box.preferences)
+        next.clock = { Date().addingTimeInterval(1.2 * day) }
+        await next.restore()
+        await next.start()
+        try await quiet(next)
+        if what == "nouveau" { #expect(next.pendingReminders.count == 1 && row(next, Z) != nil) } else { #expect(next.reminders.isEmpty, "\(what)") }
+        next.stop()
+    }
+
+    /// Revenu sans réseau alors qu'on l'avait archivé ailleurs : dès que Gmail répond, il revient pour de bon.
+    @Test func landsAgainOnceOnline() async throws {
+        let transport = Flaky()
+        await transport.demo.put("z1", "TZ", from: zoe, to: "camille@atelier-roche.example", days: 1, ["INBOX", "CATEGORY_PERSONAL"], "Le devis")
+        let box = try await open(transport)
+        try await quiet(box)
+        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day))
+        box.areRemindersRead = false
+        await transport.demo.shelve("z1")
+        transport.isCut = true
+        await later(box, 1.1)
+        #expect(row(box, Z) != nil && box.reminders.first?.landed == true)
+        transport.isCut = false
+        await box.sync()
+        await box.settle()
+        #expect(row(box, Z) != nil && box.reminders.first?.landed == true)
+        #expect(await transport.demo.kept()["z1"]?.contains("INBOX") == true)
+    }
+
+    /// En revenir un peut en retirer un autre : chacun garde le sien.
+    @Test func landsTheRightOne() async throws {
+        let (box, server) = try await plain { s, me in await s.put("a2", "TA", from: me, to: ana, days: 1, ["SENT"], "Peux-tu m'envoyer le devis ?") }
+        box.archive(try #require(row(box, Z)).threads)
+        await box.settle()
+        box.remind([try #require(row(box, A))], at: Date().addingTimeInterval(9 * day), unlessAnswered: true)
+        box.setView(Folder.archive.rawValue)
+        try await quiet(box)
+        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day))
+        #expect(box.reminders.map(\.threads) == [["TA"], ["TZ"]])
+        // Ana a répondu, et l'écran ne le sait pas encore : c'est le retour de Zoé qui le fera voir.
+        await server.put("a3", "TA", from: ana, to: box.me.email, days: 0, ["INBOX", "UNREAD"], "Le voilà")
+        box.summaries["TA"] = try await box.api.summaries(["TA"], priority: .reading).first
+        await later(box, 1.1)
+        #expect(box.reminders.map(\.threads) == [["TZ"]] && box.reminders[0].landed)
+    }
+
+    /// Une même personne, deux rappels revenus : ouvrir la discussion les a vus tous les deux.
+    @Test func seesThemAll() async throws {
+        let (box, _) = try await plain { s, me in await s.put("z2", "TZ2", from: zoe, to: me, days: 2, ["INBOX", "CATEGORY_PERSONAL"], "Autre chose") }
+        let zed = try #require(row(box, Z)), threads = zed.threads
+        #expect(threads.count == 2)
+        for thread in threads { box.remind([zed], at: Date().addingTimeInterval(day), only: [thread]) }
+        #expect(box.pendingReminders.count == 2)
+        box.isActive = false
+        await later(box, 1.1)
+        box.open(Z)
+        #expect(box.reminders.allSatisfy { !$0.seen })
+        // Revenir devant suffit, sans rouvrir.
+        box.isActive = true
+        #expect(box.reminders.count == 2 && box.reminders.allSatisfy(\.seen))
+    }
+
+    /// Changer un rappel depuis le carnet change celui-là, pas le dernier sujet de la personne.
+    @Test func changesTheRightOne() async throws {
+        let (box, _) = try await plain { s, me in await s.put("z2", "TZ2", from: zoe, to: me, days: 0.2, ["INBOX", "CATEGORY_PERSONAL"], "Autre chose") }
+        let zed = try #require(row(box, Z))
+        box.remind([zed], at: Date().addingTimeInterval(day), only: zed.threads.filter { $0.id == "TZ" })
+        // Il reste une ligne, avec l'autre sujet seulement : B y pose un second rappel.
+        #expect(row(box, Z).map { box.remindable($0).map(\.id) } == ["TZ2"])
+        box.setView(Folder.contacts.rawValue)
+        try await quiet(box)
+        box.open(Z)
+        try await wait("échange ouvert") { box.current?.threads.count == 2 }
+        #expect(box.remindable(try #require(box.current)).map(\.id) == ["TZ"])
+    }
+}
+
+@MainActor @Suite struct HomeTests {
+    private func home(_ fill: (DemoServer, String) async throws -> Void) async throws -> (box: Mailbox, server: DemoServer) {
+        let (box, server) = try await mailbox(fill)
+        try await quiet(box)
+        box.lookHome(true)
+        for _ in 0..<600 where !box.home.isReady { try await Task.sleep(for: .milliseconds(5)) }
+        await box.settle()
+        #expect(box.home.isReady)
+        return (box, server)
+    }
+
+    /// La demande peut être suivie d'un « Merci ! » : c'est elle qu'on montre.
+    @Test func showsWhatIsAsked() async throws {
+        let (box, server) = try await home { s, me in
+            await s.put("z1", "TZ", from: zoe, to: me, days: 1, ["INBOX", "CATEGORY_PERSONAL"], "Peux-tu m'envoyer le plan ?")
+            await s.put("z2", "TZ", from: zoe, to: me, days: 0.9, ["INBOX", "CATEGORY_PERSONAL"], "Merci !")
+            await s.put("a1", "TA", from: ana, to: me, days: 1, ["INBOX", "CATEGORY_PERSONAL"], "C'est bien reçu, bonne soirée.")
+        }
+        #expect(box.home.answers.first { $0.id == Z }?.text == "Peux-tu m'envoyer le plan ?")
+        #expect(!box.home.answers.contains { $0.id == A })
+        await server.put("z3", "TZ", from: box.me.email, to: zoe, days: 0, ["SENT"], "Le voici")
+        await box.sync()
+        await box.settle()
+        #expect(!box.home.answers.contains { $0.id == Z })
+    }
+
+    /// Une relance ne se propose qu'après trois jours, sur une vraie question.
+    @Test func chasesAfterThreeDays() async throws {
+        let (box, _) = try await home { s, me in
+            await s.put("z1", "TZ", from: me, to: zoe, days: 4, ["SENT"], "Peux-tu m'envoyer le devis ?")
+            await s.put("a1", "TA", from: me, to: ana, days: 1, ["SENT"], "Peux-tu m'envoyer le devis ?")
+            await s.put("b1", "TB", from: me, to: "bob@exemple.example", days: 5, ["SENT"], "C'est noté, merci.")
+        }
+        let keys = box.home.chases.map(\.id)
+        #expect(keys.contains(Z) && !keys.contains(A) && !keys.contains("p:bob@exemple.example"))
+        // Mise de côté, elle quitte l'accueil ; revenue, elle y passe en rappel.
+        let item = try #require(box.home.chases.first { $0.id == Z })
+        box.remind([item.conversation], at: Date().addingTimeInterval(day), unlessAnswered: true)
+        #expect(!box.home.chases.contains { $0.id == Z })
+        box.clock = { Date().addingTimeInterval(1.1 * day) }
+        await box.landReminders()
+        #expect(box.home.reminders.map(\.id) == [Z] && !box.home.chases.contains { $0.id == Z })
+    }
+
+    /// « C'est bon » écarte ce message-là, pas les suivants.
+    @Test func settles() async throws {
+        let (box, server) = try await home { s, me in await s.put("z1", "TZ", from: zoe, to: me, days: 1, ["INBOX", "CATEGORY_PERSONAL"], "Peux-tu m'envoyer le plan ?") }
+        let item = try #require(box.home.answers.first { $0.id == Z })
+        box.settle(item)
+        #expect(!box.home.answers.contains { $0.id == Z })
+        box.undoLast()
+        #expect(box.home.answers.contains { $0.id == Z })
+        box.settle(item)
+        await server.put("z2", "TZ", from: zoe, to: box.me.email, days: 0, ["INBOX", "UNREAD", "CATEGORY_PERSONAL"], "Et les photos, tu les as ?")
+        await box.sync()
+        for _ in 0..<300 where !box.home.answers.contains(where: { $0.id == Z }) { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(box.home.answers.first { $0.id == Z }?.text == "Et les photos, tu les as ?")
+    }
+
+    /// « C'est fait » vaut aussi pour la question : elle ne reparaît pas sous un autre titre. Annuler remet tout.
+    @Test func doneIsDone() async throws {
+        let (box, _) = try await home { s, me in await s.put("z1", "TZ", from: me, to: zoe, days: 5, ["SENT"], "Peux-tu m'envoyer le devis ?") }
+        let item = try #require(box.home.chases.first { $0.id == Z })
+        box.remind([item.conversation], at: Date().addingTimeInterval(day), unlessAnswered: true, only: item.threads)
+        box.clock = { Date().addingTimeInterval(1.1 * day) }
+        await box.landReminders()
+        box.settle(try #require(box.home.reminders.first))
+        #expect(!box.home.reminders.contains { $0.id == Z } && !box.home.chases.contains { $0.id == Z })
+        box.undoLast()
+        #expect(box.home.reminders.contains { $0.id == Z })
+    }
+
+    /// Une relance posée d'ici n'emporte que la question, pas les vieux sujets archivés avec la même personne.
+    @Test func takesOnlyTheQuestion() async throws {
+        let (box, server) = try await home { s, me in
+            await s.put("z1", "TZ", from: me, to: zoe, days: 5, ["SENT"], "Peux-tu m'envoyer le devis ?")
+            await s.put("z0", "TZ0", from: me, to: zoe, days: 9, ["SENT"], "Les photos sont en ligne.")
+        }
+        let item = try #require(box.home.chases.first { $0.id == Z })
+        #expect(item.threads.map(\.id) == ["TZ"])
+        box.remind([item.conversation], at: Date().addingTimeInterval(day), unlessAnswered: true, only: item.threads)
+        #expect(!box.home.chases.contains { $0.id == Z })
+        box.clock = { Date().addingTimeInterval(1.1 * day) }
+        await box.landReminders()
+        await box.settle()
+        let kept = await server.kept()
+        #expect(kept["z1"]?.contains("INBOX") == true && kept["z0"]?.contains("INBOX") == false)
+    }
+
+    /// Gmail muet : l'accueil ne dit pas que tout va bien, et se complète dès son retour.
+    @Test func claimsNothingWhenCut() async throws {
+        let transport = Flaky()
+        await transport.demo.put("z1", "TZ", from: "camille@atelier-roche.example", to: zoe, days: 5, ["SENT"], "Peux-tu m'envoyer le devis ?")
+        let box = try await open(transport)
+        try await quiet(box)
+        transport.isCut = true
+        box.lookHome(true)
+        try await wait("échec dit") { box.home.isCut }
+        #expect(!box.home.isReady)
+        transport.isCut = false
+        box.reloadFailed()
+        try await wait("lu") { box.home.isReady }
+        #expect(!box.home.isCut && box.home.chases.contains { $0.id == Z })
+    }
+}

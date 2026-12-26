@@ -1,12 +1,13 @@
 import Foundation
 
-/// Un dossier de Gmail, et le carnet, que Pli tient lui-même. Partout ailleurs, une vue est son identifiant, ou celui d'un libellé.
+/// Un dossier de Gmail, ou l'un des deux que Pli tient lui-même : les rappels et le carnet. Partout ailleurs, une vue est son identifiant, ou celui d'un libellé.
 public enum Folder: String, CaseIterable, Sendable {
-    case inbox = "INBOX", contacts = "CONTACTS", starred = "STARRED", sent = "SENT", draft = "DRAFT", archive = "ARCHIVE", spam = "SPAM", trash = "TRASH"
+    case inbox = "INBOX", reminders = "REMINDERS", contacts = "CONTACTS", starred = "STARRED", sent = "SENT", draft = "DRAFT", archive = "ARCHIVE", spam = "SPAM", trash = "TRASH"
 
     public var title: String {
         switch self {
         case .inbox: "Inbox"
+        case .reminders: "Rappels"
         case .contacts: "Contacts"
         case .starred: "Favoris"
         case .sent: "Envoyés"

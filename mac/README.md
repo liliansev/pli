@@ -59,6 +59,14 @@ Pli trie les sujets déjà chargés et les suivants, sans modifier Gmail. Il rep
 
 Clique sur un libellé parent pour ouvrir ses messages et replier ou déplier ses sous-libellés. Le chevron seul garde la discussion ouverte. Pli mémorise les libellés repliés pour chaque compte.
 
+## Accueil, rappels et relances
+
+Quand aucune discussion n'est ouverte, l'**accueil** montre ce qui t'attend : les rappels revenus, les questions auxquelles tu n'as pas répondu depuis moins d'un mois, et les tiennes restées sans réponse depuis plus de trois jours. Il cite la question elle-même. `Ask.find` (`Rules/Reminder.swift`) la repère dans le texte avec des règles simples, sur ce Mac : aucun service extérieur, et une demande tournée autrement peut lui échapper. « C'est bon » retire une ligne jusqu'au prochain message. ⇧⌘H y revient à tout moment.
+
+**Me le rappeler** (B, ⌃⌘R ou l'horloge) met une discussion de côté jusqu'à une date. Elle quitte Inbox et son compteur, reste trouvable partout ailleurs, et se retrouve dans **Rappels**. À l'heure dite, elle revient en tête d'Inbox. Un nouveau message la ramène plus tôt. Si le dernier mot est de toi, le rappel devient une **relance** : elle ne revient que si personne n'a répondu, ce que Pli vérifie chez Gmail au moment de la ramener.
+
+Gmail n'a pas de rappels accessibles aux autres apps. Ils sont donc gardés sur ce Mac, compte par compte, et rien ne change dans Gmail tant que la discussion dort : elle reste visible sur le téléphone. Seule une discussion archivée est remise dans Inbox, à son retour. Le Mac annonce les rappels même si Pli est fermé. Le code est dans `Mailbox+Reminders.swift` et `Mailbox+Home.swift`.
+
 ## Vues et filtres
 
 Un filtre combine état, réponse attendue, expéditeur, date, libellés et mots. Gardé sous un nom, il devient une vue dans la barre latérale. À la différence d'un libellé, une vue ne colle rien sur les messages : les discussions y entrent et en sortent toutes seules. Gmail n'a pas cette notion, les vues sont donc gardées sur ce Mac, compte par compte.
@@ -83,10 +91,11 @@ Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sél
 | M | Marquer la sélection comme lue, ou non lue si tout est déjà lu |
 | U | Marquer comme non lu |
 | L | Gérer les libellés de la sélection |
+| B | Se faire rappeler la sélection plus tard |
 | ⌫ | Mettre à la corbeille |
 | Espace | Voir en grand l'e-mail sous la souris, puis revenir |
 | R ou Entrée | Répondre à la discussion ouverte |
-| Échap | Quitter le champ de réponse ou désélectionner |
+| Échap | Quitter le champ de réponse, ou revenir à l'accueil |
 | ? ou ⌘/ | Afficher les raccourcis |
 
 Un clic dans le champ de réponse permet aussi d'écrire. Les lettres saisies dans un champ ne déclenchent aucune action de tri.
@@ -105,4 +114,5 @@ Dans la discussion, un e-mail mis en page n'est qu'un aperçu. Espace ouvre en g
 | `scripts/check.sh` | Compile et lance les essais. |
 | `scripts/build-app.sh debug` | Assemble l'app d'essai, avec ses propres réglages, dans `build/debug`. |
 | `scripts/pilote.sh` | Pilote l'app d'essai en arrière-plan et prend des photos. |
+| `scripts/pilote.sh dis "avance 2"` | Dans la démo, avance l'horloge des rappels de deux jours. |
 | `scripts/pilote.sh dis "mesure 310 150"` | Dans la démo, clique à ces coordonnées et relève pendant 1,4 seconde la position et la hauteur du contenu, puis de chaque ligne visible, sans enregistrer le texte. |

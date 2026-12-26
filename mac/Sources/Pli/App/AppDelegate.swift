@@ -10,6 +10,8 @@ import UserNotifications
     override init() {
         Typeface.register()
         let defaults = UserDefaults.standard
+        // Quitter fenêtre fermée ne doit pas rouvrir Pli sans fenêtre. Sa taille et sa place sont gardées à part.
+        defaults.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
         app = AppModel(Session(readsOnly: defaults.bool(forKey: "lectureSeule")))
         super.init()
     }
@@ -19,9 +21,15 @@ import UserNotifications
         QuietMenus.install()
         let session = app.session
         session.onOpen = { [weak self] box in self?.wire(box) }
-        session.onClose = { [weak self] in self?.app.closeAll(); self?.badge(0) }
+        session.onClose = { [weak self] in
+            self?.app.closeAll()
+            self?.badge(0)
+            // Après une déconnexion, plus rien de cette boîte ne doit s'annoncer.
+            Task { self?.schedule() }
+        }
         Task { await session.start(); app.openWaitingMail() }
         watchBadge()
+        watchReminders()
         #if DEBUG
         Pilot.shared.start(app)
         #endif
@@ -58,6 +66,50 @@ import UserNotifications
         content.userInfo = ["key": key]
         center.add(UNNotificationRequest(identifier: message.id, content: content, trigger: nil)) { @Sendable _ in }
     }
+
+    /* --- Rappels --- */
+
+    /// Le Mac les annonce à l'heure dite, même si Pli est fermé.
+    private func watchReminders() {
+        let list = withObservationTracking { app.box.flatMap { $0.me.demo ? nil : $0.pendingReminders } } onChange: { [weak self] in
+            Task { @MainActor in self?.watchReminders() }
+        }
+        guard let list else { return }
+        Task {
+            if !list.isEmpty { _ = await allowNotifications() }
+            schedule()
+        }
+    }
+    private func schedule() {
+        center?.getPendingNotificationRequests { @Sendable [weak self] pending in
+            let known = Set(pending.map(\.identifier).filter { $0.hasPrefix("rappel:") })
+            Task { @MainActor in self?.schedule(over: known) }
+        }
+    }
+    /// L'état du moment, pas celui de la demande : deux gestes rapprochés ne se défont pas l'un l'autre.
+    private func schedule(over known: Set<String>) {
+        // Pas de boîte ouverte, au lancement par exemple : ce qui est programmé le reste. Une déconnexion a déjà effacé les siens.
+        guard let box = app.box else {
+            let kept = app.session.preferences.reminderIDs
+            return center?.removePendingNotificationRequests(withIdentifiers: known.filter { !kept.contains($0.split(separator: ":").dropFirst().first.map(String.init) ?? "") }) ?? ()
+        }
+        let list = box.me.demo ? [] : box.pendingReminders
+        let wanted = Dictionary(list.map { ("rappel:\($0.id.uuidString):\(Int($0.due.timeIntervalSince1970))", $0) }, uniquingKeysWith: { a, _ in a })
+        center?.removePendingNotificationRequests(withIdentifiers: known.filter { wanted[$0] == nil })
+        for (id, reminder) in wanted where !known.contains(id) && reminder.due > Date() { program(reminder, id) }
+    }
+    private func program(_ reminder: Reminder, _ id: String) {
+        guard let center, let conversation = app.box?.subject(of: reminder) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "\(reminder.unlessAnswered ? "Relance" : "Rappel") : \(conversation.title)"
+        content.body = reminder.unlessAnswered ? "Toujours rien sur « \(conversation.subject) » ?" : conversation.subject
+        content.sound = .default
+        content.threadIdentifier = conversation.key
+        content.userInfo = ["key": conversation.key]
+        let date = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.due)
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: date, repeats: false))) { @Sendable _ in }
+    }
+
     /// Demande l'accord du Mac. Faux : c'est refusé dans les réglages du système.
     func allowNotifications() async -> Bool { (try? await center?.requestAuthorization(options: [.alert, .sound, .badge])) ?? false }
 
@@ -73,6 +125,8 @@ import UserNotifications
         guard let box = app.box else { return }
         app.showMain()
         box.reveal(key)
+        // Un rappel qu'on vient d'annoncer n'attend pas le prochain relevé.
+        Task { await box.landReminders() }
     }
 
     /* --- Vie de l'app --- */
