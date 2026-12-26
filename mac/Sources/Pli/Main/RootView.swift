@@ -177,6 +177,8 @@ struct MailboxView: View {
                         SelectionCard(box: box)
                     } else if box.view == Folder.draft.rawValue {
                         EmptyState(title: "Reprends un brouillon", text: "Clique sur un brouillon : il se rouvre dans sa fenêtre, là où tu l'as laissé.", seed: "pli")
+                    } else if box.isDirectory {
+                        EmptyState(title: "Choisis un contact", text: "Tous vos échanges s'affichent ici, même ceux que tu as archivés.", seed: "pli")
                     } else {
                         EmptyState(title: "Ouvre une discussion", text: "Ou laisse les mains sur le clavier :", seed: "pli") {
                             VStack(spacing: 6) {

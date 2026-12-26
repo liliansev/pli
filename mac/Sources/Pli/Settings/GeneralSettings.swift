@@ -9,13 +9,13 @@ struct GeneralSettings: View {
 
     var body: some View {
         SettingsPage {
-            SettingsGroup(title: "Boîte de réception") {
+            SettingsGroup(title: "Inbox") {
                 SettingsChoice(title: "Regrouper", selection: Binding { preferences.grouping } set: { grouping in
                     if let box = app.box { box.regroup(grouping) } else { preferences.grouping = grouping }
                 }, choices: [("Par personne", Grouping.person), ("Par sujet", .subject)])
                 Divider()
-                SettingsToggle(title: "Séparer Contacts et Notifications",
-                               detail: preferences.splitsInbox ? "Les alertes et la pastille du Dock concernent uniquement les contacts." : "Tous les messages arrivent dans la même liste.",
+                SettingsToggle(title: "Séparer Inbox et Notifications",
+                               detail: preferences.splitsInbox ? "Les alertes et la pastille du Dock concernent uniquement Inbox." : "Tous les messages arrivent dans la même liste.",
                                isOn: Binding { preferences.splitsInbox } set: { app.split($0) })
                     .disabled(app.box == nil)
                 if preferences.splitsInbox {

@@ -25,7 +25,7 @@ public struct Criteria: Hashable, Sendable {
             case .newsletters: .newsletters
             }
         }
-        public var title: String { shelf?.title ?? "Groupes" }
+        public var title: String { self == .people ? "Contacts" : shelf?.title ?? "Groupes" }
     }
     /// Qui a écrit en dernier.
     public enum Turn: String, Codable, CaseIterable, Sendable {
@@ -158,6 +158,6 @@ public struct SavedView: Codable, Hashable, Sendable, Identifiable {
         ]
     }
     public static func title(of scope: String, _ labels: [MailLabel]) -> String {
-        scope == "ALL" ? "Toute la boîte" : scope == "INBOX" ? "Boîte de réception" : Folder(rawValue: scope)?.title ?? labels.first { $0.id == scope }?.name ?? "Libellé supprimé"
+        scope == "ALL" ? "Toute la boîte" : Folder(rawValue: scope)?.title ?? labels.first { $0.id == scope }?.name ?? "Libellé supprimé"
     }
 }

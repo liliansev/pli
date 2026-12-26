@@ -195,6 +195,7 @@ extension Library {
             unindex(ids)
         }
         write("DELETE FROM summaries WHERE id = ?", threads.map { [.text($0)] })
+        forgetFaces(of: threads)
     }
     /// Gmail n'a plus ces messages. Le reste de leur fil demeure.
     func remove(messages: Set<String>, mine: Set<String>) {

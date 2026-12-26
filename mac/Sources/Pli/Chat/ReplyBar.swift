@@ -47,29 +47,37 @@ struct ReplyBar: View {
     private func send() { Task { await box.sendReply(key); onSent() } }
 
     private func quoted(_ message: Message, all: Bool) -> some View {
-        HStack {
+        let readers = box.readers(of: message, all: all).map(firstName)
+        return HStack {
             VStack(alignment: .leading, spacing: 1) {
-                Text("Réponse à \(box.mine.contains(message.from.email) ? "ton message" : displayName(message.from))\(all ? "" : ", en privé")").font(.pli(12.5, 600))
+                Text("Réponse à \(box.mine.contains(message.from.email) ? "ton message" : displayName(message.from))\(all ? "" : ", en privé")\(readers.isEmpty ? "" : ", avec \(readers.joined(separator: ", "))")").font(.pli(12.5, 600))
                 Text(message.snippet).font(.pli(12.5)).foregroundStyle(Theme.muted)
             }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 11).padding(.vertical, 6).background(Theme.fill, in: .rect(cornerRadius: 10))
             IconButton(title: "Annuler la réponse", symbol: "xmark") { update { $0.target = nil } }
         }
     }
 
+    /// Un échange à plusieurs dit qui d'autre lira la réponse.
+    private func title(_ thread: ThreadSummary) -> String {
+        let others = box.others(in: thread)
+        return others.isEmpty ? subjectOf(thread) : "\(subjectOf(thread)), avec \(others.map(firstName).joined(separator: ", "))"
+    }
+
     @ViewBuilder private func topic(_ reply: Reply) -> some View {
         let threads = Array((box.current?.threads ?? []).reversed().prefix(20))
         let now = box.topic(key)
         HStack(spacing: 6) {
+            if let hue = now.flatMap({ box.hues[$0.id] }) { Circle().fill(Theme.name(hue)).frame(width: 8, height: 8).accessibilityHidden(true) }
             Text("Sujet").font(.pli(12)).foregroundStyle(Theme.muted)
             Menu {
                 Picker("Répondre dans le sujet", selection: Binding { now?.id ?? "" } set: { id in update { $0.topic = .thread(id) } }) {
-                    ForEach(threads) { Text(subjectOf($0)).tag($0.id) }
+                    ForEach(threads) { Text(title($0)).tag($0.id) }
                 }.pickerStyle(.inline)
                 Divider()
                 Button("Nouveau sujet", systemImage: "plus") { update { $0.topic = .new } }
             } label: {
                 HStack(spacing: 5) {
-                    Text(now.map(subjectOf) ?? "Nouveau sujet").font(.pli(12, 600)).lineLimit(1)
+                    Text(now.map(title) ?? "Nouveau sujet").font(.pli(12, 600)).lineLimit(1)
                     if !threads.isEmpty { Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted) }
                 }.contentShape(.rect)
             }

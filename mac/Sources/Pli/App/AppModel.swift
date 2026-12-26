@@ -193,12 +193,13 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         let unread = threads.contains(where: \.isUnread)
         return [
             !sorts ? [] : [
-                threads.contains(where: \.inInbox) ? Entry("Archiver", "archivebox", shortcut: "E") { box.dismiss(list, .archive) } : Entry("Remettre dans la boîte de réception", "tray.and.arrow.down") { box.unarchive(threads) },
+                threads.contains(where: \.inInbox) ? Entry("Archiver", "archivebox", shortcut: "E") { box.dismiss(list, .archive) } : Entry("Remettre dans Inbox", "tray.and.arrow.down") { box.unarchive(threads) },
                 unread ? Entry("Marquer comme lu", "envelope.open", shortcut: "M") { box.markRead(threads) } : Entry("Marquer comme non lu", "envelope.badge", shortcut: "M") { box.markUnread(list) },
                 Entry("Libellés…", "tag", shortcut: "L") { [weak self] in self?.label(list) },
             ],
             list.count == 1 && box.preferences.splitsInbox && !first.people.isEmpty ? filing(first, in: box)
                 + (first.kind == .group ? [] : first.people.prefix(1).map { sender in Entry("Créer une règle…", "wand.and.stars") { [weak self] in self?.ruling = RuleRequest(sender: sender, threads: threads) } }) : [],
+            list.count == 1 && first.kind == .person && !box.isDirectory ? first.people.prefix(1).map { person in Entry("Voir tous nos échanges", "person.crop.circle") { box.meet(person) } } : [],
             list.count == 1 && !first.people.isEmpty ? [Entry("Nouveau message à \(first.kind == .group ? "ce groupe" : first.title)", "square.and.pencil") { [weak self] in self?.compose(to: first.people) }] : [],
             !sorts ? [] : [
                 Entry("Signaler comme spam", "exclamationmark.shield", shortcut: "⇧⌘J") { box.dismiss(list, .spam) },

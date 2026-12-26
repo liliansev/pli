@@ -9,10 +9,11 @@ private let searches = [
 private func emptiness(_ view: String) -> (title: String, text: String) {
     switch Folder(rawValue: view) {
     case .inbox: ("Tout est trié", "Les nouveaux messages arriveront ici. Ce que tu as archivé reste dans Archives.")
+    case .contacts: ("Pas encore de contacts", "Les personnes avec qui tu échanges se rangeront ici.")
     case .starred: ("Aucun favori", "Ajoute une étoile à un message pour le retrouver ici.")
     case .sent: ("Rien d'envoyé", "Tes messages envoyés s'afficheront ici.")
     case .draft: ("Aucun brouillon", "Un message commencé puis fermé est gardé ici.")
-    case .archive: ("Archives vides", "Archive une discussion pour la ranger ici. Elle revient dans la boîte de réception si on te répond.")
+    case .archive: ("Archives vides", "Archive une discussion pour la ranger ici. Elle revient dans Inbox si on te répond.")
     case .spam: ("Pas de spam", "Gmail efface les spams après 30 jours.")
     case .trash: ("Corbeille vide", "Gmail efface son contenu après 30 jours.")
     case nil: ("Aucune discussion ici", "Ajoute ce libellé à une discussion pour la retrouver ici.")
@@ -46,7 +47,7 @@ struct ConversationList: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if showsDrafts { DraftList(box: box) } else { conversations }
+            if showsDrafts { DraftList(box: box) } else if box.isDirectory { ContactList(box: box, focused: $focused) } else { conversations }
         }
         .background { Theme.background.ignoresSafeArea() }
         .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle((app.isNarrow ? app.showsDrawer : showsSidebar) ? "" : unread)
@@ -71,7 +72,7 @@ struct ConversationList: View {
 
     /// Quand la barre latérale est cachée, son compteur vient sous le titre.
     private var unread: String {
-        let count = box.isSearching || showsDrafts ? 0 : box.unread(box.view, box.shelf)
+        let count = box.isSearching || showsDrafts || box.isDirectory ? 0 : box.unread(box.view, box.shelf)
         if count > 0, box.viewCounts[box.view]?.more == true || (box.splits && box.waitsForMore) { return "\(count)+ discussions non lues" }
         return count > 0 ? plural(count, "discussion non lue", "discussions non lues") : ""
     }
@@ -80,6 +81,8 @@ struct ConversationList: View {
         focused = true
         if box.selection.isEmpty { box.step(0) }
     }
+    /// Dans le carnet, le champ cherche une personne. Partout ailleurs, il cherche dans les messages.
+    private var typed: Binding<String> { box.isDirectory ? $box.contactText : $box.searchText }
 
     /* --- En-tête --- */
 
@@ -87,17 +90,18 @@ struct ConversationList: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 HStack(spacing: 2) {
-                    SearchField(text: $box.searchText, focus: app.focusSearch) {
+                    SearchField(text: typed, prompt: box.isDirectory ? "Rechercher un contact" : "Rechercher partout", focus: app.focusSearch) {
                         searching = $0
                         if !$0 { pendingResult = nil }
                     } onDown: {
+                        if box.isDirectory { return focusList() }
                         // Si la frappe vient de finir, les lignes sont encore celles de la recherche précédente.
                         let query = box.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
                         if query != box.search || (box.status == .loading && box.shown.isEmpty && !query.isEmpty) { pendingResult = query }
                         else { focusList() }
                     } onEscape: { focused = true }
-                    if !box.searchText.isEmpty {
-                        Button { box.searchText = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 22, height: 24).contentShape(.rect) }
+                    if !typed.wrappedValue.isEmpty {
+                        Button { typed.wrappedValue = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 22, height: 24).contentShape(.rect) }
                             .buttonStyle(.plain).help("Effacer la recherche").accessibilityLabel("Effacer la recherche")
                     }
                 }
@@ -107,7 +111,8 @@ struct ConversationList: View {
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted)
                     .help("Autres actions").accessibilityLabel("Autres actions")
             }
-            if searching, box.searchText.isEmpty {
+            if box.isDirectory { ContactOrderBar(box: box) }
+            else if searching, box.searchText.isEmpty {
                 PillStrip {
                     HStack(spacing: 6) {
                         ForEach(searches.filter { !box.me.demo || !$0.1.hasPrefix("larger") }, id: \.1) { name, query in
@@ -309,7 +314,7 @@ struct DiscussionKeys: ViewModifier {
 
 /* --- Une ligne --- */
 
-private struct RowHighlight: View {
+struct RowHighlight: View {
     /// Le bord de toute la colonne : titre, recherche, pastilles et lignes s'y alignent.
     static let edge: CGFloat = 10
     var selected: Bool

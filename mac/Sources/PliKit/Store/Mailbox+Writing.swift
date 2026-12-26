@@ -181,14 +181,28 @@ extension Mailbox {
 
     /* --- Répondre dans une discussion --- */
 
-    public func reply(_ key: String) -> Reply { replies[key] ?? Reply() }
+    /// Une personne a la même clé dans Inbox et dans le carnet, qui montre aussi les échanges à plusieurs. Une réponse à un message absent d'ici
+    /// ne compte pas : elle partirait à des gens qu'on ne voit pas.
+    public func reply(_ key: String) -> Reply {
+        var reply = replies[key] ?? Reply()
+        if let target = reply.target, openKey == key, let threads = current?.threads, !threads.contains(where: { $0.id == target.threadId }) { (reply.target, reply.toAll) = (nil, true) }
+        return reply
+    }
+    /// Dans le carnet : qui d'autre que son auteur lira la réponse à ce message.
+    public func readers(of message: Message, all: Bool) -> [Address] {
+        guard isDirectory else { return [] }
+        let (to, cc) = Replying.recipients(message, mine: mine, all: all)
+        return (to + cc).filter { $0.email != message.from.email }
+    }
     public func setReply(_ reply: Reply, _ key: String) { replies[key] = reply }
     public func replyText(_ key: String) -> String { preferences.unsent[key] ?? "" }
     public func setReplyText(_ text: String, _ key: String) { preferences.unsent[key] = text.isEmpty ? nil : text }
 
     /// Le sujet dans lequel la réponse partira ; `nil` pour un nouveau sujet.
     public func topic(_ key: String) -> ThreadSummary? {
-        guard openKey == key, let threads = current?.threads, let last = threads.last else { return nil }
+        guard openKey == key, let threads = current?.threads else { return nil }
+        // Dans le carnet, on écrit à la personne : un échange à plusieurs ne reçoit une réponse que si on le choisit.
+        let last = isDirectory ? threads.last { Conversations.key(of: $0, mine: mine, grouping: .person) == key } : threads.last
         let reply = reply(key)
         if let target = reply.target { return threads.first { $0.id == target.threadId } ?? last }
         return switch reply.topic {

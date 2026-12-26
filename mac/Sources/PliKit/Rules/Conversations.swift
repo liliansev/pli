@@ -1,12 +1,13 @@
 import Foundation
 
-/// Un dossier de Gmail. Partout ailleurs, une vue est son identifiant, ou celui d'un libellé.
+/// Un dossier de Gmail, et le carnet, que Pli tient lui-même. Partout ailleurs, une vue est son identifiant, ou celui d'un libellé.
 public enum Folder: String, CaseIterable, Sendable {
-    case inbox = "INBOX", starred = "STARRED", sent = "SENT", draft = "DRAFT", archive = "ARCHIVE", spam = "SPAM", trash = "TRASH"
+    case inbox = "INBOX", contacts = "CONTACTS", starred = "STARRED", sent = "SENT", draft = "DRAFT", archive = "ARCHIVE", spam = "SPAM", trash = "TRASH"
 
     public var title: String {
         switch self {
-        case .inbox: "Discussions"
+        case .inbox: "Inbox"
+        case .contacts: "Contacts"
         case .starred: "Favoris"
         case .sent: "Envoyés"
         case .draft: "Brouillons"
@@ -109,14 +110,15 @@ public enum Conversations {
         }
     }
 
-    public static func group(_ threads: [ThreadSummary], mine: Set<String>, grouping: Grouping, view: String) -> [Conversation] {
+    /// `whole` : tous ces fils ne font qu'une discussion, avec cette personne.
+    static func group(_ threads: [ThreadSummary], mine: Set<String>, grouping: Grouping, view: String, whole: Identity? = nil) -> [Conversation] {
         var order: [String] = []
         var groups: [String: Conversation] = [:]
         for thread in threads {
             let messages = thread.messages.filter { isShown($0, in: view) }
             // « Envoyés » montre ce que j'ai écrit, pas la réponse reçue depuis.
             guard let last = messages.last(where: { view != "SENT" || $0.has("SENT") }) else { continue }
-            let who = identify(messages, mine: mine)
+            let who = whole ?? identify(messages, mine: mine)
             let key = grouping == .subject ? "t:\(thread.id)" : who.key
             let bare = stripSubjectPrefix(last.subject)
             let subject = bare.isEmpty ? "Sans objet" : bare
@@ -141,6 +143,13 @@ public enum Conversations {
             groups[key] = group
         }
         return order.compactMap { groups[$0] }.sorted { $0.last.date > $1.last.date }
+    }
+
+    /// Cette personne a écrit ou reçu un message de ce fil, seule ou avec d'autres.
+    static func involves(_ thread: ThreadSummary, _ email: String) -> Bool {
+        thread.messages.contains { message in
+            isShown(message, in: "ALL") && (message.from.email == email || message.to.contains { $0.email == email } || message.cc.contains { $0.email == email })
+        }
     }
 
     /// Requête Gmail qui retrouve tous les échanges avec ces personnes.

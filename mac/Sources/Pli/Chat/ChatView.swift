@@ -15,6 +15,8 @@ struct ChatView: View {
 
     private var kind: ConversationKind { box.identity?.kind ?? .person }
     private var canWrite: Bool { !box.isElsewhere && (kind != .channel || writing) }
+    /// Un seul sujet : rien à séparer.
+    private var isAlone: Bool { Set(box.displayTimeline.map(\.thread.id)).count < 2 }
     private var outgoing: [Pending] { box.outbox.filter { $0.key == conversationKey && $0.input.reaction == nil } }
 
     var body: some View {
@@ -41,9 +43,9 @@ struct ChatView: View {
         .onChange(of: box.firstUnread) { _, id in scroll.firstNew = id; scroll.settle() }
         .onChange(of: app.focusReply) { write() }
         .onChange(of: app.topicShown.count) {
-            guard let first = box.displayTimeline.first(where: { $0.meta.threadId == app.topicShown.thread }) else { return box.say("Ce sujet est plus ancien : affiche d'abord les échanges précédents.") }
-            scroll.show(first.id)
-            Task { await blink(first.id) }
+            guard let first = box.reach(app.topicShown.thread) else { return }
+            scroll.show(first)
+            Task { await blink(first) }
         }
         .onChange(of: outgoing.count) { old, now in if now > old { scroll.toBottom() } }
         .task(id: box.aim.flatMap { id in box.timeline.first { $0.id == id }?.message?.id }) {
@@ -130,6 +132,9 @@ struct ChatView: View {
                 }
             }
         }
+        .overlay(alignment: .top) {
+            StuckTopic(box: box, scroll: scroll, isAlone: isAlone, onReply: answer).frame(maxWidth: 980 + 2 * Chapter.overhang).padding(.horizontal, 18 - Chapter.overhang)
+        }
         .overlay(alignment: .bottomTrailing) {
             Button { scroll.toBottom() } label: { Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36).background(Theme.background, in: .circle).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
                 .buttonStyle(.plain).help("Aller au dernier message").accessibilityLabel("Aller au dernier message").padding(16)
@@ -151,11 +156,17 @@ struct ChatView: View {
                     Button(box.loadingOlder ? "Chargement…" : "Voir les échanges plus anciens") { scroll.holdPlace(); Task { await box.showOlder() } }.buttonStyle(.plain).font(.pli(12.5, 600)).disabled(box.loadingOlder).chip().padding(.vertical, 8)
                 }
                 let last = box.timeline.last?.id
-                ForEach(items) { item in row(item, room: room, isLast: item.id == last, height: height) }
-                if loading, items.last?.id != box.timeline.last?.id { ChatLoading().frame(height: 32) }
-                ForEach(outgoing) { pending in
-                    PendingBubble(box: box, pending: pending, room: room, size: textSize) { box.recallToReply(pending.id); write() }.padding(.top, 10)
+                let leaving = outgoing
+                let next = leaving.first.flatMap(topic)?.id
+                // Une fois pour toute la discussion, pas à chaque message.
+                let alone = isAlone
+                let openers = items.reduce(into: [String]()) { $0.append($1.opens ? $1.id : $0.last ?? $1.id) }
+                ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                    row(item, room: room, isAlone: alone, isFirst: i == 0, isLast: item.id == last, closes: item.closes && !(i == items.count - 1 && next == item.thread.id), height: height)
+                        .background { if item.closes { ScrollMark(scroll: scroll, id: openers[i], role: .end) } }
                 }
+                if loading, items.last?.id != box.timeline.last?.id { ChatLoading().frame(height: 32) }
+                departing(leaving, after: items.last?.thread.id, room: room, isAlone: alone)
                 if box.hasFailedBodies {
                     HStack(spacing: 10) { Text("Certains messages ne se chargent pas."); Button("Réessayer") { box.retryConversation() }.buttonStyle(.plain).fontWeight(.bold) }.font(.pli(12.5)).chip().padding(.top, 12)
                 }
@@ -163,29 +174,73 @@ struct ChatView: View {
         }
     }
 
-    private func row(_ item: TimelineItem, room: CGFloat, isLast: Bool, height: CGFloat) -> some View {
+    private func row(_ item: TimelineItem, room: CGFloat, isAlone: Bool, isFirst: Bool, isLast: Bool, closes: Bool, height: CGFloat) -> some View {
         let parsed = item.message.map(Reader.body)
         // Le jour, le sujet et l'heure se lisent avec le début de l'e-mail, sans défiler.
-        let above: CGFloat = (item.day == nil ? 0 : 42) + (item.id == box.firstUnread ? 42 : 0) + (item.topic == nil ? 0 : 41) + 10
+        let above: CGFloat = (item.day == nil ? 0 : 42) + (item.id == box.firstUnread ? 42 : 0) + (item.opens ? TopicBand.height(resumes: item.resumes) + (isFirst ? 0 : Self.gap) : 0) + 10
         return VStack(spacing: 0) {
-            if let day = item.day { Text(day.prefix(1).uppercased() + day.dropFirst()).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).chip().padding(.vertical, 10).accessibilityAddTraits(.isHeader) }
-            if item.id == box.firstUnread {
-                HStack(spacing: 10) {
-                    Theme.primary.opacity(0.35).frame(height: 1)
-                    Text("Nouveaux messages").font(.pli(12, 700)).foregroundStyle(Theme.onSignal).fixedSize().padding(.horizontal, 11).padding(.vertical, 3).background(Theme.signal, in: .capsule)
-                    Theme.primary.opacity(0.35).frame(height: 1)
-                }.padding(.vertical, 10)
+            if item.opens {
+                if !isFirst { Color.clear.frame(height: Self.gap) }
+                marks(item)
             }
-            if let topic = item.topic { TopicMark(box: box, thread: topic, onReply: canWrite ? { var reply = box.reply(conversationKey); (reply.topic, reply.target) = (.thread(topic.id), nil); box.setReply(reply, conversationKey); write() } : nil).padding(.vertical, 7) }
-            Bubble(box: box, item: item, parsed: parsed, isGroup: kind == .group, isLast: isLast, space: height - above - 22, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
-                var reply = box.reply(conversationKey)
-                (reply.target, reply.toAll) = (message, all)
-                box.setReply(reply, conversationKey)
-                write()
-            } jump: { id in scroll.show(id); Task { await blink(id) } }
+            VStack(spacing: 0) {
+                if item.opens {
+                    TopicBand(box: box, thread: item.thread, resumes: item.resumes, isAlone: isAlone, onReply: answer(item.thread)).background(ScrollMark(scroll: scroll, id: item.id, role: .band)).padding(.horizontal, -Chapter.overhang)
+                } else { marks(item) }
+                Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
+                    var reply = box.reply(conversationKey)
+                    (reply.target, reply.toAll) = (message, all)
+                    box.setReply(reply, conversationKey)
+                    write()
+                } jump: { id in scroll.show(id); Task { await blink(id) } }
+                    .padding(.top, item.head || item.opens ? 10 : 2)
+            }
+            .modifier(Chapter(hue: isAlone ? nil : box.hues[item.thread.id], opens: item.opens, closes: closes))
         }
-        .padding(.top, item.head ? 10 : 2)
         .modifier(ShowMessage(scroll: scroll, id: item.id, rich: parsed == .rich))
+    }
+    /// Le blanc entre deux sujets.
+    private static let gap: CGFloat = 26
+
+    /// Le jour et le début des nouveautés. Ils passent devant le bandeau d'un sujet qui commence avec eux.
+    @ViewBuilder private func marks(_ item: TimelineItem) -> some View {
+        if let day = item.day { Text(day.prefix(1).uppercased() + day.dropFirst()).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).chip().padding(.vertical, 10).accessibilityAddTraits(.isHeader) }
+        if item.id == box.firstUnread {
+            HStack(spacing: 10) {
+                Theme.primary.opacity(0.35).frame(height: 1)
+                Text("Nouveaux messages").font(.pli(12, 700)).foregroundStyle(Theme.onSignal).fixedSize().padding(.horizontal, 11).padding(.vertical, 3).background(Theme.signal, in: .capsule)
+                Theme.primary.opacity(0.35).frame(height: 1)
+            }.padding(.vertical, 10)
+        }
+    }
+
+    private func answer(_ thread: ThreadSummary) -> (() -> Void)? {
+        guard canWrite else { return nil }
+        return {
+            var reply = box.reply(conversationKey)
+            (reply.topic, reply.target) = (.thread(thread.id), nil)
+            box.setReply(reply, conversationKey)
+            write()
+        }
+    }
+
+    /// Un message en partance s'écrit déjà sur la feuille de son sujet.
+    private func departing(_ list: [Pending], after: String?, room: CGFloat, isAlone: Bool) -> some View {
+        let topics = list.map(topic)
+        return ForEach(Array(list.enumerated()), id: \.element.id) { i, pending in
+            let thread = topics[i]
+            let opens = i == 0 ? thread?.id != after || thread == nil : thread?.id != topics[i - 1]?.id
+            let closes = i == list.count - 1 || topics[i + 1]?.id != thread?.id
+            VStack(spacing: 0) {
+                if opens, let thread { TopicBand(box: box, thread: thread, resumes: true, onReply: answer(thread)).padding(.horizontal, -Chapter.overhang) }
+                PendingBubble(box: box, pending: pending, room: room, size: textSize) { box.recallToReply(pending.id); write() }.padding(.top, 10)
+            }
+            .modifier(Chapter(hue: isAlone ? nil : thread.flatMap { box.hues[$0.id] }, opens: opens, closes: closes))
+            .padding(.top, opens && (i > 0 || after != nil) ? Self.gap : 0)
+        }
+    }
+    private func topic(_ pending: Pending) -> ThreadSummary? {
+        pending.input.replyToId.flatMap { id in box.current?.threads.first { $0.messages.contains { $0.id == id } } }
     }
 
     private var firstMessage: some View {
@@ -253,33 +308,6 @@ private struct DraftBar: View {
             Spacer()
             Button(busy ? "Ouverture…" : "Reprendre") { busy = true; Task { await app.resume(draft); busy = false } }.buttonStyle(.plain).font(.pli(12.5, 700)).disabled(busy)
         }.padding(.horizontal, 12).frame(height: 32).background(Theme.fill, in: .rect(cornerRadius: 10)).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
-    }
-}
-
-/// Repère de sujet : l'objet de l'e-mail, posé dans la discussion comme une étiquette.
-struct TopicMark: View {
-    @Environment(AppModel.self) private var app
-    var box: Mailbox
-    var thread: ThreadSummary
-    var onReply: (() -> Void)?
-    var body: some View {
-        Menu { EntryList(groups: Self.entries(app, box, thread, onReply)) } label: {
-            Label(subjectOf(thread), systemImage: "envelope").labelStyle(.titleAndIcon).font(.pli(12, 700)).lineLimit(1).foregroundStyle(Theme.foreground)
-                .padding(.horizontal, 11).frame(height: 27).background(Theme.bubble, in: .rect(cornerRadius: 8)).bubbleShadow().contentShape(.rect)
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 30)
-            .accessibilityLabel("Sujet : \(subjectOf(thread))").accessibilityAddTraits(.isHeader)
-    }
-
-    static func entries(_ app: AppModel, _ box: Mailbox, _ thread: ThreadSummary, _ reply: (() -> Void)? = nil) -> [[Entry]] {
-        if box.isElsewhere { return [[Entry("Remettre dans la boîte de réception", "tray.and.arrow.down") { if box.view == "SPAM" { box.notSpam([thread]) } else { box.untrash([thread]) } }]] }
-        let inbox = thread.messages.contains { $0.has("INBOX") }
-        return [
-            (reply.map { run in [Entry("Écrire dans ce sujet", "arrowshape.turn.up.left") { run() }] } ?? []) + [
-                Entry("Libellés du sujet…", "tag") { app.labelling = LabelRequest(threads: [thread]) },
-                inbox ? Entry("Archiver ce sujet", "archivebox") { box.archive([thread]) } : Entry("Remettre dans la boîte de réception", "tray.and.arrow.down") { box.unarchive([thread]) },
-            ],
-            [Entry("Mettre ce sujet à la corbeille", "trash", destructive: true) { box.trash([thread]) }],
-        ]
     }
 }
 

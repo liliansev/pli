@@ -7,7 +7,7 @@ public enum Shelf: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .people: "Contacts"
+        case .people: "Inbox"
         case .news: "Notifications"
         case .social: "Réseaux sociaux"
         case .promotions: "Publicités"

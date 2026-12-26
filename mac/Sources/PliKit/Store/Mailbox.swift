@@ -128,6 +128,14 @@ public struct Notice: Identifiable, Sendable {
     public private(set) var needsGmail = false
     public internal(set) var undoTitle: String?
     public var composers: [UUID: ComposeModel] = [:]
+    /// Le carnet : les personnes avec qui j'échange, puis celles qui répondent à ce qu'on tape, dans l'ordre choisi.
+    public internal(set) var directory: [Contact] = []
+    public internal(set) var listedContacts: [Contact] = []
+    public internal(set) var directoryStatus = LoadStatus.loading
+    public internal(set) var scan = ContactScan()
+    public var contactText = "" { didSet { if contactText != oldValue { contactTextChanged() } } }
+    /// La couleur de chaque sujet de la discussion ouverte.
+    public private(set) var hues: [String: Double] = [:]
     var replies: [String: Reply] = [:]
 
     /// Le filtre en cours. Dans une vue, il part de celui qu'elle a gardé.
@@ -163,6 +171,14 @@ public struct Notice: Identifiable, Sendable {
     /// et la ligne reste sous les yeux même si on la lit ou si on y répond.
     private var frozen: [String: [String]] = [:]
     private var failedThreads: Set<String> = []
+    /// Personnes dont ce Mac a déjà relu tous les échanges, même à plusieurs.
+    @ObservationIgnored private var recalledWhole: Set<String> = []
+    @ObservationIgnored var directoryTask: Task<Void, Never>?
+    /// Change quand le carnet repart de zéro : une lecture commencée avant n'a plus rien à dire.
+    @ObservationIgnored var scanRound = 0
+    @ObservationIgnored var directoryIsStale = false
+    @ObservationIgnored var isFillingContacts = false
+    @ObservationIgnored var contactTask: Task<Void, Never>?
     private var depth = Mailbox.pageOfThreads
     @ObservationIgnored private var knowsFirstUnread = false
     @ObservationIgnored private var reading: Set<String> = []
@@ -222,7 +238,7 @@ public struct Notice: Identifiable, Sendable {
     /// Ma signature en texte simple, relue après chaque modification.
     @ObservationIgnored var signature: String?
 
-    private static let pageOfThreads = 6
+    static let pageOfThreads = 6
 
     init(me: Me, api: GmailAPI, library: Library, preferences: Preferences, opened: OpenedFiles = .standard) {
         self.opened = opened
@@ -241,6 +257,7 @@ public struct Notice: Identifiable, Sendable {
     func restore() async {
         labels = LabelColors.spread(await library.state([MailLabel].self, "labels") ?? [])
         await recallWaiting()
+        fillContacts()
         Task(priority: .utility) { [library] in await library.fillIndex() }
         guard let saved = await library.state(SavedList.self, "list:\(view)"), !saved.ids.isEmpty else { return }
         let known = await library.take(ThreadSummary.self, from: .summaries, saved.ids)
@@ -249,6 +266,15 @@ public struct Notice: Identifiable, Sendable {
         rebuild()
     }
     private struct SavedList: Codable { var ids: [String] }
+    /// Le carnet se fait avec ce que ce Mac gardait déjà.
+    func fillContacts() {
+        isFillingContacts = true
+        Task(priority: .utility) {
+            await library.fillContacts(mine: mine)
+            isFillingContacts = false
+            if isDirectory { refreshDirectory() }
+        }
+    }
 
     /// Relit la boîte. `me` est relu d'abord : rien ne peut arriver entre le repère de synchro et les listes.
     func start(_ fresh: Me? = nil) async {
@@ -261,6 +287,7 @@ public struct Notice: Identifiable, Sendable {
         _ = await (list, names, past)
         guard !isClosed else { return }
         tellDoubts()
+        if isDirectory { openDirectory() }
         downloads.start(preferences.offline, first: ahead)
         if draftCount > 0 { await loadDrafts() }
         await loadUnread()
@@ -287,6 +314,7 @@ public struct Notice: Identifiable, Sendable {
                 let result = try await api.sync(since: saved, most: 5000)
                 await library.mistrust(result.reset ? nil : result.changed, readBefore: began)
             } else { await library.mistrust(nil, readBefore: began) }
+            if !same { await restartContacts() }
             guard !isClosed else { return }
             await library.setState(mine, "mine")
             await library.setState(marker, "history")
@@ -307,7 +335,7 @@ public struct Notice: Identifiable, Sendable {
         guard next != view || side != shelf || isSearching || !searchText.isEmpty else { return }
         searchTask?.cancel()
         shelf = side
-        (view, searchText, search, selection) = (next, "", "", [])
+        (view, searchText, search, selection, contactText) = (next, "", "", [], "")
         criteria = saved?.criteria ?? Criteria()
         rebuild()
         refreshIfOld()
@@ -466,6 +494,7 @@ public struct Notice: Identifiable, Sendable {
 
     private func refreshIfOld() {
         if view == Folder.draft.rawValue, !isSearching { Task { await loadDrafts() }; return }
+        if isDirectory { return openDirectory() }
         let key = listKey
         guard (lists[key]?.readAt ?? .distantPast).timeIntervalSinceNow < -60 else { return }
         Task { await load(key) }
@@ -474,6 +503,11 @@ public struct Notice: Identifiable, Sendable {
     /// Relit le dossier affiché.
     public func refresh() async {
         if view == Folder.draft.rawValue, !isSearching { return await loadDrafts() }
+        if isDirectory {
+            refreshDirectory()
+            if let key = openKey { histories[key]?.readAt = .distantPast; await loadHistory(key) }
+            return await readContacts()
+        }
         await load(listKey, replace: true)
         await loadLabels()
     }
@@ -636,18 +670,22 @@ public struct Notice: Identifiable, Sendable {
         guard !isElsewhere, !isClosed else { return }
         let known = histories[key]?.ids.compactMap { summaries[$0] }
         let live = ((row?.threads ?? []) + (known ?? [])).unique
-        let asksPast = known == nil && !key.hasPrefix("t:")
+        let isWhole = person(key) != nil
+        let asksPast = isWhole ? !recalledWhole.contains(key) : known == nil && !key.hasPrefix("t:")
         let have = Set(live.flatMap { $0.messages.map(\.id) }.filter { bodies[$0] != nil })
         guard asksPast || live.contains(where: { $0.messages.contains { !have.contains($0.id) && isShown($0, in: "ALL") } }) else { return }
         recalling = true
         recallTask = Task {
-            let found = await library.recall(asksPast ? key : nil, with: live, depth: Self.pageOfThreads, except: have)
+            let found = await library.recall(asksPast ? key : nil, everything: isWhole, with: live, depth: Self.pageOfThreads, except: have)
             guard !Task.isCancelled, !isClosed, openKey == key else { return }
+            if isWhole { recalledWhole.insert(key) }
             meet(found.past)
             if !found.past.isEmpty { histories[key, default: Listing()].ids = ((histories[key]?.ids ?? []) + found.past.map(\.id)).unique }
             remember(found.bodies)
             recalling = false
             rebuildConversation(conversations)
+            // Modifiés pendant que Pli était fermé : la page que Gmail va rendre ne les cite pas forcément.
+            if !found.doubtful.isEmpty { await verify(Array(found.doubtful.prefix(60))) }
         }
     }
 
@@ -672,13 +710,15 @@ public struct Notice: Identifiable, Sendable {
 
     /// Passe à la discussion voisine dans la liste.
     public func step(_ offset: Int, extending: Bool = false) {
+        let rows = isDirectory ? listedContacts.map(\.id) : shown.map(\.key)
         let at = selection.isEmpty ? nil : offset < 0
-            ? shown.firstIndex { selection.contains($0.key) }
-            : shown.lastIndex { selection.contains($0.key) }
+            ? rows.firstIndex(where: selection.contains)
+            : rows.lastIndex(where: selection.contains)
         let next = at.map { $0 + offset } ?? 0
-        guard shown.indices.contains(next) else { return }
-        if extending, at != nil { selection.insert(shown[next].key); return }
-        selection = [shown[next].key]
+        guard rows.indices.contains(next) else { return }
+        // Le carnet s'ouvre sur une personne à la fois.
+        if extending, at != nil, !isDirectory { selection.insert(rows[next]); return }
+        selection = [rows[next]]
     }
 
     /// De qui il s'agit, même avant d'avoir lu le moindre message.
@@ -686,7 +726,7 @@ public struct Notice: Identifiable, Sendable {
         guard let key = openKey else { return nil }
         if let current { return (current.kind, current.title, current.people) }
         let (kind, people) = Conversations.fromKey(key)
-        let known = people.map { person in contacts.first { $0.email == person.email } ?? person }
+        let known = people.map { person in directory.first { $0.address.email == person.email }?.address ?? contacts.first { $0.email == person.email } ?? person }
         return (kind, key.hasPrefix("t:") ? "Discussion" : Conversations.title(kind, known), known)
     }
 
@@ -699,6 +739,7 @@ public struct Notice: Identifiable, Sendable {
     }
 
     private func load(_ key: ListKey, more: Bool = false, replace: Bool = false, _ priority: Pace.Priority = .reading, round: Int = 0) async {
+        guard key.view != Folder.contacts.rawValue else { return }
         if more, let older = lists[key]?.hereNext { return lists[key]?.loadingMore == true ? () : await loadHere(key, older: older) }
         if !more { await prefill(key) }
         if !key.criteria.isEmpty { return await hunt(key, more: more, priority) }
@@ -786,9 +827,9 @@ public struct Notice: Identifiable, Sendable {
                 listing.ids = [id]
             } else {
                 // En passant vite d'une discussion à l'autre, on ne va pas chercher l'historique de chacune.
-                if !more, current != nil { try await Task.sleep(for: .milliseconds(250)) }
+                if !more, current != nil || isDirectory { try await Task.sleep(for: .milliseconds(250)) }
                 let who = current.map { ($0.kind, $0.people) } ?? Conversations.fromKey(key)
-                let page = try await loader.page(label: nil, q: Conversations.historyQuery(who.0, who.1), page: more ? listing.next : nil, max: 10, current == nil ? .action : .background)
+                let page = try await loader.page(label: nil, q: Conversations.historyQuery(who.0, who.1), page: more ? listing.next : nil, max: isDirectory ? 20 : 10, current == nil ? .action : .background)
                 fetched = page.threads
                 listing.ids = ((histories[key]?.ids ?? []) + page.threads.map(\.id)).unique
                 listing.next = page.next
@@ -817,6 +858,14 @@ public struct Notice: Identifiable, Sendable {
         guard let key = openKey else { return }
         rebuild()
         historyTask = Task { await loadHistory(key) }
+    }
+
+    /// Montre la discussion jusqu'à ce sujet, même s'il est plus ancien que ce qu'on voit. Rend son premier message.
+    public func reach(_ thread: String) -> String? {
+        guard let threads = current?.threads, let at = threads.firstIndex(where: { $0.id == thread }) else { return nil }
+        depth = max(depth, threads.count - at)
+        rebuildConversation(conversations)
+        return timeline.first { $0.meta.threadId == thread }?.id
     }
 
     /// Montre les sujets plus anciens : ceux qu'on a déjà d'abord, puis la page suivante chez Gmail.
@@ -878,6 +927,11 @@ public struct Notice: Identifiable, Sendable {
         for thread in threads {
             let key = Conversations.key(of: thread, mine: mine, grouping: preferences.grouping)
             if histories[key] != nil || key == openKey { histories[key, default: Listing()].ids = ((histories[key]?.ids ?? []) + [thread.id]).unique }
+            // Un échange à plusieurs se range aussi chez chacun.
+            for one in Set(thread.messages.flatMap { [$0.from] + $0.to + $0.cc }.map { "p:\($0.email)" }) where one != key {
+                guard let known = histories[one]?.ids, !known.contains(thread.id) else { continue }
+                histories[one]?.ids = known + [thread.id]
+            }
         }
         failedThreads.subtract(ids)
         rebuild()
@@ -908,7 +962,7 @@ public struct Notice: Identifiable, Sendable {
     public func regroup(_ grouping: Grouping) {
         guard grouping != preferences.grouping else { return }
         selection = []
-        histories = [:]
+        (histories, recalledWhole) = ([:], [])
         preferences.grouping = grouping
         rebuild()
     }
@@ -984,7 +1038,11 @@ public struct Notice: Identifiable, Sendable {
         if moreFailed != listing.moreFailed { moreFailed = listing.moreFailed }
         countWaiting()
         rebuildConversation(groups)
+        if isDirectory { refreshDirectory() }
     }
+
+    /// L'adresse de la personne ouverte dans le carnet. On y voit tous nos échanges, même à plusieurs.
+    private func person(_ key: String) -> String? { isDirectory && key.hasPrefix("p:") ? String(key.dropFirst(2)) : nil }
 
     private func rebuildConversation(_ groups: [Conversation]) {
         guard let key = openKey else {
@@ -997,13 +1055,19 @@ public struct Notice: Identifiable, Sendable {
         let history = isElsewhere ? nil : histories[key]
         let grouping: Grouping = key.hasPrefix("t:") ? .subject : .person
         var all: [String: ThreadSummary] = [:]
-        for thread in (history?.ids ?? []).compactMap({ summaries[$0] }) where Conversations.key(of: thread, mine: mine, grouping: grouping) == key {
+        let person = person(key)
+        for thread in (history?.ids ?? []).compactMap({ summaries[$0] })
+        where person.map({ Conversations.involves(thread, $0) }) ?? (Conversations.key(of: thread, mine: mine, grouping: grouping) == key) {
             if let target, !matches(thread, target) { continue }
             all[thread.id] = thread
         }
         for thread in live?.threads ?? [] { all[thread.id] = thread }
         let ordered = all.values.sorted { ($0.messages.last?.date ?? .distantPast, $0.id) < ($1.messages.last?.date ?? .distantPast, $1.id) }
-        var found = Conversations.group(ordered, mine: mine, grouping: grouping, view: scope).first { $0.key == key }
+        let whole = person.map { email in
+            let name = directory.first { $0.address.email == email }?.address ?? ordered.reversed().lazy.flatMap(\.messages).map(\.from).first { $0.email == email && !$0.name.isEmpty }
+            return Conversations.Identity(key: key, kind: .person, people: [name ?? Address(email: email)])
+        }
+        var found = Conversations.group(ordered, mine: mine, grouping: grouping, view: scope, whole: whole).first { $0.key == key }
         found?.threads = ordered
         if found != current { current = found }
 
@@ -1021,6 +1085,9 @@ public struct Notice: Identifiable, Sendable {
             firstUnread = items.first { $0.meta.has("UNREAD") && !mine.contains($0.meta.from.email) }?.id
             knowsFirstUnread = true
         }
+        // Les sujets plus anciens, pas encore affichés, ont déjà leur couleur dans le volet d'infos.
+        let painted = Topics.paint(items.map(\.meta.threadId) + ordered.dropLast(threads.count).reversed().map(\.id), hues)
+        if painted != hues { hues = painted }
         if items != timeline { timeline = items }
         let waits = !isElsewhere && found == nil && history?.status != .ready && conversationError == nil
         if isLoadingConversation != waits { isLoadingConversation = waits }
@@ -1117,7 +1184,8 @@ public struct Notice: Identifiable, Sendable {
     /// La chronologie garde les repères de tous les messages. Ne pas dessiner une petite
     /// bulle d'extrait qui devra grandir ensuite, sauf si l'extrait est tout ce qu'on a.
     public var displayTimeline: [TimelineItem] {
-        timeline.filter { $0.message != nil || failedThreads.contains($0.meta.threadId) }
+        let ready = timeline.filter { $0.message != nil || failedThreads.contains($0.meta.threadId) }
+        return ready.count == timeline.count ? ready : Timeline.chapters(ready)
     }
 
     /// Le contenu d'un message trouvé, pour montrer le passage quand l'aperçu ne suffit pas.
@@ -1130,7 +1198,9 @@ public struct Notice: Identifiable, Sendable {
     /// Marque la discussion ouverte comme lue, une seule fois par message pour ne pas insister si Gmail refuse.
     private func readOpen() {
         guard isActive, !readsOnly, !isElsewhere, let current, current.unread > 0 else { return }
-        let ids = current.threads.flatMap(\.messages).filter { $0.has("UNREAD") && !reading.contains($0.id) }.map(\.id)
+        // Dans le carnet, seulement ce qui est à l'écran : une personne peut avoir des années de non lus.
+        let seen = isDirectory ? Set(timeline.flatMap { [$0.id] + $0.answers }) : nil
+        let ids = current.threads.flatMap(\.messages).filter { $0.has("UNREAD") && !reading.contains($0.id) && seen?.contains($0.id) != false }.map(\.id)
         guard !ids.isEmpty else { return }
         reading.formUnion(ids)
         Task { change(messages: ids, remove: ["UNREAD"]) }
@@ -1156,7 +1226,7 @@ public struct Notice: Identifiable, Sendable {
                 (historyId, syncedSince, completeSince) = (result.historyId, Date(), [:])
                 await catchUp()
                 extraUnread = []
-                histories = [:]
+                (histories, recalledWhole) = ([:], [])
                 for key in lists.keys { lists[key]?.readAt = .distantPast }
                 await refresh()
                 if let key = openKey { await loadHistory(key) }
@@ -1241,7 +1311,7 @@ public struct Notice: Identifiable, Sendable {
         downloads.stop()
         preparing?.task.cancel()
         prepared = nil
-        [historyTask, recallTask, searchTask, labelsTask, noticeTask].forEach { $0?.cancel() }
+        [historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask].forEach { $0?.cancel() }
         bodyTasks.values.forEach { $0.cancel() }
     }
 }

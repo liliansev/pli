@@ -57,6 +57,7 @@ public actor Library {
             run(db, "DROP TABLE IF EXISTS pictures")
             run(db, "DROP TABLE IF EXISTS entries")
             run(db, "DROP TABLE IF EXISTS words")
+            run(db, "DROP TABLE IF EXISTS faces")
         }
         run(db, "PRAGMA user_version = \(version)")
         run(db, "PRAGMA journal_mode = WAL")
@@ -71,6 +72,7 @@ public actor Library {
         run(db, "CREATE TABLE IF NOT EXISTS deeds (n INTEGER PRIMARY KEY, json BLOB NOT NULL)")
         run(db, "CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, data BLOB NOT NULL, status BLOB NOT NULL, at REAL NOT NULL)")
         openIndex(db)
+        openContacts(db)
         return db
     }
 
@@ -202,18 +204,19 @@ public actor Library {
             }
         })
         index(threads, isGuess: ifMissing)
+        note(threads, mine: mine, isGuess: ifMissing)
     }
 
     /// Tout ce que ce Mac sait d'une discussion, en une seule lecture : ses sujets passés, puis les messages des plus récents.
-    /// `key` est vide quand l'historique est déjà connu.
-    func recall(_ key: String?, with live: [ThreadSummary], depth: Int, except known: Set<String>) -> (past: [ThreadSummary], bodies: [Message]) {
-        let past = key.map { key in
+    /// `key` est vide quand l'historique est déjà connu. `everything` : aussi les échanges à plusieurs où cette personne apparaît.
+    func recall(_ key: String?, everything: Bool = false, with live: [ThreadSummary], depth: Int, except known: Set<String>) -> (past: [ThreadSummary], bodies: [Message], doubtful: [String]) {
+        let all = everything ? key.map { exchanges(with: String($0.dropFirst(2))) } : nil
+        let past = all?.threads ?? key.map { key in
             rows("SELECT json FROM summaries WHERE who = ? ORDER BY date DESC LIMIT 60", [.text(key)]) { Self.unpack(ThreadSummary.self, Self.data($0)) }
         } ?? []
-        let all = Dictionary((live + past).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }).values
-        let recent = all.sorted { ($0.messages.last?.date ?? .distantPast, $0.id) < ($1.messages.last?.date ?? .distantPast, $1.id) }.suffix(depth)
+        let recent = Dictionary((live + past).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }).values.sorted { ($0.messages.last?.date ?? .distantPast, $0.id) < ($1.messages.last?.date ?? .distantPast, $1.id) }.suffix(depth)
         let wanted = recent.flatMap(\.messages).map(\.id).filter { !known.contains($0) }
-        return (past, Array(take(Message.self, from: .messages, wanted).values))
+        return (past, Array(take(Message.self, from: .messages, wanted).values), all?.doubtful ?? [])
     }
 
     /// Les images glissées dans le texte d'un e-mail, une fois vues.

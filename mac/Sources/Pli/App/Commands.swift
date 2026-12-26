@@ -35,8 +35,10 @@ struct PliCommands: Commands {
         } }
         CommandGroup(before: .toolbar) { Live {
             let split = app.session.preferences.splitsInbox
-            ForEach(Array(Folder.allCases.enumerated()), id: \.element) { i, folder in
-                Button(split && folder == .inbox ? Shelf.people.title : folder.title) { app.showMain(); box?.setView(folder.rawValue) }.keyboardShortcut(KeyEquivalent(Character(String(i + 1)))).disabled(box == nil)
+            ForEach(Folder.allCases, id: \.self) { folder in
+                // Le carnet est arrivé après : les autres gardent leur chiffre.
+                let digit = folder == .contacts ? 9 : 1 + (Folder.allCases.filter { $0 != .contacts }.firstIndex(of: folder) ?? 0)
+                Button(split && folder == .inbox ? Shelf.people.title : folder.title) { app.showMain(); box?.setView(folder.rawValue) }.keyboardShortcut(KeyEquivalent(Character(String(digit)))).disabled(box == nil)
             }
             if split {
                 Button(Shelf.news.title) { app.showMain(); box?.setView("INBOX", .news) }.keyboardShortcut("8").disabled(box == nil)

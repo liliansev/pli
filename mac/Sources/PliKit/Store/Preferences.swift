@@ -12,6 +12,8 @@ import Observation
     public var inboxShelves: [Shelf] { [.people, .news] + Shelf.optional.filter(extraShelves.contains) }
     /// Expéditeurs rangés à la main dans une catégorie.
     var shelves: [String: String] { didSet { defaults.set(shelves, forKey: "shelves") } }
+    /// L'ordre du carnet.
+    var contactOrder: ContactOrder { didSet { defaults.set(contactOrder.rawValue, forKey: "contactOrder") } }
     public var enterSends: Bool { didSet { defaults.set(enterSends, forKey: "enterSends") } }
     public var undoSeconds: Int { didSet { defaults.set(undoSeconds, forKey: "undoSeconds") } }
     public var blockImages: Bool { didSet { defaults.set(blockImages, forKey: "blockImages") } }
@@ -48,6 +50,7 @@ import Observation
         splitsInbox = defaults.bool(forKey: "splitsInbox")
         extraShelves = Set((defaults.stringArray(forKey: "extraShelves") ?? []).compactMap(Shelf.init(rawValue:))).intersection(Shelf.optional)
         shelves = defaults.dictionary(forKey: "shelves") as? [String: String] ?? [:]
+        contactOrder = ContactOrder(rawValue: defaults.string(forKey: "contactOrder") ?? "") ?? .recent
         enterSends = defaults.bool(forKey: "enterSends")
         undoSeconds = defaults.integer(forKey: "undoSeconds")
         blockImages = defaults.bool(forKey: "blockImages")

@@ -23,11 +23,14 @@ struct InfoPanel: View {
                                     Avatar(kind: .person, people: [person], size: 30)
                                     VStack(alignment: .leading, spacing: 0) { Text(displayName(person)).font(.pli(12.5, 600)); Text(person.email).font(.pli(11.5)).foregroundStyle(Theme.muted).textSelection(.enabled) }.lineLimit(1)
                                     Spacer(minLength: 0)
-                                }.contextMenu { Button("Nouveau message à \(displayName(person))") { app.compose(to: [person]) } }
+                                }.contentShape(.rect).contextMenu {
+                                    Button("Voir tous nos échanges") { box.meet(person) }
+                                    Button("Nouveau message à \(displayName(person))") { app.compose(to: [person]) }
+                                }
                             }
                         }
                     }
-                    if let conversation = box.current, !box.isElsewhere { labels(conversation) }
+                    if let conversation = box.current, !box.isElsewhere, !box.isDirectory { labels(conversation) }
                     if !threads.isEmpty { section(threads.count > 1 ? "\(threads.count) sujets" : "Sujet") { ForEach(threads) { topic($0) } } }
                     section("Fichiers") {
                         let pictures = files.filter(\.isPicture)
@@ -75,6 +78,7 @@ struct InfoPanel: View {
     private func topic(_ thread: ThreadSummary) -> some View {
         let inbox = thread.messages.contains { $0.has("INBOX") }
         return HStack {
+            Circle().fill(box.hues[thread.id].map(Theme.name) ?? Theme.muted).frame(width: 8, height: 8).accessibilityHidden(true)
             Button {
                 if covers { app.showsInfo = false }
                 app.topicShown = (thread.id, app.topicShown.count + 1)
@@ -82,7 +86,7 @@ struct InfoPanel: View {
                 Text(subjectOf(thread)).font(.pli(13, 600))
                 Text([plural(thread.messages.count, "message"), thread.messages.last.map { Dates.list($0.date) }, inbox || box.isElsewhere ? nil : "archivé"].compactMap { $0 }.joined(separator: " · ")).font(.pli(11.5)).foregroundStyle(Theme.muted)
             }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain).help("Aller à ce sujet dans la discussion")
-            Menu { EntryList(groups: TopicMark.entries(app, box, thread)) } label: { Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(.rect) }
+            Menu { EntryList(groups: TopicBand.entries(app, box, thread)) } label: { Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(.rect) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted).accessibilityLabel("Actions du sujet \(subjectOf(thread))")
         }
     }

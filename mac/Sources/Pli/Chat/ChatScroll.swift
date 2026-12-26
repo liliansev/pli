@@ -10,16 +10,26 @@ import SwiftUI
 
     /// Loin du dernier message : le bouton pour y revenir apparaît.
     private(set) var isAway = false
+    /// Le bandeau passé au-dessus de l'écran : on en garde une copie en haut. `push` : la fin de son sujet l'emporte.
+    struct Stuck: Equatable { var id: String; var push: CGFloat }
+    private(set) var stuck: Stuck?
     @ObservationIgnored private(set) var pin = Pin.start
     /// Le premier message non lu, s'il y en a un.
     @ObservationIgnored var firstNew: String?
     @ObservationIgnored private weak var scroller: NSScrollView?
     @ObservationIgnored private var waits = false
     @ObservationIgnored private var marks: [String: Weak] = [:]
+    @ObservationIgnored private var bands: [String: Weak] = [:]
+    /// Le dernier message de chaque chapitre, rangé sous le nom de son bandeau.
+    @ObservationIgnored private var ends: [String: Weak] = [:]
     private struct Weak { weak var view: NSView? }
 
-    fileprivate func mark(_ id: String, _ view: ScrollMark.Mark) {
-        marks[id] = Weak(view: view)
+    fileprivate func mark(_ id: String, _ view: ScrollMark.Mark, _ role: ScrollMark.Role) {
+        switch role {
+        case .message: marks[id] = Weak(view: view)
+        case .band: bands[id] = Weak(view: view)
+        case .end: ends[id] = Weak(view: view)
+        }
         view.onMove = { [weak self] in self?.settleSoon() }
         view.onWindow = { [weak self] _ in self?.settleSoon() }
     }
@@ -46,20 +56,36 @@ import SwiftUI
     @objc private func resized() { settle(); settleSoon() }
     /// Les messages ne prennent leur place définitive qu'après l'annonce du changement de taille : on recale une fois tout posé.
     private func settleSoon() {
-        guard !waits, pin != .free else { return }
+        guard !waits else { return }
         waits = true
         RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { self.waits = false; self.settle() } }
     }
     @objc private func moved() {
         let away = room - y > 400
         if away != isAway { isAway = away }
+        stick()
+    }
+    private func stick() {
+        var (above, below): ((id: String, frame: CGRect)?, CGFloat) = (nil, .infinity)
+        for (id, band) in bands {
+            guard let frame = frame(band.view) else { continue }
+            // Un demi-point d'écart, c'est encore à sa place.
+            if frame.minY > y - 0.5 { below = min(below, frame.minY) }
+            else if frame.minY > above?.frame.minY ?? -.infinity { above = (id, frame) }
+        }
+        let next = above.flatMap { band -> Stuck? in
+            let end = min(below, frame(ends[band.id]?.view)?.maxY ?? .infinity)
+            return end <= y ? nil : Stuck(id: band.id, push: min(0, (end - y - band.frame.height).rounded()))
+        }
+        if next != stuck { stuck = next }
     }
 
     /// La personne défile : c'est elle qui décide.
     @objc private func scrolled() { pin = room - y < 60 ? .bottom : .free }
 
-    private func frame(_ id: String) -> CGRect? {
-        guard let view = marks[id]?.view, let document = scroller?.documentView, view.isDescendant(of: document) else { return nil }
+    private func frame(_ id: String) -> CGRect? { frame(marks[id]?.view) }
+    private func frame(_ view: NSView?) -> CGRect? {
+        guard let view, let document = scroller?.documentView, view.isDescendant(of: document) else { return nil }
         return view.convert(view.bounds, to: document)
     }
     private func center(_ frame: CGRect) -> CGFloat { frame.minY - max(60, (sizes.height - frame.height) / 2) }
@@ -74,9 +100,9 @@ import SwiftUI
         case .message(let id): frame(id).map(center)
         case .fromBottom(let distance): sizes.width - distance
         }
-        guard let target else { return }
+        guard let target else { return stick() }
         let goal = min(max(0, target), room)
-        guard abs(goal - y) > 0.5 else { return }
+        guard abs(goal - y) > 0.5 else { return stick() }
         scroller.contentView.scroll(to: NSPoint(x: 0, y: goal))
         scroller.reflectScrolledClipView(scroller.contentView)
         moved()
@@ -94,8 +120,9 @@ import SwiftUI
     }
     func toBottom() { pin = .bottom; glide(to: room) }
     func show(_ id: String) {
-        guard let frame = frame(id) else { return }
         pin = .message(id)
+        // Pas encore à l'écran : on s'y calera dès qu'il aura sa place.
+        guard let frame = frame(id) else { return }
         glide(to: center(frame))
     }
     func start(at aim: String?) { pin = aim.map(Pin.message) ?? .start }
@@ -107,6 +134,8 @@ import SwiftUI
 struct ScrollMark: NSViewRepresentable {
     var scroll: ChatScroll
     var id: String?
+    var role = Role.message
+    enum Role { case message, band, end }
     final class Mark: NSView {
         var onWindow: (Mark) -> Void = { _ in }
         var onMove: () -> Void = {}
@@ -125,9 +154,9 @@ struct ScrollMark: NSViewRepresentable {
     }
     func makeNSView(context: Context) -> Mark {
         let mark = Mark()
-        if let id { scroll.mark(id, mark) }
+        if let id { scroll.mark(id, mark, role) }
         else { mark.onWindow = { [scroll] in if let view = $0.enclosingScrollView { scroll.attach(view) } } }
         return mark
     }
-    func updateNSView(_ mark: Mark, context: Context) { if let id { scroll.mark(id, mark) } }
+    func updateNSView(_ mark: Mark, context: Context) { if let id { scroll.mark(id, mark, role) } }
 }

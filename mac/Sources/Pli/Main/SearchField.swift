@@ -4,6 +4,7 @@ import SwiftUI
 /// Le champ de recherche du Mac, relié à la liste : flèche bas y descend, Échap efface puis rend la main.
 struct SearchField: NSViewRepresentable {
     @Binding var text: String
+    var prompt: String
     /// Change de valeur pour demander le focus.
     var focus: Int
     var onFocus: (Bool) -> Void
@@ -19,15 +20,15 @@ struct SearchField: NSViewRepresentable {
         // La croix du système reste noire ou blanche : la liste pose la sienne, dans le gris du champ.
         (field.cell as? NSSearchFieldCell)?.cancelButtonCell = nil
         field.delegate = context.coordinator
-        // C'est la cellule que VoiceOver lit.
-        field.cell?.setAccessibilityLabel("Rechercher partout")
         field.onFocus = { context.coordinator.parent.onFocus(true) }
         context.coordinator.focus = focus
         return field
     }
     func updateNSView(_ field: NSSearchField, context: Context) {
         context.coordinator.parent = self
-        field.placeholderAttributedString = NSAttributedString(string: "Rechercher partout", attributes: [.font: Typeface.font(13), .foregroundColor: Theme.Ink.muted])
+        field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [.font: Typeface.font(13), .foregroundColor: Theme.Ink.muted])
+        // C'est la cellule que VoiceOver lit.
+        field.cell?.setAccessibilityLabel(prompt)
         if field.stringValue != text { field.stringValue = text }
         if context.coordinator.focus != focus {
             context.coordinator.focus = focus

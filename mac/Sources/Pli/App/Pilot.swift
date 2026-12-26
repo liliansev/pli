@@ -81,10 +81,15 @@ import PliKit
         case "vraimenu": return realMenu(point(numbers), rest.components(separatedBy: " > ").dropFirst().first)
         case "survol": return hover(point(numbers))
         case "defile":
-            guard let window, numbers.count == 3, let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(numbers[2]), wheel2: 0, wheel3: 0) else { return "?" }
-            let spot = window.convertPoint(toScreen: point(numbers))
-            wheel.location = CGPoint(x: spot.x, y: (NSScreen.screens.first?.frame.height ?? 0) - spot.y)
-            if let event = NSEvent(cgEvent: wheel) { window.contentView?.hitTest(point(numbers))?.scrollWheel(with: event) }
+            // Écran en veille, macOS ne joue pas le défilement d'une molette : on déplace le contenu, puis on l'annonce comme un geste.
+            guard let window, numbers.count == 3, let hit = window.contentView?.hitTest(point(numbers)), let scroller = (hit as? NSScrollView) ?? hit.enclosingScrollView else { return "rien à faire défiler" }
+            let clip = scroller.contentView
+            var goal = clip.bounds
+            goal.origin.y += (clip.isFlipped ? -1 : 1) * numbers[2]
+            NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: scroller)
+            clip.scroll(to: clip.constrainBoundsRect(goal).origin)
+            scroller.reflectScrolledClipView(clip)
+            NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroller)
             return "ok"
         case "touche": return key(rest)
         case "tape": rest.forEach { _ = key(String($0)) }; try? await Task.sleep(for: .milliseconds(150)); return "ok"

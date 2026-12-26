@@ -4,7 +4,7 @@ import SwiftUI
 extension Shelf {
     var symbol: String {
         switch self {
-        case .people: "bubble.left.and.bubble.right"
+        case .people: "tray"
         case .news: "bell"
         case .social: "person.2"
         case .promotions: "megaphone"
@@ -18,7 +18,8 @@ extension Shelf {
 private extension Folder {
     var symbol: String {
         switch self {
-        case .inbox: "bubble.left.and.bubble.right"
+        case .inbox: "tray"
+        case .contacts: "person.crop.circle"
         case .starred: "star"
         case .sent: "paperplane"
         case .draft: "doc.text"
@@ -49,7 +50,11 @@ struct Sidebar: View {
                         row(shelf.sidebarID, shelf.title, count: box.unread(folder.rawValue, shelf), more: box.waitsForMore, loud: shelf == .people) {
                             Image(systemName: shelf.symbol).font(.system(size: 13))
                         }
+                        // Le carnet suit Inbox : les autres catégories viennent après.
+                        if shelf == .people { contacts }
                     }
+                } else if folder == .contacts {
+                    if !box.preferences.splitsInbox { contacts }
                 } else {
                     row(folder.rawValue, folder.title, count: folder == .draft ? box.draftCount : folder == .trash || folder == .sent ? 0 : box.unread(folder.rawValue), loud: folder == .inbox) {
                         Image(systemName: folder.symbol).font(.system(size: 13))
@@ -87,6 +92,10 @@ struct Sidebar: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .environment(\.colorScheme, .dark)
         .background { side.background.ignoresSafeArea() }
+    }
+
+    private var contacts: some View {
+        row(Folder.contacts.rawValue, Folder.contacts.title, count: 0, loud: false) { Image(systemName: Folder.contacts.symbol).font(.system(size: 13)) }
     }
 
     @ViewBuilder private func labelRow(_ item: LabelRow) -> some View {

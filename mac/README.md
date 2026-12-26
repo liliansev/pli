@@ -41,9 +41,15 @@ L'interface repose sur Observation, arrivé avec macOS 14. Remonter plus haut é
 
 Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`.
 
-## Contacts et notifications
+## Inbox, Contacts et notifications
 
-Dans **Réglages > Général**, coche **Réseaux sociaux**, **Publicités** ou **Newsletters** pour les afficher à part. Les catégories décochées restent dans **Notifications**. Désactive « Séparer Contacts et Notifications » pour retrouver une seule liste. La pastille du Dock et les alertes du Mac suivent les contacts quand le tri est activé.
+**Inbox** montre les personnes qui t'écrivent, avec le compteur des non-lus. **Contacts** (⌘9) est un carnet : on y choisit quelqu'un pour lire tous ses échanges avec toi, reçus, envoyés, archivés ou à plusieurs. Il se range par date ou de A à Z, et son champ de recherche cherche aussi le nom dans Gmail.
+
+Un contact est une personne qui t'a écrit elle-même, ou à qui tu as écrit. Être en copie du même message ne suffit pas, et les adresses automatiques n'y entrent pas. La table `faces` de `Library+Contacts.swift` retient qui apparaît dans quel échange ; `Mailbox+Contacts.swift` la complète en remontant tes envois dans Gmail, en lecture seule. Depuis le carnet, une réponse part à la personne : un groupe n'en reçoit une que si tu choisis son sujet.
+
+Dans une discussion, chaque sujet est un chapitre : un bandeau et une feuille à sa couleur, et son titre reste en haut pendant qu'on le lit. `Topics.swift` choisit les couleurs : deux sujets voisins n'ont jamais la même, et un sujet garde la sienne.
+
+Dans **Réglages > Général**, coche **Réseaux sociaux**, **Publicités** ou **Newsletters** pour les afficher à part. Les catégories décochées restent dans **Notifications**. Désactive « Séparer Inbox et Notifications » pour retrouver une seule liste. La pastille du Dock et les alertes du Mac suivent Inbox quand le tri est activé.
 
 Pli trie les sujets déjà chargés et les suivants, sans modifier Gmail. Il reprend les catégories sociales et promotionnelles de Gmail et repère les newsletters grâce aux en-têtes de diffusion et à l’adresse d’envoi. Un reçu et une publicité d’une même adresse peuvent donc se trouver dans deux listes distinctes. Un clic droit sur une discussion permet de choisir une catégorie pour cet expéditeur ou de revenir au tri automatique.
 
