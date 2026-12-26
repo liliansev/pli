@@ -37,8 +37,9 @@ struct TopicTag: View {
     static func entries(_ app: AppModel, _ box: Mailbox, _ thread: ThreadSummary, _ reply: (() -> Void)? = nil) -> [[Entry]] {
         if box.isElsewhere { return [[box.view == "SPAM" ? Entry("Pas un spam", "checkmark.shield") { box.notSpam([thread]) } : Entry("Restaurer", "arrow.uturn.backward") { box.untrash([thread]) }]] }
         let inbox = thread.messages.contains { $0.has("INBOX") }
+        let files = box.pieces.shown.contains { $0.thread == thread.id } ? [Entry("Pièces jointes du sujet", "paperclip") { app.show(.files, topic: thread.id) }] : []
         return [
-            (reply.map { run in [Entry("Écrire dans ce sujet", "arrowshape.turn.up.left") { run() }] } ?? []) + [
+            (reply.map { run in [Entry("Écrire dans ce sujet", "arrowshape.turn.up.left") { run() }] } ?? []) + files + [
                 Entry("Libellés du sujet…", "tag") { app.labelling = LabelRequest(threads: [thread]) },
                 inbox ? Entry("Archiver ce sujet", "archivebox") { box.archive([thread]) } : Entry("Remettre dans Inbox", "tray.and.arrow.down") { box.unarchive([thread]) },
             ],
@@ -82,6 +83,7 @@ struct TopicBand: View {
     var foot: CGFloat = 0
     var onReply: (() -> Void)?
     @State private var over = false
+    @State private var overClip = false
 
     static func height(resumes: Bool) -> CGFloat { resumes ? 28 : 38 }
 
@@ -89,6 +91,27 @@ struct TopicBand: View {
         let hue = box.hues[thread.id] ?? 265
         let others = box.others(in: thread)
         let shown = thread.messages.count { isShown($0, in: box.isElsewhere ? box.view : "ALL") }
+        let files = resumes ? 0 : box.pieces.shown.count { $0.thread == thread.id }
+        HStack(spacing: 0) {
+            menu(hue, others, shown, hasFiles: files > 0)
+            if files > 0 { clip(files, hue) }
+        }
+        .frame(maxWidth: .infinity).frame(height: Self.height(resumes: resumes))
+        .background(Theme.band(hue), in: .rect(topLeadingRadius: Chapter.radius, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: Chapter.radius, style: .continuous))
+    }
+
+    /// Les fichiers de ce sujet, et eux seuls, dans le volet.
+    private func clip(_ count: Int, _ hue: Double) -> some View {
+        Button { app.show(.files, topic: thread.id) } label: {
+            HStack(spacing: 3) { Image(systemName: "paperclip").font(.system(size: 11, weight: .semibold)); Text("\(count)").font(.pli(12, 650)).monospacedDigit() }
+                .foregroundStyle(Theme.onBand(hue)).padding(.horizontal, 8).frame(height: 24)
+                .background(Theme.onBand(hue).opacity(overClip ? 0.2 : 0.1), in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect)
+        }
+        .buttonStyle(.plain).onHover { overClip = $0 }.padding(.trailing, 8)
+        .help("Voir les pièces jointes de ce sujet").accessibilityLabel("\(plural(count, "pièce jointe", "pièces jointes")) dans ce sujet")
+    }
+
+    private func menu(_ hue: Double, _ others: [Address], _ shown: Int, hasFiles: Bool) -> some View {
         Menu { EntryList(groups: TopicTag.entries(app, box, thread, onReply)) } label: {
             HStack(spacing: 9) {
                 Image(systemName: resumes ? "arrow.turn.down.right" : "envelope.fill").font(.system(size: resumes ? 10.5 : 12, weight: .semibold)).frame(width: 16)
@@ -100,9 +123,8 @@ struct TopicBand: View {
                     else { Text(resumes ? "suite" : plural(shown, "message")).font(.pli(11.5, 500)).monospacedDigit().opacity(0.85) }
                 }.fixedSize()
             }
-            .lineLimit(1).foregroundStyle(Theme.onBand(hue)).padding(.horizontal, 14)
-            .frame(maxWidth: .infinity).frame(height: Self.height(resumes: resumes))
-            .background(Theme.band(hue), in: .rect(topLeadingRadius: Chapter.radius, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: Chapter.radius, style: .continuous)).contentShape(.rect)
+            .lineLimit(1).foregroundStyle(Theme.onBand(hue)).padding(.leading, 14).padding(.trailing, hasFiles ? 9 : 14)
+            .frame(maxWidth: .infinity).frame(height: Self.height(resumes: resumes)).contentShape(.rect)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).onHover { over = $0 }
         .help("Actions sur ce sujet")

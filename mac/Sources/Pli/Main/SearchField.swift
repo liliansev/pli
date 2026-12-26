@@ -79,3 +79,26 @@ struct SearchField: NSViewRepresentable {
         }
     }
 }
+
+/// Le champ de recherche dans son cadre, avec sa croix.
+struct SearchBar: View {
+    @Binding var text: String
+    var prompt: String
+    var focus = 0
+    var onFocus: (Bool) -> Void = { _ in }
+    var onDown: () -> Void = {}
+    var onEscape: () -> Void = {}
+    @State private var focused = false
+
+    var body: some View {
+        HStack(spacing: 2) {
+            SearchField(text: $text, prompt: prompt, focus: focus, onFocus: { focused = $0; onFocus($0) }, onDown: onDown, onEscape: onEscape)
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 22, height: 24).contentShape(.rect) }
+                    .buttonStyle(.plain).help("Effacer la recherche").accessibilityLabel("Effacer la recherche")
+            }
+        }
+        .padding(.horizontal, 6).frame(height: 30).background(Theme.fill, in: .capsule(style: .circular))
+        .overlay { if focused { Capsule(style: .circular).strokeBorder(Theme.primary.opacity(0.6), lineWidth: 1.5) } }
+    }
+}

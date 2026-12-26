@@ -71,31 +71,33 @@ struct Bubble: View {
     private var starred: Bool { item.meta.has("STARRED") }
 
     var body: some View {
+        let pieces = item.message.map { box.pieces(of: $0, inPlace: parsed == .rich) } ?? Pieces()
         HStack(alignment: .bottom, spacing: 4) {
             if fromMe { Spacer(minLength: 0); chevron }
-            bubble(parsed)
+            VStack(alignment: fromMe ? .trailing : .leading, spacing: 4) {
+                let speaks = speaks(pieces)
+                if speaks { bubble(parsed, pieces) }
+                if !pieces.isEmpty { enclosures(pieces, alone: !speaks) }
+            }
+            .overlay(alignment: fromMe ? .bottomTrailing : .bottomLeading) { reactions }
+            .brightness(isFlashing ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isFlashing)
             if !fromMe { chevron; Spacer(minLength: 0) }
         }
         .padding(.bottom, item.reactions.isEmpty ? 0 : 20).contentShape(.rect).onHover { over = $0 }
     }
 
-    /* --- Contenu --- */
-
-    private func pictures(_ message: Message, _ parsed: MessageBody) -> [Attachment] {
-        message.attachments.filter { file in
-            guard file.isPicture else { return false }
-            // Une image « en ligne » d'un simple texte n'apparaît nulle part ailleurs : on la montre.
-            if case .text = parsed { return !file.inline || file.size > 12_000 }
-            return !file.inline
-        }
+    /// Un message qui n'apporte que des fichiers n'a pas de bulle vide au-dessus d'eux.
+    private func speaks(_ pieces: Pieces) -> Bool {
+        guard !pieces.isEmpty, case .text(let text) = parsed else { return true }
+        return !text.plain.isEmpty || text.forwarded || item.quoted != nil || box.mine.usurped(item.meta)
     }
 
-    @ViewBuilder private func bubble(_ parsed: MessageBody?) -> some View {
+    /* --- Contenu --- */
+
+    @ViewBuilder private func bubble(_ parsed: MessageBody?, _ pieces: Pieces) -> some View {
         let isRich = parsed == .rich
-        let bare: String? = if case .text(let text) = parsed, text.emojiOnly, item.message?.attachments.isEmpty == true, item.quoted == nil { text.plain } else { nil }
-        // Sous une photo, le texte garde la largeur de la photo.
-        let hasPictures = item.message.flatMap { message in parsed.map { !pictures(message, $0).isEmpty } } ?? false
-        let most = isRich ? min(room * 0.94, 660) : min(room * 0.8, hasPictures ? 340 : 560)
+        let bare: String? = if case .text(let text) = parsed, text.emojiOnly, pieces.isEmpty, item.quoted == nil { text.plain } else { nil }
+        let most = isRich ? min(room * 0.94, 660) : min(room * 0.8, 560)
         BubbleLayout(most: most) {
             if isGroup, !fromMe, item.head {
                 Text(displayName(item.meta.from)).font(.pli(12.5, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 7)
@@ -105,7 +107,7 @@ struct Bubble: View {
                     .help("N’importe qui peut écrire ton adresse dans « De ». Un formulaire de ton site le fait aussi.")
             }
             if let quoted = item.quoted { quote(quoted) }
-            if let message = item.message, let parsed { content(message, parsed, bare, most) } else {
+            if let message = item.message, let parsed { content(message, parsed, bare, most, pieces) } else {
                 Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet)
                     .font(.pli(size)).lineLimit(3).padding(.horizontal, 12).padding(.top, 8)
             }
@@ -113,10 +115,8 @@ struct Bubble: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(inked && bare == nil ? Theme.onMine : Theme.foreground).onPaper(inked && bare == nil)
-        .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: item.tail).fill(inked ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
+        .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: item.tail && pieces.isEmpty).fill(inked ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
         .onPreferenceChange(MailPaper.self) { sheet = $0 }
-        .overlay(alignment: fromMe ? .bottomTrailing : .bottomLeading) { reactions }
-        .brightness(isFlashing ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isFlashing)
         .contextMenu { if let message = item.message { reactMenu(message); EntryList(groups: entries(message)) } }
         .accessibilityElement(children: .contain).accessibilityLabel("\(fromMe ? "Toi" : displayName(item.meta.from)), \(Dates.full(item.meta.date))")
         .accessibilityActions { if let message = item.message {
@@ -134,33 +134,34 @@ struct Bubble: View {
         }.buttonStyle(.plain).frame(minWidth: 170).padding([.horizontal, .top], 6).fillsBubble().accessibilityLabel("Répond à \(displayName(quoted.from)) : \(quoted.snippet)")
     }
 
-    @ViewBuilder private func content(_ message: Message, _ parsed: MessageBody, _ bare: String?, _ most: CGFloat) -> some View {
-        let shown = pictures(message, parsed)
-        let files = message.attachments.filter { !$0.inline && !$0.isPicture }
-        if !shown.isEmpty, parsed != .rich { Pictures(box: box, files: shown, width: min(most, 340) - 8).padding(4) }
+    @ViewBuilder private func content(_ message: Message, _ parsed: MessageBody, _ bare: String?, _ most: CGFloat, _ pieces: Pieces) -> some View {
         switch parsed {
         case .rich:
-            // L'e-mail est la bulle : il va d'un bord à l'autre, et ses photos jointes viennent après lui.
+            // L'e-mail est la bulle : il va d'un bord à l'autre.
             let first = item.quoted == nil && !(isGroup && !fromMe && item.head)
             // Une pièce jointe se voit elle aussi sans défiler.
-            let below = space - CGFloat(files.count) * 54 - (shown.isEmpty ? 0 : 180)
-            MailWeb(box: box, message: message, previewWidth: most, over: over, isLast: isLast, space: below, endsBubble: shown.isEmpty && files.isEmpty, rounding: first ? 18 : 0).frame(width: most)
-            if !shown.isEmpty { Pictures(box: box, files: shown, width: min(most, 340) - 8).padding(4) }
+            let below = space - min(EnclosureCard<EmptyView>.height(pieces, most), 230)
+            MailWeb(box: box, message: message, previewWidth: most, over: over, isLast: isLast, space: below, rounding: first ? 18 : 0).frame(width: most)
         case .text(let text):
             if let bare { Text(bare).font(.system(size: 44)).padding(.horizontal, 4) }
             else if !text.plain.isEmpty {
                 BubbleText(text: BubbleText.render(text.segments, size: size, color: fromMe ? Theme.Ink.mine : Theme.Ink.bubble, link: fromMe ? nil : Theme.Ink.link), entries: entries(message), react: canReact(message) ? { box.react(message, $0) } : nil)
                     .padding(.horizontal, 12).padding(.top, 8)
-            } else if message.attachments.isEmpty, !text.forwarded { Text("Message sans texte").font(.pli(size)).italic().opacity(0.75).padding(.horizontal, 12).padding(.top, 8) }
+            } else if pieces.isEmpty, !text.forwarded { Text("Message sans texte").font(.pli(size)).italic().opacity(0.75).padding(.horizontal, 12).padding(.top, 8) }
             if text.forwarded {
                 Button { app.view(message) } label: {
                     Label("Lire le message transféré", systemImage: "arrowshape.turn.up.right").font(.pli(12.5, 600)).padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 34).background(.primary.opacity(0.08), in: .rect(cornerRadius: 11)).contentShape(.rect)
                 }.buttonStyle(.plain).frame(minWidth: 210).padding([.horizontal, .top], 6).fillsBubble()
             }
         }
-        if !files.isEmpty {
-            VStack(spacing: 4) { ForEach(files, id: \.stableKey) { FileRow(box: box, file: $0) } }.frame(minWidth: 250).padding(.horizontal, 5).padding(.top, 8).fillsBubble()
+    }
+
+    /// Sous la bulle, du même côté qu'elle. `alone` : rien d'autre ne dit de qui ni quand.
+    private func enclosures(_ pieces: Pieces, alone: Bool) -> some View {
+        EnclosureCard(box: box, pieces: pieces, most: room * 0.8, author: alone && isGroup && !fromMe && item.head ? item.meta.from : nil) {
+            if alone { stamp.foregroundStyle(pieces.files.isEmpty && !(isGroup && !fromMe && item.head) ? .white : Theme.muted).padding(.horizontal, 10).padding(.top, 2).padding(.bottom, pieces.files.isEmpty ? 2 : 7) }
         }
+        .contextMenu { if let message = item.message { reactMenu(message); EntryList(groups: entries(message)) } }
     }
 
     private func footer(_ parsed: MessageBody?, _ bare: Bool) -> some View {
@@ -169,12 +170,18 @@ struct Bubble: View {
                 Button { app.view(message) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 9.5, weight: .semibold)).frame(width: 20, height: 14).contentShape(.rect) }
                     .buttonStyle(.plain).opacity(over ? 1 : 0).help("Voir en grand, avec la signature").accessibilityLabel("Voir en grand")
             }
+            stamp
+        }
+        .foregroundStyle(bare ? Theme.foreground : inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6)
+    }
+    /// En privé, en favori, à quelle heure.
+    private var stamp: some View {
+        HStack(spacing: 4) {
             if isPrivate { Label("en privé", systemImage: "lock.fill").labelStyle(.titleAndIcon).font(.pli(11, 600)).help(fromMe ? "Seulement à \(others.map(displayName).joined(separator: ", "))" : "Seulement à toi") }
             if starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
             Text(Dates.timeOf(item.meta.date)).font(.pli(11)).monospacedDigit().help(Dates.full(item.meta.date))
             if fromMe { Image(systemName: "checkmark").font(.system(size: 8.5, weight: .bold)).accessibilityLabel("Envoyé") }
         }
-        .foregroundStyle(bare ? Theme.foreground : inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6)
     }
 
     @ViewBuilder private var reactions: some View {
@@ -249,16 +256,23 @@ struct PendingBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 5) {
-            BubbleLayout(most: min(room * 0.8, 560)) {
-                if !pending.input.text.isEmpty { BubbleText(text: BubbleText.render(Reader.written(pending.input.text), size: size, color: Theme.Ink.mine)).padding(.horizontal, 12).padding(.top, 8) }
-                if !pending.files.isEmpty { Text(pending.files.map(\.name).joined(separator: ", ")).font(.pli(12.5, 600)).padding(.horizontal, 12).padding(.top, 8) }
-                HStack(spacing: 4) {
-                    Text(Dates.timeOf(pending.createdAt)).font(.pli(11)).monospacedDigit()
-                    Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 9.5))
-                }.foregroundStyle(Theme.mineMuted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6).trailingInBubble()
+            let speaks = !pending.input.text.isEmpty || pending.files.isEmpty
+            if speaks {
+                BubbleLayout(most: min(room * 0.8, 560)) {
+                    if !pending.input.text.isEmpty { BubbleText(text: BubbleText.render(Reader.written(pending.input.text), size: size, color: Theme.Ink.mine)).padding(.horizontal, 12).padding(.top, 8) }
+                    stamp.foregroundStyle(Theme.mineMuted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6).trailingInBubble()
+                }
+                .fixedSize(horizontal: false, vertical: true).foregroundStyle(Theme.onMine).onPaper()
+                .background { BubbleShape(fromMe: true, tail: pending.files.isEmpty).fill(Theme.mine).bubbleShadow() }
             }
-            .fixedSize(horizontal: false, vertical: true).foregroundStyle(Theme.onMine).onPaper()
-            .background { BubbleShape(fromMe: true, tail: true).fill(Theme.mine).bubbleShadow() }
+            if !pending.files.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(pending.files) { file in FileFace(name: file.name, mime: file.mime) { Text(formatSize(file.data.count)) }.padding(8) }
+                    if !speaks { stamp.foregroundStyle(Theme.muted).padding(.horizontal, 6).padding(.top, 2).padding(.bottom, 7).frame(maxWidth: .infinity, alignment: .trailing) }
+                }
+                .padding(4).frame(width: EnclosureCard<EmptyView>.width(room * 0.8)).background(Theme.bubble, in: .rect(cornerRadius: 16, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.border) }
+            }
 
             HStack(spacing: 12) {
                 switch pending.status {
@@ -276,6 +290,12 @@ struct PendingBubble: View {
                 }
             }.buttonStyle(.plain).font(.pli(12.5, 500)).chip()
         }.frame(maxWidth: .infinity, alignment: .trailing)
+    }
+    private var stamp: some View {
+        HStack(spacing: 4) {
+            Text(Dates.timeOf(pending.createdAt)).font(.pli(11)).monospacedDigit()
+            Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 9.5))
+        }
     }
     private var isFailed: Bool { if case .failed = pending.status { true } else { false } }
 }

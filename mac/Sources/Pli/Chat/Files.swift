@@ -59,13 +59,49 @@ private extension NSSavePanel {
         do { try await box.content(file).write(to: url, options: .atomic); box.say("Enregistré : \(url.lastPathComponent)") }
         catch { box.say(explain(error)) }
     }
-    static func entries(_ file: Attachment, _ box: Mailbox) -> [[Entry]] {
+    /// Tout un message d'un coup, dans le dossier choisi. Un fichier déjà là n'est jamais remplacé.
+    static func save(_ files: [Attachment], _ box: Mailbox) async {
+        if files.count == 1 { return await save(files[0], box) }
+        let panel = NSOpenPanel()
+        (panel.canChooseFiles, panel.canChooseDirectories, panel.canCreateDirectories, panel.prompt) = (false, true, true, "Enregistrer ici")
+        panel.message = "Choisis où ranger ces \(files.count) fichiers."
+        panel.directoryURL = .downloadsDirectory
+        if await panel.ask(), let folder = panel.url { await save(files, into: folder, box) }
+    }
+    static func save(_ files: [Attachment], into folder: URL, _ box: Mailbox) async {
+        var done = 0, problem: String?
+        for file in files {
+            do { try await box.content(file).write(to: free(file.title, in: folder), options: .withoutOverwriting); done += 1 }
+            catch { problem = explain(error) }
+        }
+        if let problem { box.say(done == 0 ? problem : "\(done) fichiers sur \(files.count) enregistrés. \(problem)") }
+        else { box.say("\(done) fichiers enregistrés dans « \(folder.lastPathComponent) »") }
+    }
+    /// « Devis.pdf », puis « Devis 2.pdf ».
+    private static func free(_ name: String, in folder: URL) -> URL {
+        let (stem, ext) = ((name as NSString).deletingPathExtension, (name as NSString).pathExtension)
+        var url = folder.appending(path: name), number = 2
+        while FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+            url = folder.appending(path: ext.isEmpty ? "\(stem) \(number)" : "\(stem) \(number).\(ext)")
+            number += 1
+        }
+        return url
+    }
+    /// `go` : retrouver le message qui portait ce fichier. `aside` : il est rangé avec les signatures.
+    static func entries(_ file: Attachment, _ box: Mailbox, aside: Bool = false, go: (@MainActor () -> Void)? = nil) -> [[Entry]] {
         // Un programme ne se lance pas depuis un e-mail : on l'enregistre, et macOS prévient à l'ouverture.
-        [(file.isRisky ? [] : [
+        [go.map { [Entry("Aller au message", "text.bubble", $0)] } ?? [], (file.isRisky ? [] : [
             Entry("Ouvrir", "arrow.up.forward.app") { Task { do { NSWorkspace.shared.open(try await box.open(file)) } catch { box.say(explain(error)) } } },
         ]) + [
             Entry("Enregistrer sous…", "square.and.arrow.down") { Task { await save(file, box) } },
+        ], !file.isPicture ? [] : [
+            aside ? Entry("Ce n’est pas une signature", "eye") { box.mark(file, asLogo: false) } : Entry("C’est une signature : la masquer", "eye.slash") { box.mark(file, asLogo: true) },
         ]]
+    }
+    /// Le fichier sous la souris : Espace en montre l'aperçu, comme dans le Finder.
+    static var pointed: (id: String, show: () -> Void)?
+    static func point(_ id: String, _ over: Bool, _ show: @escaping () -> Void) {
+        if over { pointed = (id, show) } else if pointed?.id == id { pointed = nil }
     }
     /// Glisser une pièce jointe vers le Bureau ou une autre app : le fichier n'est lu qu'au dépôt.
     static func provider(_ file: Attachment, _ box: Mailbox) -> NSItemProvider {
@@ -83,98 +119,6 @@ private extension NSSavePanel {
         else if type.conforms(to: .spreadsheet) || type.conforms(to: .commaSeparatedText) { "tablecells" }
         else if type.conforms(to: .archive) { "doc.zipper" } else if type.conforms(to: .calendarEvent) { "calendar" }
         else if type.conforms(to: .audio) { "waveform" } else if type.conforms(to: .movie) { "film" } else { "doc.text" }
-    }
-}
-
-struct FileRow: View {
-    var box: Mailbox
-    var file: Attachment
-    var fill = Color.primary.opacity(0.06)
-    @State private var preview: URL?
-    @State private var busy = false
-    @State private var over = false
-
-    var body: some View {
-        Button {
-            busy = true
-            Task { do { preview = try await box.open(file) } catch { box.say(explain(error)) }; busy = false }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: Files.symbol(file.mime, file.title)).font(.system(size: 16)).foregroundStyle(Theme.onPrimary).frame(width: 36, height: 36).background(Theme.primary, in: .rect(cornerRadius: 8))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(file.title).font(.pli(12.5, 600)).lineLimit(1).truncationMode(.middle)
-                    Text(formatSize(file.size)).font(.pli(11.5)).opacity(0.75)
-                }
-                Spacer(minLength: 6)
-                if busy { ProgressView().controlSize(.small) }
-            }
-            .padding(7).background(fill.opacity(over ? 1.6 : 1), in: .rect(cornerRadius: 12)).contentShape(.rect)
-        }
-        .buttonStyle(.plain).onHover { over = $0 }.quickLookPreview($preview).help("Aperçu")
-        .onDrag { Files.provider(file, box) }.contextMenu { EntryList(groups: Files.entries(file, box)) }
-        .accessibilityLabel("Pièce jointe \(file.title), \(formatSize(file.size))")
-    }
-}
-
-/// Une photo de la discussion : place réservée dès le départ, et un échec se voit et se rattrape.
-private struct Picture: View {
-    var box: Mailbox
-    var file: Attachment
-    var open: () -> Void
-    @State private var image: NSImage?
-    @State private var failed = false
-    @State private var attempt = 0
-
-    var body: some View {
-        Button { if failed { failed = false; attempt += 1 } else { open() } } label: {
-            Color.primary.opacity(0.08).overlay {
-                if let image { Image(nsImage: image).resizable().scaledToFill() }
-                else if failed { VStack(spacing: 4) { Image(systemName: "photo.badge.exclamationmark"); Text("Photo non chargée"); Text("Réessayer").fontWeight(.semibold) }.font(.pli(12)) }
-                else { ProgressView().controlSize(.small) }
-            }.clipped().contentShape(.rect)
-        }
-        .buttonStyle(.plain).help(file.title).accessibilityLabel(failed ? "Recharger \(file.title)" : "Agrandir \(file.title)")
-        .onDrag { Files.provider(file, box) }.contextMenu { EntryList(groups: Files.entries(file, box)) }
-        .task(id: attempt) {
-            guard image == nil else { return }
-            failed = false
-            do { image = NSImage(data: try await box.content(file)); failed = image == nil } catch is CancellationError {} catch { failed = true }
-        }
-        // Le réseau est revenu : inutile de demander à la personne de réessayer.
-        .onChange(of: box.isOffline) { if failed, !box.isOffline { attempt += 1 } }
-    }
-}
-
-struct Pictures: View {
-    var box: Mailbox
-    var files: [Attachment]
-    var width: CGFloat
-    @State private var preview: URL?
-    @State private var all: [URL] = []
-
-    var body: some View {
-        let odd = files.count > 1 && files.count % 2 == 1
-        let half = (width - 3) / 2
-        VStack(spacing: 3) {
-            if files.count == 1 || odd { cell(files[0]).frame(width: width, height: files.count == 1 ? width * 0.75 : width * 0.56) }
-            let rest = files.count == 1 ? [] : Array(files.dropFirst(odd ? 1 : 0))
-            ForEach(Array(stride(from: 0, to: rest.count, by: 2)), id: \.self) { i in
-                HStack(spacing: 3) { ForEach(rest[i..<min(i + 2, rest.count)], id: \.stableKey) { cell($0).frame(width: half, height: half * 0.75) } }
-            }
-        }
-        .clipShape(.rect(cornerRadius: 14)).quickLookPreview($preview, in: all)
-    }
-    private func cell(_ file: Attachment) -> some View {
-        Picture(box: box, file: file) {
-            Task {
-                do {
-                    var urls: [URL] = []
-                    for other in files { urls.append(try await box.open(other)) }
-                    all = urls
-                    preview = try await box.open(file)
-                } catch { box.say(explain(error)) }
-            }
-        }
     }
 }
 

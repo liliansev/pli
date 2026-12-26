@@ -118,6 +118,12 @@ import PliKit
         case "annule":  // la fenêtre de fichiers de macOS n'écoute pas les touches du pilote
             guard let panel = NSApp.windows.lazy.compactMap({ $0 as? NSSavePanel }).first(where: \.isVisible) else { return "aucune fenêtre de fichiers" }
             panel.cancel(nil); return "ok"
+        case "range":  // tout enregistrer dans un dossier temporaire : la fenêtre de fichiers de macOS ne se pilote pas
+            guard let box = app?.box else { return "fermée" }
+            let folder = FileManager.default.temporaryDirectory.appending(path: "rangement")
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            await Files.save(box.pieces.shown.prefix(4).map(\.file), into: folder, box)
+            return (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)))?.sorted().joined(separator: "\n") ?? "rien"
         case "tape": rest.forEach { _ = key(String($0)) }; try? await Task.sleep(for: .milliseconds(150)); return "ok"
         case "texte":
             guard let client = window?.firstResponder as? NSTextInputClient else { return "aucun champ actif : \(String(describing: window?.firstResponder))" }
@@ -160,7 +166,7 @@ import PliKit
 
     private func state() -> String {
         var lines = windows.map { "fenêtre \($0.windowNumber) « \($0.title) » \(Int($0.frame.width))×\(Int($0.frame.height)) \($0.isKeyWindow ? "clé" : "")\($0.isMainWindow ? " principale" : "")" }
-        lines.append("infos \(app?.showsInfo ?? false), en grand « \(app?.reading?.subject ?? "") », active \(NSApp.isActive), pastille \(NSApp.dockTile.badgeLabel ?? "aucune"), focus \(window?.firstResponder.map { String(reflecting: type(of: $0)).replacingOccurrences(of: "Pli.", with: "") } ?? "aucun")")
+        lines.append("volet \(app?.panel.map { "\($0)" } ?? "aucun"), pièces \(app?.box?.pieces.shown.count ?? 0) et \(app?.box?.pieces.aside.count ?? 0) de côté, en grand « \(app?.reading?.subject ?? "") », active \(NSApp.isActive), pastille \(NSApp.dockTile.badgeLabel ?? "aucune"), focus \(window?.firstResponder.map { String(reflecting: type(of: $0)).replacingOccurrences(of: "Pli.", with: "") } ?? "aucun")")
         if let box = app?.box {
             lines.append("vue \(box.view), ouverte \(box.openKey ?? "aucune"), sélection \(box.selection.count), \(box.conversations.count) discussions, envois \(box.outbox.count), composeurs \(box.composers.count), avis \(box.notice.map { String(describing: $0) } ?? "aucun")")
             lines.append("hors ligne \(box.isOffline), confirmée \(box.isConfirmed), en attente \(box.waitingCount), recherche « \(box.search) », \(box.shown.count) lignes, état \(box.status)")

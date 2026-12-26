@@ -21,6 +21,9 @@ struct LabelRequest: Identifiable {
 
 enum SettingsTab: Hashable { case general, look, signature, vacation, filters, labels, account }
 
+/// Ce que montre le volet à droite de la discussion. Un seul à la fois : deux colonnes de plus l'écraseraient.
+enum SidePanel: Hashable { case info, files }
+
 /// La règle à ouvrir dans les réglages.
 enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
 
@@ -47,7 +50,27 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     func edit(_ view: SavedView) { showsDrawer = false; viewing = ViewRequest(view: view, isNew: false) }
     /// L'e-mail ouvert en grand par-dessus la discussion.
     var reading: Message?
-    var showsInfo = false
+    /// Le volet qu'on a ouvert soi-même.
+    private var side: SidePanel?
+    /// La discussion est assez large pour qu'un volet s'ouvre à côté d'elle sans qu'on le demande.
+    var fitsSide = false
+    /// Dans Contacts, on vient souvent chercher un fichier : le volet y est ouvert, tant qu'on ne l'a pas fermé.
+    private var opensInContacts = UserDefaults.standard.object(forKey: "contactFiles") as? Bool ?? true { didSet { UserDefaults.standard.set(opensInContacts, forKey: "contactFiles") } }
+    /// Le seul sujet dont le volet montre les fichiers.
+    var filesTopic: String?
+    var panel: SidePanel? { side ?? (box?.isDirectory == true && fitsSide && opensInContacts ? .files : nil) }
+    func show(_ next: SidePanel, topic: String? = nil) {
+        let inContacts = box?.isDirectory == true
+        if inContacts { opensInContacts = true }
+        // Ouvert d'office dans Contacts, il ne suit pas quand on revient à Inbox.
+        (side, filesTopic) = (inContacts && fitsSide && next == .files ? nil : next, topic)
+    }
+    func toggle(_ next: SidePanel) { if panel == next { closePanel() } else { show(next) } }
+    /// `remember` : on ne le veut plus dans Contacts. Faux quand il s'efface seul pour laisser voir un message.
+    func closePanel(remember: Bool = true) {
+        (side, filesTopic) = (nil, nil)
+        if remember, box?.isDirectory == true { opensInContacts = false }
+    }
     var showsShortcuts = false
     /// Une carte est posée sur la fenêtre : rien derrière elle ne doit réagir.
     var isCovered: Bool { reading != nil || labelling != nil || reminding != nil || ruling != nil || viewing != nil || showsShortcuts || showsDrawer }
@@ -62,8 +85,9 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// Chaque incrément demande le focus.
     var focusSearch = 0
     var focusReply = 0
-    /// Le sujet que la discussion ouverte doit montrer.
-    var topicShown: (thread: String, count: Int) = ("", 0)
+    /// Le sujet que la discussion ouverte doit montrer, ou un de ses messages.
+    private(set) var placeShown: (thread: String, message: String?, count: Int) = ("", nil, 0)
+    func go(to thread: String, message: String? = nil) { placeShown = (thread, message, placeShown.count + 1) }
     var focusList = 0
     @ObservationIgnored var searchWhenVisible = false
 
@@ -139,7 +163,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     func closeAll() {
         openedComposers.forEach { dismissWindow?(id: "compose", value: $0) }
         openedComposers = []
-        (question, showsInfo) = (nil, false)
+        (question, side, filesTopic) = (nil, nil, nil)
         uncover()
     }
 

@@ -83,6 +83,14 @@ On écrit en Markdown, dans un nouveau message comme dans une réponse : `**gras
 
 Un message dont la fenêtre se ferme est d'abord écrit sur ce Mac, puis rangé dans les brouillons Gmail. Sans réseau, après une expiration de l'accès ou un arrêt brutal, il attend dans **Brouillons** et rejoint Gmail dès que possible (`Store/Unsaved.swift`). Annuler un envoi rouvre la fenêtre où il a été écrit, avec ses copies cachées et le message transféré.
 
+## Pièces jointes
+
+Les fichiers et les photos d'un message se posent sous sa bulle, dans leur propre carte. **Tout enregistrer** les range d'un coup dans un dossier, sans rien remplacer. Espace, la souris sur un fichier, en montre l'aperçu.
+
+⇧⌘I, le trombone en haut de la discussion ou celui d'un sujet ouvrent le **volet** de droite : toutes les pièces jointes échangées, mois par mois, avec une recherche et un tri entre documents et photos. Celles que ce Mac n'a pas encore viennent de Gmail au fil du défilement, en lecture seule. « Aller au message » remonte la discussion jusqu'au bon endroit. Dans Contacts, le volet est ouvert d'office tant qu'on ne l'a pas fermé.
+
+Une image de signature n'est ni une photo ni une pièce jointe. `HTML/Pieces.swift` la reconnaît à sa place (signature déclarée, après « Cordialement », dans un message cité), à sa taille, à son nom, et à ce qu'elle revient d'un sujet à l'autre. Au moindre doute, elle se montre. Rien n'est perdu : le bas du volet garde les images mises de côté, et un clic droit corrige Pli dans les deux sens. Le tri est gardé sur ce Mac (`Library+Pieces.swift`) et la liste vient de `Mailbox+Pieces.swift`.
+
 ## Ce qu'un expéditeur ne peut pas faire
 
 Un e-mail s'affiche sans script, sans formulaire et sans redirection. `HTML/Safety.swift` s'occupe du reste :

@@ -2,7 +2,6 @@ import PliKit
 import SwiftUI
 
 struct InfoPanel: View {
-    static let width: CGFloat = 290
     @Environment(AppModel.self) private var app
     var box: Mailbox
     /// Fenêtre étroite : le volet cache la discussion.
@@ -11,8 +10,6 @@ struct InfoPanel: View {
     var body: some View {
         if let identity = box.identity {
             let threads = Array((box.current?.threads ?? []).reversed())
-            let shown = Set(threads.prefix(15).map(\.id))
-            let files = box.bodies.values.filter { shown.contains($0.threadId) }.sorted { $0.date > $1.date }.flatMap(\.attachments).filter { !$0.inline }
             ScrollView {
                 VStack(spacing: 0) {
                     head(identity.kind, identity.title, identity.people, identity.isService)
@@ -32,24 +29,9 @@ struct InfoPanel: View {
                     }
                     if let conversation = box.current, !box.isElsewhere, !box.isDirectory { labels(conversation) }
                     if !threads.isEmpty { section(threads.count > 1 ? "\(threads.count) sujets" : "Sujet") { ForEach(threads) { topic($0) } } }
-                    section("Fichiers") {
-                        let pictures = files.filter(\.isPicture)
-                        if !pictures.isEmpty { GeometryReader { Pictures(box: box, files: Array(pictures.prefix(8)), width: $0.size.width) }.frame(height: height(min(pictures.count, 8))) }
-                        if pictures.count > 8 { Text("et \(plural(pictures.count - 8, "autre photo", "autres photos")) dans la discussion").font(.pli(12)).foregroundStyle(Theme.muted) }
-                        ForEach(files.filter { !$0.isPicture }, id: \.stableKey) { FileRow(box: box, file: $0) }
-                        if threads.count > 15 { Text("Seulement ceux des 15 derniers sujets.").font(.pli(12)).foregroundStyle(Theme.muted) }
-                        if files.isEmpty { Text("Les pièces jointes échangées s’afficheront ici.").font(.pli(12.5)).foregroundStyle(Theme.muted) }
-                    }
                 }.padding(.bottom, 20)
             }
-        } else { EmptyState(title: "Rien à montrer", text: "Ouvre une discussion pour voir ses sujets et ses fichiers.", plain: true) }
-    }
-
-    /// Même calcul que la mosaïque, pour la largeur habituelle du panneau.
-    private func height(_ count: Int) -> CGFloat {
-        let width = Self.width - 32
-        if count == 1 { return width * 0.75 }
-        return CGFloat(count / 2) * ((width - 3) / 2 * 0.75 + 3) + (count % 2 == 1 ? width * 0.56 : 0)
+        } else { EmptyState(title: "Rien à montrer", text: "Ouvre une discussion pour voir ses sujets.", plain: true) }
     }
 
     private func head(_ kind: ConversationKind, _ title: String, _ people: [Address], _ isService: Bool) -> some View {
@@ -82,8 +64,8 @@ struct InfoPanel: View {
         return HStack {
             Circle().fill(box.hues[thread.id].map(Theme.name) ?? Theme.muted).frame(width: 8, height: 8).accessibilityHidden(true)
             Button {
-                if covers { app.showsInfo = false }
-                app.topicShown = (thread.id, app.topicShown.count + 1)
+                if covers { app.closePanel(remember: false) }
+                app.go(to: thread.id)
             } label: { VStack(alignment: .leading, spacing: 1) {
                 Text(subjectOf(thread)).font(.pli(13, 600))
                 Text([plural(thread.messages.count, "message"), thread.messages.last.map { Dates.list($0.date) }, inbox || box.isElsewhere ? nil : "archivé"].compactMap { $0 }.joined(separator: " · ")).font(.pli(11.5)).foregroundStyle(Theme.muted)

@@ -101,7 +101,8 @@ struct PliCommands: Commands {
             Button("Discussion précédente") { box?.step(-1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(box == nil || app.isCovered)
             Button("Discussion suivante") { box?.step(1) }.keyboardShortcut(.downArrow, modifiers: [.command, .option]).disabled(box == nil || app.isCovered)
             Divider()
-            Button(app.showsInfo ? "Masquer les infos" : "Afficher les infos") { app.showsInfo.toggle() }.keyboardShortcut("i").disabled(box?.openKey == nil || app.isCovered)
+            Button(app.panel == .files ? "Masquer les pièces jointes" : "Afficher les pièces jointes") { app.toggle(.files) }.keyboardShortcut("i", modifiers: [.command, .shift]).disabled(box?.openKey == nil || app.isCovered)
+            Button(app.panel == .info ? "Masquer les infos" : "Afficher les infos") { app.toggle(.info) }.keyboardShortcut("i").disabled(box?.openKey == nil || app.isCovered)
         } }
         CommandGroup(replacing: .help) { Live {
             Button("Raccourcis clavier") { app.showMain(); app.showsShortcuts = true }

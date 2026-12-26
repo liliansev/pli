@@ -81,7 +81,7 @@ struct MailboxView: View {
             .onChange(of: showsSidebar) { if room == .three { columns = showsSidebar ? .all : .doubleColumn } }
             .onChange(of: columns) { if room == .three { showsSidebar = columns != .doubleColumn } }
             .onChange(of: [box.view, box.shelf.rawValue, box.search]) { (app.showsDrawer, app.showsFilters) = (false, false) }
-            .onChange(of: box.openKey) { if box.openKey != nil { app.showsFilters = false } }
+            .onChange(of: box.openKey) { app.filesTopic = nil; if box.openKey != nil { app.showsFilters = false } }
             .overlay(alignment: .leading) { drawer }
             .overlay(alignment: .bottom) { NoticeBar(box: box) }
             // La fenêtre d'abord, puis de quoi afficher sans délai le premier e-mail mis en page.
@@ -132,13 +132,14 @@ struct MailboxView: View {
 
     private var chat: some View {
         GeometryReader { area in
-            let open = app.showsInfo && box.openKey != nil
+            let panel = box.openKey == nil ? nil : app.panel
             // Fenêtre étroite : le volet passe par-dessus la discussion au lieu de l'écraser.
             let beside = area.size.width >= 600
-            detail.padding(.trailing, open && beside ? InfoPanel.width : 0)
+            detail.padding(.trailing, panel != nil && beside ? SideView.width : 0)
+                .onChange(of: area.size.width >= 680, initial: true) { app.fitsSide = $1 }
                 .overlay(alignment: .trailing) {
-                    if open {
-                        InfoPanel(box: box, covers: !beside).frame(width: InfoPanel.width).overlay(alignment: .leading) { Theme.border.frame(width: 1).ignoresSafeArea() }
+                    if let panel {
+                        SideView(box: box, panel: panel, covers: !beside).frame(width: SideView.width).overlay(alignment: .leading) { Theme.border.frame(width: 1).ignoresSafeArea() }
                             .background { Theme.background.shadow(color: .black.opacity(beside ? 0 : 0.22), radius: 16).ignoresSafeArea() }
                     }
                 }

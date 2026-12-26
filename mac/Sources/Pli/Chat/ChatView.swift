@@ -35,7 +35,7 @@ struct ChatView: View {
         .overlay(alignment: .top) {
             GeometryReader { area in
                 let band = area.safeAreaInsets.top
-                heading.padding(.leading, app.isSingle ? 128 : 16).padding(.trailing, isTight ? 172 : 208).frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
+                heading.padding(.leading, app.isSingle ? 128 : 16).padding(.trailing, isTight ? 218 : 254).frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
             }
         }
         .onDrop(of: canWrite ? [.fileURL] : [], isTargeted: $dropping, perform: drop)
@@ -51,10 +51,11 @@ struct ChatView: View {
         .onChange(of: isAlone, initial: true) { _, alone in scroll.rest = alone ? 8 : 0; scroll.settle() }
         .onChange(of: box.firstUnread) { _, id in scroll.firstNew = id; scroll.settle() }
         .onChange(of: app.focusReply) { write() }
-        .onChange(of: app.topicShown.count) {
-            guard let first = box.reach(app.topicShown.thread) else { return }
-            scroll.show(first)
-            Task { await blink(first) }
+        .onChange(of: app.placeShown.count) {
+            let place = app.placeShown
+            guard let goal = place.message.map({ box.reach(message: $0, in: place.thread) }) ?? box.reach(place.thread) else { return }
+            scroll.show(goal)
+            Task { await blink(goal) }
         }
         .onChange(of: outgoing.count) { old, now in if now > old { scroll.toBottom() } }
         .task(id: box.aim.flatMap { id in box.timeline.first { $0.id == id }?.message?.id }) {
@@ -85,7 +86,8 @@ struct ChatView: View {
     private func opens(_ event: NSEvent) -> Bool {
         guard event.isBareSpace, app.isFront, !app.isCovered, !app.showsFilters, app.question == nil, box.openKey == conversationKey else { return false }
         if let field = event.window?.firstResponder as? NSTextView, field.isEditable, !field.string.isEmpty || field.hasMarkedText() { return false }
-        guard let id = scroll.pointed(besides: app.showsInfo ? InfoPanel.width : 0), let message = box.displayTimeline.first(where: { $0.id == id })?.message else { return false }
+        if let file = Files.pointed { if !event.isARepeat { file.show() }; return true }
+        guard let id = scroll.pointed(besides: app.panel == nil ? 0 : SideView.width), let message = box.displayTimeline.first(where: { $0.id == id })?.message else { return false }
         if !event.isARepeat { app.view(message) }
         return true
     }
@@ -133,8 +135,26 @@ struct ChatView: View {
                 if !threads.isEmpty, !box.isElsewhere, !isTight { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.help("Libellés (L)").disabled(covered) }
                 Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).help("Autres actions").disabled(covered)
             }
-            Button("Infos", systemImage: app.showsInfo ? "info.circle.fill" : "info.circle") { app.showsInfo.toggle() }.help("Infos, sujets et fichiers (⌘I)").disabled(covered)
+            filesButton.disabled(covered)
+            Button("Infos", systemImage: app.panel == .info ? "info.circle.fill" : "info.circle") { app.toggle(.info) }.help("Infos et sujets (⌘I)").disabled(covered)
         }
+    }
+
+    /// Le nombre dit s'il y a quelque chose à chercher avant même d'ouvrir le volet.
+    private var filesButton: some View {
+        let count = box.pieces.shown.count
+        // Tant que des messages plus anciens restent à lire, ce nombre n'est qu'un début.
+        let partial = box.pieces.isKnown ? box.pieces.hasMore : box.hasOlder
+        return Button { app.toggle(.files) } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "paperclip").font(.system(size: 15, weight: app.panel == .files ? .bold : .regular))
+                if count > 0 { Text(count > 99 ? "99+" : partial ? "\(count)+" : "\(count)").font(.pli(12, 650)).monospacedDigit() }
+            }.padding(.horizontal, 5).foregroundStyle(app.panel == .files ? Theme.foreground : Theme.muted)
+        }
+        // Avec un nombre à côté du trombone, macOS lui dessinait un cadre que les autres n'ont pas.
+        .buttonStyle(.borderless)
+        .help("Pièces jointes (⇧⌘I)").accessibilityLabel(count == 0 ? "Pièces jointes" : plural(count, "pièce jointe", "pièces jointes"))
+        .accessibilityAddTraits(app.panel == .files ? .isSelected : [])
     }
 
     /* --- Messages --- */

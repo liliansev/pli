@@ -343,7 +343,6 @@ struct MailWeb: View {
     /// La hauteur que la discussion peut lui laisser, titre et heure compris dans ce qui reste visible.
     var space: CGFloat = 480
     /// L'heure suit directement l'e-mail : « Lire l'e-mail » se pose sur sa ligne.
-    var endsBubble = true
     /// Le haut de l'e-mail suit celui de la bulle.
     var rounding: CGFloat = 0
     @State private var size = MailSize()
@@ -436,7 +435,7 @@ struct MailWeb: View {
             Text("Lire l’e-mail").font(.pli(13, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 12).frame(height: 28)
                 .background(Theme.accent, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
         }
-        .buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).padding(.top, 6).padding(.bottom, endsBubble ? -14 : 4)
+        .buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).padding(.top, 6).padding(.bottom, -14)
     }
 
     /// Les outils de l'e-mail, dans son coin en haut à droite.

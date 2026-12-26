@@ -20,9 +20,8 @@ struct FullEmail: View {
 
     var body: some View {
         let letter = Reader.letter(message)
-        // Une image glissée dans un simple message n'a plus sa place dans le texte : elle rejoint les pièces jointes.
-        let pictures = message.attachments.filter { $0.isPicture && (!$0.inline || (letter != nil && $0.size > 12_000)) }
-        let files = message.attachments.filter { !$0.inline && !$0.isPicture }
+        // Une photo glissée dans un simple message n'a plus sa place dans le texte : elle rejoint les pièces jointes.
+        let pieces = box.pieces(of: message, inPlace: letter == nil || original)
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 12) { head; Spacer(minLength: 0); tools }.padding(.leading, 26).padding(.trailing, 16).padding(.top, 18).padding(.bottom, 14)
             Theme.border.frame(height: 1)
@@ -30,12 +29,7 @@ struct FullEmail: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if let letter, !original { reading(letter) } else { page }
                     if letter != nil { Button(original ? "Revenir à la version lisible" : "Voir la mise en page d’origine") { original.toggle() }.buttonStyle(.plain).font(.pli(12.5, 500)).foregroundStyle(Theme.muted).padding(.horizontal, 26).padding(.vertical, 14) }
-                    if !pictures.isEmpty || !files.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if !pictures.isEmpty { Pictures(box: box, files: pictures, width: 320) }
-                            ForEach(files, id: \.stableKey) { FileRow(box: box, file: $0).frame(maxWidth: 380) }
-                        }.padding(.horizontal, 26).padding(.vertical, 16)
-                    }
+                    if !pieces.isEmpty { EnclosureCard(box: box, pieces: pieces, most: 340) { EmptyView() }.padding(.horizontal, 26).padding(.vertical, 16) }
                 }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
             }.frame(maxHeight: tall)
         }.frame(maxWidth: 760)

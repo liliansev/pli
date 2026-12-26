@@ -90,24 +90,16 @@ struct ConversationList: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                HStack(spacing: 2) {
-                    SearchField(text: typed, prompt: box.isDirectory ? "Rechercher un contact" : "Rechercher partout", focus: app.focusSearch) {
-                        searching = $0
-                        if !$0 { pendingResult = nil }
-                    } onDown: {
-                        if box.isDirectory { return focusList() }
-                        // Si la frappe vient de finir, les lignes sont encore celles de la recherche précédente.
-                        let query = box.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if query != box.search || (box.status == .loading && box.shown.isEmpty && !query.isEmpty) { pendingResult = query }
-                        else { focusList() }
-                    } onEscape: { focused = true }
-                    if !typed.wrappedValue.isEmpty {
-                        Button { typed.wrappedValue = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 22, height: 24).contentShape(.rect) }
-                            .buttonStyle(.plain).help("Effacer la recherche").accessibilityLabel("Effacer la recherche")
-                    }
-                }
-                    .padding(.horizontal, 6).frame(height: 30).background(Theme.fill, in: .capsule(style: .circular))
-                    .overlay { if searching { Capsule(style: .circular).strokeBorder(Theme.primary.opacity(0.6), lineWidth: 1.5) } }
+                SearchBar(text: typed, prompt: box.isDirectory ? "Rechercher un contact" : "Rechercher partout", focus: app.focusSearch) {
+                    searching = $0
+                    if !$0 { pendingResult = nil }
+                } onDown: {
+                    if box.isDirectory { return focusList() }
+                    // Si la frappe vient de finir, les lignes sont encore celles de la recherche précédente.
+                    let query = box.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if query != box.search || (box.status == .loading && box.shown.isEmpty && !query.isEmpty) { pendingResult = query }
+                    else { focusList() }
+                } onEscape: { focused = true }
                 Menu { EntryList(groups: folderEntries) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)) }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted)
                     .help("Autres actions").accessibilityLabel("Autres actions")
