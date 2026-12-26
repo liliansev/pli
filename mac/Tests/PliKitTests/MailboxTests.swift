@@ -14,6 +14,8 @@ final class Flaky: GmailTransport, @unchecked Sendable {
     var hangs: GmailRequest.Method?
     var isHanging: Bool { lock.withLock { hung } }
     private var hung = false
+    /// Ce qui se passe ailleurs pendant qu'une réponse arrive.
+    var meanwhile: (@Sendable (GmailRequest) async -> Void)?
     /// Les écritures reçues, dans l'ordre.
     var writes: [String] { lock.withLock { written } }
     private var written: [String] = []
@@ -29,7 +31,9 @@ final class Flaky: GmailTransport, @unchecked Sendable {
             throw error
         }
         lock.withLock { if request.method == .get { reads += 1 } else { written.append(request.path.joined(separator: "/")) } }
-        return try await demo.send(request)
+        let data = try await demo.send(request)
+        await meanwhile?(request)
+        return data
     }
 }
 

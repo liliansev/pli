@@ -58,8 +58,10 @@ public struct Notice: Identifiable, Sendable {
 @MainActor final class UndoStep {
     let title: String
     let notice: UUID
+    /// Faux : le bouton d'un message bref, que ⌘Z ne doit pas déclencher.
+    let isUndo: Bool
     private var work: (() -> Void)?
-    init(_ title: String, _ notice: UUID, _ work: @escaping () -> Void) { (self.title, self.notice, self.work) = (title, notice, work) }
+    init(_ title: String, _ notice: UUID, _ isUndo: Bool, _ work: @escaping () -> Void) { (self.title, self.notice, self.isUndo, self.work) = (title, notice, isUndo, work) }
     var isOpen: Bool { work != nil }
     func run() { let next = work; work = nil; next?() }
 }
@@ -199,6 +201,8 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var truth: [String: [String]] = [:]
     @ObservationIgnored var lastDeed = 0
     @ObservationIgnored var stuck = Stuck()
+    /// Ce qu'on a rangé depuis qu'on vide la corbeille.
+    @ObservationIgnored var rescued: Set<String>?
     /// Google a confirmé à qui est cette boîte. Avant, on ne fait que regarder.
     @ObservationIgnored public private(set) var isConfirmed = false { didSet { link.allowsWriting = isConfirmed } }
     @ObservationIgnored private let link = Link()
@@ -256,6 +260,7 @@ public struct Notice: Identifiable, Sendable {
         async let past: Void = catchUp()
         _ = await (list, names, past)
         guard !isClosed else { return }
+        tellDoubts()
         downloads.start(preferences.offline, first: ahead)
         if draftCount > 0 { await loadDrafts() }
         await loadUnread()
@@ -1188,12 +1193,12 @@ public struct Notice: Identifiable, Sendable {
 
     /* --- Dire --- */
 
-    func show(_ text: String, isError: Bool = false, seconds: Double = 6, action: String? = nil, undo: (() -> Void)? = nil) {
+    func show(_ text: String, isError: Bool = false, seconds: Double = 6, action: String? = nil, isUndo: Bool = true, undo: (() -> Void)? = nil) {
         let next = Notice(text: text, isError: isError, action: undo == nil ? nil : action ?? "Annuler")
         notice = next
         if let undo {
-            undoSteps = undoSteps.filter(\.isOpen).suffix(19) + [UndoStep(text, next.id, undo)]
-            undoTitle = text
+            undoSteps = undoSteps.filter(\.isOpen).suffix(19) + [UndoStep(text, next.id, isUndo, undo)]
+            if isUndo { undoTitle = text }
         }
         noticeTask?.cancel()
         noticeTask = Task {
@@ -1213,14 +1218,14 @@ public struct Notice: Identifiable, Sendable {
     }
     /// ⌘Z : revient sur la dernière action, même si son message a disparu.
     public func undoLast() {
-        guard let step = undoSteps.last(where: \.isOpen) else { return }
+        guard let step = undoSteps.last(where: { $0.isOpen && $0.isUndo }) else { return }
         if notice?.id == step.notice { notice = nil }
         step.run()
         refreshUndo()
     }
     func refreshUndo() {
         undoSteps.removeAll { !$0.isOpen }
-        undoTitle = undoSteps.last?.title
+        undoTitle = undoSteps.last(where: \.isUndo)?.title
     }
     func dropUndo(_ notice: UUID?) {
         undoSteps.removeAll { $0.notice == notice }
@@ -1232,6 +1237,7 @@ public struct Notice: Identifiable, Sendable {
 
     func stop() {
         isClosed = true
+        link.allowsWriting = false
         downloads.stop()
         preparing?.task.cancel()
         prepared = nil

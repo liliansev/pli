@@ -101,13 +101,15 @@ extension Mailbox {
             if pending.input.draftId != nil { await loadDrafts(); scheduleLabels() }
         } catch {
             guard let at = outbox.firstIndex(where: { $0.id == id }) else { return }
-            if (error as? GmailError) == .offline { await hold(id, .offline) }
+            let known = error as? GmailError
+            // Sans réseau ou sans accès, rien n'est parti : il repartira tout seul.
+            if error is SignInError || known == .offline || known == .unconfirmed || known?.status == 401 { await hold(id, .offline) }
             else if pending.input.reaction != nil {
                 outbox.remove(at: at)
                 save { await $0.forget(id) }
                 showError(error)
                 rebuild()
-            } else { await hold(id, .failed(explain(error))) }
+            } else { await hold(id, .failed(explain((known?.status ?? 0) >= 500 ? GmailError.unsure : error))) }
         }
         sendTasks[id] = nil
     }
@@ -119,10 +121,20 @@ extension Mailbox {
         rebuild()
         // Destinataires cachés : aucune discussion ne montre où il en est.
         if isHidden {
-            if case .failed(let text) = status { show("Ton message n'est pas parti. \(text)", isError: true, seconds: 30, action: "Réessayer") { [weak self] in self?.sendNow(id) } }
-            else { show("Ton message partira au retour du réseau.") }
+            if case .failed(let text) = status { offerAgain(id, text) } else { show("Ton message partira au retour du réseau.") }
         }
         await save { await $0.mark(id, status) }.value
+    }
+    /// Jamais par ⌘Z : renvoyer un message n'est pas revenir en arrière.
+    private func offerAgain(_ id: UUID, _ text: String) {
+        show("Ton message n'est pas parti. \(text)", isError: true, seconds: 30, action: "Réessayer", isUndo: false) { [weak self] in self?.sendNow(id) }
+    }
+    /// Au lancement : l'app s'est arrêtée pendant un envoi, et la liste des discussions ne le montre pas.
+    func tellDoubts() {
+        let doubts = outbox.compactMap { pending in if case .failed(let text) = pending.status { (pending, text) } else { nil } }
+        guard let (pending, text) = doubts.first(where: { $0.0.key == "none" }) ?? doubts.first else { return }
+        guard pending.key != "none" else { return offerAgain(pending.id, text) }
+        show("Un message n'est peut-être pas parti.", isError: true, seconds: 30, action: "Voir", isUndo: false) { [weak self] in self?.open(pending.key) }
     }
 
     /// Reprend un message tant qu'il n'est pas parti, ou s'il a échoué.

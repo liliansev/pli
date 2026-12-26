@@ -205,9 +205,9 @@ struct GmailAPI: Sendable {
     /// `limit` : après cette date, un fil entier ne part plus.
     func modify(threads: [String] = [], messages: [String] = [], add: [String], remove: [String], before limit: Date? = nil) async throws {
         if !threads.isEmpty { try await paced(10 * threads.count) {
-            try Self.check(limit)
             _ = try await pool(threads, 8) {
-                try await transport.send(GmailRequest(.post, "threads", $0, "modify").with(Relabel(addLabelIds: add, removeLabelIds: remove)))
+                try Self.check(limit)
+                return try await transport.send(GmailRequest(.post, "threads", $0, "modify").with(Relabel(addLabelIds: add, removeLabelIds: remove)))
             }
         } }
         // Mille messages au plus par demande.
@@ -240,8 +240,8 @@ struct GmailAPI: Sendable {
         for start in stride(from: 0, to: ids.count, by: 100) {
             let batch = Array(ids[start..<min(start + 100, ids.count)])
             try await paced(20 * batch.count) {
-                try Self.check(limit)
                 _ = try await pool(batch, 8) { id in
+                    try Self.check(limit)
                     do { _ = try await transport.send(GmailRequest(.post, root, id, move.rawValue)) }
                     // Un message effacé ailleurs entre-temps n'a plus à bouger.
                     catch let error as GmailError where error.status == 404 && messages {}

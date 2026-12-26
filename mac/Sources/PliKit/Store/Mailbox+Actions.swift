@@ -173,17 +173,21 @@ extension Mailbox {
         await settle()
         guard deeds.isEmpty else { return show("Tes dernières modifications attendent encore Gmail. Réessaie dans un instant.", isError: true) }
         close()
+        // Ce qu'on sort de la corbeille pendant ce temps-là n'est plus à jeter, même si Gmail l'a déjà su.
+        rescued = []
+        defer { rescued = nil }
+        undoSteps = []
+        refreshUndo()
         show("Suppression en cours…", seconds: 120)
         do {
             // On relit la première page tant qu'il en reste : supprimer décale la pagination.
             for _ in 0..<50 {
-                // Ce qu'on restaure pendant ce temps-là n'est plus à jeter.
-                let before = deeds, found = try await api.contents(folder)
-                let restored = Set((before + deeds).flatMap(\.messages)), ids = found.filter { !restored.contains($0) }
+                let ids = try await api.contents(folder).filter { rescued?.contains($0) != true }
                 if ids.isEmpty { break }
+                // Hors de l'écran d'abord : on ne peut plus restaurer ce qui est en train de disparaître.
+                drop(Set(ids))
                 try await api.destroy(ids)
                 await library.remove(messages: Set(ids), mine: mine)
-                drop(Set(ids))
             }
             show("Dossier vidé")
         } catch { showError(error) }

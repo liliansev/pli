@@ -143,6 +143,7 @@ extension Mailbox {
         // Ce qui est déjà comme il faut n'a pas à repartir. Un message que Pli n'a pas lu peut être dans n'importe quel état.
         deed.messages = deed.messages.unique.filter { !known.contains($0) || moved.contains($0) }
         guard !deed.messages.isEmpty else { return }
+        rescued?.formUnion(deed.messages)
         lastDeed = max(lastDeed + 1, Int(Date().timeIntervalSince1970 * 1000))
         deed.n = lastDeed
         deeds.append(deed)

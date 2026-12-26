@@ -199,6 +199,51 @@ private struct SomeoneElse: GmailTransport {
         #expect(saved.messages.allSatisfy { kept[$0.id]?.contains("TRASH") == false } && lost.messages.allSatisfy { kept[$0.id] == nil })
     }
 
+    /// Restauré, et déjà su de Gmail, pendant qu'on lit la liste de ce qu'il faut effacer.
+    @Test func emptyingTrashSparesWhatIsRestoredMeanwhile() async throws {
+        let transport = Flaky()
+        let box = try await open(transport)
+        box.isActive = false
+        let saved = box.shown[1].threads[0], lost = box.shown[2].threads[0]
+        box.trash([saved, lost])
+        await box.settle()
+        box.setView("TRASH")
+        try await wait { box.status == .ready && box.shown.contains { $0.threads.contains { $0.id == saved.id } } }
+        transport.meanwhile = { [weak transport] request in
+            guard request.path == ["messages"], request.query.contains(where: { $0.1 == "TRASH" }) else { return }
+            transport?.meanwhile = nil
+            await MainActor.run { box.untrash([box.summaries[saved.id]!]) }
+            await box.settle()
+        }
+        await box.emptyFolder()
+        #expect(transport.meanwhile == nil && box.deeds.isEmpty && box.undoTitle != nil)
+        let kept = await transport.demo.kept()
+        #expect(saved.messages.allSatisfy { kept[$0.id]?.contains("TRASH") == false } && lost.messages.allSatisfy { kept[$0.id] == nil })
+    }
+
+    /// Accès expiré : rien n'est parti, il repartira. Panne de Gmail : on ne sait pas, la personne décide.
+    @Test func onlyWhatNeverLeftLeavesAgain() async throws {
+        let transport = Flaky()
+        let box = try await open(transport)
+        (transport.fails, transport.error) = (.post, .signedOut)
+        var input = Outgoing()
+        (input.to, input.text) = ([Address(email: "nouveau@courriel.example")], "Bonjour")
+        box.enqueue("p:nouveau@courriel.example", input)
+        try await wait { box.outbox.first?.status == .offline }
+        transport.error = GmailError(status: 502, message: "Panne")
+        box.enqueue("none", input)
+        try await wait { box.outbox.last?.status == .failed(GmailError.unsure.message) }
+        // « Réessayer » est un bouton, pas une annulation : ⌘Z n'envoie rien.
+        #expect(box.notice?.action == "Réessayer" && box.undoTitle == nil)
+        transport.fails = nil
+        box.undoLast()
+        #expect(box.outbox.last?.status == .failed(GmailError.unsure.message))
+        box.runNoticeAction()
+        box.resume()
+        try await wait { box.outbox.isEmpty }
+        #expect(transport.writes.filter { $0.hasSuffix("send") }.count == 2)
+    }
+
     /// Relire la boîte sans réseau rétabli ailleurs ne ramène pas l'ancien état.
     @Test func freshReadKeepsWhatWaits() async throws {
         let transport = Flaky()
@@ -310,6 +355,10 @@ private struct SomeoneElse: GmailTransport {
         await next.sync()
         #expect(next.outbox.map(\.input.text) == ["Bien arrivé ?"] && next.outbox[0].status == .failed(GmailError.cut.message))
         #expect(!transport.writes.contains { $0.hasSuffix("send") })
+        // La liste ne montre pas ce doute : un message bref y mène.
+        #expect(next.notice?.action == "Voir" && next.undoTitle == nil)
+        next.runNoticeAction()
+        #expect(next.openKey == lea)
         await next.saved()
         #expect(await place.library.outbox().count == 1)
     }
