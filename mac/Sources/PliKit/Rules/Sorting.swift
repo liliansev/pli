@@ -33,6 +33,8 @@ public struct Sorting: Equatable, Sendable {
     public internal(set) var passed: Set<String> = []
     /// Celle qu'on regarde. Rien : c'est la fin.
     public internal(set) var at: String?
+    /// Où on en est dans la file ; la fin vient après la dernière.
+    public var place: Int { at.flatMap(queue.firstIndex) ?? queue.count }
     /// Le temps passé, sans les pauses : au-delà de deux minutes sur une discussion, on était sans doute ailleurs.
     public private(set) var spent: TimeInterval = 0
     private var stays: [String: TimeInterval] = [:]

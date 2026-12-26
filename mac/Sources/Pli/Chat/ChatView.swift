@@ -7,14 +7,13 @@ struct ChatView: View {
     private var textSize: Double { Look.shared.textSize }
     var box: Mailbox
     var conversationKey: String
+    var isTight = false
     @State private var scroll = ChatScroll()
     @State private var writing = false
     @State private var focus = 0
     @State private var dropping = false
     @State private var flash: String?
     @State private var peek: Any?
-    /// À l'étroit, le nom passe avant : les libellés restent dans le menu et sous la touche L.
-    @State private var isTight = false
     private var reminder: Reminder? { box.current.flatMap(box.reminder) }
 
     private var kind: ConversationKind { box.identity?.kind ?? .person }
@@ -40,8 +39,6 @@ struct ChatView: View {
             }
         }
         .onDrop(of: canWrite ? [.fileURL] : [], isTargeted: $dropping, perform: drop)
-        .onGeometryChange(for: Bool.self) { $0.size.width < 460 } action: { isTight = $0 }
-        .toolbar { toolbar }
         .onAppear {
             scroll.start(at: box.aim)
             scroll.firstNew = box.firstUnread
@@ -59,7 +56,7 @@ struct ChatView: View {
             scroll.show(goal)
             Task { await blink(goal) }
         }
-        .onChange(of: outgoing.count) { old, now in if now > old { scroll.toBottom() } }
+        .onChange(of: outgoing.map(\.status)) { old, now in if now.count > old.count { scroll.leave() } else { scroll.follow() } }
         .task(id: box.aim.flatMap { id in box.timeline.first { $0.id == id }?.message?.id }) {
             if let aim = box.aim, box.timeline.contains(where: { $0.id == aim && $0.message != nil }) { await blink(aim) }
         }
@@ -121,35 +118,10 @@ struct ChatView: View {
             .overlay { Label("Dépose tes fichiers pour les joindre", systemImage: "paperclip").font(.pli(16, 700)) }.padding(10).allowsHitTesting(false)
     }
 
-    /* --- Barre d'outils --- */
-
     /// La place des boutons à droite du nom. Le tri en montre deux ou trois de moins : ses gestes sont en bas.
     private var headingEnd: CGFloat {
         let all: CGFloat = isTight ? 182 : 254
-        return all - (canArchive && box.sorting == nil ? 0 : 36) - (box.sorting == nil ? 0 : isTight ? 36 : 72)
-    }
-    private var canArchive: Bool { box.current.map { !box.isElsewhere && box.scope($0).contains(where: \.inInbox) } == true }
-
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        // Sans ce ressort, les boutons se collent au nom dès que la barre latérale n'a plus sa colonne.
-        if #available(macOS 26, *) { ToolbarSpacer(.flexible, placement: .primaryAction) }
-        ToolbarItemGroup(placement: .primaryAction) {
-            // Barre du haut : elle passe au-dessus du voile d'une carte ouverte, on l'éteint donc avec le reste.
-            let covered = app.isCovered, isSorting = box.sorting != nil
-            if let conversation = box.current {
-                let threads = box.scope(conversation)
-                if canArchive, !isSorting { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver (E)").disabled(covered) }
-                if !box.isElsewhere, !isSorting {
-                    Button("Me le rappeler", systemImage: reminder == nil ? "clock" : "clock.fill") { app.remind([conversation]) }.help(reminder == nil ? "Me le rappeler plus tard (B)" : "Modifier le rappel (B)").disabled(covered)
-                }
-                if !box.isElsewhere, !isTight, !isSorting { Button("À faire", systemImage: "checklist") { app.plan(conversation) }.help("À faire (T)").disabled(covered) }
-                if !threads.isEmpty, !box.isElsewhere, !isTight { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.help("Libellés (L)").disabled(covered) }
-                Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).help("Autres actions").disabled(covered)
-            }
-            // Un seul bouton pour le volet : infos et pièces jointes y sont côte à côte.
-            Button(app.panel == nil ? "Afficher le volet" : "Masquer le volet", systemImage: "sidebar.right") { app.togglePanel() }
-                .help(app.panel.map { "Masquer le volet (\($0.keys))" } ?? "Infos et pièces jointes (⌘I)").disabled(covered)
-        }
+        return all - (box.canArchive && box.sorting == nil ? 0 : 36) - (box.sorting == nil ? 0 : isTight ? 36 : 72)
     }
 
     /* --- Messages --- */
@@ -301,7 +273,7 @@ struct ChatView: View {
                 reminding
                 planning
                 if let conversation = box.current, let draft = box.draft(for: conversation) ?? box.draft(key: conversationKey) { DraftBar(draft: draft) }
-                ReplyBar(box: box, key: conversationKey, focus: focus, size: textSize) { scroll.toBottom() }.frame(maxWidth: .infinity)
+                ReplyBar(box: box, key: conversationKey, focus: focus, size: textSize) { scroll.leave() }.frame(maxWidth: .infinity)
             }
         } else if box.sorting != nil { VStack(spacing: 0) { reminding; planning }.padding(.bottom, reminder == nil && !isPlanned ? 0 : 8).frame(maxWidth: .infinity) }
         else { VStack(spacing: 0) { reminding; planning; channelBar } }

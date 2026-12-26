@@ -24,6 +24,8 @@ import SwiftUI
     @ObservationIgnored var onEnd: () -> Void = {}
     @ObservationIgnored private weak var scroller: NSScrollView?
     @ObservationIgnored private var waits = false
+    /// Un message déjà là, sa hauteur à l'écran, et jusqu'à quand ses déplacements se font en glissant.
+    @ObservationIgnored private var ride: (id: String, top: CGFloat, ends: Date)?
     @ObservationIgnored private var marks: [String: Weak] = [:]
     @ObservationIgnored private var bands: [String: Weak] = [:]
     /// Le dernier message de chaque chapitre, rangé sous le nom de son titre.
@@ -125,6 +127,7 @@ import SwiftUI
         case .message(let id): frame(id).map(center)
         case .fromBottom(let distance): sizes.width - distance
         }
+        defer { carry() }
         guard let target else { return stick() }
         let goal = min(max(0, target), room)
         guard abs(goal - y) > 0.5 else { return stick() }
@@ -135,13 +138,39 @@ import SwiftUI
 
     private func glide(to goal: CGFloat) {
         guard let scroller else { return }
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return settle() }
+        if Glide.isStill { return settle() }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.28
             scroller.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: min(max(0, goal), room)))
         }
         // À l'arrivée, on se cale au point près. Écran en veille, l'animation ne se joue pas : on arrive quand même.
         Task { try? await Task.sleep(for: .milliseconds(320)); settle() }
+    }
+    /// Un message part, puis change d'état : la discussion glisse à sa nouvelle place au lieu d'y sauter. À appeler avant que l'écran ne change.
+    func follow() {
+        guard !Glide.isStill, let last = marks.keys.compactMap({ id in frame(id).map { (id: id, frame: $0) } }).max(by: { $0.frame.minY < $1.frame.minY }) else { return }
+        ride = (last.id, last.frame.minY - y, Date(timeIntervalSinceNow: 0.6))
+    }
+    /// Tout est déjà à sa place : seule l'image part de l'ancienne et rejoint la nouvelle. Les écarts successifs s'ajoutent sans à-coup.
+    private func carry() {
+        guard let ride, let layer = scroller?.documentView?.layer, let frame = frame(ride.id) else { return }
+        guard ride.ends > Date() else { return self.ride = nil }
+        let top = frame.minY - y, gap = ride.top - top
+        guard abs(gap) > 0.5 else { return }
+        self.ride?.top = top
+        let move = CABasicAnimation(keyPath: "transform.translation.y")
+        (move.fromValue, move.toValue, move.isAdditive) = (gap, 0, true)
+        (move.duration, move.timingFunction) = (Glide.length, Glide.curve)
+        layer.add(move, forKey: nil)
+    }
+
+    /// Un message part. De loin, on le rejoint ; déjà en bas, il monte de derrière le champ.
+    func leave() {
+        guard pin == .bottom || room - y < 60, !Glide.isStill else { return toBottom() }
+        follow()
+        pin = .bottom
+        onEnd()
+        settleSoon()
     }
     func toBottom() { pin = .bottom; glide(to: room); onEnd() }
     func show(_ id: String) {

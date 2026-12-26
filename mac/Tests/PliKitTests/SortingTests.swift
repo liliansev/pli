@@ -57,6 +57,20 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(box.sorting == nil && box.openKey == open)
     }
 
+    /// La place dit de quel côté l'écran suivant arrive.
+    @Test func placeFollowsTheQueue() async throws {
+        let (box, _) = try await three()
+        box.startSorting()
+        let total = try #require(box.sorting).queue.count
+        #expect(box.sorting?.place == 0)
+        box.dismiss(box.selected, .archive)
+        #expect(box.sorting?.place == 1)
+        box.runNoticeAction()
+        #expect(box.sorting?.place == 0)
+        for _ in 0..<total { box.step(1) }
+        #expect(box.sorting?.at == nil && box.sorting?.place == total)
+    }
+
     @Test func passingLeavesItInInbox() async throws {
         let (box, server) = try await three()
         box.startSorting()

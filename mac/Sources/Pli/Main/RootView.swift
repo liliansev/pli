@@ -69,6 +69,7 @@ struct MailboxView: View {
     @State private var room = Room.three
     @FocusState private var reading: Bool
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var still
 
     /// Combien de colonnes la fenêtre peut montrer sans les écraser.
     private enum Room: Int {
@@ -149,15 +150,18 @@ struct MailboxView: View {
     }
 
     /// « Faire le tri » : ni liste ni dossiers, seulement celle dont on s'occupe.
-    @ViewBuilder private func sort(_ sorting: Sorting) -> some View {
-        if sorting.at == nil { SortEnd(box: box, sorting: sorting) }
-        else {
-            VStack(spacing: 0) {
-                alone(leave: "Quitter le tri (Échap)", "xmark") { box.stopSorting() }
-                if sorting.sprint?.isOver == true { SprintOver(box: box).disabled(app.isCovered) }
-                SortBar(box: box, sorting: sorting).disabled(app.isCovered)
+    private func sort(_ sorting: Sorting) -> some View {
+        ZStack {
+            if sorting.at == nil { SortEnd(box: box, sorting: sorting) }
+            else {
+                VStack(spacing: 0) {
+                    // Seule la discussion glisse : les boutons restent sous la main.
+                    alone(leave: "Quitter le tri (Échap)", "xmark") { box.stopSorting() }.slides(at: sorting.at ?? "", place: sorting.place)
+                    if sorting.sprint?.isOver == true { SprintOver(box: box).disabled(app.isCovered) }
+                    SortBar(box: box, sorting: sorting).disabled(app.isCovered)
+                }
             }
-        }
+        }.slides(at: sorting.at == nil ? "fin" : "tri", place: sorting.place)
     }
 
     private var chat: some View {
@@ -165,13 +169,18 @@ struct MailboxView: View {
             let panel = box.openKey == nil ? nil : app.panel
             // Fenêtre étroite : le volet passe par-dessus la discussion au lieu de l'écraser.
             let beside = area.size.width >= 600
-            detail.padding(.trailing, panel != nil && beside ? SideView.width : 0)
+            // Les messages prennent leur largeur d'un coup, une seule fois : l'ancienne image s'efface pendant que le volet entre.
+            detail.padding(.trailing, panel != nil && beside ? SideView.width : 0).melts(at: app.panel == nil ? "seule" : "volet")
+                .background { if panel != nil, let key = box.openKey { Backdrop(seed: key).ignoresSafeArea() } }
                 .onChange(of: area.size.width >= 680, initial: true) { app.fitsSide = $1 }
                 .overlay(alignment: .trailing) {
-                    if let panel {
-                        SideView(box: box, panel: panel, covers: !beside).frame(width: SideView.width).overlay(alignment: .leading) { Theme.border.frame(width: 1).ignoresSafeArea() }
-                            .background { Theme.background.shadow(color: .black.opacity(beside ? 0 : 0.22), radius: 16).ignoresSafeArea() }
-                    }
+                    ZStack(alignment: .trailing) {
+                        if let panel {
+                            SideView(box: box, panel: panel, covers: !beside).frame(width: SideView.width).overlay(alignment: .leading) { Theme.border.frame(width: 1).ignoresSafeArea() }
+                                .background { Theme.background.shadow(color: .black.opacity(beside ? 0 : 0.22), radius: 16).ignoresSafeArea() }
+                                .transition(still ? .opacity : .move(edge: .trailing))
+                        }
+                    }.animation(.snappy(duration: still ? 0.12 : 0.26), value: app.panel == nil)
                 }
                 .overlay(alignment: .topLeading) { if room != .one, box.sorting == nil { filters(area.size.height) } }
         }
@@ -198,8 +207,7 @@ struct MailboxView: View {
 
     @ViewBuilder private var detail: some View {
         if let key = box.openKey {
-            // Une discussion neuve à chaque fois : ni son défilement ni son champ ne passent à la suivante.
-            ChatView(box: box, conversationKey: key).id(key).environment(mailPages)
+            ChatPane(box: box, key: key).environment(mailPages)
         } else if box.selection.count < 2, box.view != Folder.draft.rawValue, !box.isDirectory, !box.isTodoList, !box.isElsewhere, !box.isSearching {
             HomeView(box: box).background { Backdrop(seed: "pli").ignoresSafeArea() }
         } else {

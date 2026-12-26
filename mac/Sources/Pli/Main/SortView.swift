@@ -3,14 +3,18 @@ import PliKit
 import SwiftUI
 
 /// Les petits sons du tri. Rien ailleurs, et rien du tout si on les coupe.
-@MainActor enum Sounds {
+enum Sounds {
     static let key = "sortingSounds"
-    private static let step = NSSound(named: "Pop"), end = NSSound(named: "Glass")
+    /// Ouvrir la sortie audio prend jusqu'à un tiers de seconde : jamais sur le fil qui répond aux touches.
+    private static let line = DispatchQueue(label: "app.pli.mac.sons", qos: .userInitiated)
     static func play(isEnd: Bool) {
-        guard UserDefaults.standard.object(forKey: key) as? Bool ?? true, let sound = isEnd ? end : step else { return }
-        sound.stop()
-        sound.volume = isEnd ? 0.35 : 0.22
-        sound.play()
+        guard UserDefaults.standard.object(forKey: key) == nil || UserDefaults.standard.bool(forKey: key) else { return }
+        line.async {
+            guard let sound = NSSound(named: isEnd ? "Glass" : "Pop") else { return }
+            sound.stop()
+            sound.volume = isEnd ? 0.35 : 0.22
+            sound.play()
+        }
     }
 }
 

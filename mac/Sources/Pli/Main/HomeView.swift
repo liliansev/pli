@@ -16,8 +16,10 @@ struct HomeView: View {
         GeometryReader { area in
             ScrollView {
                 card(home, todos)
-                    .frame(maxWidth: 560).background(Theme.background, in: .rect(cornerRadius: 22, style: .continuous))
+                    .frame(maxWidth: 560).background(Theme.background, in: .rect(cornerRadius: 22, style: .continuous)).clipShape(.rect(cornerRadius: 22, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.border) }
+                    // Quand la carte change de hauteur, tout ce qu'elle contient la suit d'un bloc.
+                    .geometryGroup()
                     .padding(area.size.width < 460 ? 14 : 24).frame(maxWidth: .infinity, minHeight: area.size.height)
             }.scrollBounceBehavior(.basedOnSize)
         }
