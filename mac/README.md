@@ -57,6 +57,12 @@ Gmail cherche message par message. `Sources/PliKit/Store/Hunt.swift` demande don
 
 Une action groupée ne touche que les sujets que la liste montrait. Sur une petite fenêtre, la barre latérale devient un tiroir.
 
+## Mettre en forme
+
+On écrit en Markdown, dans un nouveau message comme dans une réponse : `**gras**`, `_italique_`, `~~barré~~`, `# titre`, `- liste`, `1. liste`, `> citation`, `[texte](adresse)`, `` `code` ``. Le champ montre le résultat pendant la frappe, et le destinataire reçoit un e-mail mis en forme, sans les signes. Les boutons sous le texte, le clic droit et les raccourcis (⌘B, ⌘I, ⌘K…) posent les signes à ta place.
+
+`Sources/PliKit/Rules/Markdown.swift` est le seul lecteur de ces signes : il sert au champ, à la bulle et au HTML envoyé. La version texte de l'e-mail garde la saisie telle quelle, ce qui permet de rouvrir un brouillon avec ses signes.
+
 ## Trier au clavier
 
 Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sélection. ⌘ clic ajoute ou retire une ligne et ⌘A sélectionne les discussions chargées de la liste courante. E archive la sélection en une fois. ⌘Z annule le geste. Après un tri groupé, les autres discussions restent fermées.

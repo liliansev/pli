@@ -9,7 +9,7 @@ struct ReplyBar: View {
     var size: CGFloat
     var onSent: () -> Void
     @Environment(AppModel.self) private var app
-    @State private var field: NSTextView?
+    @State private var field: WritingField.Field?
 
     var body: some View {
         let reply = box.reply(key)

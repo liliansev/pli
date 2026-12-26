@@ -11,7 +11,10 @@ enum Compose {
         return inner.isEmpty ? escapeHtml(message.text).replacingOccurrences(of: "\n", with: "<br>") : inner
     }
 
-    static func build(_ input: Outgoing, files: [LocalFile], sender: SendAs?, fallbackName: String, origin: Message?, forward: Message?, carried: [Carried]) -> GmailRequest.Envelope {
+    /// Ce qu'on a tapé, en tête de l'e-mail. Un brouillon se relit à partir de là.
+    static func body(_ typed: String) -> String { "<div dir=\"auto\">\(Markdown.html(typed))</div>" }
+
+    static func build(_ input: Outgoing, files: [LocalFile], sender: SendAs?, fallbackName: String, origin: Message?, forward: Message?, draft: Message? = nil, carried: [Carried]) -> GmailRequest.Envelope {
         var subject = input.subject.trimmed
         if subject.isEmpty, let origin {
             let base = stripSubjectPrefix(origin.subject)
@@ -27,7 +30,13 @@ enum Compose {
             headers.append(("In-Reply-To", Mime.clean(id)))
             headers.append(("References", Mime.clean(blankRuns.replace("\(origin!.references) \(id)", " ").trimmed).replacingOccurrences(of: " ", with: "\r\n ")))
         }
-        func pack(_ body: MimePart) -> GmailRequest.Envelope { .init(raw: Mime.build(headers: headers, body: body), threadId: origin?.threadId, kind: .message) }
+        // Une réponse commencée dans Gmail reste dans son fil.
+        let answered = origin == nil && draft?.inReplyTo.isEmpty == false ? draft : nil
+        if let answered {
+            headers.append(("In-Reply-To", Mime.clean(answered.inReplyTo)))
+            headers.append(("References", Mime.clean(blankRuns.replace(answered.references.isEmpty ? answered.inReplyTo : answered.references, " ").trimmed).replacingOccurrences(of: " ", with: "\r\n ")))
+        }
+        func pack(_ body: MimePart) -> GmailRequest.Envelope { .init(raw: Mime.build(headers: headers, body: body), threadId: (origin ?? answered)?.threadId, kind: .message) }
 
         if let emoji = input.reaction {
             struct Reaction: Encodable { var version = 1; var emoji: String }
@@ -38,10 +47,10 @@ enum Compose {
         }
 
         var text = input.text
-        var html = "<div dir=\"auto\">\(chatToHtml(input.text))</div>"
+        var html = body(input.text)
         if input.signature, let signature = sender?.signature, !signature.isEmpty {
             html += "<br><div class=\"gmail_signature\">\(signature)</div>"
-            text += "\n\n-- \n\(Reader.plainSignature(signature))"
+            text += "\n\n-- \n\(Reader.plain(html: signature))"
         }
         if let origin, input.quote {
             let line = "Le \(Dates.quoted(origin.date)), \(displayName(origin.from)) <\(origin.from.email)> a écrit :"
@@ -55,6 +64,10 @@ enum Compose {
             ]
             html += "<br><div class=\"gmail_quote\"><div dir=\"ltr\" class=\"gmail_attr\">\(lines.map(escapeHtml).joined(separator: "<br>"))<br><br></div>\(self.html(of: forward))</div>"
             text += "\n\n\(lines.joined(separator: "\n"))\n\n\(forward.text)"
+        }
+        if let below = input.below {
+            html += "<br>\(below)"
+            text += "\n\n\(Reader.plain(html: below))"
         }
 
         // Les images glissées dans le texte voyagent avec le HTML qui les appelle ; le reste est en pièce jointe.

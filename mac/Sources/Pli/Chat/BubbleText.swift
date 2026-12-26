@@ -56,6 +56,17 @@ struct BubbleText: NSViewRepresentable {
             EntryItem.items(entries()).forEach(menu.addItem)
             return menu.items.isEmpty ? super.menu(for: event) : menu
         }
+        /// Le trait à gauche d'une citation.
+        override func draw(_ rect: NSRect) {
+            super.draw(rect)
+            guard let storage = textStorage, let layoutManager, let textContainer else { return }
+            storage.enumerateAttribute(.quoteBar, in: NSRange(location: 0, length: storage.length)) { ink, range, _ in
+                guard let ink = ink as? NSColor else { return }
+                let area = layoutManager.boundingRect(forGlyphRange: layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), in: textContainer)
+                ink.setFill()
+                NSBezierPath(roundedRect: NSRect(x: 0, y: area.minY + 1, width: 3, height: area.height - 2), xRadius: 1.5, yRadius: 1.5).fill()
+            }
+        }
         // Le clavier appartient à la liste et au champ d'écriture, sauf pour copier.
         override var acceptsFirstResponder: Bool { true }
         /// On sélectionne le texte à la souris. La touche Tab, elle, va droit au champ de réponse.
@@ -80,18 +91,38 @@ struct BubbleText: NSViewRepresentable {
 
     private static let emptyLine = try! NSRegularExpression(pattern: "(?<=\\n)[ \\t\\u00A0]*\\n")
 
+    private static let item = try! NSRegularExpression(pattern: "^ *(?:•|\\d{1,3}\\.) ", options: .anchorsMatchLines)
+
     static func render(_ segments: [Segment], size: CGFloat, color: NSColor, link: NSColor? = nil) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = 1.12
         let out = NSMutableAttributedString()
         for segment in segments {
-            var attributes: [NSAttributedString.Key: Any] = [.font: Typeface.font(size, segment.bold ? 700 : 400, italic: segment.italic), .foregroundColor: color, .paragraphStyle: paragraph]
+            var attributes: [NSAttributedString.Key: Any] = [.font: Markup.font(size, bold: segment.bold, italic: segment.italic, code: segment.code, title: segment.title), .foregroundColor: color, .paragraphStyle: paragraph]
+            if segment.code { attributes[.backgroundColor] = color.withAlphaComponent(0.09) }
+            if segment.quote { attributes[.quoteBar] = color.withAlphaComponent(0.3) }
             if segment.strike { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if let href = segment.href, let url = URL(string: href) {
                 attributes[.link] = url
                 attributes[.foregroundColor] = link ?? color
             }
             out.append(NSAttributedString(string: segment.text, attributes: attributes))
+        }
+        let whole = out.string as NSString
+        // Le retour entre deux lignes citées en fait partie : le trait reste d'un seul tenant.
+        for at in 1..<max(whole.length - 1, 1) where whole.character(at: at) == 10 {
+            if let ink = out.attribute(.quoteBar, at: at - 1, effectiveRange: nil), out.attribute(.quoteBar, at: at + 1, effectiveRange: nil) != nil { out.addAttribute(.quoteBar, value: ink, range: NSRange(location: at, length: 1)) }
+        }
+        // La suite d'un élément de liste s'aligne sur son texte ; une citation s'écarte de son trait.
+        out.string.enumerateSubstrings(in: out.string.startIndex..., options: [.byParagraphs, .substringNotRequired]) { _, line, _, _ in
+            let range = NSRange(line, in: out.string)
+            guard range.length > 0 else { return }
+            let quote: CGFloat = out.attribute(.quoteBar, at: range.location, effectiveRange: nil) == nil ? 0 : 13
+            let bullet = item.firstMatch(in: out.string, range: range)?.range
+            guard quote > 0 || bullet != nil, let own = paragraph.mutableCopy() as? NSMutableParagraphStyle else { return }
+            own.firstLineHeadIndent = quote
+            own.headIndent = quote + (bullet.map { whole.substring(with: $0).size(withAttributes: [.font: Typeface.font(size)]).width } ?? 0)
+            out.addAttribute(.paragraphStyle, value: own, range: range)
         }
         // Une ligne sautée sépare deux idées : une demi-ligne suffit, et le texte copié garde la sienne.
         let gap = NSMutableParagraphStyle()
@@ -100,3 +131,5 @@ struct BubbleText: NSViewRepresentable {
         return out
     }
 }
+
+extension NSAttributedString.Key { static let quoteBar = NSAttributedString.Key("pli.quoteBar") }

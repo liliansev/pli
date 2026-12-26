@@ -6,8 +6,13 @@ public struct Segment: Hashable, Sendable {
     public var bold = false
     public var italic = false
     public var strike = false
+    public var code = false
+    /// Niveau de titre, de 1 à 3. Zéro : du texte courant.
+    public var title = 0
+    public var quote = false
     public init(_ text: String) { self.text = text }
-    func sameStyle(_ other: Segment) -> Bool { href == other.href && bold == other.bold && italic == other.italic && strike == other.strike }
+    func with(_ text: String) -> Segment { var next = self; next.text = text; return next }
+    func sameStyle(_ other: Segment) -> Bool { with("") == other.with("") }
 }
 
 /// Ce qu'on montre d'un message dans sa bulle.
@@ -69,12 +74,14 @@ private let spaces = Pattern(#"[\t\n\r ]+"#)
 private let manyLines = Pattern(#"\n{3,}"#)
 /// Dans Outlook, un paragraphe est une simple ligne : l'espace vient d'un paragraphe vide.
 private let outlookClass = Pattern(#"\bx?_?Mso"#)
+/// Un trait à gauche : une citation écrite dans le message. Sans lui, « blockquote » n'est souvent qu'un retrait.
+private let leftBar = Pattern(#"border-left"#)
 private let noMargin = Pattern(#"margin(-bottom)?:\s*0"#)
 
 public func safeHref(_ href: String) -> String? { safe.test(href.trimmed) ? href.trimmed : nil }
 
 private func linkify(_ segment: Segment) -> [Segment] {
-    guard segment.href == nil else { return [segment] }
+    guard segment.href == nil, !segment.code else { return [segment] }
     var out: [Segment] = []
     var at = segment.text.startIndex
     func piece(_ text: Substring, _ href: String? = nil) {
@@ -91,6 +98,38 @@ private func linkify(_ segment: Segment) -> [Segment] {
     return out
 }
 
+/// Ce qu'une balise change au texte qu'elle contient.
+private func styled(_ node: HTMLNode, _ style: Segment) -> Segment {
+    var next = style
+    switch node.tag {
+    case "b", "strong": next.bold = true
+    case "i", "em": next.italic = true
+    case "s", "del", "strike": next.strike = true
+    case "code": next.code = true
+    case "h1": next.title = 1
+    case "h2": next.title = 2
+    case "h3", "h4", "h5", "h6": next.title = 3
+    case "blockquote": if leftBar.test(node.attributes["style"] ?? "") { next.quote = true }
+    case "a": next.href = safeHref(node.attributes["href"] ?? "") ?? next.href
+    default: break
+    }
+    return next
+}
+
+/// Le numéro d'un élément de liste numérotée, comme l'afficherait un navigateur.
+private func number(_ item: HTMLNode) -> Int? {
+    guard let list = item.parent, list.tag == "ol" else { return nil }
+    // Un numéro démesuré ferait déborder le compte : l'e-mail d'un inconnu ne doit pas arrêter l'app.
+    func read(_ value: String?) -> Int? { value.flatMap { Int($0.trimmed) }.flatMap { (-1_000_000...1_000_000).contains($0) ? $0 : nil } }
+    var next = read(list.attributes["start"]) ?? 1
+    for other in list.children where other.tag == "li" {
+        let own = read(other.attributes["value"]) ?? next
+        if other === item { return own }
+        next = own + 1
+    }
+    return nil
+}
+
 /// Met à plat un morceau d'e-mail : du texte, ses liens et ses emphases.
 private func flatten(_ root: HTMLNode) -> [Segment] {
     var segments: [Segment] = []
@@ -102,33 +141,41 @@ private func flatten(_ root: HTMLNode) -> [Segment] {
         next.text = text
         segments.append(next)
     }
-    func breakLine() { if let last = segments.last, !last.text.hasSuffix("\n") { push("\n", bare) } }
-    func walk(_ node: HTMLNode, _ style: Segment) {
-        if node.isText {
-            let text = spaces.replace(node.text, " ")
-            let atStart = segments.last?.text.hasSuffix("\n") ?? true
-            return push(atStart ? text.trimmedStart : text, style)
-        }
-        if node.tag == "br" { return push("\n", bare) }
+    /// Une puce vient d'être posée : le texte la suit sur la même ligne, même s'il est dans son propre paragraphe.
+    var bulleted = false
+    func breakLine() { if !bulleted, let last = segments.last, !last.text.hasSuffix("\n") { push("\n", bare) } }
+    func read(_ node: HTMLNode, _ style: Segment, _ raw: Bool) {
+        let text = raw ? node.text.unixLines : spaces.replace(node.text, " ")
+        let atStart = bulleted || segments.last?.text.hasSuffix("\n") ?? true
+        let shown = atStart && !raw ? text.trimmedStart : text
+        if !shown.isEmpty { bulleted = false }
+        push(shown, style)
+    }
+    func bullet(_ item: HTMLNode, _ depth: Int) {
+        bulleted = false
+        breakLine()
+        push(String(repeating: "   ", count: max(depth - 1, 0)) + (number(item).map { "\($0). " } ?? "• "), bare)
+        bulleted = true
+    }
+    func endParagraph(_ node: HTMLNode) {
+        if node.parent?.tag == "li" { return }
+        let line = outlookClass.test(node.classes) || noMargin.test(node.attributes["style"] ?? "")
+        if !line || node.textContent.trimmed.isEmpty { push("\n", bare) }
+    }
+    // Un e-mail piégé imbrique ses balises très loin : chaque étage doit peser le moins possible.
+    func walk(_ node: HTMLNode, _ style: Segment, _ depth: Int, _ raw: Bool) {
+        if node.isText { return read(node, style, raw) }
+        if node.tag == "br" { bulleted = false; return push("\n", bare) }
         let block = blocks.contains(node.tag)
         if block { breakLine() }
-        if node.tag == "li" { push("• ", bare) }
-        var next = style
-        switch node.tag {
-        case "b", "strong": next.bold = true
-        case "i", "em": next.italic = true
-        case "s", "del", "strike": next.strike = true
-        case "a": next.href = safeHref(node.attributes["href"] ?? "") ?? next.href
-        default: break
-        }
-        node.children.forEach { walk($0, next) }
+        if node.tag == "li" { bullet(node, depth) }
+        let next = styled(node, style)
+        for child in node.children { walk(child, next, node.tag == "ul" || node.tag == "ol" ? depth + 1 : depth, raw || node.tag == "pre") }
+        if node.tag == "li" { bulleted = false }
         if block { breakLine() }
-        if node.tag == "p" {
-            let line = outlookClass.test(node.classes) || noMargin.test(node.attributes["style"] ?? "")
-            if !line || node.textContent.trimmed.isEmpty { push("\n", bare) }
-        }
+        if node.tag == "p" { endParagraph(node) }
     }
-    walk(root, bare)
+    walk(root, bare, 0, false)
     return segments
 }
 private func textOf(_ node: HTMLNode) -> String { flatten(node).map(\.text).joined() }
@@ -223,6 +270,7 @@ private let introStart = Pattern(#"^\s*(Le|On)\s"#)
 private let leadingQuote = Pattern(#"^(\s*>)+\s?"#)
 private let whenLine = Pattern(#"^[\s*]*(?:Envoyé|Sent|Date)[\s*]*:(.*)$"#, .caseInsensitive)
 private let objectLine = Pattern(#"^[\s*]*(Objet|Subject)[\s*]*:"#, .caseInsensitive)
+private let toLine = Pattern(#"^[\s*]*(À|To|Cc)[\s*]*:"#, .caseInsensitive)
 private let beforeColon = Pattern(#"^[^:]*:"#)
 private let looseBlanks = Pattern(#"\n\s*\n\s*(\n\s*)+"#)
 
@@ -241,7 +289,8 @@ private func splitHistory(_ text: String) -> [Quoted] {
             var when = ""
             for j in i..<min(lines.count, i + 8) {
                 if when.isEmpty { when = whenLine.first(lines[j])?[1] ?? "" }
-                if objectLine.test(lines[j]) { last = j }
+                // Gmail met « À : » et « Cc : » après l'objet.
+                if objectLine.test(lines[j]) || (last > i && j == last + 1 && toLine.test(lines[j])) { last = j }
             }
             open(beforeColon.replace(lines[i]), when)
             i = last
@@ -271,6 +320,10 @@ private func splitHistory(_ text: String) -> [Quoted] {
 }
 
 /* --- Lecture --- */
+
+private let bodyEnd = Pattern(#"</body>[\s\S]*$"#, .caseInsensitive)
+/// Là où commence le message transmis ou cité, chez Gmail et les autres.
+private let quoteOpening = #"<(div|blockquote)\b[^>]*\b(class\s*=\s*["'][^"'>]*\b(gmail_quote|gmail_extra|moz-cite-prefix|yahoo_quoted|protonmail_quote)|type\s*=\s*["']cite|id\s*=\s*["'][^"'>]*(appendonsend|divRplyFwdMsg))"#
 
 /// Mise en page (newsletter, billet, facture) ou simple message écrit à la main ?
 private func isRich(_ message: Message) -> Bool {
@@ -365,6 +418,60 @@ public enum Reader {
         return known.first { !$0.name.isEmpty && bare($0.name) == bare(quoted.who) } ?? Address(name: quoted.who, email: quoted.who)
     }
 
-    /// Signature Gmail en texte simple.
-    public static func plainSignature(_ html: String) -> String { manyLines.replace(textOf(HTMLNode.parse(html)), "\n\n").trimmed }
+    /// Un message que je viens d'écrire, tel qu'il s'affichera chez son destinataire.
+    public static func written(_ text: String) -> [Segment] {
+        tidy(flatten(HTMLNode.parse(Markdown.html(text)))).flatMap(linkify).filter { !$0.text.isEmpty }
+    }
+
+    /// Le début d'un texte tapé, sur une ligne et sans ses signes, pour une liste.
+    public static func start(_ text: String) -> String {
+        written(String(text.prefix(300))).map(\.text).joined().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Un brouillon rouvert, tel qu'on l'avait laissé.
+    struct Unfinished {
+        /// Le texte comme on l'a tapé, avec ses signes de mise en forme.
+        var typed: String
+        /// La signature n'est pas dans ce texte : elle devra revenir.
+        var signed: Bool
+        /// Le message transmis ou cité dessous, en HTML.
+        var below: String?
+    }
+    static func unfinished(_ message: Message) -> Unfinished {
+        let text = message.text.unixLines
+        let html = bodyEnd.replace(message.html.unixLines)
+        if html.isEmpty {
+            let read = read(message, signed: false)
+            return Unfinished(typed: Markdown.source(read.segments), signed: text.lines.contains("-- "), below: rebuilt(read.history))
+        }
+        let quote = html.range(of: quoteOpening, options: [.regularExpression, .caseInsensitive])?.lowerBound
+        let own = String(html[..<(quote ?? html.endIndex)])
+        var found = Unfinished(typed: text, signed: !HTMLNode.parse(own).all(isSignature).isEmpty, below: quote.map { String(html[$0...]) })
+        // Écrit par Pli : le texte simple est la saisie même, suivie de la signature ou du message transmis. On s'en assure en le remettant en forme.
+        var ends = [text.endIndex]
+        for mark in ["\n\n-- \n", "\n\n---------- ", "\n\nLe "] {
+            var from = text.startIndex
+            while ends.count < 20, let found = text.range(of: mark, range: from..<text.endIndex) { ends.append(found.lowerBound); from = found.upperBound }
+        }
+        for end in ends where html.hasPrefix(Compose.body(String(text[..<end]))) {
+            found.typed = String(text[..<end])
+            return found
+        }
+        guard case .text(let body) = body(message) else {
+            // Mise en page trop riche pour être retapée : le texte simple contient déjà tout, signature et citation comprises.
+            return Unfinished(typed: text, signed: false, below: nil)
+        }
+        found.typed = Markdown.source(body.segments)
+        // Une citation sans marque connue, retirée du texte, revient sous une forme simple plutôt que de se perdre.
+        if found.below == nil { found.below = rebuilt(read(message, signed: false).history) }
+        return found
+    }
+    private static func rebuilt(_ history: String) -> String? {
+        history.trimmed.isEmpty ? nil : "<div class=\"gmail_quote\">\(escapeHtml(history.trimmed).replacingOccurrences(of: "\n", with: "<br>"))</div>"
+    }
+    /// De qui est le message transmis ou cité, et ce qu'il dit.
+    static func quoted(_ below: String) -> Quoted? { splitHistory(textOf(HTMLNode.parse(below))).first }
+
+    /// Du HTML en texte simple.
+    public static func plain(html: String) -> String { manyLines.replace(textOf(HTMLNode.parse(html)), "\n\n").trimmed }
 }

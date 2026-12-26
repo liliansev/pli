@@ -93,7 +93,6 @@ let mine: Set = ["moi@x.fr"]
     }
 
     @Test func miseEnForme() {
-        #expect(chatToHtml("*gras* et _ital_ <b>\nhttps://x.fr/a_b_c.") == "<b>gras</b> et <i>ital</i> &lt;b&gt;<br><a href=\"https://x.fr/a_b_c\">https://x.fr/a_b_c</a>.")
         #expect(stripSubjectPrefix("Re: RE : Fwd: [atelier] Bonjour") == "[atelier] Bonjour")
         #expect(formatSize(1_572_864) == "1,5 Mo" && formatSize(2048) == "2 Ko")
         #expect(initials(Address(name: "Léa Marchand", email: "l@x.fr")) == "LM")

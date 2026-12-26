@@ -371,7 +371,36 @@ private let lea = "p:lea.marchand@courriel.example"
         again.text = "Version finale"
         #expect(await again.send() && box.openKey == "p:nina@exemple.example")
         try await wait("envoyé") { box.outbox.isEmpty && box.timeline.last?.message != nil }
-        #expect(box.timeline.contains { $0.message?.text == "Version finale" } && box.drafts.count == 1)
+        #expect(box.timeline.contains { $0.message.map(Reader.plain) == "Version finale" } && box.drafts.count == 1)
+    }
+
+    /// Refermer puis rouvrir ne perd ni les signes de mise en forme, ni la signature.
+    @Test func draftKeepsItsMarksAndSignature() async throws {
+        let box = try await open()
+        for forward in [nil, box.bodies.values.first { !$0.html.isEmpty }] {
+            let model = box.composers[box.compose(forward: forward)]!
+            let typed = "Bonjour **toi**,\n\n- un\n- _deux_\n\n\\*tel quel\\*\nLe [site](x.fr)"
+            (model.to, model.subject, model.text) = ([Address(email: "nina@exemple.example")], "Essai", typed)
+            await model.close()
+            let again = box.composers[await box.compose(draft: box.drafts[0].id)!]!
+            #expect(again.text == typed && again.isUnchanged)
+            await again.loadSignature()
+            #expect(again.signature.contains("Atelier Roche"))
+            // Le message transmis suit, même après un second enregistrement.
+            #expect((again.below != nil) == (forward != nil) && again.below?.who == forward.map { displayName($0.from) })
+            again.subject = "Essai repris"
+            await again.close()
+            let last = box.composers[await box.compose(draft: box.drafts[0].id)!]!
+            #expect(last.text == typed && last.below?.who == again.below?.who)
+            #expect(await last.send())
+            // La démo répond vite : on cherche le message envoyé, pas le dernier.
+            func sent() -> Message? { box.timeline.compactMap(\.message).last { $0.text.hasPrefix(typed) } }
+            try await wait("envoyé") { box.outbox.isEmpty && sent() != nil }
+            let html = sent()!.html
+            #expect(html.contains("<b>toi</b>") && html.contains("<li>un</li>") && html.contains("gmail_signature"))
+            #expect(html.components(separatedBy: "gmail_signature").count == 2 && html.components(separatedBy: "Message transféré").count == (forward == nil ? 1 : 2))
+            if let forward { #expect(html.contains(forward.html.suffix(60)) && sent()!.text.contains("De : \(displayName(forward.from))")) }
+        }
     }
 
     @Test func discardIsUndoable() async throws {

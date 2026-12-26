@@ -18,6 +18,8 @@ public struct Attachment: Codable, Hashable, Sendable, Identifiable {
     public var cid: String?
     public var inline: Bool
 
+    /// Une image que ce HTML affiche dans le texte.
+    func isShown(in html: String?) -> Bool { inline && cid.map { html?.contains("cid:\($0)") == true } == true }
     public var isPicture: Bool { mime.hasPrefix("image/") && !mime.contains("svg") }
     /// Gmail change parfois l'identifiant d'une pièce jointe d'une lecture à l'autre : le message, le nom et la taille restent.
     public var stableKey: String { "\(messageId)/\(name)/\(size)" }
@@ -209,6 +211,8 @@ public struct Outgoing: Codable, Hashable, Sendable {
     /// Recopie le message d'origine sous la réponse.
     public var quote = false
     public var forwardId: String?
+    /// Le message transmis ou cité d'un brouillon rouvert, en HTML : il repart tel quel.
+    public var below: String?
     public var signature = false
     public var reaction: String?
     public var draftId: String?

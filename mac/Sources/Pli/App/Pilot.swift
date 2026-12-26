@@ -144,8 +144,8 @@ import PliKit
         guard let window, let root = window.contentView else { return "?" }
         let start = ProcessInfo.processInfo.systemUptime
         shownAt = []
-        send(.leftMouseUp, at: point)
         send(.leftMouseDown, at: point)
+        send(.leftMouseUp, at: point)
         var frames: [String] = []
         func collect(_ view: NSView) {
             if view is ScrollMark.Mark {
@@ -177,8 +177,8 @@ import PliKit
     @discardableResult private func send(_ type: NSEvent.EventType, at point: CGPoint, count: Int = 1, flags: NSEvent.ModifierFlags = []) -> Bool {
         guard let window, let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1) else { return false }
-        // Le relâchement attend dans la file : les contrôles d'AppKit l'y cherchent eux-mêmes.
-        if type == .leftMouseUp { NSApp.postEvent(event, atStart: false) } else { NSApp.sendEvent(event) }
+        // Par la file et dans l'ordre, comme une vraie souris : les contrôles d'AppKit y cherchent eux-mêmes le relâchement.
+        NSApp.postEvent(event, atStart: false)
         return true
     }
     /// La vraie souris reste libre : on prévient nous-mêmes les zones de survol.
@@ -240,15 +240,15 @@ import PliKit
             return "pas de menu"
         }
         for number in 1...count {
-            send(.leftMouseUp, at: spot, count: number, flags: flags)
             send(.leftMouseDown, at: spot, count: number, flags: flags)
+            send(.leftMouseUp, at: spot, count: number, flags: flags)
             try? await Task.sleep(for: .milliseconds(60))
         }
         return "ok"
     }
 
     private static let keys: [String: (String, UInt16)] = [
-        "entree": ("\r", 36), "echap": ("\u{1b}", 53), "tab": ("\t", 48), "espace": (" ", 49), "suppr": ("\u{7f}", 51),
+        "entree": ("\r", 36), "echap": ("\u{1b}", 53), "tab": ("\t", 48), "espace": (" ", 49), "1": ("1", 18), "7": ("7", 26), "8": ("8", 28), "9": ("9", 25), "suppr": ("\u{7f}", 51),
         "haut": ("\u{F700}", 126), "bas": ("\u{F701}", 125), "gauche": ("\u{F702}", 123), "droite": ("\u{F703}", 124),
         "pagehaut": ("\u{F72C}", 116), "pagebas": ("\u{F72D}", 121),
     ]
@@ -258,8 +258,10 @@ import PliKit
         for (prefix, flag) in [("cmd+", NSEvent.ModifierFlags.command), ("maj+", .shift), ("alt+", .option), ("ctrl+", .control)] where name.contains(prefix) {
             flags.insert(flag); name = name.replacingOccurrences(of: prefix, with: "")
         }
-        let (characters, code) = Self.keys[name] ?? (name, 0)
-        guard let window, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+        var (characters, code) = Self.keys[name] ?? (name, 0)
+        // Comme un vrai clavier : Maj change aussi le caractère envoyé.
+        if flags.contains(.shift) { characters = name == "tab" ? "\u{19}" : characters.uppercased() }
+        guard let window, let event = letter(name, flags) ?? NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
             context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { return "?" }
         if flags.contains(.command) || flags.contains(.control) {
             NSApp.mainMenu?.items.compactMap(\.submenu).forEach(refresh)
@@ -269,6 +271,19 @@ import PliKit
         // Par la file : une liste de suggestions ouverte y attend elle-même ses touches.
         NSApp.postEvent(event, atStart: false)
         return "ok"
+    }
+
+    /// Un raccourci sur une lettre part de la touche du clavier réglé sur ce Mac : les menus ne reconnaissent « ⇧⌘Z » que comme ça.
+    private func letter(_ name: String, _ flags: NSEvent.ModifierFlags) -> NSEvent? {
+        guard flags.contains(.command), name.count == 1, name.first?.isLetter == true else { return nil }
+        var pressed: CGEventFlags = []
+        for (flag, key) in [(NSEvent.ModifierFlags.command, CGEventFlags.maskCommand), (.shift, .maskShift), (.option, .maskAlternate), (.control, .maskControl)] where flags.contains(flag) { pressed.insert(key) }
+        for code in CGKeyCode(0)..<50 {
+            guard let press = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) else { continue }
+            press.flags = pressed
+            if let event = NSEvent(cgEvent: press), event.charactersIgnoringModifiers?.lowercased() == name { return event }
+        }
+        return nil
     }
 
     /* --- Barre de menus --- */

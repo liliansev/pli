@@ -90,13 +90,15 @@ struct IconButton: View {
     var title: String
     var symbol: String
     var size: CGFloat = 28
+    var isOn = false
     var action: () -> Void
     @State private var over = false
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: size * 0.5)).frame(width: size, height: size)
-                .background(over ? Theme.accent : .clear, in: .circle).contentShape(.circle)
+            Image(systemName: symbol).font(.system(size: size * 0.5, weight: isOn ? .bold : .regular)).frame(width: size, height: size)
+                .background(over || isOn ? Theme.accent : .clear, in: .circle).contentShape(.circle)
         }
-        .buttonStyle(.plain).foregroundStyle(Theme.muted).onHover { over = $0 }.help(title).accessibilityLabel(title)
+        .buttonStyle(.plain).foregroundStyle(isOn ? Theme.foreground : Theme.muted).onHover { over = $0 }.help(title).accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

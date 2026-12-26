@@ -10,7 +10,7 @@ public struct SignatureDraft: Identifiable, Sendable {
     public init(_ sender: SendAs) {
         id = sender.sendAsEmail
         let html = sender.signature ?? ""
-        saved = Reader.plainSignature(html)
+        saved = Reader.plain(html: html)
         text = saved
         formatted = html.range(of: #"<(img|table|a|b|strong|span|font|i|em|u|style)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
     }

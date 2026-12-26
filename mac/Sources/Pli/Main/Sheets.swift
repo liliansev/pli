@@ -100,7 +100,7 @@ struct ShortcutsView: View {
     @Environment(AppModel.self) private var app
     @FocusState private var focused: Bool
     @State private var target = ScrollTarget()
-    @State private var tall: CGFloat = 508
+    @State private var tall: CGFloat = 542
     var close: () -> Void
 
     var body: some View {
@@ -146,6 +146,11 @@ struct ShortcutsView: View {
                 ("M", "Basculer entre lu et non lu"), ("U", "Marquer comme non lu"),
                 ("L ou ⌘L", "Libellés"), ("⌫", "Mettre à la corbeille"), ("⇧⌘J", "Signaler comme spam")
             ])
+            group("Écrire", [
+                ("R ou ↩", "Répondre"), ("⌘N", "Nouveau message"),
+                (app.session.preferences.enterSends ? "↩ ou ⌘↩" : "⌘↩", "Envoyer la réponse"),
+                ("⇧↩", "Aller à la ligne"), ("Échap", "Revenir à la liste")
+            ])
         }
     }
 
@@ -156,11 +161,7 @@ struct ShortcutsView: View {
                 ("/ ou ⌘F", "Rechercher"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue"),
                 ("⌘I", "Infos de la discussion"), ("⇧⌘N", "Relever le courrier"), ("? ou ⌘/", "Raccourcis clavier")
             ])
-            group("Écrire", [
-                ("R ou ↩", "Répondre"), ("⌘N", "Nouveau message"),
-                (app.session.preferences.enterSends ? "↩ ou ⌘↩" : "⌘↩", "Envoyer la réponse"),
-                ("⇧↩", "Aller à la ligne"), ("Échap", "Revenir à la liste")
-            ])
+            group("Mettre en forme", [Format.bold, .italic, .strike, .title, .bullets, .numbers, .quote, .link, .code].map { ($0.keys, $0.title) })
         }
     }
 

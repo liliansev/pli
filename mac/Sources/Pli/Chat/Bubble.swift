@@ -244,7 +244,7 @@ struct PendingBubble: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 5) {
             BubbleLayout(most: min(room * 0.8, 560)) {
-                if !pending.input.text.isEmpty { BubbleText(text: BubbleText.render([Segment(pending.input.text)], size: size, color: Theme.Ink.mine)).padding(.horizontal, 12).padding(.top, 8) }
+                if !pending.input.text.isEmpty { BubbleText(text: BubbleText.render(Reader.written(pending.input.text), size: size, color: Theme.Ink.mine)).padding(.horizontal, 12).padding(.top, 8) }
                 if !pending.files.isEmpty { Text(pending.files.map(\.name).joined(separator: ", ")).font(.pli(12.5, 600)).padding(.horizontal, 12).padding(.top, 8) }
                 HStack(spacing: 4) {
                     Text(Dates.timeOf(pending.createdAt)).font(.pli(11)).monospacedDigit()

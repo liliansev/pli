@@ -388,7 +388,7 @@ extension Mailbox {
     func plainSignature() async -> String {
         if let signature { return signature }
         guard let senders = try? await api.settings().sendAs else { return "" }
-        let found = Reader.plainSignature((senders.first { $0.isDefault == true } ?? senders.first)?.signature ?? "")
+        let found = Reader.plain(html: (senders.first { $0.isDefault == true } ?? senders.first)?.signature ?? "")
         signature = found
         return found
     }
@@ -410,6 +410,10 @@ extension Mailbox {
     /// Fichiers déjà dans le brouillon.
     public var kept: [Attachment] = []
     public let forward: Message?
+    /// Ce que l'e-mail portera sous le texte : le message transmis, ou celui auquel répond un brouillon.
+    public struct Below { public var who: String; public var text: String; public var files = 0 }
+    public let below: Below?
+    @ObservationIgnored private let carried: String?
     public private(set) var draftId: String?
     public private(set) var signature = ""
     public var error: String?
@@ -422,16 +426,26 @@ extension Mailbox {
     @ObservationIgnored public private(set) weak var box: Mailbox?
     @ObservationIgnored private var initial: [String] = []
     @ObservationIgnored private let isDraft: Bool
+    /// La signature se pose à l'envoi : elle n'est jamais dans le texte qu'on écrit.
+    @ObservationIgnored private let signs: Bool
 
     init(_ box: Mailbox, to: [Address], cc: [Address] = [], bcc: [Address] = [], subject: String, text: String, forward: Message?) {
-        (self.box, self.to, self.cc, self.bcc, self.subject, self.text, self.forward, isDraft) = (box, to, cc, bcc, subject, text, forward, false)
+        (self.box, self.to, self.cc, self.bcc, self.subject, self.text, self.forward, isDraft, signs) = (box, to, cc, bcc, subject, text, forward, false, true)
+        below = forward.map { Below(who: displayName($0.from), text: $0.snippet.isEmpty ? $0.subject : $0.snippet, files: $0.attachments.count { !$0.inline }) }
+        carried = nil
         initial = fingerprint
     }
     init(_ box: Mailbox, draft: Draft) {
         let message = draft.message
         (self.box, to, cc, bcc, subject, forward, isDraft) = (box, message.to, message.cc, message.bcc, message.subject, nil, true)
-        if case .text(let plain) = Reader.body(message) { text = plain.plain } else { text = message.text }
-        kept = message.attachments.filter { !$0.inline }
+        let found = Reader.unfinished(message)
+        (text, signs, carried) = (found.typed, found.signed, found.below)
+        below = found.below.map { html in
+            let quoted = Reader.quoted(html)
+            return Below(who: quoted?.who ?? "", text: String((quoted?.segments.map(\.text).joined() ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(200)))
+        }
+        // Une image collée dans le texte y perd sa place : elle part en pièce jointe plutôt que de disparaître.
+        kept = message.attachments.filter { !$0.isShown(in: found.below) }
         draftId = draft.id
         initial = fingerprint
     }
@@ -439,14 +453,13 @@ extension Mailbox {
     public var title: String { forward != nil ? "Transférer" : isDraft ? "Brouillon" : subject.trimmed.isEmpty ? "Nouveau message" : subject }
     /// Ni destinataire, ni texte, ni fichier : il n'y a rien à envoyer.
     public var isBlank: Bool {
-        to.isEmpty && cc.isEmpty && bcc.isEmpty && (typedTo + typedCc + typedBcc + text).trimmed.isEmpty && files.isEmpty && kept.isEmpty && forward == nil
+        to.isEmpty && cc.isEmpty && bcc.isEmpty && (typedTo + typedCc + typedBcc + text).trimmed.isEmpty && files.isEmpty && kept.isEmpty && below == nil
     }
     public var hasCopies: Bool { !cc.isEmpty || !bcc.isEmpty }
     private var fingerprint: [String] { [to, cc, bcc].map { $0.map(\.email).joined(separator: ",") } + [typedTo, typedCc, typedBcc, subject, text] + files.map(\.name) + kept.map(\.name) }
     public var isUnchanged: Bool { fingerprint == initial }
 
-    /// Un brouillon enregistré porte déjà sa signature dans le texte.
-    public func loadSignature() async { if !isDraft, let box { signature = await box.plainSignature() } }
+    public func loadSignature() async { if signs, let box { signature = await box.plainSignature() } }
 
     public func add(_ added: [LocalFile]) {
         if let next = files.adding(added) { files = next } else { box?.show([LocalFile].tooBig, isError: true); error = [LocalFile].tooBig }
@@ -460,7 +473,8 @@ extension Mailbox {
     private func input() -> Outgoing {
         var out = Outgoing()
         (out.to, out.cc, out.bcc) = (read(to, typedTo).list, read(cc, typedCc).list, read(bcc, typedBcc).list)
-        (out.subject, out.text, out.forwardId, out.signature, out.draftId) = (subject.trimmed, text, forward?.id, !isDraft, draftId)
+        (out.subject, out.text, out.forwardId, out.signature, out.draftId) = (subject.trimmed, text, forward?.id, signs, draftId)
+        out.below = carried
         return out
     }
     /// Gmail remplace le brouillon entier à chaque enregistrement : ses fichiers sont relus d'abord.
@@ -480,7 +494,7 @@ extension Mailbox {
         }
         let input = input()
         guard !(input.to + input.cc + input.bcc).isEmpty else { error = "Ajoute au moins un destinataire."; return false }
-        guard !text.trimmed.isEmpty || !files.isEmpty || !kept.isEmpty || forward != nil else { error = "Écris un message avant de l'envoyer."; return false }
+        guard !text.trimmed.isEmpty || !files.isEmpty || !kept.isEmpty || below != nil else { error = "Écris un message avant de l'envoyer."; return false }
         isBusy = true
         defer { isBusy = false }
         do {

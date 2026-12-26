@@ -297,14 +297,23 @@ struct GmailAPI: Sendable {
     private func compose(_ input: Outgoing, _ files: [LocalFile]) async throws -> GmailRequest.Envelope {
         async let origin = input.replyToId == nil ? nil : Parse.message(rawMessage(input.replyToId!))
         async let forward = input.forwardId == nil ? nil : Parse.message(rawMessage(input.forwardId!))
+        async let current = unsent(input.draftId)
         async let senders = sendAs()
-        let forwarded = try await forward
-        let carried = try await pool(forwarded?.attachments ?? [], 4) { file in
+        let (forwarded, draft) = try await (forward, current)
+        // Les images du message transmis ou cité repartent avec lui.
+        let pictures = (draft?.attachments ?? []).filter { $0.isShown(in: input.below) }
+        let carried = try await pool((forwarded?.attachments ?? []) + pictures, 4) { file in
             Compose.Carried(file: LocalFile(name: file.name, mime: file.mime, data: try await attachment(file)), cid: file.inline ? file.cid : nil)
         }
         let list = try await senders
         return Compose.build(input, files: files, sender: list.first { $0.isDefault == true } ?? list.first, fallbackName: transport.fallbackName,
-                             origin: try await origin, forward: forwarded, carried: carried)
+                             origin: try await origin, forward: forwarded, draft: draft, carried: carried)
+    }
+    /// Le brouillon tel que Gmail le garde, avant qu'il soit remplacé ou envoyé. `nil` : il n'y est plus.
+    private func unsent(_ id: String?) async throws -> Message? {
+        guard let id else { return nil }
+        do { return Parse.message(try await fetch(RawDraft.self, GmailRequest(.get, "drafts", id, query: [("format", "full")])).message) }
+        catch let error as GmailError where error.status == 404 { return nil }
     }
 
     /* --- Réglages --- */
@@ -337,7 +346,7 @@ struct GmailAPI: Sendable {
             var vacation = Vacation()
             vacation.enableAutoReply = raw.enableAutoReply ?? false
             vacation.responseSubject = raw.responseSubject ?? ""
-            vacation.responseBodyPlainText = raw.responseBodyPlainText ?? Reader.plainSignature(raw.responseBodyHtml ?? "")
+            vacation.responseBodyPlainText = raw.responseBodyPlainText ?? Reader.plain(html: raw.responseBodyHtml ?? "")
             vacation.restrictToContacts = raw.restrictToContacts ?? false
             (vacation.startTime, vacation.endTime) = (raw.startTime, raw.endTime)
             return MailSettings(vacation: vacation, sendAs: try await senders, filters: try await filters.filter ?? [],

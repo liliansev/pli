@@ -5,28 +5,6 @@ public func escapeHtml(_ value: String) -> String {
         .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
 }
 
-private let links = Pattern(#"\bhttps?://[^\s<>"']+[^\s<>"'.,;:!?)\]}]"#)
-private let bold = Pattern(#"(^|[\s(])\*(?=\S)([^*\n]+?)(?<=\S)\*(?=$|[\s).,;:!?])"#)
-private let italic = Pattern(#"(^|[\s(])_(?=\S)([^_\n]+?)(?<=\S)_(?=$|[\s).,;:!?])"#)
-private let strike = Pattern(#"(^|[\s(])~(?=\S)([^~\n]+?)(?<=\S)~(?=$|[\s).,;:!?])"#)
-
-/// Saisie façon messagerie (*gras*, _italique_, ~barré~, liens) vers le HTML envoyé.
-public func chatToHtml(_ text: String) -> String {
-    func emphasis(_ chunk: Substring) -> String {
-        strike.replace(italic.replace(bold.replace(escapeHtml(String(chunk)), "$1<b>$2</b>"), "$1<i>$2</i>"), "$1<s>$2</s>")
-    }
-    var out = ""
-    var at = text.startIndex
-    for match in links.matches(text) {
-        out += emphasis(text[at..<match.range.lowerBound])
-        let href = escapeHtml(match[0])
-        out += "<a href=\"\(href)\">\(href)</a>"
-        at = match.range.upperBound
-    }
-    out += emphasis(text[at...])
-    return out.replacingOccurrences(of: "\n", with: "<br>")
-}
-
 private let prefix = Pattern(#"^(\s*(re|ré|fwd?|tr|aw|sv)\s*(\[\d+\])?\s*:\s*)+"#, .caseInsensitive)
 public func stripSubjectPrefix(_ subject: String) -> String { prefix.replace(subject).trimmed }
 

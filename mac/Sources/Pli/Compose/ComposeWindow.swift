@@ -13,7 +13,7 @@ struct ComposeWindow: View {
         Group {
             if let model { ComposeForm(model: model) } else { Color.clear }
         }
-        .frame(minWidth: 460, minHeight: 360).background { Theme.background.ignoresSafeArea() }.font(.pli(13)).foregroundStyle(Theme.foreground)
+        .frame(minWidth: 460, minHeight: 360).toolbarBackground(.hidden, for: .windowToolbar).background { Theme.background.ignoresSafeArea() }.font(.pli(13)).foregroundStyle(Theme.foreground)
         .onAppear {
             model = id.flatMap { app.box?.composers[$0] }
             // Fenêtre rouverte par le système après un redémarrage : son message est déjà dans les brouillons.
@@ -28,7 +28,9 @@ private struct ComposeForm: View {
     @Environment(AppModel.self) private var app
     @Bindable var model: ComposeModel
     @State private var copies = false
-    @State private var field: NSTextView?
+    @State private var field: WritingField.Field?
+    @State private var formats: Set<Format> = []
+    @State private var scrolled = false
     @State private var dropping = false
     @State private var focus = 0
     @FocusState private var onSubject: Bool
@@ -44,30 +46,26 @@ private struct ComposeForm: View {
                 line("Cc", rank: 2) { RecipientField(list: $model.cc, typed: $model.typedCc, contacts: contacts, label: "Copie") }
                 line("Cci", rank: 1) { RecipientField(list: $model.bcc, typed: $model.typedBcc, contacts: contacts, label: "Copie cachée") }
             }
-            line("Objet") { TextField("", text: $model.subject).textFieldStyle(.plain).font(.pli(13.5, 600)).focused($onSubject).frame(height: 24).accessibilityLabel("Objet") }
-            if let error = model.error { Label(error, systemImage: "exclamationmark.circle").font(.pli(12.5, 500)).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.top, 9) }
-            WritingField(text: $model.text, placeholder: "Écris ton message", inset: NSSize(width: 18, height: 14), focus: focus, label: "Message") { add($0) } onSend: { send() } onReady: { ready in Task { field = ready; if !model.to.isEmpty { focus += 1 } } }
-            if !model.signature.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Signature").font(.pli(11.5, 600))
-                    Text(model.signature).font(.pli(12.5)).lineLimit(3)
-                }
-                .foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
-                .overlay(alignment: .top) { Theme.border.frame(height: 1) }.padding(.horizontal, 18)
-                .accessibilityElement(children: .ignore).accessibilityLabel("Ta signature sera ajoutée : \(model.signature)")
-            }
-            if let forward = model.forward { transferred(forward) }
+            TextField("", text: $model.subject).textFieldStyle(.plain).font(.pli(17, 700)).focused($onSubject)
+                .prompt("Objet", when: model.subject.isEmpty).font(.pli(17, 700)).accessibilityLabel("Objet")
+                .onSubmit { focus += 1 }.padding(.horizontal, margin).padding(.top, 16).padding(.bottom, 6)
+            if let error = model.error { Label(error, systemImage: "exclamationmark.circle").font(.pli(12.5, 500)).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, margin).padding(.top, 3).padding(.bottom, 6) }
+            WritingField(text: $model.text, placeholder: "Écris ton message", inset: NSSize(width: margin, height: 8), focus: focus, label: "Message", tail: tail) { add($0) } onSend: { send() } onReady: { ready in Task { field = ready; if !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
+                // Le texte qui défile s'arrête à un filet, au lieu de buter contre l'objet.
+                .overlay(alignment: .top) { Theme.border.frame(height: 1).opacity(scrolled ? 1 : 0) }
             if !model.kept.isEmpty || !model.files.isEmpty { chips }
-            HStack(spacing: 4) {
-                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 32) { Task { model.add(await LocalFile.choose()) } }
-                EmojiButton { field }
-                IconButton(title: "Supprimer ce message", symbol: "trash", size: 32) { model.discard() }
-                Spacer()
+            HStack(spacing: 2) {
+                FormatBar(active: formats) { field?.perform($0) }
+                Theme.border.frame(width: 1, height: 16).padding(.horizontal, 6)
+                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30) { Task { model.add(await LocalFile.choose()) } }
+                EmojiButton(size: 30) { field }
+                Spacer(minLength: 8)
+                IconButton(title: "Supprimer ce message", symbol: "trash", size: 30) { model.discard() }.padding(.trailing, 6)
                 Button(action: send) {
                     Label(model.isBusy ? "Envoi…" : "Envoyer", systemImage: "paperplane.fill").font(.pli(13, 700)).padding(.horizontal, 16).frame(height: 32)
                         .foregroundStyle(model.isBlank ? Theme.muted : Theme.onSignal).background(model.isBlank ? Theme.fill : Theme.signal, in: .capsule).contentShape(.capsule)
-                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).keyboardShortcut(.return, modifiers: .command).help("Envoyer (⌘↩)")
-            }.padding(.horizontal, 12).padding(.vertical, 10).overlay(alignment: .top) { Theme.border.frame(height: 1) }
+                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).keyboardShortcut(.return, modifiers: .command).help("Envoyer (⌘↩)").fixedSize()
+            }.padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 10).overlay(alignment: .top) { Theme.border.frame(height: 1) }
         }
         .navigationTitle(model.title)
         .onAppear { copies = model.hasCopies }
@@ -88,30 +86,40 @@ private struct ComposeForm: View {
     private func add(_ files: [LocalFile]) { if files.isEmpty { model.error = LocalFile.refused } else { model.add(files) } }
     private func send() { Task { if await model.send(), app.box?.openKey != nil { app.showMain() } } }
 
+    private let margin: CGFloat = 20
+
+    /// Ce que l'e-mail portera sous le texte, là où son destinataire le verra.
+    private var tail: AnyView? {
+        guard !model.signature.isEmpty || model.below != nil else { return nil }
+        return AnyView(VStack(alignment: .leading, spacing: 14) {
+            if !model.signature.isEmpty { Text(model.signature).font(.pli(13)).lineSpacing(2).lineLimit(8).foregroundStyle(Theme.muted) }
+            if let below = model.below { carried(below) }
+        }.frame(maxWidth: .infinity, alignment: .leading))
+    }
+
     /// Les suggestions d'un champ passent par-dessus les lignes du dessous.
     private func line(_ title: String, rank: Double = 0, @ViewBuilder _ content: () -> some View) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Text(title).font(.pli(12.5)).foregroundStyle(Theme.muted).frame(width: 40, height: 24, alignment: .leading).accessibilityHidden(true)
+            Text(title).font(.pli(12.5)).foregroundStyle(Theme.muted).frame(minWidth: 20, minHeight: 24, alignment: .leading).accessibilityHidden(true)
             content()
-        }.padding(.horizontal, 18).padding(.vertical, 7).frame(minHeight: 38).overlay(alignment: .bottom) { Theme.border.frame(height: 1) }.zIndex(rank)
+        }.padding(.horizontal, margin).padding(.vertical, 7).frame(minHeight: 38).overlay(alignment: .bottom) { Theme.border.frame(height: 1) }.zIndex(rank)
     }
-    private func transferred(_ message: Message) -> some View {
+    private func carried(_ below: ComposeModel.Below) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "arrowshape.turn.up.right").foregroundStyle(Theme.muted)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Message de \(displayName(message.from))").font(.pli(12.5, 600))
-                Text(message.snippet.isEmpty ? message.subject : message.snippet).font(.pli(12)).foregroundStyle(Theme.muted)
+                Text(below.who.isEmpty ? "Message précédent" : "Message de \(below.who)").font(.pli(12.5, 600))
+                if !below.text.isEmpty { Text(below.text).font(.pli(12)).foregroundStyle(Theme.muted) }
             }.lineLimit(1)
             Spacer()
-            let count = message.attachments.count { !$0.inline }
-            if count > 0 { Label(plural(count, "fichier"), systemImage: "paperclip").font(.pli(12)).foregroundStyle(Theme.muted) }
-        }.padding(10).background(Theme.fill, in: .rect(cornerRadius: 10)).padding(.horizontal, 14).padding(.bottom, 10)
+            if below.files > 0 { Label(plural(below.files, "fichier"), systemImage: "paperclip").font(.pli(12)).foregroundStyle(Theme.muted) }
+        }.padding(10).background(Theme.fill, in: .rect(cornerRadius: 10)).font(.pli(13)).foregroundStyle(Theme.foreground)
     }
     private var chips: some View {
         let names = model.kept.map { (id: $0.stableKey, name: $0.name, mime: $0.mime, size: $0.size) } + model.files.map { (id: $0.id.uuidString, name: $0.name, mime: $0.mime, size: $0.data.count) }
         return FileChips(names: names) { id in
             model.kept.removeAll { $0.stableKey == id }
             model.files.removeAll { $0.id.uuidString == id }
-        }.padding(.horizontal, 14).padding(.bottom, 10)
+        }.padding(.horizontal, margin - 4).padding(.bottom, 10)
     }
 }

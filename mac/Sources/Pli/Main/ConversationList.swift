@@ -371,7 +371,7 @@ struct ConversationRow: View {
     /// Ce qu'on a commencé à écrire, ici ou dans Gmail.
     private var unfinished: String? {
         let typed = box.replyText(conversation.key)
-        if !typed.isEmpty { return typed }
+        if !typed.isEmpty { return Reader.start(typed) }
         guard conversation.hit == nil, !box.isElsewhere, box.folder != "SENT", conversation.unread == 0,
             let draft = box.draft(for: conversation)?.message, draft.date > last.date else { return nil }
         return draft.snippet.isEmpty ? "vide" : draft.snippet
