@@ -1,17 +1,15 @@
 import PliKit
 import SwiftUI
 
-/// L'étiquette d'un sujet : à la taille de son titre, à sa couleur, sur le même axe que les jours.
+/// L'étiquette du seul sujet d'une discussion : à la taille de son titre, sur le même axe que les jours. Rien à séparer, donc rien autour.
 struct TopicTag: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var thread: ThreadSummary
-    /// On revient à ce sujet après un autre : un rappel suffit.
-    var resumes = false
     var onReply: (() -> Void)?
     @State private var over = false
 
-    static func height(resumes: Bool) -> CGFloat { resumes ? 26 : 30 }
+    static let height: CGFloat = 30
 
     var body: some View {
         let hue = box.hues[thread.id] ?? 265
@@ -21,20 +19,19 @@ struct TopicTag: View {
             Menu { EntryList(groups: Self.entries(app, box, thread, onReply)) } label: {
                 HStack(spacing: 7) {
                     // Au survol, l'icône annonce les actions sans que l'étiquette change de taille.
-                    Image(systemName: over ? "ellipsis" : resumes ? "arrow.turn.down.right" : "envelope.fill").font(.system(size: resumes ? 10 : 11.5, weight: .semibold)).frame(width: 15)
-                    Text(subjectOf(thread)).font(.pli(resumes ? 12 : 13.5, 700)).layoutPriority(1)
+                    Image(systemName: over ? "ellipsis" : "envelope.fill").font(.system(size: 11.5, weight: .semibold)).frame(width: 15)
+                    Text(subjectOf(thread)).font(.pli(13.5, 700)).layoutPriority(1)
                     if !others.isEmpty { Text("avec \(others.map(firstName).joined(separator: ", "))").font(.pli(12, 500)).opacity(0.85) }
-                    if resumes { Text("suite").font(.pli(11.5, 500)).opacity(0.85).fixedSize() }
                 }
                 .lineLimit(1).foregroundStyle(Theme.onBand(hue)).padding(.leading, 10).padding(.trailing, 13)
-                .frame(height: Self.height(resumes: resumes))
+                .frame(height: Self.height)
                 .background(Theme.band(hue), in: .rect(cornerRadius: 12, style: .continuous)).contentShape(.rect(cornerRadius: 12, style: .continuous))
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         }
         .bubbleShadow().onHover { over = $0 }
         .help("\(subjectOf(thread))\n\(plural(shown, "message"))")
-        .accessibilityLabel("Sujet : \(subjectOf(thread)), \(resumes ? "suite" : plural(shown, "message"))").accessibilityAddTraits(.isHeader)
+        .accessibilityLabel("Sujet : \(subjectOf(thread)), \(plural(shown, "message"))").accessibilityAddTraits(.isHeader)
     }
 
     static func entries(_ app: AppModel, _ box: Mailbox, _ thread: ThreadSummary, _ reply: (() -> Void)? = nil) -> [[Entry]] {
@@ -68,48 +65,95 @@ struct PlacedTopic: View {
     var scroll: ChatScroll
     var onReply: (() -> Void)?
     var body: some View {
-        TopicTag(box: box, thread: item.thread, resumes: item.resumes, onReply: onReply)
+        TopicTag(box: box, thread: item.thread, onReply: onReply)
             .background(ScrollMark(scroll: scroll, id: item.id, role: .band))
             .opacity(scroll.floating == item.id ? 0 : 1).accessibilityHidden(scroll.floating == item.id)
     }
 }
 
-/// Le papier peint prend la couleur du sujet, d'un bord à l'autre et sans contour. Un morceau derrière chaque message.
+/// Le titre d'un cadre : quand la discussion a plusieurs sujets, chacun a le sien, à sa couleur, avec ses messages dedans.
+struct TopicBand: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var thread: ThreadSummary
+    /// On revient à ce sujet après un autre : un rappel suffit.
+    var resumes = false
+    /// L'arrondi du bas, quand il n'y a plus rien du cadre dessous.
+    var foot: CGFloat = 0
+    var onReply: (() -> Void)?
+    @State private var over = false
+
+    static func height(resumes: Bool) -> CGFloat { resumes ? 28 : 38 }
+
+    var body: some View {
+        let hue = box.hues[thread.id] ?? 265
+        let others = box.others(in: thread)
+        let shown = thread.messages.count { isShown($0, in: box.isElsewhere ? box.view : "ALL") }
+        Menu { EntryList(groups: TopicTag.entries(app, box, thread, onReply)) } label: {
+            HStack(spacing: 9) {
+                Image(systemName: resumes ? "arrow.turn.down.right" : "envelope.fill").font(.system(size: resumes ? 10.5 : 12, weight: .semibold)).frame(width: 16)
+                Text(subjectOf(thread)).font(.pli(resumes ? 12.5 : 14, 700)).layoutPriority(1)
+                if !others.isEmpty { Text("avec \(others.map(firstName).joined(separator: ", "))").font(.pli(12, 500)).opacity(0.85) }
+                Spacer(minLength: 8)
+                Group {
+                    if over { Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold)) }
+                    else { Text(resumes ? "suite" : plural(shown, "message")).font(.pli(11.5, 500)).monospacedDigit().opacity(0.85) }
+                }.fixedSize()
+            }
+            .lineLimit(1).foregroundStyle(Theme.onBand(hue)).padding(.horizontal, 14)
+            .frame(maxWidth: .infinity).frame(height: Self.height(resumes: resumes))
+            .background(Theme.band(hue), in: .rect(topLeadingRadius: Chapter.radius, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: Chapter.radius, style: .continuous)).contentShape(.rect)
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).onHover { over = $0 }
+        .help("Actions sur ce sujet")
+        .accessibilityLabel("Sujet : \(subjectOf(thread))\(resumes ? ", suite" : "")").accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// La feuille de couleur d'un sujet, dessinée par morceaux derrière chacun de ses messages.
 struct Chapter: ViewModifier {
-    enum Edge { case none, fades, runs }
+    static let radius: CGFloat = 14
+    /// Ce que la feuille dépasse des bulles, de chaque côté.
+    static let overhang: CGFloat = 10
     var hue: Double?
     var opens = false
-    /// `runs` : le dernier sujet garde sa couleur jusqu'en bas.
-    var end = Edge.none
+    var closes = false
 
     func body(content: Content) -> some View {
-        content.padding(.bottom, end == .fades ? Self.tail : 0).background {
+        content.padding(.bottom, closes ? 14 : 0).background {
             if let hue {
-                let wash = Theme.wash(hue)
-                VStack(spacing: 0) {
-                    if opens { LinearGradient(colors: [wash.opacity(0), wash], startPoint: .top, endPoint: .bottom).frame(height: 44) }
-                    wash
-                    if end == .fades { LinearGradient(colors: [wash, wash.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 30) }
-                }
-                // La zone de défilement coupe ce qui dépasse.
-                .padding(.bottom, end == .fades ? -Self.tail : end == .runs ? -400 : 0).padding(.horizontal, -3000)
+                let (top, bottom) = (opens ? Self.radius : 0, closes ? Self.radius : 0)
+                UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
+                    .fill(Theme.sheet(hue))
+                    // Un point de recouvrement : aucun trait entre deux morceaux.
+                    .padding(.bottom, closes ? 0 : -1).padding(.horizontal, -Self.overhang)
             }
         }
     }
-    private static let tail: CGFloat = 14
 }
 
-/// Le sujet qu'on est en train de lire flotte en haut quand son étiquette a défilé.
+/// Le sujet qu'on est en train de lire reste en haut quand son titre a défilé : l'étiquette flotte, le titre d'un cadre se colle au bord.
 struct FloatingTopic: View {
     var box: Mailbox
     var scroll: ChatScroll
+    var isAlone: Bool
     var onReply: (ThreadSummary) -> (() -> Void)?
 
     var body: some View {
         if let stuck = scroll.stuck, let item = box.displayTimeline.first(where: { $0.id == stuck.id }) {
-            TopicTag(box: box, thread: item.thread, resumes: item.resumes, onReply: onReply(item.thread))
-                .compositingGroup().shadow(color: .black.opacity(0.16), radius: 6, y: 2)
-                .padding(.top, ChatScroll.rest).padding(.trailing, stuck.gutter).offset(y: stuck.push)
+            Group {
+                if isAlone {
+                    TopicTag(box: box, thread: item.thread, onReply: onReply(item.thread))
+                        .compositingGroup().shadow(color: .black.opacity(0.16), radius: 6, y: 2).padding(.horizontal, 18)
+                } else {
+                    TopicBand(box: box, thread: item.thread, resumes: item.resumes, foot: min(Chapter.radius, -stuck.push), onReply: onReply(item.thread))
+                        // Ce qui défile dessous ne dépasse pas des coins.
+                        .background(alignment: .top) { Theme.chat.frame(height: Chapter.radius) }
+                        .compositingGroup().shadow(color: .black.opacity(0.22), radius: 5, y: 2)
+                        .frame(maxWidth: 980 + 2 * Chapter.overhang).padding(.horizontal, 18 - Chapter.overhang)
+                }
+            }
+            .padding(.top, scroll.rest).padding(.trailing, stuck.gutter).offset(y: stuck.push)
         }
     }
 }

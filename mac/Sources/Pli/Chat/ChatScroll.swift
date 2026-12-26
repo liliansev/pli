@@ -10,13 +10,13 @@ import SwiftUI
 
     /// Loin du dernier message : le bouton pour y revenir apparaît.
     private(set) var isAway = false
-    /// L'étiquette passée au-dessus de l'écran : une copie flotte en haut. `push` : la fin de son sujet l'emporte. `gutter` : la barre de défilement, quand elle prend de la place.
+    /// Le titre de sujet passé au-dessus de l'écran : une copie reste en haut. `push` : la fin de son sujet l'emporte. `gutter` : la barre de défilement, quand elle prend de la place.
     struct Stuck: Equatable { var id: String; var push, gutter: CGFloat }
     private(set) var stuck: Stuck?
     /// Celle qui flotte, à part : sa vraie place ne se redessine pas à chaque pas du défilement.
     private(set) var floating: String?
-    /// Le blanc au-dessus d'une étiquette qui flotte.
-    static let rest: CGFloat = 8
+    /// Le blanc au-dessus de ce qui reste en haut : une étiquette flotte, le titre d'un cadre touche le bord.
+    @ObservationIgnored var rest: CGFloat = 0
     @ObservationIgnored private(set) var pin = Pin.start
     /// Le premier message non lu, s'il y en a un.
     @ObservationIgnored var firstNew: String?
@@ -24,7 +24,7 @@ import SwiftUI
     @ObservationIgnored private var waits = false
     @ObservationIgnored private var marks: [String: Weak] = [:]
     @ObservationIgnored private var bands: [String: Weak] = [:]
-    /// Le dernier message de chaque chapitre, rangé sous le nom de son étiquette.
+    /// Le dernier message de chaque chapitre, rangé sous le nom de son titre.
     @ObservationIgnored private var ends: [String: Weak] = [:]
     private struct Weak { weak var view: NSView? }
 
@@ -70,7 +70,7 @@ import SwiftUI
         stick()
     }
     private func stick() {
-        let line = y + Self.rest
+        let line = y + rest
         let gutter = scroller.map { $0.frame.width - $0.contentView.frame.width } ?? 0
         var (above, below): ((id: String, frame: CGRect)?, CGFloat) = (nil, .infinity)
         for (id, band) in bands {
@@ -104,8 +104,8 @@ import SwiftUI
         #endif
         let spot = document.convert(mouse, from: nil)
         guard mouse.x < window.frame.width - panel, scroller.documentVisibleRect.contains(spot) else { return nil }
-        // L'étiquette d'un sujet a ses propres actions, à sa place comme en haut.
-        if let stuck, var band = frame(bands[stuck.id]?.view) { band.origin.y = y + Self.rest + stuck.push; if band.contains(spot) { return nil } }
+        // Le titre d'un sujet a ses propres actions, à sa place comme en haut.
+        if let stuck, var band = frame(bands[stuck.id]?.view) { band.origin.y = y + rest + stuck.push; if band.contains(spot) { return nil } }
         return marks.keys.first { frame($0)?.contains(spot) == true && frame(bands[$0]?.view)?.contains(spot) != true }
     }
     private func center(_ frame: CGRect) -> CGFloat { frame.minY - max(60, (sizes.height - frame.height) / 2) }
