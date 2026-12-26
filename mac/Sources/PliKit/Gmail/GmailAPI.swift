@@ -1,7 +1,5 @@
 import Foundation
 
-private struct Empty: Decodable {}
-
 /// Exécute des tâches avec un parallélisme borné, pour rester sous le quota Gmail. L'ordre est gardé.
 func pool<T: Sendable, R: Sendable>(_ items: [T], _ size: Int, _ task: @escaping @Sendable (T) async throws -> R) async throws -> [R] {
     try await withThrowingTaskGroup(of: (Int, R).self) { group in

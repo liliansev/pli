@@ -211,6 +211,8 @@ private actor RecordedMail: GmailTransport {
             try await wait("trouvé") { box.isSearching && box.status == .ready && !box.shown.isEmpty }
         } else { box.setView(folder); try await quiet(box) }
         box.open(Z)
+        // Ouverte sur son vieux sujet, la discussion n'est lue en entier qu'une fois descendue.
+        box.reachEnd()
         try await wait("historique") { (box.current?.threads.count ?? 0) >= 4 && box.current?.unread == 0 }
         await box.settle()
         let before = await quietly(box, server)

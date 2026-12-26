@@ -109,7 +109,7 @@ public struct Notice: Identifiable, Sendable {
     public private(set) var loadingOlder = false
     /// Le premier message non lu au moment où on a ouvert la discussion.
     public private(set) var firstUnread: String?
-    /// Résultat de recherche ouvert : la discussion se cale sur ce message, pas sur le dernier.
+    /// La ligne ouverte montrait autre chose que la fin de la discussion : on se cale sur ce message, pas sur le dernier.
     public private(set) var aim: String?
     /// La recherche en cours, une fois la frappe posée.
     public private(set) var search = ""
@@ -187,6 +187,8 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var contactTask: Task<Void, Never>?
     private var depth = Mailbox.pageOfThreads
     @ObservationIgnored private var knowsFirstUnread = false
+    /// On est entré dans la discussion par un sujet ancien, et on n'en a pas encore vu la fin.
+    @ObservationIgnored private var endsLater = false
     @ObservationIgnored private var reading: Set<String> = []
     @ObservationIgnored private var bodyTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var lastSeen: [String: Int] = [:]
@@ -685,7 +687,8 @@ public struct Notice: Identifiable, Sendable {
         }
         (depth, firstUnread, knowsFirstUnread, conversationError, reading) = (Self.pageOfThreads, nil, false, nil, [])
         let row = openKey.flatMap { key in shown.first { $0.key == key } }
-        aim = row?.hit?.id
+        endsLater = row.map(isFollowed) ?? false
+        aim = row?.hit?.id ?? (endsLater ? row.flatMap { row in row.threads.flatMap(\.messages).filter { $0.has("UNREAD") && !mine.contains($0.from.email) }.min { $0.date < $1.date } ?? row.last }?.id : nil)
         historyTask?.cancel()
         // Un aller-retour partage la lecture en cours. Seul le sujet le plus récent de la
         // discussion précédente peut finir en arrière-plan, même si on parcourt toute la liste.
@@ -706,6 +709,22 @@ public struct Notice: Identifiable, Sendable {
         if let key = openKey { recall(key, row) }
         if releasesRows { rebuild() } else { rebuildConversation(conversations) }
         if let key = openKey { historyTask = Task { await loadHistory(key) } }
+    }
+
+    /// Archives, libellé, recherche : la ligne ne montre que certains sujets. La discussion en a-t-elle de plus récents ?
+    private func isFollowed(_ row: Conversation) -> Bool {
+        guard !isElsewhere, !row.key.hasPrefix("t:"), row.hit != nil || view != Folder.inbox.rawValue || !criteria.isEmpty else { return false }
+        let own = Set(row.threads.map(\.id)), date = (row.hit ?? row.last).date
+        return summaries.values.contains { thread in
+            guard !own.contains(thread.id), let last = thread.messages.last, last.date > date else { return false }
+            return Conversations.key(of: thread, mine: mine, grouping: .person) == row.key && belongs(thread, to: "ALL")
+        }
+    }
+    /// On est allé jusqu'au bout de la discussion : tout est lu.
+    public func reachEnd() {
+        guard endsLater else { return }
+        endsLater = false
+        readOpen()
     }
 
     /// Tout ce que ce Mac sait de la discussion arrive d'un coup : ses sujets passés et leurs messages.
@@ -1274,7 +1293,8 @@ public struct Notice: Identifiable, Sendable {
         guard isActive, !readsOnly, !isElsewhere, let current, current.unread > 0 else { return }
         // Dans le carnet, seulement ce qui est à l'écran : une personne peut avoir des années de non lus.
         let seen = isDirectory ? Set(timeline.flatMap { [$0.id] + $0.answers }) : nil
-        let ids = current.threads.flatMap(\.messages).filter { $0.has("UNREAD") && !reading.contains($0.id) && seen?.contains($0.id) != false }.map(\.id)
+        // Ouverte sur un sujet plus ancien, la suite attend qu'on y descende.
+        let ids = (endsLater ? scope(current) : current.threads).flatMap(\.messages).filter { $0.has("UNREAD") && !reading.contains($0.id) && seen?.contains($0.id) != false }.map(\.id)
         guard !ids.isEmpty else { return }
         reading.formUnion(ids)
         Task { change(messages: ids, remove: ["UNREAD"]) }

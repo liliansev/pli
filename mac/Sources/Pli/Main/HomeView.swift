@@ -61,7 +61,7 @@ struct HomeView: View {
         return [
             back == 0 ? nil : back == 1 ? "Un rappel est revenu." : "\(back) rappels sont revenus.",
             answers == 0 ? nil : answers == 1 ? "Une personne attend ta réponse." : "\(answers) personnes attendent ta réponse.",
-            chases == 0 ? nil : chases == 1 ? "Une \(answers > 0 ? "autre " : answers == 0 && back == 0 ? "personne " : "personne ")ne t'a pas répondu." : "\(chases) \(answers > 0 ? "autres" : "personnes") ne t'ont pas répondu.",
+            chases == 0 ? nil : chases == 1 ? "Une \(answers > 0 ? "autre" : "personne") ne t'a pas répondu." : "\(chases) \(answers > 0 ? "autres" : "personnes") ne t'ont pas répondu.",
         ].compactMap { $0 }.joined(separator: " ")
     }
 

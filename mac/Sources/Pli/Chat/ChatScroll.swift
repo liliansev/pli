@@ -20,6 +20,8 @@ import SwiftUI
     @ObservationIgnored private(set) var pin = Pin.start
     /// Le premier message non lu, s'il y en a un.
     @ObservationIgnored var firstNew: String?
+    /// La personne a rejoint le dernier message.
+    @ObservationIgnored var onEnd: () -> Void = {}
     @ObservationIgnored private weak var scroller: NSScrollView?
     @ObservationIgnored private var waits = false
     @ObservationIgnored private var marks: [String: Weak] = [:]
@@ -88,7 +90,10 @@ import SwiftUI
     }
 
     /// La personne défile : c'est elle qui décide.
-    @objc private func scrolled() { pin = room - y < 60 ? .bottom : .free }
+    @objc private func scrolled() {
+        pin = room - y < 60 ? .bottom : .free
+        if pin == .bottom { onEnd() }
+    }
 
     private func frame(_ id: String) -> CGRect? { frame(marks[id]?.view) }
     private func frame(_ view: NSView?) -> CGRect? {
@@ -138,7 +143,7 @@ import SwiftUI
         // À l'arrivée, on se cale au point près. Écran en veille, l'animation ne se joue pas : on arrive quand même.
         Task { try? await Task.sleep(for: .milliseconds(320)); settle() }
     }
-    func toBottom() { pin = .bottom; glide(to: room) }
+    func toBottom() { pin = .bottom; glide(to: room); onEnd() }
     func show(_ id: String) {
         pin = .message(id)
         // Pas encore à l'écran : on s'y calera dès qu'il aura sa place.

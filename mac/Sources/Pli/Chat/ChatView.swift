@@ -44,6 +44,7 @@ struct ChatView: View {
         .onAppear {
             scroll.start(at: box.aim)
             scroll.firstNew = box.firstUnread
+            scroll.onEnd = { box.reachEnd() }
             peek = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in MainActor.assumeIsolated { opens(event) } ? nil : event }
         }
         .onDisappear { peek.map(NSEvent.removeMonitor); peek = nil }

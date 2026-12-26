@@ -355,6 +355,27 @@ private let lea = "p:lea.marchand@courriel.example"
         #expect(box.shown.allSatisfy { $0.kind == .channel } && !box.shown.isEmpty)
     }
 
+    /// Un sujet choisi dans Archives s'ouvre dessus, et ne fait pas passer pour lu un message plus récent qu'on n'a pas vu.
+    @Test func opensOnTheChosenTopic() async throws {
+        let box = try await open()
+        box.isActive = true
+        box.setView("ARCHIVE")
+        try await wait { box.shown.contains { $0.title == "La Gazette du Dehors" } }
+        let row = try #require(box.shown.first { $0.title == "La Gazette du Dehors" })
+        box.open(row.key)
+        #expect(box.aim == row.last.id)
+        try await wait { box.timeline.count == 2 && box.timeline.allSatisfy { $0.message != nil } }
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(box.timeline.last?.meta.has("UNREAD") == true && box.timeline.last?.id != row.last.id)
+        box.reachEnd()
+        try await wait { box.timeline.last?.meta.has("UNREAD") == false }
+        // Dans Inbox, on arrive toujours au plus récent.
+        box.setView("INBOX", .newsletters)
+        try await wait { box.shown.contains { $0.key == row.key } }
+        box.open(row.key)
+        #expect(box.aim == nil)
+    }
+
     @Test func composeDraftSend() async throws {
         let box = try await open()
         let model = box.composers[box.compose()]!

@@ -185,7 +185,8 @@ struct MailboxView: View {
                         EmptyState(title: "Ouvre une discussion", text: "Ou laisse les mains sur le clavier :", seed: "pli") {
                             VStack(spacing: 6) {
                                 hint("Passer d'une discussion à l'autre", "↑ ↓")
-                                hint("Mettre une discussion de côté", "B")
+                                // Un spam ou un message jeté ne se met pas de côté.
+                                if !box.isElsewhere { hint("Mettre une discussion de côté", "B") }
                                 hint("Rechercher", "/")
                                 hint("Voir tous les raccourcis", "?")
                             }.frame(width: 270).padding(.top, 14)

@@ -147,7 +147,7 @@ struct ShortcutsView: View {
                 ("L ou ⌘L", "Libellés"), ("⌫", "Mettre à la corbeille"), ("⇧⌘J", "Signaler comme spam")
             ])
             group("Écrire", [
-                ("R ou ↩", "Répondre"), ("⌘N", "Nouveau message"),
+                ("R ou ↩", "Répondre"), ("N ou ⌘N", "Nouveau message"),
                 (app.session.preferences.enterSends ? "↩ ou ⌘↩" : "⌘↩", "Envoyer la réponse"),
                 ("⇧↩", "Aller à la ligne"), ("Échap", "Revenir à la liste")
             ])
