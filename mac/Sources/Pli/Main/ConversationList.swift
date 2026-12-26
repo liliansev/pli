@@ -336,19 +336,22 @@ private struct ZenLine<Trailing: View>: View {
     var subject: Text
     var unread = false
     @ViewBuilder var trailing: Trailing
+    /// La gouttière des non-lus. La bille y tient à égale distance du bord de la ligne et du nom.
+    static var gutter: CGFloat { 8 }
 
     var body: some View {
         let scale = Look.shared.scale
         GeometryReader { area in
             HStack(spacing: 9) {
                 name.frame(width: min(150 * scale, (area.size.width * 0.34).rounded()), alignment: .leading)
-                subject.font(.pli(12.5 * scale)).foregroundStyle(Theme.muted).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                subject.font(.pli(12.5 * scale, unread ? 500 : 400)).foregroundStyle(unread ? Theme.foreground.opacity(0.92) : Theme.muted).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 trailing.fixedSize()
             }
             .frame(width: area.size.width, height: area.size.height)
-            // Dans la marge : les noms restent alignés, lus ou non.
-            .overlay(alignment: .leading) { if unread { Circle().fill(Theme.signal).frame(width: 6, height: 6).offset(x: -9) } }
+            // Les noms restent alignés, lus ou non.
+            .overlay(alignment: .leading) { if unread { Circle().fill(Theme.signal).frame(width: 6, height: 6).offset(x: -13) } }
         }
+        .padding(.leading, Self.gutter)
     }
 }
 
@@ -401,8 +404,10 @@ struct ConversationRow: View {
         let showArchive = over && canArchive && box.selection.count < 2
         // Rangées par sujet, les discussions portent déjà leur sujet en titre : on montre avec qui.
         let second = conversation.key.hasPrefix("t:") && conversation.hit == nil ? Conversations.title(conversation.kind, conversation.people) : subject
-        let name = Text(marked(conversation.title, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, unread > 0 ? 700 : look.density == .zen ? 500 : 600)).foregroundStyle(Theme.foreground)
-        let date = Text(Dates.list(last.date)).font(.pli(11.5 * scale, unread > 0 ? 600 : 400)).monospacedDigit().foregroundStyle(unread > 0 ? Theme.foreground : Theme.muted).help(Dates.full(last.date))
+        // Sur une seule ligne, l'objet dit ce qui est nouveau : ce qui est lu s'efface, et la date reste discrète.
+        let zen = look.density == .zen, loudDate = unread > 0 && !zen
+        let name = Text(marked(conversation.title, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, unread > 0 ? 700 : zen ? 500 : 600)).foregroundStyle(Theme.foreground.opacity(zen && unread == 0 ? 0.8 : 1))
+        let date = Text(Dates.list(last.date)).font(.pli(11.5 * scale, loudDate ? 600 : 400)).monospacedDigit().foregroundStyle(loudDate ? Theme.foreground : Theme.muted).help(Dates.full(last.date))
         let topic = Text(marked(second, words))
         let ring = selected ? Theme.selection : over ? Theme.fill : Theme.background
         let archive = Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.primary).frame(width: 28, height: 24).background(Theme.background, in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect) }
@@ -496,7 +501,7 @@ private struct RowSkeletons: View {
                         if look.density != .zen { Capsule().frame(width: 150 + CGFloat(i * 53 % 80), height: 9) }
                     }
                     Spacer()
-                }.frame(height: look.density.row * look.scale).padding(.horizontal, 22)
+                }.frame(height: look.density.row * look.scale).padding(.horizontal, 22).padding(.leading, look.density == .zen ? 8 : 0)
             }
             Spacer()
         }.foregroundStyle(Theme.accent).fillsColumn().accessibilityElement(children: .ignore).accessibilityLabel("Chargement des discussions")
