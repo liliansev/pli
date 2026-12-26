@@ -88,7 +88,11 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
 
     init(_ session: Session) {
         self.session = session
-        KeyReturn.toList = { [weak self] in self?.focusList += 1 }
+        KeyReturn.toList = { [weak self] in
+            guard let self, !isCovered, question == nil else { return false }
+            focusList += 1
+            return true
+        }
     }
     var box: Mailbox? { session.mailbox }
 

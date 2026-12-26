@@ -19,6 +19,9 @@ public struct Pending: Codable, Identifiable, Sendable {
     public var status = Status.waiting
     /// Écrit dans sa propre fenêtre : c'est elle qui se rouvre si on l'arrête. Absent des envois gardés par une ancienne version.
     var window: Bool?
+    /// La réponse visait un message précis, ou seulement son auteur : la reprendre ne doit pas l'adresser à tout le monde.
+    var targetId: String?
+    var toAll: Bool?
 }
 
 /// Ce qu'on est en train d'écrire dans une discussion.
@@ -56,10 +59,10 @@ extension Array where Element == LocalFile {
 extension Mailbox {
     /* --- Envoyer --- */
 
-    @discardableResult func enqueue(_ key: String, _ input: Outgoing, _ files: [LocalFile] = [], window: Bool = false) -> UUID {
+    @discardableResult func enqueue(_ key: String, _ input: Outgoing, _ files: [LocalFile] = [], window: Bool = false, reply: Reply? = nil) -> UUID {
         // Une réaction part tout de suite : il n'y a rien à relire.
         let delay = input.reaction == nil ? Double(preferences.undoSeconds) : 0
-        let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay), window: window)
+        let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay), window: window, targetId: reply?.target?.id, toAll: reply?.toAll)
         outbox.append(pending)
         rebuild()
         // Sur le disque dès maintenant : même si l'app s'arrête pendant le délai, il partira.
@@ -158,7 +161,12 @@ extension Mailbox {
         reply.files = pending.files + (replies[pending.key]?.files ?? [])
         if let origin = pending.input.replyToId, let message = bodies[origin] { reply.topic = .thread(message.threadId) }
         else if pending.input.replyToId == nil { (reply.topic, reply.subject) = (.new, pending.input.subject) }
+        reply.toAll = pending.toAll ?? true
+        reply.target = pending.targetId.flatMap { bodies[$0] }
         replies[pending.key] = reply
+        if let id = pending.targetId, reply.target == nil {
+            Task { if let message = try? await loader.messages([id], .action).first { replies[pending.key]?.target = message } }
+        }
         setReplyText([pending.input.text, begun].filter { !$0.trimmed.isEmpty }.joined(separator: "\n\n"), pending.key)
         return true
     }
@@ -169,6 +177,8 @@ extension Mailbox {
     }
     /// Envoie sans attendre tout ce qui patiente : l'app va se fermer.
     public func flush() async {
+        // Ce qui se prépare ou s'enregistre d'abord : couper au milieu ferait d'un envoi un brouillon, ou d'un brouillon deux.
+        while !storing.isEmpty || composers.values.contains(where: \.isBusy) { try? await Task.sleep(for: .milliseconds(30)) }
         for pending in outbox where pending.status == .waiting { sendNow(pending.id) }
         for task in Array(sendTasks.values) { await task.value }
         for (id, task) in discarding { task.cancel(); try? await api.deleteDraft(id) }
@@ -182,7 +192,7 @@ extension Mailbox {
         return parts.isEmpty ? nil : parts.joined(separator: " et ")
     }
     /// Fermer maintenant perdrait ou ferait revenir quelque chose.
-    public var hasUnsent: Bool { !outbox.isEmpty || !discarding.isEmpty || !deeds.isEmpty || savesLeft > 0 }
+    public var hasUnsent: Bool { !outbox.isEmpty || !discarding.isEmpty || !deeds.isEmpty || !storing.isEmpty || savesLeft > 0 }
 
     /* --- Répondre dans une discussion --- */
 
@@ -258,7 +268,7 @@ extension Mailbox {
         guard replyText(key) == text else { return }
         replies[key] = nil
         setReplyText("", key)
-        enqueue(key, input, reply.files)
+        enqueue(key, input, reply.files, reply: reply)
     }
 
     public func react(_ message: Message, _ emoji: String) {
@@ -557,6 +567,8 @@ extension Mailbox {
         defer { isBusy = false }
         do {
             let all = try await allFiles()
+            // Jeté, ou mis de côté parce que la boîte se ferme, pendant qu'on relisait ses fichiers : il ne part plus.
+            guard !isDone, !box.isClosed else { return false }
             let people = (input.to + input.cc).filter { !box.mine.contains($0.email) }
             let onlyHidden = (input.to + input.cc).isEmpty
             let key = Conversations.key(for: people)
@@ -597,9 +609,11 @@ extension Mailbox {
             if isNew { box.show("Brouillon enregistré", action: "Supprimer") { [weak box] in box?.discardDraft(id) {} } } else { box.show("Brouillon enregistré") }
         } catch {
             let isCut = error is SignInError || (error as? GmailError).map { $0.status == 0 || $0.status == 401 } ?? true
-            box.show("\(isCut ? "Gmail ne répond pas." : explain(error)) Ton message est gardé dans Brouillons.", seconds: 15, action: "Rouvrir") { [weak box] in
-                // S'il est devenu un brouillon entre-temps, c'est lui qu'on rouvre.
-                if let box, box.unsaved.contains(where: { $0.id == self.id }) { box.reopen(self) } else { box?.setView(Folder.draft.rawValue) }
+            box.show("\(isCut ? "Gmail ne répond pas." : explain(error)) Ton message est gardé dans Brouillons.", seconds: 15, action: "Rouvrir") { [weak box, id] in
+                Task {
+                    // S'il devient un brouillon Gmail au même moment, c'est là-bas qu'il se rouvre : pas deux fois le même.
+                    if let window = await box?.reopenUnsaved(Unsaved.mark + id.uuidString) { box?.onReopen?(window) } else { box?.setView(Folder.draft.rawValue) }
+                }
             }
         }
     }

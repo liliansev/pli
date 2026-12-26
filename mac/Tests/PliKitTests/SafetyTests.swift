@@ -63,6 +63,13 @@ import Testing
         #expect(!Reader.page(letter(#"<input name=a autofocus><input/autofocus/><p>autofocus</p>"#), images: true).html.replacingOccurrences(of: "<p>autofocus</p>", with: "").contains("autofocus"))
     }
 
+    /// Une apostrophe courbe ici, et tous les e-mails perdent leur mise en forme.
+    @Test(arguments: [true, false]) func policyIsPlain(_ images: Bool) {
+        let policy = Reader.policy(images: images)
+        #expect(policy.utf8.allSatisfy { $0 < 128 } && policy.contains("style-src 'unsafe-inline'") && policy.hasPrefix("default-src 'none'; "))
+        #expect(policy.contains("img-src data: https:") == images)
+    }
+
     /// Le texte dit une adresse, le lien en ouvre une autre.
     @Test(arguments: [
         ("https://mabanque.fr", "https://pirate.example/x", "pirate.example"), ("www.mabanque.fr/connexion", "https://mabanque.fr.pirate.example", "mabanque.fr.pirate.example"),

@@ -133,4 +133,82 @@ import Testing
         await model.close()
         #expect(box.unsaved.isEmpty && box.drafts.contains { $0.id != id && $0.message.snippet.contains("Encore un mot") })
     }
+
+    /// Jeté, ou boîte fermée, pendant « Envoi… » : le message ne part pas, et ne se perd pas non plus.
+    @Test(arguments: [true, false]) func stoppedWhileSending(_ thrown: Bool) async throws {
+        let (transport, place) = (Flaky(), Place())
+        let box = try await open(transport, library: place.library)
+        let model = written(box, "Presque parti")
+        box.open(lea)
+        try await wait { box.timeline.contains { $0.message?.attachments.isEmpty == false } }
+        model.kept = Array(box.timeline.compactMap(\.message).flatMap(\.attachments).prefix(1))
+        // Pendant que le fichier du brouillon se relit.
+        transport.meanwhile = { request in
+            guard request.path.contains("attachments") else { return }
+            await MainActor.run {
+                #expect(model.isBusy)
+                if thrown { model.discard() } else { box.park(); box.stop() }
+            }
+        }
+        #expect(await !model.send())
+        await box.saved()
+        #expect(box.outbox.isEmpty && !transport.writes.contains { $0.hasSuffix("send") })
+        #expect(await place.library.unsaved().count == (thrown ? 0 : 1))
+    }
+
+    /// Le réseau revient ; pendant que le premier message part, le second est rouvert, complété et refermé : la dernière version gagne, une seule fois.
+    @Test func editedWhileCatchingUp() async throws {
+        let (transport, place) = (Flaky(), Place())
+        let box = try await open(transport, library: place.library)
+        transport.isCut = true
+        let (first, second) = (written(box, "Premier"), written(box, "Second"))
+        await first.close()
+        await second.close()
+        #expect(box.unsaved.count == 2)
+        transport.isCut = false
+        box.storeUnsaved()
+        let window = try #require(await box.compose(draft: Unsaved.mark + second.id.uuidString))
+        let again = try #require(box.composers[window])
+        again.text = "Second, complété"
+        await again.close()
+        try await wait("tous rangés") { box.unsaved.isEmpty && box.storing.isEmpty }
+        await box.loadDrafts()
+        #expect(box.drafts.filter { $0.message.subject == "Vacances" }.map { String($0.message.snippet.prefix(8)) }.sorted() == ["Premier ", "Second, "])
+    }
+
+    /// Quitter pendant l'enregistrement attend sa fin.
+    @Test func quittingWaits() async throws {
+        let transport = Flaky()
+        let box = try await open(transport)
+        let model = written(box, "Dernière minute")
+        var flushed: Task<Void, Never>?
+        transport.meanwhile = { request in
+            guard request.path == ["drafts"], request.method == .post else { return }
+            await MainActor.run {
+                #expect(box.hasUnsent && !box.storing.isEmpty)
+                flushed = Task { await box.flush(); #expect(box.storing.isEmpty && box.unsaved.isEmpty) }
+            }
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        await model.close()
+        try #require(flushed != nil)
+        await flushed?.value
+    }
+
+    /// Une réponse à l'expéditeur seul le reste quand on la reprend.
+    @Test func privateReplyStaysPrivate() async throws {
+        let box = try await open()
+        box.preferences.undoSeconds = 30
+        let group = try #require(box.shown.first { $0.kind == .group })
+        box.open(group.key)
+        try await wait { box.timeline.last?.message != nil }
+        var reply = box.reply(group.key)
+        (reply.target, reply.toAll) = (box.timeline.last?.message, false)
+        box.setReply(reply, group.key)
+        box.setReplyText("Entre nous", group.key)
+        await box.sendReply(group.key)
+        #expect(box.outbox[0].input.cc.isEmpty)
+        box.recallToReply(box.outbox[0].id)
+        #expect(!box.reply(group.key).toAll && box.reply(group.key).target?.id == reply.target?.id)
+    }
 }

@@ -81,6 +81,19 @@ On écrit en Markdown, dans un nouveau message comme dans une réponse : `**gras
 
 `Sources/PliKit/Rules/Markdown.swift` est le seul lecteur de ces signes : il sert au champ, à la bulle et au HTML envoyé. La version texte de l'e-mail garde la saisie telle quelle, ce qui permet de rouvrir un brouillon avec ses signes.
 
+Un message dont la fenêtre se ferme est d'abord écrit sur ce Mac, puis rangé dans les brouillons Gmail. Sans réseau, après une expiration de l'accès ou un arrêt brutal, il attend dans **Brouillons** et rejoint Gmail dès que possible (`Store/Unsaved.swift`). Annuler un envoi rouvre la fenêtre où il a été écrit, avec ses copies cachées et le message transféré.
+
+## Ce qu'un expéditeur ne peut pas faire
+
+Un e-mail s'affiche sans script, sans formulaire et sans redirection. `HTML/Safety.swift` s'occupe du reste :
+
+- Les images d'un point, qui servent à savoir quand un e-mail est ouvert, ne se chargent pas. Un pixel qui n'annonce pas sa taille passe encore : **Réglages > Général > Bloquer les images distantes** les arrête tous.
+- Un lien qui affiche une adresse et en ouvre une autre demande confirmation. Au survol, on voit l'adresse réelle.
+- Si la réponse doit partir ailleurs qu'à l'expéditeur affiché, le champ de réponse le dit.
+- Un message qui porte mon adresse sans être parti de mon compte se range à gauche, avec une mention.
+- Le nom d'une pièce jointe perd ses caractères invisibles. Un programme s'enregistre, mais ne s'ouvre pas depuis Pli.
+- Un e-mail fabriqué pour figer l'app est lu en un temps borné. `Tests/PliKitTests/SafetyTests.swift` garde les cas connus.
+
 ## Trier au clavier
 
 Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sélection. ⌘ clic ajoute ou retire une ligne et ⌘A sélectionne les discussions chargées de la liste courante. E archive la sélection en une fois. ⌘Z annule le geste. Après un tri groupé, les autres discussions restent fermées.

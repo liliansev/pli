@@ -117,7 +117,7 @@ private struct AccountSettings: View {
     private func leave() {
         leaving = true
         // La question citait déjà ce que Gmail n'a pas : on part en le sachant.
-        let losing = app.box?.unsaved.isEmpty == false
+        let losing = Set((app.box?.unsaved ?? []).map(\.id))
         Task { asks = !(await app.session.signOut(losing: losing)); leaving = false }
     }
 }

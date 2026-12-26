@@ -167,7 +167,7 @@ extension Mailbox {
         return task
     }
     /// Attend que tout soit sur le disque.
-    func saved() async { while savesLeft > 0 { await saving?.value } }
+    public func saved() async { while savesLeft > 0 { await saving?.value } }
 
     /// Envoie ce qui attend, sans jamais doubler un rangement plus ancien : annuler une action ne doit pas dépasser l'action elle-même.
     func push() {

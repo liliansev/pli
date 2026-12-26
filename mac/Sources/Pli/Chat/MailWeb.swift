@@ -375,9 +375,8 @@ struct MailWeb: View {
     private var page: String {
         var html = Reader.page(message, images: images).html
         for (place, file) in embedded { html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "\(Reader.blank)#pli-\(place)-", options: .caseInsensitive) }
-        let policy = "default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:\(images ? " https: http:" : ""); style-src 'unsafe-inline’\(images ? " https:" : ""); font-src data:\(images ? " https:" : "")"
         return """
-            <!doctype html><html data-pli-mail><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="\(policy)"><meta name="referrer" content="no-referrer">
+            <!doctype html><html data-pli-mail><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="\(Reader.policy(images: images))"><meta name="referrer" content="no-referrer">
             <style>html{overflow:hidden}body{margin:0;background:#fff;color:#1a2036;font:14px/1.5 -apple-system,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head>\(html)</html>
             """
     }

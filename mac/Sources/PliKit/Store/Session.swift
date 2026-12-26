@@ -226,11 +226,11 @@ public struct CutTransport: GmailTransport {
         onClose?()
     }
 
-    /// Faux : Gmail n'a pas pris un message en cours d'écriture, qui serait perdu. `losing` : on le sait, et on part quand même.
-    @discardableResult public func signOut(losing: Bool = false) async -> Bool {
+    /// Faux : Gmail n'a pas pris un message en cours d'écriture, qui serait perdu. `losing` : ceux qu'on accepte de perdre.
+    @discardableResult public func signOut(losing: Set<UUID> = []) async -> Bool {
         for model in (mailbox?.composers).map({ Array($0.values) }) ?? [] { await model.close() }
         await mailbox?.flush()
-        if !losing, mailbox?.unsaved.isEmpty == false { return false }
+        if let left = mailbox?.unsaved, !losing.isSuperset(of: left.map(\.id)) { return false }
         close()
         let wasGoogle = account == .google
         let known = mailbox?.me.email

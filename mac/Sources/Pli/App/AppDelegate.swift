@@ -173,9 +173,11 @@ import UserNotifications
                 await box.flush()
                 isOver = true
             }
-            // Gmail muet : on n'empêche pas le Mac de s'éteindre pour autant. Tout est déjà gardé sur ce Mac.
+            // Gmail muet : on n'empêche pas le Mac de s'éteindre pour autant.
             let limit = Date().addingTimeInterval(20)
             while !isOver, Date() < limit { try? await Task.sleep(for: .milliseconds(50)) }
+            // Les fenêtres se ferment l'une après l'autre : celles qui attendaient leur tour sont gardées sur ce Mac.
+            if !isOver { box.park(); await box.saved() }
             let kept = box.outbox.count
             guard isOver, kept > 0 else { return sender.reply(toApplicationShouldTerminate: true) }
             let alert = NSAlert()

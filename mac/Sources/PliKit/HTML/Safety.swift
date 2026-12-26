@@ -62,6 +62,11 @@ extension Reader {
         return (width > 0 && height > 0) || !named.test(tag)
     }
 
+    /// Ce que la page a le droit de charger. Les mots entre apostrophes droites sont du langage web : un signe de travers, et WebKit retire toute la mise en forme.
+    public static func policy(images: Bool) -> String {
+        "default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:\(images ? " https: http:" : ""); style-src 'unsafe-inline'\(images ? " https:" : ""); font-src data:\(images ? " https:" : "")"
+    }
+
     /// Ce que la page affiche, et si l'e-mail va chercher des images ailleurs.
     public struct Page: Sendable { public var html: String; public var hasRemote: Bool }
     private final class Kept { let page: Page; init(_ page: Page) { self.page = page } }
@@ -74,7 +79,7 @@ extension Reader {
     public static func page(_ message: Message, images: Bool) -> Page {
         let key = "\(message.id)/\(message.html.utf8.count)/\(images)" as NSString
         if let known = pages.object(forKey: key) { return known.page }
-        var html = grabsKeys.replace(withoutTrackers(oneBody(message.html)), "data-calme")
+        var html = grabsKeys.replace(withoutTrackers(message.html), "data-calme")
         let hasRemote = distant.test(html)
         if !images { html = html.replacingOccurrences(of: "<link", with: "<x-link", options: .caseInsensitive) }
         let page = Page(html: html, hasRemote: hasRemote)
@@ -82,7 +87,7 @@ extension Reader {
         return page
     }
 
-    /// Un e-mail écrit autour d'une pièce jointe arrive en plusieurs pages entières, l'une derrière l'autre. On n'en lirait que la première.
+    /// Un e-mail écrit autour d'une pièce jointe arrive en plusieurs pages entières, l'une derrière l'autre. WebKit les réunit ; pour lire le texte ou le transférer, on le fait ici.
     static func oneBody(_ html: String) -> String {
         guard let first = html.range(of: "</html>", options: .caseInsensitive), html[first.upperBound...].contains(where: { !$0.isWhitespace }) else { return html }
         var rest = html[...], parts: [String] = []
@@ -90,13 +95,13 @@ extension Reader {
         parts.append(String(rest))
         let bodies = parts.filter { !$0.trimmed.isEmpty }.map { part -> String in
             guard let open = part.range(of: "<body", options: .caseInsensitive), let start = part[open.upperBound...].firstIndex(of: ">") else { return part }
-            let styles = headStyles.matches(String(part[..<open.lowerBound])).map { $0[0] }.joined()
+            var styles = "", head = part[..<open.lowerBound]
+            while let from = head.range(of: "<style", options: .caseInsensitive), let to = head[from.upperBound...].range(of: "</style>", options: .caseInsensitive) { styles += head[from.lowerBound..<to.upperBound]; head = head[to.upperBound...] }
             let inner = part[part.index(after: start)...]
             return styles + (inner.range(of: "</body>", options: [.caseInsensitive, .backwards]).map { String(inner[..<$0.lowerBound]) } ?? String(inner))
         }
         return "<html><body>" + bodies.joined(separator: "\n") + "</body></html>"
     }
-    private static let headStyles = Pattern(#"<style\b[^<>]*>[^<]*</style>"#, .caseInsensitive)
 }
 
 extension Attachment {

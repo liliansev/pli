@@ -147,13 +147,13 @@ extension NSAttributedString.Key { static let quoteBar = NSAttributedString.Key(
 
 /// Un clic dans un message lui donne le clavier, pour copier. La première touche de tri le rend à la liste, qui la reçoit aussitôt.
 @MainActor enum KeyReturn {
-    static var toList: () -> Void = {}
+    /// Faux : une carte est posée devant, la liste n'a rien à recevoir.
+    static var toList: () -> Bool = { false }
     private static var given: TimeInterval = 0
     static func give(_ event: NSEvent) -> Bool {
         // Maj + flèche étend la sélection du texte ; une touche déjà rendue ne tourne pas en rond.
-        guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]), !(event.modifierFlags.contains(.shift) && (123...126).contains(event.keyCode)), event.timestamp != given else { return false }
+        guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]), !(event.modifierFlags.contains(.shift) && (123...126).contains(event.keyCode)), event.timestamp > given, toList() else { return false }
         given = event.timestamp
-        toList()
         Task {
             try? await Task.sleep(for: .milliseconds(40))
             NSApp.postEvent(event, atStart: false)

@@ -44,7 +44,7 @@ extension Mailbox {
         save { await $0.forget(unsaved: id) }
     }
     /// La boîte se ferme sans prévenir : ce qui était en train de s'écrire l'attendra.
-    func park() { for model in composers.values { model.park() } }
+    public func park() { for model in composers.values { model.park() } }
 
     /// En fait un brouillon Gmail, et rend son identifiant.
     func store(_ item: Unsaved) async throws -> String {
@@ -67,11 +67,15 @@ extension Mailbox {
     }
     /// Gmail répond de nouveau : ce que ce Mac gardait devient des brouillons.
     func storeUnsaved() {
-        let waiting = unsaved.filter { !storing.contains($0.id) }
+        let waiting = unsaved.map(\.id)
         guard !waiting.isEmpty else { return }
         Task {
             var done = 0
-            for item in waiting where !isClosed && unsaved.contains(where: { $0.id == item.id }) { if (try? await store(item)) != nil { done += 1 } }
+            for id in waiting {
+                // Relu à chaque tour : pendant qu'un autre partait, celui-ci a pu être rouvert, complété et refermé.
+                guard !isClosed, !storing.contains(id), let item = unsaved.first(where: { $0.id == id }) else { continue }
+                if (try? await store(item)) != nil { done += 1 }
+            }
             guard done > 0, !isClosed else { return }
             await loadLabels()
             await loadDrafts()
