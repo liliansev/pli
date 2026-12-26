@@ -423,6 +423,110 @@ private extension DemoServer {
         return (box, server)
     }
 
+    private func asked() async throws -> Mailbox {
+        let (box, _) = try await home { s, me in
+            await s.put("z1", "TZ", from: zoe, to: me, days: 0.02, ["INBOX", "CATEGORY_PERSONAL"], "Peux-tu m'envoyer le plan ?")
+            await s.put("a1", "TA", from: ana, to: me, days: 0.01, ["INBOX", "CATEGORY_PERSONAL"], "Tu viens samedi ?")
+        }
+        box.goHome()
+        return box
+    }
+
+    /// Ce qu'on ouvre depuis l'accueil s'y referme, et la touche suivante suit son ordre à lui.
+    @Test func opensOverHome() async throws {
+        let box = try await asked()
+        #expect(box.isHome && box.title == "Accueil" && box.openKey == nil)
+        let order = box.home.keys
+        #expect(order.count > 2 && order.contains(Z) && order.contains(A))
+        box.step(1)
+        #expect(box.openKey == order[0])
+        box.step(1)
+        #expect(box.openKey == order[1] && box.isHome)
+        box.open(Z)
+        box.dismiss(box.selected, .archive)
+        // L'accueil montre ce qui reste, au lieu d'ouvrir la suivante d'Inbox.
+        #expect(box.isHome && box.openKey == nil && !box.home.answers.contains { $0.id == Z })
+        box.undoLast()
+        #expect(box.isHome && box.home.answers.contains { $0.id == Z })
+    }
+
+    @Test func leavesHome() async throws {
+        let box = try await asked()
+        box.setView("INBOX")
+        #expect(!box.isHome && box.title == "Inbox" && !box.shown.isEmpty)
+        box.goHome()
+        box.reveal(Z)
+        #expect(!box.isHome && box.openKey == Z)
+        box.goHome()
+        #expect(box.isHome && box.openKey == nil)
+        box.filter(Criteria().with { $0.unread = true })
+        #expect(!box.isHome)
+        box.goHome()
+        #expect(box.isHome && box.criteria.isEmpty)
+        box.searchText = "plan"
+        #expect(!box.isHome)
+        box.setView("ARCHIVE")
+        box.goHome()
+        #expect(box.isHome && box.view == "INBOX" && box.searchText.isEmpty)
+    }
+
+    /// Une tâche tirée d'une newsletter s'ouvre par-dessus l'accueil, et ne laisse pas sa catégorie derrière elle.
+    @Test func opensAnything() async throws {
+        let (box, _) = try await home { s, me in await s.put("n1", "TN", from: "news@lettre.example", to: me, days: 0.01, ["INBOX", "CATEGORY_PROMOTIONS"], "Offre valable jusqu'à lundi.") }
+        box.setView("INBOX", .news)
+        let row = try #require(box.shown.first { $0.threads.contains { $0.id == "TN" } })
+        box.goHome()
+        box.addTodo(box.draftTodo(row), title: "Commander", due: nil)
+        await box.settle()
+        box.open(try #require(box.openTodos.first))
+        for _ in 0..<200 where box.current == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(box.isHome && box.current?.threads.contains { $0.id == "TN" } == true)
+        box.close()
+        #expect(box.isHome && box.shelf == .people)
+    }
+
+    /// Parti de l'accueil, ou fini, le tri y ramène. Quitté en route depuis Inbox, il y laisse la discussion ouverte.
+    @Test func sortingComesBackWhereItBegan() async throws {
+        let box = try await asked()
+        box.startSorting()
+        #expect(!box.isHome && box.sorting != nil)
+        box.passSorting()
+        box.stopSorting()
+        #expect(box.isHome && box.openKey == nil)
+        box.setView("INBOX")
+        box.startSorting()
+        let first = box.openKey
+        box.stopSorting()
+        #expect(!box.isHome && first != nil && box.openKey == first)
+        box.startSorting(only: [Z])
+        box.dismiss(box.selected, .archive)
+        #expect(box.sorting != nil && box.sorting?.at == nil)
+        box.stopSorting()
+        #expect(box.isHome && box.sorting == nil)
+    }
+
+    /// Le bouton du tri compte ce que le tri montrerait, où qu'on soit.
+    @Test func countsWhatIsLeftToSort() async throws {
+        let box = try await asked()
+        box.lookHome(false)
+        box.split(true)
+        box.setView("INBOX")
+        let all = box.shown.count
+        #expect(box.toSort.isReady && box.toSort.count == all && all > 2)
+        box.dismiss([try #require(box.shown.first { $0.key == Z })], .archive)
+        #expect(box.toSort.count == all - 1)
+        await box.settle()
+        box.setView("ARCHIVE")
+        try await quiet(box)
+        #expect(box.toSort.count == all - 1)
+        box.remind([try #require(box.conversations.first { $0.key == Z })], at: Date().addingTimeInterval(86_400))
+        #expect(box.toSort.count == all - 1)
+        box.split(false)
+        box.setView("INBOX")
+        try await quiet(box)
+        #expect(box.toSort.count == box.shown.count && box.toSort.count > all - 1)
+    }
+
     /// La demande peut être suivie d'un « Merci ! » : c'est elle qu'on montre.
     @Test func showsWhatIsAsked() async throws {
         let (box, server) = try await home { s, me in

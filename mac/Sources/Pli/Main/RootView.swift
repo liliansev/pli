@@ -82,13 +82,20 @@ struct MailboxView: View {
             .toolbarBackground(.hidden, for: .windowToolbar)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = Room($0) }
             .onChange(of: room, initial: true) {
-                (app.isNarrow, app.isSingle) = (room != .three, room == .one)
+                (app.isNarrow, app.isSingle, app.hasSidebar) = (room != .three, room == .one, room == .three && showsSidebar)
                 app.showsDrawer = false
                 columns = room == .three && showsSidebar ? .all : .doubleColumn
             }
-            .onChange(of: showsSidebar) { if room == .three { columns = showsSidebar ? .all : .doubleColumn } }
+            .onChange(of: showsSidebar) {
+                app.hasSidebar = room == .three && showsSidebar
+                if room == .three { columns = showsSidebar ? .all : .doubleColumn }
+            }
             .onChange(of: columns) { if room == .three { showsSidebar = columns != .doubleColumn } }
-            .onChange(of: [box.view, box.shelf.rawValue, box.search]) { (app.showsDrawer, app.showsFilters) = (false, false) }
+            .onChange(of: [box.isHome ? "" : box.view, box.shelf.rawValue, box.search]) { old, _ in
+                app.showsDrawer = false
+                // Demandés depuis l'accueil, les filtres s'ouvrent en arrivant dans la liste.
+                if old[0] != "" { app.showsFilters = false }
+            }
             .onChange(of: box.openKey) { app.filesTopic = nil; if box.openKey != nil { app.showsFilters = false } }
             .onChange(of: box.sorting) { old, now in
                 guard let now, let old, now.steps.count > old.steps.count else { return }
@@ -110,15 +117,29 @@ struct MailboxView: View {
                 .toolbar { if showsSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.plain) } } }
                 .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 300)
         } content: {
-            ConversationList(box: box)
-                .toolbar { if !showsSidebar || room != .three { ToolbarItem(placement: .navigation) { sidebarButton } } }
+            Group { if box.isHome { Color.clear.navigationTitle(app.showsDrawer || box.openKey != nil ? "" : box.title) } else { ConversationList(box: box) } }
+                .background { ListFold(isFolded: box.isHome) }
+                .toolbar { if !app.hasSidebar, !box.isHome { ToolbarItem(placement: .navigation) { sidebarButton } } }
                 .navigationSplitViewColumnWidth(min: 310, ideal: 340, max: 480)
-        } detail: { chat.frame(minWidth: 320) }
+        } detail: { Group { if box.isHome { home } else { chat } }.frame(minWidth: 320) }
+    }
+
+    /// L'accueil occupe tout ce que la barre latérale laisse. Une discussion ouverte de là glisse par-dessus, et s'y referme.
+    private var home: some View {
+        ZStack {
+            if box.openKey == nil {
+                HomeView(box: box).navigationTitle(app.showsDrawer ? "" : box.title)
+                    .toolbar {
+                        if !app.hasSidebar { ToolbarItem(placement: .navigation) { sidebarButton } }
+                        ToolbarItem(placement: .primaryAction) { Button("Rechercher", systemImage: "magnifyingglass") { app.search() }.help("Rechercher partout (/)").disabled(app.isCovered) }
+                    }
+            } else { alone(leave: "Revenir à l’accueil (Échap)", "chevron.left") { box.close() } }
+        }.slides(at: box.openKey == nil ? "accueil" : "discussion", place: box.openKey == nil ? 0 : 1)
     }
 
     /// Une seule colonne : la liste, ou la discussion ouverte avec de quoi revenir.
     @ViewBuilder private var single: some View {
-        if box.openKey == nil {
+        if box.isHome { home } else if box.openKey == nil {
             GeometryReader { area in
                 ConversationList(box: box)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -182,7 +203,7 @@ struct MailboxView: View {
                         }
                     }.animation(.snappy(duration: still ? 0.12 : 0.26), value: app.panel == nil)
                 }
-                .overlay(alignment: .topLeading) { if room != .one, box.sorting == nil { filters(area.size.height) } }
+                .overlay(alignment: .topLeading) { if room != .one, box.sorting == nil, !box.isHome { filters(area.size.height) } }
         }
     }
 
@@ -205,15 +226,16 @@ struct MailboxView: View {
         return Button { app.toggleSidebar() } label: { Image(systemName: "sidebar.left").foregroundStyle(onInk ? Theme.Side.of(scheme).text : Theme.foreground) }.help("\(title) (⌃⌘S)").accessibilityLabel(title)
     }
 
+    /// La liste est vide et le dit déjà : proposer d'ouvrir quelque chose n'aurait pas de sens.
+    private var hasNothing: Bool { box.shown.isEmpty && box.status == .ready && !box.isTodoList && !box.isDirectory }
+
     @ViewBuilder private var detail: some View {
         if let key = box.openKey {
             ChatPane(box: box, key: key).environment(mailPages)
-        } else if box.selection.count < 2, box.view != Folder.draft.rawValue, !box.isDirectory, !box.isTodoList, !box.isElsewhere, !box.isSearching {
-            HomeView(box: box).background { Backdrop(seed: "pli").ignoresSafeArea() }
         } else {
             ZStack {
                 Backdrop(seed: "pli")
-                Group {
+                if !hasNothing { Group {
                     if box.selection.count > 1 {
                         SelectionCard(box: box)
                     } else if box.view == Folder.draft.rawValue {
@@ -234,7 +256,7 @@ struct MailboxView: View {
                         }
                     }
                 }.background(Theme.background, in: .rect(cornerRadius: 22, style: .continuous))
-                    .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.border) }
+                    .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.border) } }
             }
             .ignoresSafeArea()
         }

@@ -196,6 +196,7 @@ public struct CutTransport: GmailTransport {
     private func show(_ box: Mailbox) {
         box.readsOnly = readsOnly
         box.onSignedOut = { [weak self] in self?.expire() }
+        box.goHome()
         onOpen?(box)
         phase = .ready(box)
         pulse?.cancel()

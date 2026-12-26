@@ -24,6 +24,8 @@ public struct Home: Equatable, Sendable {
     public var isReady = false
     /// Gmail n'a pas répondu : on ne peut rien affirmer.
     public var isCut = false
+    /// Dans l'ordre de l'écran, pour passer de l'une à l'autre.
+    var keys: [String] { (reminders + answers + chases).map(\.id).unique }
     public var isEmpty: Bool { reminders.isEmpty && answers.isEmpty && chases.isEmpty }
     public init() {}
 }
@@ -42,11 +44,6 @@ extension Mailbox {
         guard on else { return }
         rebuild()
         homeTask = Task { await loadHome() }
-    }
-    /// Ferme la discussion. L'accueil prend sa place, sauf là où il n'a rien à faire.
-    public func goHome() {
-        if isSearching || isElsewhere || isDirectory || view == Folder.draft.rawValue { setView(Folder.inbox.rawValue) }
-        close()
     }
     func loadHome() async {
         for key in Self.homeKeys where showsHome { await prefill(key) }

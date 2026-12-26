@@ -47,6 +47,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     var showsFilters = false
     /// Fenêtre étroite : la barre latérale n'a plus sa colonne, elle s'ouvre par-dessus.
     var isNarrow = false
+    /// La barre latérale est à l'écran, dans sa colonne.
+    var hasSidebar = true
     /// Une seule colonne : la discussion passe sous les boutons de la fenêtre.
     var isSingle = false
     var showsDrawer = false
@@ -106,7 +108,11 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// En une colonne, le champ n'existe pas tant que la discussion est devant.
     func search() {
         showsFilters = false
-        if isSingle, let box, !box.selection.isEmpty {
+        if let box, box.isHome {
+            // L'accueil n'a pas de champ : on cherche depuis la liste.
+            searchWhenVisible = true
+            box.setView(Folder.inbox.rawValue)
+        } else if isSingle, let box, !box.selection.isEmpty {
             searchWhenVisible = true
             box.close()
         } else { focusSearch += 1 }

@@ -81,6 +81,8 @@ public struct Notice: Identifiable, Sendable {
     /* --- Ce que l'écran lit --- */
 
     public private(set) var view = Folder.inbox.rawValue
+    /// L'accueil est l'écran affiché. Une discussion ouverte de là s'y referme. Dessous, la liste reste celle d'Inbox : y passer est immédiat.
+    public private(set) var isHome = false
     /// La catégorie affichée, quand la boîte est séparée.
     public private(set) var shelf = Shelf.people
     @ObservationIgnored private var inbox = InboxIndex()
@@ -145,7 +147,7 @@ public struct Notice: Identifiable, Sendable {
     var answeredTodos: Set<UUID> = []
     /// Le tri en cours.
     public internal(set) var sorting: Sorting? { didSet { sortingChanged(from: oldValue) } }
-    /// Ce que le tri trouverait dans Inbox. Ne se compte que pour l'accueil.
+    /// Ce que le tri trouverait dans Inbox : le bouton de la barre latérale le dit partout.
     public private(set) var toSort = Found(count: 0, more: false)
     /// Parmi elles, celles où l'on me pose une question courte, dans l'ordre de l'accueil.
     public private(set) var quickKeys: [String] = []
@@ -159,7 +161,7 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var wished: String?
     /// Le rappel de chaque sujet mis de côté ou revenu.
     public private(set) var reminded: [String: Reminder] = [:]
-    /// Ce qui m'attend, quand aucune discussion n'est ouverte.
+    /// Ce qui m'attend, sur l'accueil.
     public internal(set) var home = Home()
 
     /// Le filtre en cours. Dans une vue, il part de celui qu'elle a gardé.
@@ -411,7 +413,7 @@ public struct Notice: Identifiable, Sendable {
 
     /* --- Naviguer --- */
 
-    public var title: String { isSearching ? "Recherche" : saved?.name ?? (splits ? shelf.title : Folder.title(of: view, labels: labels)) }
+    public var title: String { isHome ? "Accueil" : isSearching ? "Recherche" : saved?.name ?? (splits ? shelf.title : Folder.title(of: view, labels: labels)) }
     /// La liste affichée est une catégorie de la boîte.
     public var splits: Bool { preferences.splitsInbox && view == Folder.inbox.rawValue && !isSearching }
     public var isElsewhere: Bool { search.isEmpty && Folder.isElsewhere(view) }
@@ -419,8 +421,8 @@ public struct Notice: Identifiable, Sendable {
 
     public func setView(_ next: String, _ requested: Shelf = .people) {
         let side = preferences.splitsInbox && next == "INBOX" ? requested.displayed(in: preferences.extraShelves) : .people
-        guard next != view || side != shelf || isSearching || !searchText.isEmpty else { return }
-        sorting = nil
+        guard next != view || side != shelf || isHome || isSearching || !searchText.isEmpty else { return }
+        (sorting, isHome) = (nil, false)
         searchTask?.cancel()
         shelf = side
         (view, searchText, search, selection, contactText, pickedTodo) = (next, "", "", [], "", nil)
@@ -461,9 +463,21 @@ public struct Notice: Identifiable, Sendable {
         return Conversations.group(threads, mine: mine, grouping: preferences.grouping, view: "INBOX", knows: knows).first
     }
 
+    /// L'accueil, sans rien d'ouvert. Ce qu'on cherchait ou filtrait s'efface.
+    public func goHome() {
+        if !isHome {
+            setView(Folder.inbox.rawValue)
+            filter(Criteria())
+            isHome = true
+        }
+        close()
+    }
+
     /// La liste affichée ne laisse pas voir ce sujet : on passe là où il a sa place.
     func turn(to thread: String) {
         guard let thread = summaries[thread] else { return }
+        // L'accueil ouvre de tout, sans changer d'écran.
+        if isHome { if splits, !matches(thread, shelf) { shelf = category(thread); rebuild() }; return }
         if splits, !matches(thread, shelf) { setView(Folder.inbox.rawValue, category(thread)) }
         else if let kind = criteria.kind?.shelf, !matches(thread, kind) { filter(Criteria()) }
     }
@@ -560,7 +574,7 @@ public struct Notice: Identifiable, Sendable {
         // ne doivent être annulés par la fermeture du panneau ou la fin du délai de frappe.
         if let context, context != filterContext { return }
         // La liste change : ce qui était choisi dans l'ancienne ne l'est plus dans la nouvelle.
-        selection = []
+        (selection, isHome) = ([], false)
         criteria = next
         prune()
         rebuild()
@@ -635,6 +649,7 @@ public struct Notice: Identifiable, Sendable {
             rebuild()
             return refreshIfOld()
         }
+        isHome = false
         searchTask = Task {
             var isStale: Bool { Task.isCancelled || isClosed || sought != text }
             // Ce Mac répond pendant la frappe, Gmail quand elle se pose.
@@ -750,7 +765,11 @@ public struct Notice: Identifiable, Sendable {
             frozen.values.joined().contains { lists[listKey]?.ids.contains($0) != true })
         freeze(shown)
         let before = old.count == 1 ? old.first : nil
-        if openKey == nil { pickedTodo = nil }
+        if openKey == nil {
+            pickedTodo = nil
+            // L'accueil avait ouvert une newsletter : dessous, la liste redevient Inbox.
+            if isHome, shelf != .people { shelf = .people; rebuild() }
+        }
         guard openKey != before else {
             if releasesRows { rebuild() }
             return
@@ -848,14 +867,14 @@ public struct Notice: Identifiable, Sendable {
     public func step(_ offset: Int, extending: Bool = false) {
         if sorting != nil { return offset > 0 ? passSorting() : backSorting() }
         if isTodoList { return stepTodo(offset) }
-        let rows = isDirectory ? listedContacts.map(\.id) : shown.map(\.key)
+        let rows = isHome ? home.keys : isDirectory ? listedContacts.map(\.id) : shown.map(\.key)
         let at = selection.isEmpty ? nil : offset < 0
             ? rows.firstIndex(where: selection.contains)
             : rows.lastIndex(where: selection.contains)
         let next = at.map { $0 + offset } ?? 0
         guard rows.indices.contains(next) else { return }
-        // Le carnet s'ouvre sur une personne à la fois.
-        if extending, at != nil, !isDirectory { selection.insert(rows[next]); return }
+        // Le carnet et l'accueil s'ouvrent sur une personne à la fois.
+        if extending, at != nil, !isDirectory, !isHome { selection.insert(rows[next]); return }
         selection = [rows[next]]
     }
 
@@ -1204,6 +1223,9 @@ public struct Notice: Identifiable, Sendable {
             counts[view.id] = Found(count: arrange(asked).count { $0.unread > 0 && fits($0, asked.criteria) }, more: lists[asked]?.isOpen ?? false)
         }
         if counts != viewCounts { viewCounts = counts }
+        let pile = lists[ListKey(view: Folder.inbox.rawValue)]
+        let left = Found(count: preferences.splitsInbox ? inbox.people : inbox.all, more: pile?.isOpen ?? false, isReady: pile.map { $0.status != .loading } ?? false)
+        if left != toSort { toSort = left }
         if showsHome {
             func rows(_ key: ListKey) -> [Conversation] { arrange(key).filter { fits($0, key.criteria, trusts: isOffline) } }
             arrangeHome(rows(Self.answerKey), rows(Self.chaseKey), known)
@@ -1213,14 +1235,12 @@ public struct Notice: Identifiable, Sendable {
             let all = arrange(inbox)
             let mess = sweep(all, more: lists[inbox]?.isOpen ?? false)
             if mess != clutter { clutter = mess }
-            let left = Found(count: all.count { row in !preferences.splitsInbox || row.threads.contains { matches($0, .people) } }, more: lists[inbox]?.isOpen ?? false)
-            if left != toSort { toSort = left }
             let near = Set(all.filter { $0.threads.contains(where: isAmongPeople) }.map(\.key))
             let quick = (home.reminders + home.answers).filter { $0.isQuick && near.contains($0.id) }.map(\.id).unique
             if quick != quickKeys { quickKeys = quick }
             // Une seule page suffit à l'Inbox de tous les jours.
             let old = clock().addingTimeInterval(-Double(FreshStart.Age.month.rawValue) * 86_400)
-            let behind = left.more || all.reduce(0) { $0 + $1.threads.count { ($0.messages.last?.date ?? .now) < old } } >= FreshStart.behind
+            let behind = toSort.more || all.reduce(0) { $0 + $1.threads.count { ($0.messages.last?.date ?? .now) < old } } >= FreshStart.behind
             if behind != isBehind { isBehind = behind }
         }
         if loaded != listing.steps { loaded = listing.steps }

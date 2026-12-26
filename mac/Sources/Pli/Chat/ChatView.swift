@@ -35,7 +35,7 @@ struct ChatView: View {
         .overlay(alignment: .top) {
             GeometryReader { area in
                 let band = area.safeAreaInsets.top
-                heading.padding(.leading, app.isSingle || box.sorting != nil ? 128 : 16).padding(.trailing, headingEnd).frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
+                heading.padding(.leading, headingStart).padding(.trailing, headingEnd).frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
             }
         }
         .onDrop(of: canWrite ? [.fileURL] : [], isTargeted: $dropping, perform: drop)
@@ -118,6 +118,8 @@ struct ChatView: View {
             .overlay { Label("Dépose tes fichiers pour les joindre", systemImage: "paperclip").font(.pli(16, 700)) }.padding(10).allowsHitTesting(false)
     }
 
+    /// À gauche du nom : les boutons de la fenêtre, celui qui ramène en arrière, ou rien.
+    private var headingStart: CGFloat { app.isSingle || box.sorting != nil || box.isHome && !app.hasSidebar ? 128 : box.isHome ? 46 : 16 }
     /// La place des boutons à droite du nom. Le tri en montre deux ou trois de moins : ses gestes sont en bas.
     private var headingEnd: CGFloat {
         let all: CGFloat = isTight ? 182 : 254

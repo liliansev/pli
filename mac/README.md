@@ -61,7 +61,7 @@ Clique sur un libellé parent pour ouvrir ses messages et replier ou déplier se
 
 ## Accueil, rappels et relances
 
-Quand aucune discussion n'est ouverte, l'**accueil** montre ce qui t'attend : les rappels revenus, les questions auxquelles tu n'as pas répondu depuis moins d'un mois, et les tiennes restées sans réponse depuis plus de trois jours. Il cite la question elle-même. `Ask.find` (`Rules/Reminder.swift`) la repère dans le texte avec des règles simples, sur ce Mac : aucun service extérieur, et une demande tournée autrement peut lui échapper. « C'est bon » retire une ligne jusqu'au prochain message. ⇧⌘H y revient à tout moment.
+Pli s'ouvre sur l'**Accueil**, première ligne de la barre latérale. Il occupe tout l'écran, sans liste à côté, et montre ce qui t'attend : les rappels revenus, les choses à faire, les questions auxquelles tu n'as pas répondu depuis moins d'un mois, et les tiennes restées sans réponse depuis plus de trois jours. Il cite la question elle-même. `Ask.find` (`Rules/Reminder.swift`) la repère dans le texte avec des règles simples, sur ce Mac : aucun service extérieur, et une demande tournée autrement peut lui échapper. « C'est bon » retire une ligne jusqu'au prochain message. Une discussion ouverte de là glisse par-dessus, et la flèche ou Échap la referme. ⇧⌘H y revient à tout moment.
 
 **Me le rappeler** (B, ⌃⌘R ou l'horloge) met une discussion de côté jusqu'à une date. Elle quitte Inbox et son compteur, reste trouvable partout ailleurs, et se retrouve dans **Rappels**. À l'heure dite, elle revient en tête d'Inbox. Un nouveau message la ramène plus tôt. Si le dernier mot est de toi, le rappel devient une **relance** : elle ne revient que si personne n'a répondu, ce que Pli vérifie chez Gmail au moment de la ramener.
 
@@ -69,7 +69,7 @@ Gmail n'a pas de rappels accessibles aux autres apps. Ils sont donc gardés sur 
 
 ## Faire le tri
 
-⇧⌘T, ou le bouton de l'accueil, montre les discussions d'Inbox **une par une**, en plein écran, avec un compteur de ce qui reste. E archive, B rappelle plus tard, T en fait une tâche, → passe, ← revient, M laisse non lu, Échap quitte. Répondre fait avancer. À la fin, l'enveloppe se ferme et Pli dit ce qui a été fait. Au-delà de 25 discussions, il s'arrête et propose de continuer. Le petit son se coupe dans Réglages > Général. Le code est dans `Rules/Sorting.swift`, `Mailbox+Sorting.swift` et `Main/SortView.swift`.
+Le bouton jaune en haut de la barre latérale, ou ⇧⌘T, montre les discussions d'Inbox **une par une**, en plein écran, avec un compteur de ce qui reste. E archive, B rappelle plus tard, T en fait une tâche, → passe, ← revient, M laisse non lu, Échap quitte. Répondre fait avancer. À la fin, l'enveloppe se ferme et Pli dit ce qui a été fait. Au-delà de 25 discussions, il s'arrête et propose de continuer. Le bouton dit combien il en reste, et combien de temps ça te prend d'habitude (la moyenne de tes douze derniers tris, à partir de cinq discussions). Barre latérale masquée, il passe sur l'accueil. Quand Inbox est vide, il laisse la place à « Tout est trié ». Le petit son se coupe dans Réglages > Général. Le code est dans `Rules/Sorting.swift`, `Mailbox+Sorting.swift`, `Main/SortCall.swift` et `Main/SortView.swift`.
 
 ### Deux minutes
 
@@ -148,7 +148,7 @@ Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sél
 | ⌫ | Mettre à la corbeille |
 | Espace | Voir en grand l'e-mail sous la souris, puis revenir |
 | R ou Entrée | Répondre à la discussion ouverte |
-| Échap | Quitter le champ de réponse, ou revenir à l'accueil |
+| Échap | Quitter le champ de réponse, ou refermer la discussion |
 | ? ou ⌘/ | Afficher les raccourcis |
 
 Un clic dans le champ de réponse permet aussi d'écrire. Les lettres saisies dans un champ ne déclenchent aucune action de tri.

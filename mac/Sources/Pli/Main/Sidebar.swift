@@ -37,15 +37,20 @@ struct Sidebar: View {
     @Environment(\.colorScheme) private var scheme
     var box: Mailbox
     private var side: Theme.Side { .of(scheme) }
-    private var selected: String? { box.isSearching ? nil : box.splits ? box.shelf.sidebarID : box.view }
+    private static let home = "HOME"
+    private var selected: String? { box.isHome ? Self.home : box.isSearching ? nil : box.splits ? box.shelf.sidebarID : box.view }
 
     var body: some View {
         let labels = box.labelRows
         List(selection: Binding { selected } set: { view in
             guard let view else { return }
-            if let shelf = Shelf.allCases.first(where: { $0.sidebarID == view }) { box.setView("INBOX", shelf) }
+            if view == Self.home { box.goHome() }
+            else if let shelf = Shelf.allCases.first(where: { $0.sidebarID == view }) { box.setView("INBOX", shelf) }
             else { box.setView(view) }
         }) {
+            row(Self.home, "Accueil", count: 0, loud: false) { Image(systemName: "house").font(.system(size: 13)) }
+                // Déjà choisie, la ligne ne dit plus rien à la liste : un clic doit pourtant refermer la discussion.
+                .contentShape(.rect).onTapGesture { box.goHome() }
             ForEach(Folder.allCases, id: \.rawValue) { folder in
                 if folder == .inbox, box.preferences.splitsInbox {
                     ForEach(box.preferences.inboxShelves, id: \.self) { shelf in
@@ -90,7 +95,7 @@ struct Sidebar: View {
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { key in
             box.expandCurrentLabel(key.key == .rightArrow) ? .handled : .ignored
         }
-        .safeAreaInset(edge: .top, spacing: 0) { write }
+        .safeAreaInset(edge: .top, spacing: 0) { top }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .environment(\.colorScheme, .dark)
         .background { side.background.ignoresSafeArea() }
@@ -163,12 +168,13 @@ struct Sidebar: View {
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
     }
 
-    private var write: some View {
-        Button { app.compose() } label: {
-            Label("Écrire", systemImage: "square.and.pencil").font(.pli(13.5, 700)).frame(maxWidth: .infinity).frame(height: 34)
-                .foregroundStyle(Theme.onSignal).background(Theme.signal, in: .rect(cornerRadius: 10)).contentShape(.rect)
-        }
-        .buttonStyle(.plain).help("Nouveau message (⌘N)").padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8).background { side.background.ignoresSafeArea() }
+    /// Une seule chose appelle : le tri. Écrire reste à portée, sans lui disputer la couleur.
+    private var top: some View {
+        VStack(spacing: 8) {
+            SortCall(box: box)
+            Button { app.compose() } label: { Label("Écrire", systemImage: "square.and.pencil").font(.pli(13, 600)).frame(maxWidth: .infinity) }
+                .buttonStyle(SideButton(side: side)).help("Nouveau message (⌘N)")
+        }.padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 10).background { side.background.ignoresSafeArea() }
     }
 
     private var footer: some View {
@@ -198,5 +204,22 @@ struct Sidebar: View {
                 LinearGradient(colors: [side.background.opacity(0), side.background], startPoint: .top, endPoint: .bottom)
                     .frame(height: 18).offset(y: -18).allowsHitTesting(false)
             }
+    }
+}
+
+/// Un bouton posé sur l'encre de la barre latérale.
+private struct SideButton: ButtonStyle {
+    var side: Theme.Side
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, side: side) }
+    private struct Face: View {
+        let configuration: Configuration
+        let side: Theme.Side
+        @State private var over = false
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+            configuration.label.foregroundStyle(.white).frame(height: 32).background(side.accent, in: shape)
+                .overlay { shape.fill(.white.opacity(configuration.isPressed ? 0.12 : over ? 0.06 : 0)) }
+                .contentShape(shape).contentShape(.focusEffect, shape).onHover { over = $0 }
+        }
     }
 }

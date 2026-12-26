@@ -5,13 +5,14 @@ extension Mailbox {
     /// Ouvre le tri sur ce qu'Inbox montre : les échanges avec des gens, du plus récent au plus ancien.
     /// `only` : seulement celles-ci. `paced` : chacune a ses deux minutes.
     public func startSorting(only: [String]? = nil, paced: Bool = false) {
+        let atHome = isHome
         setView(Folder.inbox.rawValue)
-        if !criteria.isEmpty { filter(Criteria()) }
+        filter(Criteria())
         selection = []
         let here = Set(shown.map(\.key))
         var next = Sorting(only?.filter(here.contains) ?? nextBatch(leaving: []), now: clock())
-        guard let first = next.queue.first else { return }
-        (next.at, next.isPaced) = (first, paced)
+        guard let first = next.queue.first else { return atHome ? goHome() : () }
+        (next.at, next.isPaced, next.isFromHome) = (first, paced, atHome)
         sorting = next
         selection = [first]
         if paced { startSprint() }
@@ -125,8 +126,12 @@ extension Mailbox {
         Task { await prepare(row) }
     }
 
-    /// Quitte le tri. La discussion reste ouverte, avec tout le reste autour.
-    public func stopSorting() { sorting = nil }
+    /// Quitte le tri. Au bout, ou parti de l'accueil, on y revient ; sinon la discussion reste ouverte dans Inbox.
+    public func stopSorting() {
+        guard let now = sorting else { return }
+        sorting = nil
+        if now.at == nil || now.isFromHome { goHome() }
+    }
     /// Quitté de n'importe quelle façon : on le garde de côté, une annulation peut encore corriger mes records.
     func sortingChanged(from old: Sorting?) {
         guard sorting == nil, let old else { return }

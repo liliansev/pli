@@ -43,6 +43,8 @@ public struct Sorting: Equatable, Sendable {
     public internal(set) var sprint: Sprint?
     /// Chaque discussion reçoit ses deux minutes d'office.
     public internal(set) var isPaced = false
+    /// Parti de l'accueil : c'est là qu'on revient.
+    var isFromHome = false
 
     static let batch = 25
     private static let pause: TimeInterval = 120
@@ -87,6 +89,11 @@ public struct Sorting: Equatable, Sendable {
         return "\(all / 60):\(all % 60 < 10 ? "0" : "")\(all % 60)"
     }
 
+    /// « 6 min », « 1 h 05 » : une estimation, arrondie vers le haut.
+    static func span(_ seconds: TimeInterval) -> String {
+        let minutes = max(1, Int((seconds / 60).rounded(.up)))
+        return minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h" + (minutes % 60 == 0 ? "" : minutes % 60 < 10 ? " 0\(minutes % 60)" : " \(minutes % 60)")
+    }
     /// « en 6 minutes ».
     public static func duration(_ seconds: TimeInterval) -> String {
         let minutes = Int((seconds / 60).rounded())

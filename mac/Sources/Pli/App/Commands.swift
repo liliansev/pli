@@ -55,7 +55,7 @@ struct PliCommands: Commands {
             Divider()
             Button("Filtres") {
                 app.showMain()
-                if app.isSingle { box?.close() }
+                if let box, box.isHome { box.setView(Folder.inbox.rawValue) } else if app.isSingle { box?.close() }
                 app.showsFilters = true
             }.keyboardShortcut("f", modifiers: [.command, .option]).disabled(box?.canFilter != true)
             Button("Nouvelle vue…") {

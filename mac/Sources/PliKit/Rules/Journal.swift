@@ -53,6 +53,11 @@ public struct Journal: Codable, Equatable, Sendable {
     public var fastest: Sitting? { sittings.filter(\.isShareable).min { ($0.seconds, $0.date) < ($1.seconds, $1.date) } }
     /// Le plus de discussions réglées d'une traite.
     public var biggest: Sitting? { sittings.filter { $0.count >= Self.least }.min { (-$0.count, $0.seconds) < (-$1.count, $1.seconds) } }
+    /// Le temps que je mets par discussion, sur mes derniers tris. Rien tant qu'il n'y en a pas assez pour le dire.
+    var pace: TimeInterval? {
+        let last = sittings.sorted { $0.date > $1.date }.prefix(12), count = last.reduce(0) { $0 + $1.count }
+        return count < Self.least ? nil : last.reduce(0) { $0 + $1.seconds } / Double(count)
+    }
     public func sitting(_ id: UUID) -> Sitting? { sittings.last { $0.id == id } }
     /// Ce passage bat-il un record ? Le tout premier ne bat rien.
     public func feat(_ id: UUID) -> Feat? {

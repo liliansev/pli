@@ -77,6 +77,8 @@ extension Shelf {
 struct InboxIndex {
     var categories: [String: Shelf] = [:]
     var counts: [Shelf: Int] = [:]
+    /// Lues ou non : les discussions entre personnes, puis toutes. Ce qui est mis de côté n'attend pas.
+    var people = 0, all = 0
     private var latest: [String: (date: Date, category: Shelf)] = [:]
 
     func category(for key: String) -> Shelf? { latest[key]?.category }
@@ -85,7 +87,7 @@ struct InboxIndex {
 
     init(_ threads: Dictionary<String, ThreadSummary>.Values, mine: Set<String>, grouping: Grouping,
          choices: [String: String], extras: Set<Shelf>, asleep: Set<String> = [], raised: Set<String> = []) {
-        var unread: [Shelf: Set<String>] = [:]
+        var unread: [Shelf: Set<String>] = [:], everyone: Set<String> = [], people: Set<String> = []
         for thread in threads where thread.inInbox {
             let messages = thread.messages.filter { isShown($0, in: "INBOX") }
             guard let last = messages.last(where: { $0.has("INBOX") }) else { continue }
@@ -95,10 +97,13 @@ struct InboxIndex {
             let category = raised.contains(thread.id) ? .people : Shelf.of(messages, who: who, mine: mine, choices: choices)
             categories[thread.id] = category
             if last.date > (latest[key]?.date ?? .distantPast) { latest[key] = (last.date, category) }
-            if !asleep.contains(thread.id), messages.contains(where: { $0.has("UNREAD") }) {
+            if asleep.contains(thread.id) { continue }
+            everyone.insert(key)
+            if category == .people { people.insert(key) }
+            if messages.contains(where: { $0.has("UNREAD") }) {
                 unread[category.displayed(in: extras), default: []].insert(key)
             }
         }
-        counts = unread.mapValues(\.count)
+        (counts, self.people, all) = (unread.mapValues(\.count), people.count, everyone.count)
     }
 }

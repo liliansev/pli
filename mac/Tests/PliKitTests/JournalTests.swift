@@ -62,6 +62,22 @@ import Testing
     }
 }
 
+@Suite struct SortingPaceTests {
+    /// Pas d'estimation sur deux messages ; ensuite, ce sont les derniers tris qui comptent.
+    @Test func learnsMyPace() {
+        var journal = Journal()
+        func note(_ days: Double, _ count: Int, _ seconds: Double) { journal.note(.init(id: UUID(), date: Date().addingTimeInterval(-days * 86_400), count: count, quick: 0, seconds: seconds, isClear: false)) }
+        note(1, 2, 60)
+        #expect(journal.pace == nil)
+        note(2, 8, 240)
+        #expect(journal.pace == 30)
+        for day in 3..<13 { note(Double(day), 5, 150) }
+        note(40, 5, 9000)
+        #expect(journal.pace == 30)
+    }
+    @Test func saysHowLong() { #expect([10, 60, 61, 3600, 3900, 5400].map { Sorting.span($0) } == ["1 min", "1 min", "2 min", "1 h", "1 h 05", "1 h 30"]) }
+}
+
 @Suite struct QuickTests {
     @Test(arguments: ["Tu es libre mardi à 14 h ?", "Salut,\n\nTu peux me confirmer l’adresse ?\n\nMerci !", "On se retrouve à la gare ou au bureau ? Et à quelle heure ?", "Can you send me the address?", "Tu es libre mardi pour faire le point ?"])
     func fits(_ text: String) { #expect(Quick.fits(text) && Ask.find(text) != nil) }

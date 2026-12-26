@@ -139,7 +139,7 @@ struct ShortcutsView: View {
         VStack(spacing: 22) {
             group("Sélectionner", [
                 ("⇧ ↑ ou ⇧ ↓", "Étendre la sélection"), ("⌘ clic", "Ajouter ou retirer une ligne"),
-                ("⌘A", "Tout sélectionner dans la liste"), ("Échap", "Désélectionner, revenir à l’accueil")
+                ("⌘A", "Tout sélectionner dans la liste"), ("Échap", "Refermer la discussion")
             ])
             group("Trier une ou plusieurs discussions", [
                 ("E ou ⌃⌘A", "Archiver"), ("T ou ⌃⌘T", "À faire : en tirer une tâche"), ("B ou ⌃⌘R", "Me le rappeler plus tard"), ("⌘Z", "Annuler la dernière action"),
