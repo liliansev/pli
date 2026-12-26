@@ -16,7 +16,8 @@ import Observation
     var contactOrder: ContactOrder { didSet { defaults.set(contactOrder.rawValue, forKey: "contactOrder") } }
     public var enterSends: Bool { didSet { defaults.set(enterSends, forKey: "enterSends") } }
     public var undoSeconds: Int { didSet { defaults.set(undoSeconds, forKey: "undoSeconds") } }
-    public var blockImages: Bool { didSet { defaults.set(blockImages, forKey: "blockImages") } }
+    /// Activé au départ. L'ancien nom, « blockImages », gardait un choix fait quand le départ était l'inverse : il ne compte plus.
+    public var blockImages: Bool { didSet { defaults.set(blockImages, forKey: "blocksImages") } }
     /// Expéditeurs dont on montre toujours les images.
     public var imageSenders: Set<String> { didSet { defaults.set(imageSenders.sorted(), forKey: "imageSenders") } }
     /// Les messages gardés sur ce Mac. Se change avec `Mailbox.keepOffline`.
@@ -53,7 +54,7 @@ import Observation
 
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5, "blockImages": true])
+        defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5, "blocksImages": true])
         grouping = Grouping(rawValue: defaults.string(forKey: "grouping") ?? "") ?? .person
         splitsInbox = defaults.bool(forKey: "splitsInbox")
         extraShelves = Set((defaults.stringArray(forKey: "extraShelves") ?? []).compactMap(Shelf.init(rawValue:))).intersection(Shelf.optional)
@@ -61,7 +62,7 @@ import Observation
         contactOrder = ContactOrder(rawValue: defaults.string(forKey: "contactOrder") ?? "") ?? .recent
         enterSends = defaults.bool(forKey: "enterSends")
         undoSeconds = defaults.integer(forKey: "undoSeconds")
-        blockImages = defaults.bool(forKey: "blockImages")
+        blockImages = defaults.bool(forKey: "blocksImages")
         imageSenders = Set(defaults.stringArray(forKey: "imageSenders") ?? [])
         offline = Offline(rawValue: defaults.string(forKey: "offline") ?? "") ?? .quarter
         signReplies = defaults.bool(forKey: "signReplies")

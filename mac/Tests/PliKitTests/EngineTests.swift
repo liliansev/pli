@@ -62,6 +62,7 @@ import Testing
     /// Bloquées au départ, et un choix déjà fait reste.
     @Test func imagesAreBlockedAtFirst() {
         let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
+        defaults.set(false, forKey: "blockImages")
         #expect(Preferences(defaults).blockImages)
         Preferences(defaults).blockImages = false
         #expect(!Preferences(defaults).blockImages)
