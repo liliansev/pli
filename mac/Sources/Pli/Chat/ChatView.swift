@@ -124,7 +124,7 @@ struct ChatView: View {
 
     /// La place des boutons à droite du nom. Le tri en montre deux ou trois de moins : ses gestes sont en bas.
     private var headingEnd: CGFloat {
-        let all: CGFloat = isTight ? 218 : 290
+        let all: CGFloat = isTight ? 182 : 254
         return all - (canArchive && box.sorting == nil ? 0 : 36) - (box.sorting == nil ? 0 : isTight ? 36 : 72)
     }
     private var canArchive: Bool { box.current.map { !box.isElsewhere && box.scope($0).contains(where: \.inInbox) } == true }
@@ -145,26 +145,10 @@ struct ChatView: View {
                 if !threads.isEmpty, !box.isElsewhere, !isTight { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.help("Libellés (L)").disabled(covered) }
                 Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).help("Autres actions").disabled(covered)
             }
-            filesButton.disabled(covered)
-            Button("Infos", systemImage: app.panel == .info ? "info.circle.fill" : "info.circle") { app.toggle(.info) }.help("Infos et sujets (⌘I)").disabled(covered)
+            // Un seul bouton pour le volet : infos et pièces jointes y sont côte à côte.
+            Button(app.panel == nil ? "Afficher le volet" : "Masquer le volet", systemImage: "sidebar.right") { app.togglePanel() }
+                .help(app.panel.map { "Masquer le volet (\($0.keys))" } ?? "Infos et pièces jointes (⌘I)").disabled(covered)
         }
-    }
-
-    /// Le nombre dit s'il y a quelque chose à chercher avant même d'ouvrir le volet.
-    private var filesButton: some View {
-        let count = box.pieces.shown.count
-        // Tant que des messages plus anciens restent à lire, ce nombre n'est qu'un début.
-        let partial = box.pieces.isKnown ? box.pieces.hasMore : box.hasOlder
-        return Button { app.toggle(.files) } label: {
-            HStack(spacing: 3) {
-                Image(systemName: "paperclip").font(.system(size: 15, weight: app.panel == .files ? .bold : .regular))
-                if count > 0 { Text(count > 99 ? "99+" : partial ? "\(count)+" : "\(count)").font(.pli(12, 650)).monospacedDigit() }
-            }.padding(.horizontal, 5).foregroundStyle(app.panel == .files ? Theme.foreground : Theme.muted)
-        }
-        // Avec un nombre à côté du trombone, macOS lui dessinait un cadre que les autres n'ont pas.
-        .buttonStyle(.borderless)
-        .help("Pièces jointes (⇧⌘I)").accessibilityLabel(count == 0 ? "Pièces jointes" : plural(count, "pièce jointe", "pièces jointes"))
-        .accessibilityAddTraits(app.panel == .files ? .isSelected : [])
     }
 
     /* --- Messages --- */

@@ -10,11 +10,19 @@ struct SideView: View {
     /// Fenêtre étroite : le volet cache la discussion.
     var covers = false
 
+    /// Le nombre dit, depuis les infos, s'il y a quelque chose à chercher à côté.
+    private var filesTitle: String {
+        let count = box.pieces.shown.count
+        // Tant que des messages plus anciens restent à lire, ce nombre n'est qu'un début.
+        let partial = box.pieces.isKnown ? box.pieces.hasMore : box.hasOlder
+        return count == 0 ? "Pièces jointes" : "Pièces jointes \(count > 99 ? "99+" : partial ? "\(count)+" : "\(count)")"
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Segments("Volet", selection: Binding { panel } set: { app.show($0) }, [("Infos", .info), ("Pièces jointes", .files)])
-                CloseButton(title: "Fermer le volet", keys: panel == .info ? "⌘I" : "⇧⌘I") { app.closePanel() }
+                Segments("Volet", selection: Binding { panel } set: { app.show($0) }, [("Infos", .info), (filesTitle, .files)])
+                CloseButton(title: "Fermer le volet", keys: panel.keys) { app.closePanel() }
             }.padding(.horizontal, 12).padding(.vertical, 10).background(Theme.fill)
             Theme.border.frame(height: 1)
             switch panel {

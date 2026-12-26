@@ -22,7 +22,10 @@ struct LabelRequest: Identifiable {
 enum SettingsTab: Hashable { case general, look, signature, vacation, filters, labels, account }
 
 /// Ce que montre le volet à droite de la discussion. Un seul à la fois : deux colonnes de plus l'écraseraient.
-enum SidePanel: Hashable { case info, files }
+enum SidePanel: Hashable {
+    case info, files
+    var keys: String { self == .info ? "⌘I" : "⇧⌘I" }
+}
 
 /// La règle à ouvrir dans les réglages.
 enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
@@ -71,6 +74,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         (side, filesTopic) = (inContacts && fitsSide && next == .files ? nil : next, topic)
     }
     func toggle(_ next: SidePanel) { if panel == next { closePanel() } else { show(next) } }
+    /// Le bouton de la barre : il ferme le volet, quel que soit son contenu, et l'ouvre sur les infos.
+    func togglePanel() { if panel == nil { show(.info) } else { closePanel() } }
     /// `remember` : on ne le veut plus dans Contacts. Faux quand il s'efface seul pour laisser voir un message.
     func closePanel(remember: Bool = true) {
         (side, filesTopic) = (nil, nil)
