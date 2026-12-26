@@ -25,8 +25,8 @@ import sortingSmall from "@/public/mac/tri-petit.webp"
 import sorting from "@/public/mac/tri.webp"
 
 export const metadata: Metadata = {
-  title: `${SITE_NAME} · Viens à bout de Gmail sur Mac, une conversation à la fois`,
-  description: "Une app Mac pour Gmail : tu ouvres une personne, tous vos échanges s'enchaînent en bulles, et tu les règles un par un. Un seul paiement, sans abonnement. Démo sans compte.",
+  title: `${SITE_NAME} · Traite tes e-mails Gmail plus vite, et avec plaisir`,
+  description: "Une app Mac pour Gmail : chaque personne a sa discussion, en bulles. Un geste, et tu passes à la suivante. Un seul paiement, sans abonnement. Démo sans compte.",
   alternates: { canonical: "/" },
 }
 
@@ -67,10 +67,10 @@ export default function Home() {
         <div className="absolute inset-0 overflow-hidden"><Lining seed="pli" className="bg-[oklch(0.74_0.16_84/0.5)]" /></div>
         <SiteHeader />
         <div className="relative mx-auto flow-root max-w-7xl edge-5 pt-7 md:edge-8 lg:pt-6">
-          <h1 className="font-display text-[length:var(--text-split)] leading-[0.96] font-extrabold tracking-[-0.04em]">Viens à bout <br className="sm:hidden" />de Gmail, <br className="max-sm:hidden" />une <br className="sm:hidden" />conversation <br className="sm:hidden" />à la fois</h1>
+          <h1 className="font-display text-[length:var(--text-split)] leading-[0.96] font-extrabold tracking-[-0.04em]">Traite tes <br className="sm:hidden" />{glued("e-mails")} Gmail <br />plus vite, et <br className="sm:hidden" />avec plaisir</h1>
           <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-7 md:mt-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-14">
             <p className="max-w-[46ch] text-[length:var(--text-lead)] leading-normal font-medium text-pretty">
-              Pli est une app Mac. Tu ouvres une personne, tous vos échanges s&apos;enchaînent en bulles, et tu réponds comme à un message. <strong className="font-bold">{PRICE} une seule fois, sans abonnement.</strong>
+              Pli est une app Mac. Chaque personne a sa discussion, en bulles. Un geste, tu passes à la suivante, et ta boîte se vide sous tes yeux. <strong className="font-bold">{PRICE} une seule fois, sans abonnement.</strong>
             </p>
             <div>
               <Actions><Link href="/#prix">Voir le prix</Link></Actions>
@@ -96,7 +96,7 @@ export default function Home() {
       <section aria-labelledby="finir" className="relative overflow-hidden bg-chat">
         <Lining seed="newsletters" />
         <div className="relative mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
-          <Exchange id="finir" question="Concrètement, je fais comment ?" answer={<>Un geste, et tu passes <br className="max-sm:hidden" />à la suivante</>}>
+          <Exchange id="finir" question="Plus vite, comment ?" answer={<>Un geste, et tu passes <br className="max-sm:hidden" />à la suivante</>}>
             « Faire le tri » ouvre tes discussions en grand, l&apos;une après l&apos;autre. Réponds, note ce qu&apos;il y a à faire, remets à plus tard ou archive. Tout s&apos;annule.
           </Exchange>
 
