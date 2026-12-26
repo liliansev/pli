@@ -69,7 +69,7 @@ Gmail n'a pas de rappels accessibles aux autres apps. Ils sont donc gardés sur 
 
 ## Faire le tri
 
-Le bouton jaune en haut de la barre latérale, ou ⇧⌘T, montre les discussions d'Inbox **une par une**, en plein écran, avec un compteur de ce qui reste. E archive, B rappelle plus tard, T en fait une tâche, → passe, ← revient, M laisse non lu, Échap quitte. Répondre fait avancer. À la fin, l'enveloppe se ferme et Pli dit ce qui a été fait. Au-delà de 25 discussions, il s'arrête et propose de continuer. Le bouton dit combien il en reste, et combien de temps ça te prend d'habitude (la moyenne de tes douze derniers tris, à partir de cinq discussions). Barre latérale masquée, il passe sur l'accueil. Quand Inbox est vide, il laisse la place à « Tout est trié ». Le petit son se coupe dans Réglages > Général. Le code est dans `Rules/Sorting.swift`, `Mailbox+Sorting.swift`, `Main/SortCall.swift` et `Main/SortView.swift`.
+La ligne jaune en bas de la barre latérale, ou ⇧⌘T, montre les discussions d'Inbox **une par une**, en plein écran, avec un compteur de ce qui reste. E archive, B rappelle plus tard, T en fait une tâche, → passe, ← revient, M laisse non lu, Échap quitte. Répondre fait avancer. À la fin, l'enveloppe se ferme et Pli dit ce qui a été fait. Au-delà de 25 discussions, il s'arrête et propose de continuer. Elle dit combien il en reste, et combien de temps ça te prend d'habitude (la moyenne de tes douze derniers tris, à partir de cinq discussions). Barre latérale masquée, elle passe sur l'accueil. Quand Inbox est vide, elle laisse la place à « Tout est trié ». Le petit son se coupe dans Réglages > Général. Le code est dans `Rules/Sorting.swift`, `Mailbox+Sorting.swift`, `Main/SortCall.swift` et `Main/SortView.swift`.
 
 ### Deux minutes
 

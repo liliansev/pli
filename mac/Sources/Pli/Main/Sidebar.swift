@@ -168,17 +168,16 @@ struct Sidebar: View {
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
     }
 
-    /// Une seule chose appelle : le tri. Écrire reste à portée, sans lui disputer la couleur.
     private var top: some View {
-        VStack(spacing: 8) {
-            SortCall(box: box)
-            Button { app.compose() } label: { Label("Écrire", systemImage: "square.and.pencil").font(.pli(13, 600)).frame(maxWidth: .infinity) }
-                .buttonStyle(SideButton(side: side)).help("Nouveau message (⌘N)")
-        }.padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 10).background { side.background.ignoresSafeArea() }
+        Button { app.compose() } label: { Label("Écrire", systemImage: "square.and.pencil").font(.pli(13, 600)).frame(maxWidth: .infinity) }
+            .buttonStyle(SideButton(side: side)).help("Nouveau message (⌘N)")
+            .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 10).background { side.background.ignoresSafeArea() }
     }
 
     private var footer: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
+            // La seule chose qui appelle, toujours à l'écran : les libellés défilent au-dessus. Alignée sur les lignes de la liste.
+            SortCall(box: box).padding(.horizontal, -2)
             if box.me.demo {
                 Button { Task { await app.session.signOut() } } label: {
                     VStack(alignment: .leading, spacing: 1) {

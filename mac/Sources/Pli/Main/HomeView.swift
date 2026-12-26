@@ -53,11 +53,9 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(hello).font(.pli(28, 700)).accessibilityAddTraits(.isHeader)
             Text(summary(home, todos)).font(.pli(14.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            // Barre latérale à l'écran, le tri y est déjà.
-            if !app.hasSidebar, box.toSort.count > 0 { SortCall(box: box).frame(maxWidth: 260).padding(.top, 16) }
-            if box.clutter.topics > 0 || box.isBehind {
+            if callsToSort || box.clutter.topics > 0 || box.isBehind {
                 // Côte à côte tant que la place le permet.
-                ViewThatFits(in: .horizontal) { HStack(spacing: 8) { tidy }; VStack(alignment: .leading, spacing: 8) { tidy } }.padding(.top, app.hasSidebar ? 14 : 8)
+                ViewThatFits(in: .horizontal) { HStack(spacing: 8) { tidy }; VStack(alignment: .leading, spacing: 8) { tidy } }.padding(.top, 14)
             }
         }
     }
@@ -76,8 +74,11 @@ struct HomeView: View {
         else { ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 120).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend") }
     }
 
+    /// Barre latérale à l'écran, le tri y est déjà.
+    private var callsToSort: Bool { !app.hasSidebar && box.toSort.count > 0 }
     @ViewBuilder private var tidy: some View {
         let topics = box.clutter.topics
+        if callsToSort { SortCall(box: box, isRow: false).fixedSize() }
         if topics > 0 {
             Button { app.clean(.clutter) } label: {
                 HStack(spacing: 8) { Text("Newsletters et notifications"); Text("\(topics)\(box.clutter.more ? "+" : "")").monospacedDigit().opacity(0.7) }
