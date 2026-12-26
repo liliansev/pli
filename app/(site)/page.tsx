@@ -9,17 +9,20 @@ import { Fold } from "@/components/site/fold"
 import { SiteHeader } from "@/components/site/frame"
 import { Gestures, TodoAndLater } from "@/components/site/gestures"
 import { Offer } from "@/components/site/offer"
+import { Sprint } from "@/components/site/sprint"
 import { Taste } from "@/components/site/taste"
 import { TryDemo } from "@/components/site/try-demo"
 import { Waiting } from "@/components/site/waiting"
 import { BUY_URL, FIXES, PRICE, REFUND } from "@/lib/offer"
 import { REPO_URL, SITE_NAME } from "@/lib/site"
+import { cn } from "@/lib/utils"
 import contacts from "@/public/mac/contacts.webp"
 import contactsSmall from "@/public/mac/contacts-petit.webp"
 import fresh from "@/public/mac/neuf.webp"
 import batch from "@/public/mac/newsletters.webp"
 import news from "@/public/mac/notifications.webp"
 import opening from "@/public/mac/ouverture.webp"
+import records from "@/public/mac/records.webp"
 import sortingEnd from "@/public/mac/tri-fini.webp"
 import sortingSmall from "@/public/mac/tri-petit.webp"
 import sorting from "@/public/mac/tri.webp"
@@ -52,7 +55,7 @@ const ANSWERS: [string, React.ReactNode][] = [
     ? ["Comment je l'installe ?", <><a href={BUY_URL}>Achète Pli</a>, télécharge l&apos;app, ouvre-la, puis connecte ton compte Gmail.</>]
     : ["Je peux l'acheter maintenant ?", "Pas encore. L'app marche avec une boîte de démonstration, et les essais avec de vrais comptes Gmail viennent de commencer. Elle doit encore être signée par Apple et acceptée par Google."],
   ["Et si Google change ses règles ?", `Pli a besoin de l'accès que Google lui donne. Si un changement casse l'app, la réparation est gratuite pendant au moins ${FIXES} après l'achat. Si Google retirait cet accès, Pli ne pourrait plus lire ta boîte. Tes e-mails, eux, restent dans Gmail.`],
-  ["Et si ça ne me va pas ?", `Tu es remboursé pendant ${REFUND}. Tu rouvres Gmail et tout est là : messages, libellés, brouillons. Tes rappels, tes choses à faire et tes vues, eux, sont seulement dans Pli.`],
+  ["Et si ça ne me va pas ?", `Tu es remboursé pendant ${REFUND}. Tu rouvres Gmail et tout est là : messages, libellés, brouillons. Tes rappels, tes choses à faire, tes vues et tes records, eux, sont seulement dans Pli.`],
   ["Qu'est-ce qu'il ne fait pas ?", "Il ne programme pas un envoi, et il ouvre une seule boîte Gmail à la fois. Il n'existe pas sur téléphone, et il ne lit pas les adresses qui ne sont pas chez Google."],
   ["La démo, c'est l'app Mac ?", "Non, c'est un aperçu dans ton navigateur. L'idée est la même, la boîte est inventée, et l'écran est un peu différent de celui de l'app Mac."],
   ["Je peux garder Gmail à côté ?", "Oui. Ce que tu lis, archives ou envoies dans Pli l'est aussi dans Gmail, sur le web comme sur ton téléphone."],
@@ -101,23 +104,27 @@ export default function Home() {
           </Exchange>
 
           <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 md:mt-14 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <Capture small={sortingSmall} large={sorting} alt="L'app Mac de Pli pendant le tri : la discussion avec Karim, le compteur « Encore 6 », et les boutons Répondre, À faire, Plus tard et Archiver." />
+            <Capture small={sortingSmall} large={sorting} alt="L'app Mac de Pli pendant le tri : la discussion avec Karim, « Encore 6 » discussions, le compteur de deux minutes à 1:46, et les boutons Répondre, À faire, Plus tard et Archiver." />
             <div className="grid items-center gap-8 md:grid-cols-2 lg:flex lg:flex-col lg:items-stretch lg:justify-between">
               <div>
                 <h3 className="font-display text-2xl font-extrabold tracking-tight">Jusqu&apos;à la dernière</h3>
-                <p className="mt-3 max-w-[46ch] text-[1.0625rem] text-pretty">Le compteur descend à chaque geste. Au bout de 25, Pli te laisse souffler, et tu continues si tu veux. À la fin, l&apos;enveloppe se ferme et Pli te dit ce que tu as fait.</p>
+                <p className="mt-3 max-w-[46ch] text-[1.0625rem] text-pretty">Le nombre qui reste baisse à chaque geste. Au bout de 25, Pli te laisse souffler, et tu continues si tu veux. À la fin, l&apos;enveloppe se ferme et Pli te dit ce que tu as fait.</p>
               </div>
-              <Card src={sortingEnd} radius={50} sizes="(min-width: 1024px) 24rem, (min-width: 768px) 45vw, 100vw" alt="L'app Mac de Pli à la fin du tri : une enveloppe fermée, « Tout est traité », et le compte de ce qui est à faire et archivé." />
+              <Card src={sortingEnd} radius={50} sizes="(min-width: 1024px) 24rem, (min-width: 768px) 45vw, 100vw" alt="L'app Mac de Pli à la fin du tri : une enveloppe fermée, « Tout est traité », sept discussions en six minutes, et « Nouveau record : jamais aussi vite »." />
             </div>
           </div>
 
-          <div className="mt-14 grid grid-cols-[minmax(0,1fr)] items-center gap-8 rounded-[1.75rem] bg-sidebar p-5 text-sidebar-foreground sm:p-7 md:mt-20 md:grid-cols-2 lg:gap-14 lg:p-12">
-            <div>
-              <h3 className="font-display text-[length:var(--text-heading)] leading-[1.05] font-extrabold tracking-[-0.02em] text-balance text-sidebar-accent-foreground">Trop de retard&nbsp;? <br />Repars à neuf</h3>
-              <p className="mt-4 max-w-[46ch] text-[1.0625rem] text-pretty">Un bouton archive tout ce qui a plus d&apos;une semaine, d&apos;un mois ou de trois mois. Les questions sans réponse, les favoris et les rappels restent là.</p>
-              <p className="mt-3 max-w-[46ch] text-[1.0625rem] text-pretty">Rien n&apos;est supprimé. Pendant quatre semaines, tu peux tout remettre.</p>
+          <h3 className="mt-[var(--spacing-section)] font-display text-[length:var(--text-heading)] leading-[1.05] font-extrabold tracking-[-0.02em] text-balance">Et tu y prends goût</h3>
+          <p className="mt-3 max-w-[56ch] text-[length:var(--text-lead)] leading-normal text-pretty">Ce qui prend deux minutes se règle tout de suite, et Pli retient tes progrès.</p>
+          <div className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-4 md:mt-9 lg:grid-cols-2 lg:gap-5">
+            <Sprint />
+            <div className="flex flex-col justify-between gap-8 rounded-[1.75rem] bg-mine p-5 text-mine-foreground sm:p-7">
+              <div className="grid flex-1 place-items-center"><Card src={records} radius={36} sizes="(min-width: 1024px) 420px, (min-width: 520px) 420px, 88vw" className="max-w-[26rem]" alt="L'app Mac de Pli : la carte « Tes records », avec la semaine en cours, l'Inbox vidée le plus vite, le plus grand tri et la meilleure semaine." /></div>
+              <div>
+                <h4 className="font-display text-2xl font-extrabold tracking-tight">Tes records, rien qu&apos;à toi</h4>
+                <p className="mt-1.5 max-w-[56ch] text-[1.0625rem] text-pretty">Tu ne te compares qu&apos;à toi, et tout reste sur ton Mac. Si tu veux montrer une boîte vidée, Pli prépare une image sans nom ni adresse.</p>
+              </div>
             </div>
-            <Card src={fresh} radius={36} sizes="(min-width: 1280px) 420px, (min-width: 768px) 42vw, 90vw" alt="L'app Mac de Pli : la carte « Repartir à neuf ». 46 sujets de plus d'un mois quittent Inbox, une question sans réponse et un favori restent." />
           </div>
         </div>
       </section>
@@ -174,6 +181,14 @@ export default function Home() {
               <div className="aspect-[1200/1136] overflow-hidden rounded-xl shadow-2xl shadow-[oklch(0.2_0_0/0.25)] max-sm:aspect-[1064/1370] md:rounded-2xl"><Image src={news} sizes="(min-width: 1280px) 880px, (min-width: 768px) 70vw, (min-width: 640px) 140vw, 200vw" alt="L'app Mac de Pli : le dossier Notifications, avec une newsletter ouverte, sa photo et son titre." className="size-full object-cover object-right max-sm:-ml-[99.25%] max-sm:h-auto max-sm:w-[199.25%] max-sm:max-w-none" /></div>
               <figcaption className="mt-4 max-w-[52ch] text-[1.0625rem] font-medium text-pretty">Une newsletter garde sa mise en page. Tu peux aussi l&apos;ouvrir en grand, sans quitter la discussion.</figcaption>
             </figure>
+          </div>
+          <div className="mt-14 grid grid-cols-[minmax(0,1fr)] items-center gap-8 rounded-[1.75rem] bg-sidebar p-5 text-sidebar-foreground sm:p-7 md:mt-20 md:grid-cols-2 lg:gap-14 lg:p-12">
+            <div>
+              <h3 className="font-display text-[length:var(--text-heading)] leading-[1.05] font-extrabold tracking-[-0.02em] text-balance text-sidebar-accent-foreground">Trop de retard&nbsp;? <br />Repars à neuf</h3>
+              <p className="mt-4 max-w-[46ch] text-[1.0625rem] text-pretty">Un bouton archive tout ce qui a plus d&apos;une semaine, d&apos;un mois ou de trois mois. Les questions sans réponse, les favoris et les rappels restent là.</p>
+              <p className="mt-3 max-w-[46ch] text-[1.0625rem] text-pretty">Rien n&apos;est supprimé. Pendant quatre semaines, tu peux tout remettre.</p>
+            </div>
+            <Card src={fresh} radius={36} sizes="(min-width: 1280px) 420px, (min-width: 768px) 42vw, 90vw" alt="L'app Mac de Pli : la carte « Repartir à neuf ». 46 sujets de plus d'un mois quittent Inbox, une question sans réponse et un favori restent." />
           </div>
         </div>
       </section>
@@ -239,6 +254,6 @@ function Capture({ small, large, alt }: { small: StaticImageData; large: StaticI
 }
 
 /** Une carte de l'app, détourée. `radius` est son arrondi dans l'image, pour qu'il suive à toutes les tailles. */
-function Card({ src, radius, sizes, alt }: { src: StaticImageData; radius: number; sizes: string; alt: string }) {
-  return <Image src={src} sizes={sizes} alt={alt} style={{ borderRadius: `${(100 * radius) / src.width}% / ${(100 * radius) / src.height}%` }} className="h-auto w-full shadow-2xl ring-1 shadow-[oklch(0.2_0_0/0.3)] ring-white/12" />
+function Card({ src, radius, sizes, alt, className }: { src: StaticImageData; radius: number; sizes: string; alt: string; className?: string }) {
+  return <Image src={src} sizes={sizes} alt={alt} style={{ borderRadius: `${(100 * radius) / src.width}% / ${(100 * radius) / src.height}%` }} className={cn("h-auto w-full shadow-2xl ring-1 shadow-[oklch(0.2_0_0/0.3)] ring-white/12", className)} />
 }

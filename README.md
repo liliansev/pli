@@ -21,6 +21,7 @@ Pli est sur Mac pour le moment, pas sur téléphone.
 
 - **Discuter** : réponses dans le bon fil, à tous ou en privé, réactions emoji, pièces jointes, brouillons, annulation d'envoi.
 - **Voir ce qui reste** : l'accueil montre les questions auxquelles tu n'as pas répondu, les tiennes restées sans réponse et les rappels revenus. « Me le rappeler » met une discussion de côté jusqu'à une date.
+- **Aller plus vite** : ce qui prend moins de deux minutes se règle tout de suite, avec un compteur autour de l'avatar. Les questions courtes sont repérées, et « Tes records » garde tes progrès, comparés à toi seul, sur ton Mac.
 - **Vider sa boîte** : « Faire le tri » montre une discussion à la fois, jusqu'à la dernière. « Repartir à neuf » archive ce qui a vieilli, sans rien supprimer, et garde les questions sans réponse, les favoris et les rappels.
 - **Noter ce qu'il reste à faire** : un e-mail devient une tâche, gardée dans la liste « À faire ». Une option, encore à l'essai, la recopie dans l'app Rappels d'Apple.
 - **Trier** : les personnes d'un côté, les newsletters, reçus et alertes de l'autre, à archiver d'un coup ou à quitter en se désabonnant. Archives, favoris, libellés, spam, corbeille, et des règles qui rangent à ta place.

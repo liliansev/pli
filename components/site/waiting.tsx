@@ -7,7 +7,7 @@ import { OpenEnvelope } from "@/components/mail/lining"
 import { glued } from "@/components/site/exchange"
 import { Button } from "@/components/ui/button"
 
-type Item = { id: string; name: string; email: string; date: string; text: string }
+type Item = { id: string; name: string; email: string; date: string; text: string; /** Une question courte, que Pli repère toute seule. */ quick?: boolean }
 
 /** Trois rubriques de l'accueil de l'app Mac, avec les personnes de la boîte de démonstration. */
 const PARTS: { title: string; items: Item[] }[] = [
@@ -16,7 +16,7 @@ const PARTS: { title: string; items: Item[] }[] = [
     title: "À répondre",
     items: [
       { id: "karim", name: "Karim Benali", email: "karim@studio-lumen.example", date: "10:13", text: "Tu valides la maquette avant jeudi ?" },
-      { id: "sofia", name: "Sofia Nunes", email: "sofia@atelier-nunes.example", date: "06:08", text: "Quel serait ton tarif pour un logo et une charte ?" },
+      { id: "sofia", name: "Sofia Nunes", email: "sofia@atelier-nunes.example", date: "06:08", text: "Quel serait ton tarif pour un logo et une charte ?", quick: true },
     ],
   },
   { title: "À relancer", items: [{ id: "helene", name: "Hélène Roche", email: "helene.roche@courriel.example", date: "il y a 5 jours", text: "On se retrouve à quelle heure samedi ?" }] },
@@ -79,7 +79,7 @@ export function Waiting() {
               {part.items.map((item) => (
                 <li key={item.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5">
                   <MailAvatar kind="person" people={[{ name: item.name, email: item.email }]} className="size-11" />
-                  <p className="flex min-w-0 flex-col justify-between gap-x-3 leading-tight sm:flex-row sm:items-baseline"><span className="font-semibold">{item.name}</span><span className="text-sm text-muted-foreground tabular-nums">{item.date}</span></p>
+                  <p className="flex min-w-0 flex-col justify-between gap-x-3 leading-tight sm:flex-row sm:items-baseline"><span className="font-semibold">{item.name}{item.quick ? <span className="ml-2 inline-block rounded-full bg-secondary px-2.5 py-0.5 text-sm">2 min</span> : null}</span><span className="text-sm text-muted-foreground tabular-nums">{item.date}</span></p>
                   <div className="flex gap-1">
                     <Button variant="ghost" size="icon" title="Me le rappeler" aria-label={`Me rappeler la question de ${item.name}`} className="size-11 rounded-full" onClick={() => settle(item.id, "later")}><ClockIcon className="size-5" /></Button>
                     <Button variant="secondary" size="icon" title="C'est bon" aria-label={`C'est bon pour ${item.name}`} className="size-11 rounded-full" onClick={() => settle(item.id, "done")}><CheckIcon className="size-5" /></Button>
@@ -91,7 +91,7 @@ export function Waiting() {
           </section>
         ) : null)
       )}
-      <p className="mt-auto max-w-[56ch] pt-7 text-[1.0625rem] text-pretty">C&apos;est l&apos;accueil de Pli. L&apos;horloge remet à plus tard, la coche retire la ligne. Une question tournée autrement peut lui échapper.</p>
+      <p className="mt-auto max-w-[56ch] pt-7 text-[1.0625rem] text-pretty">C&apos;est l&apos;accueil de Pli. L&apos;horloge remet à plus tard, la coche retire la ligne, et « 2 min » repère ce qui se règle vite. Une question tournée autrement peut lui échapper.</p>
     </div>
   )
 }

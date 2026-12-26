@@ -24,10 +24,11 @@ export default function Privacy() {
         <li>Une copie de tes messages, pour s&apos;ouvrir vite et rester lisible sans réseau. {SITE_NAME} télécharge d&apos;avance les trois derniers mois. Tu choisis cette durée dans les réglages. La copie n&apos;entre pas dans les sauvegardes Time Machine.</li>
         <li>Les réponses commencées, et les expéditeurs pour qui tu as fait un choix : personnes ou notifications, images affichées ou non.</li>
         <li>Tes rappels, tes choses à faire, et tes vues, c&apos;est-à-dire les filtres que tu gardes.</li>
+        <li>Tes records : combien de discussions et de réponses, quand et en combien de temps. Ni noms, ni sujets. Tu peux les effacer, ou arrêter de les tenir dans les réglages.</li>
         <li>Tes préférences d&apos;affichage, dont la photo de fond si tu en choisis une.</li>
         <li>Les pièces jointes que tu ouvres, dans le dossier temporaire de l&apos;app.</li>
       </ul>
-      <p>Quand tu te déconnectes, l&apos;accès, la copie des messages, les pièces jointes ouvertes, les réponses commencées, les choix par expéditeur, tes rappels, tes choses à faire et tes vues sont effacés. Tes préférences d&apos;affichage restent. Si l&apos;accès expire tout seul, la copie des messages et les pièces jointes ouvertes restent aussi.</p>
+      <p>Quand tu te déconnectes, l&apos;accès, la copie des messages, les pièces jointes ouvertes, les réponses commencées, les choix par expéditeur, tes rappels, tes choses à faire, tes vues et tes records sont effacés. Tes préférences d&apos;affichage restent. Si l&apos;accès expire tout seul, la copie des messages et les pièces jointes ouvertes restent aussi.</p>
 
       <h2>L&apos;app Rappels d&apos;Apple</h2>
       <p>Une option, coupée au départ, recopie tes choses à faire dans une liste « {SITE_NAME} » de l&apos;app Rappels. {SITE_NAME} ne lit et ne touche aucune autre liste. Si tes rappels sont synchronisés avec iCloud, Apple reçoit aussi cette liste. Ce qui est déjà recopié reste dans Rappels quand tu te déconnectes de {SITE_NAME} : efface la liste là-bas si tu n&apos;en veux plus.</p>
