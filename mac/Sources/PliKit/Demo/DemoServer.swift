@@ -206,6 +206,8 @@ actor DemoServer: GmailTransport {
         case "from": return head("From").contains(value)
         case "cc": return head("Cc").contains(value)
         case "after": return message.date >= (Double(value) ?? .infinity) * 1000
+        case "before": return message.date < (Double(value) ?? -.infinity) * 1000
+        case "category": return message.has("CATEGORY_\(value.uppercased())")
         case "to": return "\(head("To")) \(head("Cc"))".contains(value)
         case "subject": return head("Subject").contains(value)
         case "in": return value == "anywhere" || message.has(value == "drafts" ? "DRAFT" : value.uppercased())

@@ -69,11 +69,22 @@ extension Library {
         waiting = deeds().filter { $0.n != deed.n }
         write("DELETE FROM deeds WHERE n = ?", [[.whole(deed.n)]])
         if !threads.isEmpty { keep(threads, mine: mine) }
-        guard refused else { return }
+        guard refused else { return restamp(deed, seen: Set(threads.flatMap(\.messages).map(\.id))) }
         // L'index reprend les libellés d'avant, même pour ce qui n'est pas à l'écran.
         let known = Set(threads.map(\.id))
         let rest = deed.messages.flatMap { rows("SELECT thread FROM entries WHERE id = ?", [.text($0)]) { Self.name($0) } }.unique.filter { !known.contains($0) }
         index(Array(take(ThreadSummary.self, from: .summaries, rest).values))
+    }
+    /// Un grand ménage touche aussi des sujets que la liste n'avait pas lus. Leur copie suit, sans passer pour relue chez Gmail.
+    private func restamp(_ deed: Deed, seen: Set<String>) {
+        let rest = Set(deed.messages).subtracting(seen)
+        guard !rest.isEmpty else { return }
+        let ids = Set(rest.flatMap { rows("SELECT thread FROM entries WHERE id = ?", [.text($0)]) { Self.name($0) } })
+        write("UPDATE summaries SET json = ? WHERE id = ?", take(ThreadSummary.self, from: .summaries, Array(ids)).compactMap { id, thread in
+            var next = thread
+            for i in next.messages.indices where rest.contains(next.messages[i].id) { next.messages[i].labelIds = deed.patch(next.messages[i].labelIds) }
+            return Self.pack(next).map { [.blob($0), .text(id)] }
+        })
     }
     /// L'index cherche dans ce que la personne voit, pas dans ce que Gmail sait déjà.
     private func relabel(_ ids: [String], _ deed: Deed) {

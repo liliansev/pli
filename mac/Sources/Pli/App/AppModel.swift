@@ -34,6 +34,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     var labelling: LabelRequest?
     var reminding: ReminderRequest?
     var planning: TodoRequest?
+    /// La carte de ménage ouverte.
+    var cleaning: Cleaning?
     var ruling: RuleRequest?
     /// La vue en cours de réglage.
     var viewing: ViewRequest?
@@ -76,8 +78,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     }
     var showsShortcuts = false
     /// Une carte est posée sur la fenêtre : rien derrière elle ne doit réagir.
-    var isCovered: Bool { reading != nil || labelling != nil || reminding != nil || planning != nil || ruling != nil || viewing != nil || showsShortcuts || showsDrawer }
-    func uncover() { (reading, labelling, reminding, planning, ruling, viewing, showsShortcuts, showsFilters, showsDrawer) = (nil, nil, nil, nil, nil, nil, false, false, false) }
+    var isCovered: Bool { reading != nil || labelling != nil || reminding != nil || planning != nil || cleaning != nil || ruling != nil || viewing != nil || showsShortcuts || showsDrawer }
+    func uncover() { (reading, labelling, reminding, planning, cleaning, ruling, viewing) = (nil, nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
     var settingsTab = SettingsTab.general
     var ruleAsked: RuleAsked?
     /// E-mails dont on a demandé les couleurs d'origine.
@@ -141,6 +143,24 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         closePanel(remember: false)
         box.startSorting()
         if box.sorting == nil { box.say(box.status == .loading ? "Inbox se charge encore. Réessaie dans un instant." : "Inbox est vide : il n’y a rien à trier.") }
+    }
+
+    /// Les envois automatiques d'Inbox, ou tout ce qui y dort depuis longtemps.
+    func clean(_ what: Cleaning) {
+        guard box != nil else { return }
+        uncover()
+        cleaning = what
+    }
+    /// Rien ne part et rien ne s'ouvre avant d'avoir dit à qui et où. `done` : la personne a accepté.
+    func askLeave(_ leave: Unsubscribe, _ name: String, done: @escaping @MainActor () -> Void = {}) {
+        guard let box else { return }
+        if let url = leave.url.flatMap(URL.init(string:)) {
+            ask("Se désabonner de \(name) ?", "La page de désabonnement de l’expéditeur va s’ouvrir dans ton navigateur (\(url.host() ?? "")).", "Ouvrir la page", destructive: false) { NSWorkspace.shared.open(url); done() }
+        } else if let mailto = leave.mailto {
+            // L'expéditeur choisit ce texte, et il part à mon nom : il se lit avant.
+            let mail = Mailbox.unsubscribing(mailto)
+            ask("Se désabonner de \(name) ?", "Cet e-mail partira de ton adresse à \(mail?.to.first?.email ?? "l’expéditeur").\n\nObjet : \(mail?.subject ?? "")\nTexte : \((mail?.text ?? "").prefix(300))", "Envoyer la demande", destructive: false) { Task { if await box.unsubscribe(mailto: mailto) { done() } } }
+        }
     }
 
     /* --- Fenêtres --- */

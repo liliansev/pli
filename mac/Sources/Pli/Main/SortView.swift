@@ -114,6 +114,7 @@ struct SortEnd: View {
                 Text(text).font(.pli(13.5)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 5)
                 if kinds.count > 1 { tally.padding(.top, 20) }
                 buttons.padding(.top, 24)
+                more
             }
             .padding(.horizontal, 32).padding(.vertical, 30).frame(width: 400)
             .background(Theme.background, in: .rect(cornerRadius: 22, style: .continuous))
@@ -136,7 +137,8 @@ struct SortEnd: View {
             await box.loadMore()
             if !Task.isCancelled { looks += 1 }
         }
-        .onAppear { AccessibilityNotification.Announcement("\(title) \(text)").post() }
+        .onDisappear { box.lookClutter(false) }
+        .onAppear { box.lookClutter(true); AccessibilityNotification.Announcement("\(title) \(text)").post() }
     }
 
     private var title: String { isLooking ? "Je regarde s’il en reste" : isClear ? "Tout est traité" : left == 0 && !box.hasMore ? "C’est fait" : "Bien avancé" }
@@ -176,6 +178,16 @@ struct SortEnd: View {
                 if passed > 0 { Button(passed == 1 ? "Revoir celle qui reste" : "Revoir celles qui restent") { box.continueSorting(again: true) }.buttonStyle(.pli) }
                 Button("Terminer", action: finish).buttonStyle(.pliPrimary)
             }
+        }
+    }
+    /// Les conversations sont réglées. Reste ce que personne n'a écrit, et ce qui dort depuis longtemps.
+    @ViewBuilder private var more: some View {
+        let topics = box.clutter.topics
+        if !isLooking, topics > 0 || left > 0 {
+            HStack(spacing: 4) {
+                if topics > 0 { Button("Newsletters et notifications (\(topics)\(box.clutter.more ? "+" : ""))") { app.clean(.clutter) } }
+                if left > 0 { Button("Repartir à neuf…") { app.clean(.fresh) } }
+            }.buttonStyle(.pliQuiet).padding(.top, 8).padding(.bottom, -8)
         }
     }
     private func finish() { box.stopSorting() }

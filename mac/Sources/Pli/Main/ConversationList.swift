@@ -135,7 +135,8 @@ struct ConversationList: View {
     private var folderEntries: [[Entry]] {
         let unread = box.shown.filter { $0.unread > 0 }.flatMap(box.scope)
         return [
-            box.view == Folder.inbox.rawValue && !box.shown.isEmpty ? [Entry("Faire le tri", "rectangle.stack") { app.sort() }] : [],
+            (box.view == Folder.inbox.rawValue && !box.shown.isEmpty ? [Entry("Faire le tri", "rectangle.stack") { app.sort() }] : [])
+                + (box.view == Folder.inbox.rawValue ? [Entry("Newsletters et notifications…", "newspaper") { app.clean(.clutter) }, Entry("Repartir à neuf…", "sparkles") { app.clean(.fresh) }] : []),
             [Entry("Actualiser", "arrow.clockwise") { Task { await box.refresh() } }]
                 + (unread.isEmpty || showsDrafts ? [] : [Entry("Tout marquer comme lu", "envelope.open") { box.markRead(unread) }])
                 + (box.canCreateViewFromList ? [Entry("Créer une vue…", "plus.rectangle.on.rectangle") { app.newView(box.draftView) }] : [])

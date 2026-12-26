@@ -338,7 +338,7 @@ struct ChatView: View {
     private var channelButtons: some View {
         HStack(spacing: 4) {
             if let conversation = box.current, box.scope(conversation).contains(where: \.inInbox) { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.buttonStyle(.pli).help("Archiver (E)") }
-            if let leave = unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { askLeave(leave) }.help("Se désabonner…") }
+            if let leave = unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { app.askLeave(leave, box.identity?.title ?? "ce canal") }.help("Se désabonner…") }
             if let sender = box.identity?.people.first { Button("Créer une règle…", systemImage: "wand.and.stars") { app.rule(for: sender) }.help("Ranger tout seul les e-mails de cet expéditeur") }
             Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }.help("Répondre")
         }.buttonStyle(.pliQuiet).padding(.vertical, 10)
@@ -346,16 +346,6 @@ struct ChatView: View {
     private var unsubscribe: Unsubscribe? {
         let sender = box.identity?.people.first?.email
         return box.timeline.last { $0.message?.unsubscribe != nil && $0.meta.from.email == sender }?.message?.unsubscribe
-    }
-    private func askLeave(_ leave: Unsubscribe) {
-        let name = box.identity?.title ?? "ce canal"
-        if let url = leave.url.flatMap(URL.init(string:)) {
-            app.ask("Se désabonner de \(name) ?", "La page de désabonnement de l’expéditeur va s’ouvrir dans ton navigateur (\(url.host() ?? "")).", "Ouvrir la page", destructive: false) { NSWorkspace.shared.open(url) }
-        } else if let mailto = leave.mailto {
-            // L'expéditeur choisit ce texte, et il part à mon nom : il se lit avant.
-            let mail = Mailbox.unsubscribing(mailto)
-            app.ask("Se désabonner de \(name) ?", "Cet e-mail partira de ton adresse à \(mail?.to.first?.email ?? "l’expéditeur").\n\nObjet : \(mail?.subject ?? "")\nTexte : \((mail?.text ?? "").prefix(300))", "Envoyer la demande", destructive: false) { Task { await box.unsubscribe(mailto: mailto) } }
-        }
     }
 }
 

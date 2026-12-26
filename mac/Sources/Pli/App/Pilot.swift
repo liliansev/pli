@@ -161,12 +161,14 @@ import PliKit
         Self.key = window
         Self.pretends = on
         NotificationCenter.default.post(name: on ? NSApplication.didBecomeActiveNotification : NSApplication.didResignActiveNotification, object: NSApp)
+        // Écran verrouillé, macOS ne rend le clavier à aucune fenêtre une fois son dialogue refermé : les touches s'y perdraient.
+        if on, let window, let holder = class_getInstanceVariable(NSApplication.self, "_keyWindow"), object_getIvar(NSApp, holder) == nil { object_setIvar(NSApp, holder, window) }
         if on { window?.becomeMain(); window?.becomeKey() } else { window?.resignKey(); window?.resignMain() }
     }
 
     private func state() -> String {
         var lines = windows.map { "fenêtre \($0.windowNumber) « \($0.title) » \(Int($0.frame.width))×\(Int($0.frame.height)) \($0.isKeyWindow ? "clé" : "")\($0.isMainWindow ? " principale" : "")" }
-        lines.append("volet \(app?.panel.map { "\($0)" } ?? "aucun"), pièces \(app?.box?.pieces.shown.count ?? 0) et \(app?.box?.pieces.aside.count ?? 0) de côté, en grand « \(app?.reading?.subject ?? "") », active \(NSApp.isActive), pastille \(NSApp.dockTile.badgeLabel ?? "aucune"), focus \(window?.firstResponder.map { String(reflecting: type(of: $0)).replacingOccurrences(of: "Pli.", with: "") } ?? "aucun")")
+        lines.append("volet \(app?.panel.map { "\($0)" } ?? "aucun"), pièces \(app?.box?.pieces.shown.count ?? 0) et \(app?.box?.pieces.aside.count ?? 0) de côté, en grand « \(app?.reading?.subject ?? "") », active \(NSApp.isActive), devant \(app?.isFront ?? false), couverte \(app?.isCovered ?? false), question « \(app?.question?.title ?? "") », pastille \(NSApp.dockTile.badgeLabel ?? "aucune"), focus \(window?.firstResponder.map { String(reflecting: type(of: $0)).replacingOccurrences(of: "Pli.", with: "") } ?? "aucun")")
         if let box = app?.box {
             lines.append("vue \(box.view), ouverte \(box.openKey ?? "aucune"), sélection \(box.selection.count), \(box.conversations.count) discussions, envois \(box.outbox.count), composeurs \(box.composers.count), avis \(box.notice.map { String(describing: $0) } ?? "aucun")")
             lines.append("hors ligne \(box.isOffline), confirmée \(box.isConfirmed), en attente \(box.waitingCount), recherche « \(box.search) », \(box.shown.count) lignes, état \(box.status)")

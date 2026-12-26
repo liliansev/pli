@@ -1,0 +1,175 @@
+import Foundation
+import Testing
+@testable import PliKit
+
+private let me = "camille@atelier-roche.example"
+private let list = ["List-Unsubscribe": "<https://lettre.example/stop>, <mailto:stop@lettre.example>", "Precedence": "bulk"]
+
+@MainActor @Suite struct CleaningTests {
+    /* --- Repartir à neuf --- */
+
+    /// Rien que ses propres messages : ceux de la démo sont tous à l'abri dans Archives.
+    private func old(_ transport: Flaky = Flaky(), library: Library = Library(url: nil), _ fill: (DemoServer) async -> Void) async throws -> Mailbox {
+        let ids = await transport.demo.kept().filter { $0.value.contains("INBOX") }.map(\.key)
+        try await GmailAPI(transport: transport, pace: Pace(unlimited: true)).modify(messages: ids, add: [], remove: ["INBOX"])
+        await fill(transport.demo)
+        return try await open(transport, library: library)
+    }
+    private func left(_ transport: Flaky) async -> Set<String> { Set(await transport.demo.kept().filter { $0.value.contains("INBOX") }.keys) }
+
+    @Test func keepsWhatStillMatters() async throws {
+        let transport = Flaky()
+        let box = try await old(transport) { s in
+            await s.put("info", "a", from: "ana@amis.example", to: me, days: 40, ["INBOX"], "Voilà les photos.")
+            await s.put("ask", "b", from: "bob@amis.example", to: me, days: 41, ["INBOX"], "Peux-tu m'envoyer le devis ?")
+            // La question n'est pas dans les premiers mots.
+            await s.put("deep", "c", from: "cleo@amis.example", to: me, days: 42, ["INBOX", "UNREAD"], "Bonjour. \(String(repeating: "Voici le point. ", count: 40))\nTu viens samedi ?")
+            await s.put("star", "d", from: "dan@amis.example", to: me, days: 43, ["INBOX", "STARRED"], "À garder.")
+            await s.put("ad", "e", from: "promo@boutique.example", to: me, days: 44, ["INBOX", "CATEGORY_PROMOTIONS"], "Tu en veux encore ?", headers: list)
+            await s.put("said", "f", from: "eve@amis.example", to: me, days: 45, ["INBOX"], "Tu viens samedi ?")
+            await s.put("mine", "f", from: me, to: "eve@amis.example", days: 44, ["SENT"], "Oui !")
+            await s.put("live", "g", from: "fay@amis.example", to: me, days: 60, ["INBOX"], "Voilà.")
+            await s.put("mine2", "g", from: me, to: "fay@amis.example", days: 2, ["SENT"], "Merci")
+            await s.put("past", "h", from: "gus@amis.example", to: me, days: 200, ["INBOX"], "Tu viens samedi ?")
+            await s.put("wait", "i", from: "hal@amis.example", to: me, days: 46, ["INBOX"], "Voilà.")
+            await s.put("new", "j", from: "ida@amis.example", to: me, days: 3, ["INBOX"], "Coucou")
+        }
+        try await quiet(box)
+        let row = try #require(box.shown.first { $0.key == "p:hal@amis.example" })
+        box.remind([row], at: Date().addingTimeInterval(86_400))
+        let plan = try await box.measure(.month)
+        #expect(Set(plan.messages) == ["info", "ad", "said", "past"] && plan.topics == 4)
+        #expect((plan.questions, plan.starred, plan.reminded, plan.unread) == (2, 1, 1, 0))
+        // Compter ne touche à rien.
+        #expect(await left(transport).count == 10)
+        let week = try await box.measure(.week), season = try await box.measure(.season)
+        #expect(week.topics == 4 && season.topics == 1 && season.messages == ["past"])
+    }
+
+    @Test func leavesAtOnceAndComesBack() async throws {
+        let transport = Flaky()
+        let box = try await old(transport) { s in
+            for i in 0..<6 { await s.put("m\(i)", "t\(i)", from: "p\(i)@amis.example", to: me, days: 40, ["INBOX", "UNREAD"], "Voilà.") }
+            await s.put("new", "n", from: "ida@amis.example", to: me, days: 3, ["INBOX"], "Coucou")
+        }
+        try await quiet(box)
+        box.start(try await box.measure(.month))
+        #expect(box.shown.map(\.key) == ["p:ida@amis.example"] && box.freshRecord?.topics == 6)
+        try await quiet(box)
+        #expect(await left(transport) == ["new"])
+        // Un seul geste chez Gmail, et rien ne passe pour lu.
+        #expect(transport.writes.count { $0.contains("batchModify") } <= 2)
+        #expect(await transport.demo.kept()["m0"]?.contains("UNREAD") == true)
+        box.undoLast()
+        try await quiet(box)
+        #expect(await left(transport).count == 7)
+        #expect(box.freshRecord == nil && box.shown.count == 7)
+    }
+
+    @Test func canBePutBackLater() async throws {
+        let transport = Flaky()
+        let folder = FileManager.default.temporaryDirectory.appending(path: "pli-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = Library(url: folder.appending(path: "a.db"))
+        let box = try await old(transport, library: library) { s in
+            for i in 0..<3 { await s.put("m\(i)", "t\(i)", from: "p\(i)@amis.example", to: me, days: 40, ["INBOX"], "Voilà.") }
+            for i in 3..<5 { await s.put("m\(i)", "t\(i)", from: "p\(i)@amis.example", to: me, days: 15, ["INBOX"], "Voilà.") }
+        }
+        try await quiet(box)
+        box.start(try await box.measure(.month))
+        // Une seconde fois, plus sévère : tout reste rattrapable.
+        box.start(try await box.measure(.week))
+        try await quiet(box)
+        await box.saved()
+        #expect(await left(transport).isEmpty)
+        try await GmailAPI(transport: transport, pace: Pace(unlimited: true)).move(.trash, ["m1"], messages: true)
+        let next = try await open(transport, library: library)
+        await next.recallFresh()
+        #expect(next.freshRecord?.topics == 5)
+        await next.restoreFresh()
+        try await quiet(next)
+        // Ce qu'on a jeté depuis reste jeté.
+        #expect(await left(transport) == ["m0", "m2", "m3", "m4"])
+        #expect(next.freshRecord == nil)
+        // Un mois plus tard, on n'en parle plus.
+        next.start(try await next.measure(.month))
+        await next.saved()
+        next.freshRecord = nil
+        next.clock = { Date().addingTimeInterval(30 * 86_400) }
+        await next.recallFresh()
+        #expect(next.freshRecord == nil)
+    }
+
+    @Test func saysWhenGmailIsAway() async throws {
+        let transport = Flaky()
+        let box = try await old(transport) { s in await s.put("m", "t", from: "p@amis.example", to: me, days: 40, ["INBOX"], "Voilà.") }
+        try await quiet(box)
+        let plan = try await box.measure(.month)
+        transport.isCut = true
+        await #expect(throws: (any Error).self) { try await box.measure(.month) }
+        // La coupure arrive juste après : le ménage part au retour du réseau.
+        box.start(plan)
+        await box.settle()
+        #expect(box.shown.isEmpty)
+        #expect(await left(transport) == ["m"])
+        transport.isCut = false
+        await box.sync()
+        try await quiet(box)
+        #expect(await left(transport).isEmpty)
+    }
+
+    /* --- Newsletters et notifications --- */
+
+    private func messy() async throws -> (Mailbox, Flaky) {
+        let transport = Flaky()
+        let box = try await old(transport) { s in
+            for i in 0..<3 { await s.put("n\(i)", "n\(i)", from: "lettre@lettre.example", to: me, days: Double(i) + 1, ["INBOX", "UNREAD"], "Numéro \(i)", headers: list) }
+            await s.put("p1", "p1", from: "bonjour@boutique.example", to: me, days: 2, ["INBOX", "CATEGORY_PROMOTIONS"], "Moins 20 %", headers: list)
+            await s.put("p2", "p2", from: "bonjour@boutique.example", to: me, days: 3, ["INBOX", "CATEGORY_UPDATES"], "Ta commande est partie", headers: ["Precedence": "bulk"])
+            await s.put("p3", "p3", from: "bonjour@boutique.example", to: me, days: 4, ["INBOX", "CATEGORY_PROMOTIONS", "STARRED"], "Bon à garder", headers: list)
+            await s.put("h", "h", from: "ana@gmail.com", to: me, days: 1, ["INBOX"], "Coucou")
+        }
+        try await quiet(box)
+        box.lookClutter(true)
+        return (box, transport)
+    }
+
+    @Test func oneLinePerSender() async throws {
+        let (box, transport) = try await messy()
+        #expect(box.clutter.groups.map(\.shelf) == [.newsletters, .promotions, .news])
+        #expect(box.clutter.groups.map { $0.rows.map(\.threads.count) } == [[3], [1], [1]] && box.clutter.topics == 5)
+        // Une partie seulement : la commande et le favori du même expéditeur restent.
+        box.clear(box.clutter.groups[0].rows + box.clutter.groups[1].rows)
+        #expect(box.clutter.groups.map(\.shelf) == [.news])
+        try await quiet(box)
+        #expect(await left(transport) == ["p2", "p3", "h"])
+        box.undoLast()
+        try await quiet(box)
+        #expect(await left(transport).count == 7)
+        #expect(box.clutter.topics == 5)
+        // Ce qu'on a noté à faire n'est pas du bruit.
+        let row = try #require(box.shown.first { $0.key == "c:bonjour@boutique.example" })
+        let one = try #require(row.threads.first { $0.id == "p2" })
+        box.remind([row], at: Date().addingTimeInterval(86_400), only: [one])
+        #expect(box.clutter.groups.map(\.shelf) == [.newsletters, .promotions])
+    }
+
+    @Test func findsTheWayOut() async throws {
+        let (box, transport) = try await messy()
+        let found = await box.unsubscribing(from: box.clutter.groups[0].rows[0])
+        #expect(found?.url == "https://lettre.example/stop" && found?.mailto == "mailto:stop@lettre.example")
+        #expect(await box.unsubscribing(from: box.clutter.groups[2].rows[0]) == nil)
+        #expect(!transport.writes.contains { $0.contains("send") })
+    }
+
+    @Test func costsNothingWhenHidden() async throws {
+        let (box, _) = try await messy()
+        box.lookClutter(false)
+        let before = box.clutter
+        box.clear(before.rows)
+        #expect(box.clutter == before)
+        box.lookClutter(true)
+        #expect(box.clutter.groups.isEmpty)
+    }
+}

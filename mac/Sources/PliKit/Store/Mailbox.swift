@@ -147,6 +147,10 @@ public struct Notice: Identifiable, Sendable {
     public internal(set) var sorting: Sorting?
     /// Ce que le tri trouverait dans Inbox. Ne se compte que pour l'accueil.
     public private(set) var toSort = Found(count: 0, more: false)
+    /// Les envois automatiques d'Inbox, par expéditeur. Pour l'accueil et leur carte.
+    public private(set) var clutter = Clutter()
+    /// Ce que « Repartir à neuf » a archivé et qu'on peut encore remettre.
+    public internal(set) var freshRecord: FreshRecord?
     /// Le message que la discussion doit montrer en s'ouvrant.
     @ObservationIgnored var wished: String?
     /// Le rappel de chaque sujet mis de côté ou revenu.
@@ -255,6 +259,8 @@ public struct Notice: Identifiable, Sendable {
     /// L'heure qu'il est pour les rappels et l'accueil. Les essais la font avancer.
     @ObservationIgnored public var clock: () -> Date = { Date() }
     @ObservationIgnored var showsHome = false
+    /// Combien d'écrans les montrent : l'écran de fin du tri reste sous la carte.
+    @ObservationIgnored var showsClutter = 0
     @ObservationIgnored var isLoadingHome = false
     /// La dernière lecture de l'accueil à laquelle Gmail n'a pas répondu.
     @ObservationIgnored var homeFailedAt: Date?
@@ -414,6 +420,11 @@ public struct Notice: Identifiable, Sendable {
         if let known = inbox.categories[thread.id] { return known }
         let messages = thread.messages.filter { isShown($0, in: "ALL") }
         return Shelf.of(messages, who: Conversations.identify(messages, mine: mine), mine: mine, choices: preferences.shelves)
+    }
+
+    func shelf(of thread: ThreadSummary) -> Shelf { category(thread) }
+    func regrouped(_ threads: [ThreadSummary]) -> Conversation? {
+        Conversations.group(threads, mine: mine, grouping: preferences.grouping, view: Folder.inbox.rawValue, knows: knows).first
     }
 
     private func matches(_ thread: ThreadSummary, _ target: Shelf) -> Bool {
@@ -907,6 +918,16 @@ public struct Notice: Identifiable, Sendable {
         lists[key] = now
     }
 
+    /// Oublie la lecture en cours de cette liste : sa réponse arrivera trop tard.
+    func drop(reading key: ListKey) {
+        lists[key]?.request += 1
+        lists[key]?.loadingMore = false
+    }
+    func reload(_ key: ListKey) async { await load(key, replace: true, .background) }
+    func deepen(_ key: ListKey) async -> Bool {
+        await load(key, more: lists[key]?.ids.isEmpty == false, .background)
+        return lists[key]?.isOpen == true && lists[key]?.moreFailed != true
+    }
     /// La suite de la liste. `asked` : la personne l'a demandée, sinon le défilement suffit à attendre un peu.
     public func loadMore(asked: Bool = false) async { await load(listKey, more: true, asked ? .reading : .background) }
 
@@ -1165,8 +1186,13 @@ public struct Notice: Identifiable, Sendable {
         if showsHome {
             func rows(_ key: ListKey) -> [Conversation] { arrange(key).filter { fits($0, key.criteria, trusts: isOffline) } }
             arrangeHome(rows(Self.answerKey), rows(Self.chaseKey), known)
+        }
+        if showsHome || showsClutter > 0 {
             let inbox = ListKey(view: Folder.inbox.rawValue)
-            let left = Found(count: arrange(inbox).count { row in !preferences.splitsInbox || row.threads.contains { matches($0, .people) } }, more: lists[inbox]?.isOpen ?? false)
+            let all = arrange(inbox)
+            let mess = sweep(all, more: lists[inbox]?.isOpen ?? false)
+            if mess != clutter { clutter = mess }
+            let left = Found(count: all.count { row in !preferences.splitsInbox || row.threads.contains { matches($0, .people) } }, more: lists[inbox]?.isOpen ?? false)
             if left != toSort { toSort = left }
         }
         if loaded != listing.steps { loaded = listing.steps }

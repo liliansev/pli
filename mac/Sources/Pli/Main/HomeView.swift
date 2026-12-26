@@ -37,7 +37,13 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(hello).font(.pli(22, 700)).accessibilityAddTraits(.isHeader)
                 Text(summary(home, todos)).font(.pli(13.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                if box.toSort.count > 0 { sort.padding(.top, 13) }
+                if box.toSort.count > 0 || box.clutter.topics > 0 {
+                    // Côte à côte tant que la place le permet.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { sort; tidy }
+                        VStack(alignment: .leading, spacing: 8) { sort; tidy }
+                    }.padding(.top, 13)
+                }
             }.padding(.horizontal, 10)
             if isEmpty {
                 if home.isReady || isCut(home) { calm } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 80).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend") }
@@ -50,14 +56,26 @@ struct HomeView: View {
         }.padding(.horizontal, 14).padding(.vertical, 22)
     }
 
-    private var sort: some View {
+    @ViewBuilder private var tidy: some View {
+        let topics = box.clutter.topics
+        if topics > 0 {
+            Button { app.clean(.clutter) } label: {
+                HStack(spacing: 8) { Text("Newsletters et notifications"); Text("\(topics)\(box.clutter.more ? "+" : "")").monospacedDigit().opacity(0.7) }
+            }.buttonStyle(.pli).fixedSize().help("Les archiver d’un coup, ou s’en désabonner")
+        }
+        // Une seule page suffit à l'Inbox de tous les jours : au-delà, elle a pris du retard.
+        if box.toSort.more { Button("Repartir à neuf…") { app.clean(.fresh) }.buttonStyle(.pliQuiet).fixedSize().help("Archiver d’un coup ce qui dort dans Inbox") }
+    }
+
+    @ViewBuilder private var sort: some View { if box.toSort.count > 0 { sortButton } }
+    private var sortButton: some View {
         Button { app.sort() } label: {
             HStack(spacing: 8) {
                 Image(systemName: "rectangle.stack").font(.system(size: 13, weight: .medium))
                 Text("Faire le tri")
                 Text("\(box.toSort.count)\(box.toSort.more ? "+" : "")").monospacedDigit().opacity(0.7)
             }
-        }.buttonStyle(.pliPrimary).help("Traiter Inbox une discussion à la fois (⇧⌘T)")
+        }.buttonStyle(.pliPrimary).fixedSize().help("Traiter Inbox une discussion à la fois (⇧⌘T)")
             .accessibilityLabel("Faire le tri, \(plural(box.toSort.count, "discussion"))\(box.toSort.more ? " ou plus" : "")")
     }
 

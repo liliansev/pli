@@ -45,11 +45,16 @@ extension RootView {
                 if let request = app.labelling { Modal(title: "Libellés") { app.labelling = nil } content: { LabelPicker(threads: request.threads) { app.labelling = nil } }.id(request.id) }
                 if let request = app.reminding { Modal(title: "Me le rappeler") { app.reminding = nil } content: { ReminderCard(box: box, request: request) { app.reminding = nil } }.id(request.id) }
                 if let request = app.planning { Modal(title: "À faire", holds: true) { app.planning = nil } content: { TodoCard(box: box, request: request) { app.planning = nil } }.id(request.id) }
+                if let what = app.cleaning {
+                    Modal(title: what == .fresh ? "Repartir à neuf" : "Newsletters et notifications") { app.cleaning = nil } content: {
+                        if what == .fresh { FreshCard(box: box) { app.cleaning = nil } } else { ClutterCard(box: box) { app.cleaning = nil } }
+                    }.id(what)
+                }
                 if let request = app.ruling { Modal(title: "Nouvelle règle", holds: true) { app.ruling = nil } content: { RuleCard(box: box, request: request) { app.ruling = nil } }.id(request.id) }
                 if let request = app.viewing { Modal(title: request.isNew ? "Nouvelle vue" : "Modifier la vue", holds: true) { app.viewing = nil } content: { ViewCard(box: box, request: request) { app.viewing = nil } }.id(request.id) }
                 if app.showsShortcuts { Modal(title: "Raccourcis clavier") { app.showsShortcuts = false } content: { ShortcutsView { app.showsShortcuts = false } } }
             }
-        }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.reminding?.id.uuidString, app.planning?.id.uuidString, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.showsShortcuts ? "?" : nil])
+        }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.reminding?.id.uuidString, app.planning?.id.uuidString, app.cleaning.map { "\($0)" }, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.showsShortcuts ? "?" : nil])
     }
 }
 

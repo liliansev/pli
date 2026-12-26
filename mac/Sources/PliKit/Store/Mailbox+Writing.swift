@@ -292,12 +292,13 @@ extension Mailbox {
         input.text = String((parts.queryItems?.first { $0.name.lowercased() == "body" }?.value ?? "unsubscribe").prefix(300))
         return input
     }
-    public func unsubscribe(mailto: String) async {
-        guard let input = Self.unsubscribing(mailto) else { return }
+    @discardableResult public func unsubscribe(mailto: String) async -> Bool {
+        guard let input = Self.unsubscribing(mailto) else { return false }
         do {
             _ = try await api.send(input, files: [])
             show("Demande de désabonnement envoyée")
-        } catch { showError(error) }
+            return true
+        } catch { showError(error); return false }
     }
 
     /* --- Brouillons --- */
