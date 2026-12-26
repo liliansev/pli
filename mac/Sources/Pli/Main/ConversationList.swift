@@ -9,6 +9,7 @@ private let searches = [
 private func emptiness(_ view: String) -> (title: String, text: String) {
     switch Folder(rawValue: view) {
     case .inbox: ("Tout est trié", "Les nouveaux messages arriveront ici. Ce que tu as archivé reste dans Archives.")
+    case .todos: ("Rien à faire", "Transforme un e-mail en tâche avec T : il quitte Inbox, et ce qu’il demande s’écrit ici.")
     case .reminders: ("Aucun rappel", "Mets une discussion de côté avec B : elle revient dans Inbox au moment choisi.")
     case .contacts: ("Pas encore de contacts", "Les personnes avec qui tu échanges se rangeront ici.")
     case .starred: ("Aucun favori", "Ajoute un message aux favoris pour le retrouver ici.")
@@ -48,7 +49,7 @@ struct ConversationList: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if showsDrafts { DraftList(box: box, focused: $focused) } else if box.isDirectory { ContactList(box: box, focused: $focused) } else { conversations }
+            if showsDrafts { DraftList(box: box, focused: $focused) } else if box.isDirectory { ContactList(box: box, focused: $focused) } else if box.isTodoList { TodoList(box: box, focused: $focused) } else { conversations }
         }
         .background { Theme.background.ignoresSafeArea() }
         .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle((app.isNarrow ? app.showsDrawer : showsSidebar) ? "" : unread)
@@ -292,6 +293,7 @@ struct DiscussionKeys: ViewModifier {
         case "e" where !box.isElsewhere: box.dismiss(box.selected, .archive)
         case "#", "\u{7f}": if !box.isElsewhere { box.dismiss(box.selected, .trash) }
         case "b" where !box.isElsewhere: app.remind(box.selected)
+        case "t" where !box.isElsewhere: if box.selection.count == 1, let one = box.current ?? box.selected.first { app.plan(one) } else { return .ignored }
         case "l" where !box.isElsewhere: app.label(box.selected)
         case "m" where !box.isElsewhere: box.toggleRead(box.selected)
         case "u" where !box.isElsewhere: box.markUnread(box.selected)

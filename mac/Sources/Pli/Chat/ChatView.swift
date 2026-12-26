@@ -35,7 +35,7 @@ struct ChatView: View {
         .overlay(alignment: .top) {
             GeometryReader { area in
                 let band = area.safeAreaInsets.top
-                heading.padding(.leading, app.isSingle ? 128 : 16).padding(.trailing, isTight ? 218 : 254).frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
+                heading.padding(.leading, app.isSingle ? 128 : 16).padding(.trailing, (isTight ? 218 : 290) - (canArchive ? 0 : 36)).frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
             }
         }
         .onDrop(of: canWrite ? [.fileURL] : [], isTargeted: $dropping, perform: drop)
@@ -120,6 +120,8 @@ struct ChatView: View {
 
     /* --- Barre d'outils --- */
 
+    private var canArchive: Bool { box.current.map { !box.isElsewhere && box.scope($0).contains(where: \.inInbox) } == true }
+
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         // Sans ce ressort, les boutons se collent au nom dès que la barre latérale n'a plus sa colonne.
         if #available(macOS 26, *) { ToolbarSpacer(.flexible, placement: .primaryAction) }
@@ -128,10 +130,11 @@ struct ChatView: View {
             let covered = app.isCovered
             if let conversation = box.current {
                 let threads = box.scope(conversation)
-                if threads.contains(where: \.inInbox), !box.isElsewhere { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver (E)").disabled(covered) }
+                if canArchive { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver (E)").disabled(covered) }
                 if !box.isElsewhere {
                     Button("Me le rappeler", systemImage: reminder == nil ? "clock" : "clock.fill") { app.remind([conversation]) }.help(reminder == nil ? "Me le rappeler plus tard (B)" : "Modifier le rappel (B)").disabled(covered)
                 }
+                if !box.isElsewhere, !isTight { Button("À faire", systemImage: "checklist") { app.plan(conversation) }.help("À faire (T)").disabled(covered) }
                 if !threads.isEmpty, !box.isElsewhere, !isTight { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.help("Libellés (L)").disabled(covered) }
                 Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).help("Autres actions").disabled(covered)
             }
@@ -304,13 +307,17 @@ struct ChatView: View {
         } else if canWrite {
             VStack(spacing: 0) {
                 reminding
+                planning
                 if let conversation = box.current, let draft = box.draft(for: conversation) ?? box.draft(key: conversationKey) { DraftBar(draft: draft) }
                 ReplyBar(box: box, key: conversationKey, focus: focus, size: textSize) { scroll.toBottom() }.frame(maxWidth: .infinity)
             }
-        } else { VStack(spacing: 0) { reminding; channelBar } }
+        } else { VStack(spacing: 0) { reminding; planning; channelBar } }
     }
     @ViewBuilder private var reminding: some View {
         if let conversation = box.current, let reminder { ReminderBar(box: box, conversation: conversation, reminder: reminder) }
+    }
+    @ViewBuilder private var planning: some View {
+        if let conversation = box.current, !box.isElsewhere { let list = box.todos(of: conversation); if !list.isEmpty { TodoBar(box: box, list: list) } }
     }
     private func bar(@ViewBuilder _ content: () -> some View) -> some View { HStack(spacing: 8, content: content).buttonStyle(.pli).padding(.vertical, 10).frame(maxWidth: .infinity) }
 

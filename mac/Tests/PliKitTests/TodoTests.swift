@@ -1,0 +1,169 @@
+import Foundation
+import Testing
+@testable import PliKit
+
+private var calendar: Calendar { var one = Calendar(identifier: .gregorian); one.timeZone = TimeZone(identifier: "Europe/Paris")!; return one }
+private func at(_ day: Int, _ hour: Int = 10, month: Int = 12, year: Int = 2026) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))! }
+
+@Suite struct TodoRulesTests {
+    @Test(arguments: [
+        ("Je te laisse m'envoyer la facture du solde ?", "Envoyer la facture du solde"),
+        ("Tu peux m’envoyer le plan corrigé avant jeudi ?", "Envoyer le plan corrigé avant jeudi"),
+        ("Salut Camille, est-ce que tu pourrais aussi relire mon texte stp ?", "Relire son texte"),
+        ("Merci de me retourner le devis signé.", "Retourner le devis signé"),
+        ("Merci de bien vouloir confirmer votre présence.", "Confirmer votre présence"),
+        ("Dis-moi si ça te va.", "Dire à Karim si ça me va"),
+        ("Dis moi si ça te va", "Dire à Karim si ça me va"),
+        ("Envoie-moi ta carte d'identité, s'il te plaît !", "Envoyer ma carte d'identité"),
+        ("Rappelle-moi quand tu peux.", "Rappeler Karim"),
+        ("Pouvez-vous me rappeler demain matin ?", "Rappeler Karim demain matin"),
+        ("Tiens-moi au courant.", "Tenir Karim au courant"),
+        ("Tu m'envoies les photos ?", "Envoyer les photos"),
+        ("N'oublie pas de prendre ta doudoune !", "Prendre ma doudoune"),
+        ("Merci de vous connecter à votre espace.", "Me connecter à votre espace"),
+        ("Pense à me les renvoyer.", "Les renvoyer"),
+        ("Tu peux passer chez moi ce soir ?", "Passer chez Karim ce soir"),
+        ("Could you send me your invoice?", "Send my invoice"),
+        // Ce qu'on ne sait pas tourner sans se tromper reste dans ses mots.
+        ("On dit mardi à 14 h. Et toi ?", "Répondre à Karim : « On dit mardi à 14 h. Et toi ? »"),
+        ("Tu peux me dire quand tu arrives ?", "Répondre à Karim : « Tu peux me dire quand tu arrives ? »"),
+        ("Il nous faut notre accord avant lundi.", "Répondre à Karim : « Il nous faut notre accord avant lundi. »"),
+        ("On peut se voir mardi ?", "Répondre à Karim : « On peut se voir mardi ? »"),
+    ])
+    func turnsTheAskAround(_ ask: String, _ wanted: String) { #expect(TodoTitle.suggest(ask, who: "Karim", subject: "Refonte") == wanted) }
+
+    @Test func fallsBackOnTheSubject() {
+        #expect(TodoTitle.suggest(nil, who: "Karim", subject: "Refonte du site") == "Refonte du site")
+        #expect(TodoTitle.suggest("", who: "Karim", subject: "Sans objet") == "Répondre à Karim")
+        let long = TodoTitle.suggest("Peux-tu relire " + String(repeating: "ce long document ", count: 20) + "?", who: "Karim", subject: "")
+        #expect(long.count <= TodoTitle.longest + 1 && long.hasPrefix("Relire ce long") && long.hasSuffix("…"))
+    }
+
+    /// Le 21 décembre 2026 est un lundi.
+    @Test(arguments: [
+        ("Tu peux m'envoyer ça avant jeudi ?", 21, 24), ("Il me le faut pour demain", 21, 22), ("après-demain au plus tard", 21, 23), ("Réponds-moi ce soir", 21, 21),
+        ("On se voit lundi ?", 21, 28), ("d'ici la fin de semaine", 21, 25), ("d'ici la fin de la semaine", 26, 32), ("à rendre fin du mois", 21, 31), ("avant le 30/12 si possible", 21, 30), ("pour le 1er janvier", 21, 32),
+    ])
+    func readsTheDay(_ text: String, _ sent: Int, _ wanted: Int) {
+        let found = Due.find(text, sent: at(sent), now: at(sent, 12), calendar)
+        #expect(found == calendar.date(byAdding: .day, value: wanted - 1, to: calendar.startOfDay(for: at(1))), "\(text) → \(String(describing: found))")
+    }
+    @Test func refusesDatesThatAreNot() {
+        for text in ["Je suis joignable 24/7", "Il en manque 1/2", "Le 45/12 ou le 31/02", "Tous les lundis", "Voir la page 12", "Merci !"] { #expect(Due.find(text, sent: at(21), now: at(21), calendar) == nil, "\(text)") }
+        // « Demain » d'il y a une semaine est passé.
+        #expect(Due.find("pour demain", sent: at(14), now: at(21), calendar) == nil)
+        #expect(Due.find("le 12 janvier", sent: at(21), now: at(21), calendar) == calendar.startOfDay(for: at(12, month: 1, year: 2027)))
+    }
+    @Test func offersThreeDays() {
+        #expect(TodoDay.choices(now: at(22), calendar).map(\.title) == ["Aujourd’hui", "Demain", "Lundi"])
+        #expect(TodoDay.choices(now: at(27), calendar).map(\.title) == ["Aujourd’hui", "Demain"])
+        #expect(TodoDay.choices(now: at(21), calendar).last?.date == calendar.startOfDay(for: at(28)))
+    }
+}
+
+private let ana = "ana@exemple.example", A = "p:ana@exemple.example"
+
+@MainActor private func has(_ server: DemoServer, _ id: String, _ label: String) async -> Bool { await server.kept()[id]?.contains(label) == true }
+
+@MainActor @Suite struct TodoTests {
+    @Test func anAskBecomesATaskAndLeavesTheInbox() async throws {
+        let (box, server) = try await mailbox { server, me in
+            await server.put("a1", "a", from: ana, to: me, days: 2, ["INBOX"], "Tu peux m'envoyer le devis ?")
+        }
+        box.open(A)
+        try await quiet(box)
+        for _ in 0..<200 where box.bodies["a1"] == nil { try await Task.sleep(for: .milliseconds(5)) }
+        let draft = box.draftTodo(try #require(box.current))
+        #expect(draft.title == "Envoyer le devis" && draft.message.id == "a1" && !draft.isGuess)
+        let after = box.shown.drop { $0.key != A }.dropFirst().first?.key
+        let todo = try #require(box.addTodo(draft, title: draft.title, due: nil))
+        try await quiet(box)
+        #expect(box.openTodos.map(\.title) == ["Envoyer le devis"] && box.openTodos[0].message == "a1")
+        #expect(await !has(server, "a1", "INBOX"))
+        #expect(!box.shown.contains { $0.key == A })
+        // On passe à la suivante, comme pour un archivage.
+        #expect(box.openKey == after)
+        box.undoLast()
+        try await quiet(box)
+        #expect(await has(server, "a1", "INBOX"))
+        #expect(box.todos.isEmpty && box.shown.contains { $0.key == A })
+        #expect(todo.done == nil)
+    }
+
+    @Test func aBubbleOnlyTakesItsOwnSubject() async throws {
+        let (box, server) = try await mailbox { server, me in
+            await server.put("a1", "a", from: ana, to: me, days: 5, ["INBOX"], "Peux-tu relire le contrat ?")
+            await server.put("c1", "c", from: ana, to: me, days: 1, ["INBOX"], "Voici les photos.")
+        }
+        box.open(A)
+        try await quiet(box)
+        let conversation = try #require(box.current)
+        let first = try #require(conversation.threads.flatMap(\.messages).first { $0.id == "a1" })
+        let draft = box.draftTodo(conversation, message: first)
+        #expect(draft.title == "Relire le contrat" && draft.threads.map(\.id) == ["a"])
+        box.addTodo(draft, title: draft.title, due: nil)
+        try await quiet(box)
+        #expect(await !has(server, "a1", "INBOX"))
+        #expect(await has(server, "c1", "INBOX"))
+        #expect(box.openKey == A)
+        let now = try #require(box.current)
+        #expect(box.todos(of: now).count == 1)
+    }
+
+    @Test func checksChangesAndRemoves() async throws {
+        let (box, _) = try await mailbox { server, me in await server.put("a1", "a", from: ana, to: me, days: 2, ["INBOX"], "Peux-tu appeler la mairie ?") }
+        box.open(A)
+        try await quiet(box)
+        let row = try #require(box.current)
+        let todo = try #require(box.addTodo(box.draftTodo(row), title: "  Appeler la mairie ", due: at(3)))
+        #expect(todo.title == "Appeler la mairie" && todo.due == Calendar.current.startOfDay(for: at(3)))
+        box.check(todo)
+        #expect(box.openTodos.isEmpty && box.doneTodos.count == 1)
+        box.undoLast()
+        #expect(box.openTodos.count == 1)
+        box.change(todo, title: "", due: nil)
+        #expect(box.openTodos[0].title == "Appeler la mairie" && box.openTodos[0].due == nil)
+        box.remove(todo)
+        #expect(box.todos.isEmpty)
+        box.undoLast()
+        #expect(box.openTodos.count == 1)
+        // Un mois après, ce qui est fait s'efface tout seul.
+        box.check(todo)
+        box.clock = { Date().addingTimeInterval(31 * 86_400) }
+        box.tidyTodos()
+        #expect(box.todos.isEmpty)
+    }
+
+    @Test func noticesMyAnswer() async throws {
+        let (box, server) = try await mailbox { server, me in await server.put("a1", "a", from: ana, to: me, days: 2, ["INBOX"], "Peux-tu envoyer le devis ?") }
+        box.open(A)
+        try await quiet(box)
+        let row = try #require(box.current)
+        let todo = try #require(box.addTodo(box.draftTodo(row), title: "Envoyer le devis", due: nil))
+        #expect(!box.isAnswered(todo))
+        await server.put("a2", "a", from: box.me.email, to: ana, days: -0.001, ["SENT"], "Le voici.")
+        await box.sync()
+        try await quiet(box)
+        #expect(box.isAnswered(todo))
+        #expect(await box.place(of: todo) == A)
+    }
+
+    @Test func sortsWhatPressesFirst() async throws {
+        let (box, _) = try await mailbox { server, me in for i in 0..<4 { await server.put("m\(i)", "t\(i)", from: "p\(i)@exemple.example", to: me, days: Double(i), ["INBOX"], "Peux-tu relire ?") } }
+        let now = Date()
+        for (i, due) in [nil, now.addingTimeInterval(3 * 86_400), now.addingTimeInterval(-2 * 86_400), nil].enumerated() {
+            box.clock = { now.addingTimeInterval(Double(i)) }
+            let row = try #require(box.shown.first { $0.key == "p:p\(i)@exemple.example" })
+            box.addTodo(box.draftTodo(row), title: "\(i)", due: due)
+        }
+        #expect(box.openTodos.map(\.title) == ["2", "1", "3", "0"])
+        #expect(box.isLate(box.openTodos[0]) && !box.isLate(box.openTodos[1]))
+    }
+
+    /// Mon propre message demande quelque chose aux autres : ce n'est pas à moi de le faire.
+    @Test func myOwnWordsAreNotAnAsk() async throws {
+        let (box, _) = try await mailbox { server, me in await server.put("a1", "a", from: me, to: ana, days: 1, ["SENT", "INBOX"], "Peux-tu m'envoyer le devis ?") }
+        let row = try #require(box.shown.first)
+        #expect(!box.draftTodo(row).title.contains("nvoyer le devis"))
+    }
+}

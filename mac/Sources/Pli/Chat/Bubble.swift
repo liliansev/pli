@@ -233,6 +233,7 @@ struct Bubble: View {
             box.say("Texte copié")
         })
         var second = [Entry(starred ? "Retirer des favoris" : "Ajouter aux favoris", starred ? "star.slash" : "star") { box.star(id, !starred) }]
+        if !trashed, let conversation = box.current { second.append(Entry("À faire…", "checklist") { app.plan(conversation, message: item.meta) }) }
         if !fromMe, !trashed { second.append(Entry("Marquer comme non lu", "envelope.badge") { box.markUnread(message: id) }) }
         if Reader.body(message) == .rich, scheme == .dark, Look.shared.darkensMail {
             second.append(Entry(app.plainMails.contains(id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d’origine", "circle.lefthalf.filled") { app.toggleColors(id) })

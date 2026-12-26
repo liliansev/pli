@@ -12,16 +12,17 @@ struct HomeView: View {
     private static let few = 4
 
     var body: some View {
-        let home = box.home
+        let home = box.home, todos = box.openTodos
         GeometryReader { area in
             ScrollView {
-                card(home)
+                card(home, todos)
                     .frame(maxWidth: 560).background(Theme.background, in: .rect(cornerRadius: 22, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.border) }
                     .padding(area.size.width < 460 ? 14 : 24).frame(maxWidth: .infinity, minHeight: area.size.height)
             }.scrollBounceBehavior(.basedOnSize)
         }
         .animation(still ? nil : .snappy(duration: 0.22), value: home)
+        .animation(still ? nil : .snappy(duration: 0.22), value: todos.map(\.id))
         .onAppear { box.lookHome(true) }
         .onDisappear { box.lookHome(false) }
         .task {
@@ -30,16 +31,18 @@ struct HomeView: View {
         }
     }
 
-    @ViewBuilder private func card(_ home: Home) -> some View {
+    @ViewBuilder private func card(_ home: Home, _ todos: [Todo]) -> some View {
+        let isEmpty = home.isEmpty && todos.isEmpty
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(hello).font(.pli(22, 700)).accessibilityAddTraits(.isHeader)
-                Text(summary(home)).font(.pli(13.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(summary(home, todos)).font(.pli(13.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }.padding(.horizontal, 10)
-            if home.isEmpty {
+            if isEmpty {
                 if home.isReady || isCut(home) { calm } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 80).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend") }
             }
             section("Rappels", home.reminders)
+            tasks(todos)
             section("À répondre", home.answers)
             section("À relancer", home.chases)
             if !box.pendingReminders.isEmpty { planned }
@@ -52,13 +55,14 @@ struct HomeView: View {
         return ((5..<18).contains(hour) ? "Bonjour" : "Bonsoir") + name
     }
     private func isCut(_ home: Home) -> Bool { !home.isReady && (home.isCut || box.isOffline) }
-    private func summary(_ home: Home) -> String {
-        if home.isEmpty {
+    private func summary(_ home: Home, _ todos: [Todo]) -> String {
+        if home.isEmpty, todos.isEmpty {
             if isCut(home) { return "Gmail ne répond pas. Je regarderai ce qui t’attend dès son retour." }
             return home.isReady ? "Rien ne t’attend pour l’instant." : "Je regarde ce qui t’attend."
         }
         let (back, answers, chases) = (home.reminders.count, home.answers.count, home.chases.count)
         return [
+            todos.isEmpty ? nil : todos.count == 1 ? "Une chose à faire." : "\(todos.count) choses à faire.",
             back == 0 ? nil : back == 1 ? "Un rappel est revenu." : "\(back) rappels sont revenus.",
             answers == 0 ? nil : answers == 1 ? "Une personne attend ta réponse." : "\(answers) personnes attendent ta réponse.",
             chases == 0 ? nil : chases == 1 ? "Une \(answers > 0 ? "autre" : "personne") ne t’a pas répondu." : "\(chases) \(answers > 0 ? "autres" : "personnes") ne t’ont pas répondu.",
@@ -79,6 +83,21 @@ struct HomeView: View {
         }
     }
 
+    @ViewBuilder private func tasks(_ todos: [Todo]) -> some View {
+        if !todos.isEmpty {
+            let all = todos.count <= Self.few + 1
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("À faire").font(.pli(12.5, 700)).accessibilityAddTraits(.isHeader)
+                    if todos.count > 1 { Text("\(todos.count)").font(.pli(12, 600)).monospacedDigit().foregroundStyle(Theme.muted) }
+                }.padding(.horizontal, 10).padding(.bottom, 3)
+                ForEach(all ? todos : Array(todos.prefix(Self.few))) { TodoRow(box: box, todo: $0) }
+                // La suite a sa propre liste, dans la barre latérale.
+                if !all { Button("Voir les \(todos.count - Self.few) autres") { box.setView(Folder.todos.rawValue) }.buttonStyle(.pliQuiet) }
+            }
+        }
+    }
+
     private var planned: some View {
         let count = box.pendingReminders.count
         return Button { box.setView(Folder.reminders.rawValue) } label: { Label(plural(count, "rappel prévu", "rappels prévus"), systemImage: "clock") }
@@ -89,6 +108,7 @@ struct HomeView: View {
         VStack(spacing: 6) {
             OpenEnvelope(seed: "pli", width: 104).padding(.vertical, 14)
             hint("Passer d’une discussion à l’autre", "↑ ↓")
+            hint("Transformer un e-mail en tâche", "T")
             hint("Mettre une discussion de côté", "B")
             hint("Écrire un message", "N")
             hint("Voir tous les raccourcis", "?")
@@ -125,7 +145,7 @@ private struct HomeRow: View {
                         Text(date).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1).fixedSize().opacity(over ? 0 : 1)
                     }
                     Text(text).font(.pli(13)).foregroundStyle(Theme.foreground.opacity(0.86)).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, over ? 62 : 0)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, over ? 94 : 0)
                 }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
@@ -136,6 +156,7 @@ private struct HomeRow: View {
         .overlay(alignment: .trailing) {
             if over {
                 HStack(spacing: 2) {
+                    if !isChase { IconButton(title: "À faire", symbol: "checklist", size: 30) { plan() } }
                     IconButton(title: "Me le rappeler plus tard", symbol: "clock", size: 30) { remind() }
                     IconButton(title: done, symbol: "checkmark", size: 30) { box.settle(item) }
                 }.padding(.trailing, 8)
@@ -143,16 +164,19 @@ private struct HomeRow: View {
         }
         .onHover { over = $0 }
         .contextMenu {
+            if !isChase { Button("À faire…", systemImage: "checklist") { plan() } }
             Button("Me le rappeler plus tard…", systemImage: "clock") { remind() }
             Button(done, systemImage: "checkmark") { box.settle(item) }
         }
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(conversation.title), \(date)").accessibilityValue(text)
         .accessibilityAction(.default, open)
+        .accessibilityAction(named: "À faire") { plan() }
         .accessibilityAction(named: "Me le rappeler plus tard") { remind() }
         .accessibilityAction(named: Text(done)) { box.settle(item) }
     }
 
+    private func plan() { app.plan(item.conversation, message: item.message, only: item.threads) }
     private func remind() { app.remind([item.conversation], only: item.threads) }
     private func open() {
         let key = item.conversation.key

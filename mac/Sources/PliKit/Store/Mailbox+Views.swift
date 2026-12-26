@@ -21,7 +21,7 @@ extension Mailbox {
     /// Les filtres ne sont plus ceux que la vue a gardés.
     public var isChanged: Bool { saved.map { $0.criteria.tidy != criteria.tidy } ?? false }
     /// Les rappels, les brouillons, le carnet, la corbeille et les spams se parcourent, ils ne se filtrent pas.
-    public var canFilter: Bool { isSearching || !(isElsewhere || view == Folder.draft.rawValue || view == Folder.reminders.rawValue || isDirectory) }
+    public var canFilter: Bool { isSearching || !(isElsewhere || view == Folder.draft.rawValue || view == Folder.reminders.rawValue || isTodoList || isDirectory) }
     public var canCreateViewFromList: Bool { canFilter && saved == nil && (isSearching || !criteria.isEmpty) }
 
     /// Le filtre affiché, prêt à devenir une vue.

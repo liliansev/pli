@@ -26,10 +26,10 @@ public struct VacationCalendar: Sendable {
         month = cursor
     }
 
-    /// Un seul jour à choisir.
-    public init(day: Date, now: Date = Date()) {
-        var draft = VacationDraft(Vacation(), now: day)
-        (draft.hasStart, draft.hasEnd, draft.start, draft.end) = (true, true, day, day)
+    /// Un seul jour à choisir. Sans jour, le mois s'ouvre sur aujourd'hui, rien n'est coché.
+    public init(day: Date?, now: Date = Date()) {
+        var draft = VacationDraft(Vacation(), now: day ?? now)
+        (draft.hasStart, draft.hasEnd, draft.start, draft.end) = (day != nil, day != nil, day ?? now, day ?? now)
         self.init(draft, field: .start, now: now)
     }
     public mutating func pick(_ date: Date) {

@@ -44,11 +44,12 @@ extension RootView {
                 if let message = app.reading { Modal(title: "E-mail", peeks: true) { app.reading = nil } content: { FullEmail(box: box, message: message) { app.reading = nil } }.id(message.id) }
                 if let request = app.labelling { Modal(title: "Libellés") { app.labelling = nil } content: { LabelPicker(threads: request.threads) { app.labelling = nil } }.id(request.id) }
                 if let request = app.reminding { Modal(title: "Me le rappeler") { app.reminding = nil } content: { ReminderCard(box: box, request: request) { app.reminding = nil } }.id(request.id) }
+                if let request = app.planning { Modal(title: "À faire", holds: true) { app.planning = nil } content: { TodoCard(box: box, request: request) { app.planning = nil } }.id(request.id) }
                 if let request = app.ruling { Modal(title: "Nouvelle règle", holds: true) { app.ruling = nil } content: { RuleCard(box: box, request: request) { app.ruling = nil } }.id(request.id) }
                 if let request = app.viewing { Modal(title: request.isNew ? "Nouvelle vue" : "Modifier la vue", holds: true) { app.viewing = nil } content: { ViewCard(box: box, request: request) { app.viewing = nil } }.id(request.id) }
                 if app.showsShortcuts { Modal(title: "Raccourcis clavier") { app.showsShortcuts = false } content: { ShortcutsView { app.showsShortcuts = false } } }
             }
-        }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.reminding?.id.uuidString, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.showsShortcuts ? "?" : nil])
+        }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.reminding?.id.uuidString, app.planning?.id.uuidString, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.showsShortcuts ? "?" : nil])
     }
 }
 
@@ -170,7 +171,7 @@ struct MailboxView: View {
         if let key = box.openKey {
             // Une discussion neuve à chaque fois : ni son défilement ni son champ ne passent à la suivante.
             ChatView(box: box, conversationKey: key).id(key).environment(mailPages)
-        } else if box.selection.count < 2, box.view != Folder.draft.rawValue, !box.isDirectory, !box.isElsewhere, !box.isSearching {
+        } else if box.selection.count < 2, box.view != Folder.draft.rawValue, !box.isDirectory, !box.isTodoList, !box.isElsewhere, !box.isSearching {
             HomeView(box: box).background { Backdrop(seed: "pli").ignoresSafeArea() }
         } else {
             ZStack {
@@ -180,6 +181,8 @@ struct MailboxView: View {
                         SelectionCard(box: box)
                     } else if box.view == Folder.draft.rawValue {
                         EmptyState(title: "Reprends un brouillon", text: "Clique dessus ou appuie sur Entrée : il se rouvre dans sa fenêtre, là où tu l’as laissé.", seed: "pli")
+                    } else if box.isTodoList {
+                        EmptyState(title: "Choisis une tâche", text: "L’e-mail qui la demande s’ouvre ici, au bon message.", seed: "pli")
                     } else if box.isDirectory {
                         EmptyState(title: "Choisis un contact", text: "Tous vos échanges s’affichent ici, même ceux que tu as archivés.", seed: "pli")
                     } else {

@@ -103,13 +103,61 @@ struct ReminderCard: View {
     }
 }
 
+/// Le mois en grand, d'où l'on choisit un jour à la souris ou aux flèches.
+struct DayGrid: View {
+    @Binding var day: VacationCalendar
+    var isOff: (Date) -> Bool
+    var choose: (Date) -> Void
+    @FocusState private var focused: Bool
+    private var isFirstMonth: Bool { day.calendar.isDate(day.month, equalTo: day.today, toGranularity: .month) }
+
+    var body: some View {
+        let month = day.month.formatted(.dateTime.locale(.init(identifier: "fr_FR")).month(.wide).year())
+        VStack(spacing: 0) {
+            HStack(spacing: 2) {
+                Text(month.prefix(1).uppercased() + month.dropFirst()).font(.pli(15, 700)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                IconButton(title: "Mois précédent", symbol: "chevron.left") { day.move(months: -1) }.disabled(isFirstMonth).opacity(isFirstMonth ? 0.35 : 1)
+                IconButton(title: "Mois suivant", symbol: "chevron.right") { day.move(months: 1) }
+            }.padding(.leading, 8).frame(height: 34)
+            HStack(spacing: 0) {
+                ForEach(["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"], id: \.self) { Text($0).font(.pli(12, 600)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity) }
+            }.frame(height: 26).accessibilityHidden(true)
+            let weeks = day.weeks
+            VStack(spacing: 0) {
+                ForEach(weeks, id: \.first) { week in
+                    HStack(spacing: 0) { ForEach(week, id: \.self) { date in VacationDay(date: date, selection: day, keyboard: false, isOff: isOff(date)) { pick(date) } } }
+                        .frame(height: 210 / CGFloat(weeks.count))
+                }
+            }
+            .focusable().focused($focused).focusEffectDisabled()
+            .onKeyPress(phases: [.down, .repeat], action: navigate)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8).background(Theme.fill, in: .rect(cornerRadius: 14, style: .continuous))
+        .task { focused = true }
+    }
+
+    private func pick(_ date: Date) {
+        guard !isOff(date) else { return }
+        day.pick(date)
+        choose(date)
+        focused = true
+    }
+    private func navigate(_ press: KeyPress) -> KeyPress.Result {
+        let step: Int? = switch press.key { case .leftArrow: -1; case .rightArrow: 1; case .upArrow: -7; case .downArrow: 7; default: nil }
+        guard let step, press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
+        // Rien de choisi : la première flèche pose le jour sur aujourd'hui.
+        if let next = day.start.map({ day.calendar.date(byAdding: .day, value: step, to: $0) }) ?? day.today { pick(next) }
+        return .handled
+    }
+}
+
 /// Un jour dans la grille du mois, puis une heure.
 private struct ReminderDate: View {
     let now: Date
     var choose: (Date) -> Void
     @State private var day: VacationCalendar
     @State private var hour: Int
-    @FocusState private var focused: Bool
 
     init(now: Date, start: Date?, choose: @escaping (Date) -> Void) {
         (self.now, self.choose) = (now, choose)
@@ -122,32 +170,13 @@ private struct ReminderDate: View {
     private func date(_ day: Date, _ hour: Int) -> Date? { Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: day) }
     private func hours(_ day: Date) -> [Int] { ReminderTime.hours.filter { date(day, $0).map { $0 > now } == true } }
     private var chosen: Date? { day.start.flatMap { date($0, hour) } }
-    private var isFirstMonth: Bool { day.calendar.isDate(day.month, equalTo: day.today, toGranularity: .month) }
 
     var body: some View {
-        let month = day.month.formatted(.dateTime.locale(.init(identifier: "fr_FR")).month(.wide).year())
         VStack(spacing: 12) {
-            VStack(spacing: 0) {
-                HStack(spacing: 2) {
-                    Text(month.prefix(1).uppercased() + month.dropFirst()).font(.pli(15, 700)).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    IconButton(title: "Mois précédent", symbol: "chevron.left") { day.move(months: -1) }.disabled(isFirstMonth).opacity(isFirstMonth ? 0.35 : 1)
-                    IconButton(title: "Mois suivant", symbol: "chevron.right") { day.move(months: 1) }
-                }.padding(.leading, 8).frame(height: 34)
-                HStack(spacing: 0) {
-                    ForEach(["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"], id: \.self) { Text($0).font(.pli(12, 600)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity) }
-                }.frame(height: 26).accessibilityHidden(true)
-                let weeks = day.weeks
-                VStack(spacing: 0) {
-                    ForEach(weeks, id: \.first) { week in
-                        HStack(spacing: 0) { ForEach(week, id: \.self) { date in VacationDay(date: date, selection: day, keyboard: false, isOff: hours(date).isEmpty) { pick(date) } } }
-                            .frame(height: 210 / CGFloat(weeks.count))
-                    }
-                }
-                .focusable().focused($focused).focusEffectDisabled()
-                .onKeyPress(phases: [.down, .repeat], action: navigate)
+            DayGrid(day: $day) { hours($0).isEmpty } choose: { date in
+                let open = hours(date)
+                if !open.contains(hour) { hour = open[0] }
             }
-            .padding(.horizontal, 10).padding(.vertical, 8).background(Theme.fill, in: .rect(cornerRadius: 14, style: .continuous))
             Segments("Heure", selection: $hour, (day.start.map(hours) ?? ReminderTime.hours).map { ("\($0) h", $0) })
             HStack(spacing: 10) {
                 Text(chosen.map { Dates.moment($0, now: now) } ?? "").font(.pli(13, 550)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.85)
@@ -156,21 +185,6 @@ private struct ReminderDate: View {
             }
         }
         .padding(.horizontal, 16).padding(.bottom, 16)
-        .task { focused = true }
-    }
-
-    private func pick(_ date: Date) {
-        let open = hours(date)
-        guard !open.isEmpty else { return }
-        day.pick(date)
-        if !open.contains(hour) { hour = open[0] }
-        focused = true
-    }
-    private func navigate(_ press: KeyPress) -> KeyPress.Result {
-        let step: Int? = switch press.key { case .leftArrow: -1; case .rightArrow: 1; case .upArrow: -7; case .downArrow: 7; default: nil }
-        guard let step, press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
-        if let start = day.start, let next = day.calendar.date(byAdding: .day, value: step, to: start) { pick(next) }
-        return .handled
     }
 }
 

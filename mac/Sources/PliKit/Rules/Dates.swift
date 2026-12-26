@@ -73,6 +73,17 @@ public enum Dates {
         let name = days == 0 ? "" : days == 1 ? "demain " : days == -1 ? "hier " : ((2...6).contains(days) ? shortDay : short).string(from: date) + " "
         return name + timeOf(date)
     }
+    /// Un jour sans heure : « aujourd’hui », « demain », « jeudi », « hier », « 14 janv. ».
+    public static func dueDay(_ date: Date, now: Date = Date()) -> String {
+        let days = -daysAgo(date, now)
+        return switch days {
+        case 0: "aujourd’hui"
+        case 1: "demain"
+        case -1: "hier"
+        case 2...6: weekday.string(from: date)
+        default: (sameYear(date, now) || abs(days) < 300 ? short : digits).string(from: date)
+        }
+    }
     /// Depuis combien de jours : « 3 jours », « 2 semaines ».
     public static func span(_ date: Date, now: Date = Date()) -> String {
         let days = max(1, daysAgo(date, now))

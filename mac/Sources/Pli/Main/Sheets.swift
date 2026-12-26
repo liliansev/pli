@@ -142,7 +142,7 @@ struct ShortcutsView: View {
                 ("⌘A", "Tout sélectionner dans la liste"), ("Échap", "Désélectionner, revenir à l’accueil")
             ])
             group("Trier une ou plusieurs discussions", [
-                ("E ou ⌃⌘A", "Archiver"), ("B ou ⌃⌘R", "Me le rappeler plus tard"), ("⌘Z", "Annuler la dernière action"),
+                ("E ou ⌃⌘A", "Archiver"), ("T ou ⌃⌘T", "À faire : en tirer une tâche"), ("B ou ⌃⌘R", "Me le rappeler plus tard"), ("⌘Z", "Annuler la dernière action"),
                 ("M", "Basculer entre lu et non lu"), ("U", "Marquer comme non lu"),
                 ("L ou ⌘L", "Libellés"), ("⌫", "Mettre à la corbeille"), ("⇧⌘J", "Signaler comme spam")
             ])

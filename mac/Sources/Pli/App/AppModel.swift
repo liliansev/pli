@@ -33,6 +33,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     var question: Question?
     var labelling: LabelRequest?
     var reminding: ReminderRequest?
+    var planning: TodoRequest?
     var ruling: RuleRequest?
     /// La vue en cours de réglage.
     var viewing: ViewRequest?
@@ -73,8 +74,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     }
     var showsShortcuts = false
     /// Une carte est posée sur la fenêtre : rien derrière elle ne doit réagir.
-    var isCovered: Bool { reading != nil || labelling != nil || reminding != nil || ruling != nil || viewing != nil || showsShortcuts || showsDrawer }
-    func uncover() { (reading, labelling, reminding, ruling, viewing, showsShortcuts, showsFilters, showsDrawer) = (nil, nil, nil, nil, nil, false, false, false) }
+    var isCovered: Bool { reading != nil || labelling != nil || reminding != nil || planning != nil || ruling != nil || viewing != nil || showsShortcuts || showsDrawer }
+    func uncover() { (reading, labelling, reminding, planning, ruling, viewing, showsShortcuts, showsFilters, showsDrawer) = (nil, nil, nil, nil, nil, nil, false, false, false) }
     var settingsTab = SettingsTab.general
     var ruleAsked: RuleAsked?
     /// E-mails dont on a demandé les couleurs d'origine.
@@ -244,9 +245,9 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         }
         let unread = threads.contains(where: \.isUnread)
         return [
-            !sorts ? reminders(list) : [
+            !sorts ? tasks(list) + reminders(list) : [
                 threads.contains(where: \.inInbox) ? Entry("Archiver", "archivebox", shortcut: "E") { box.dismiss(list, .archive) } : Entry("Remettre dans Inbox", "tray.and.arrow.down") { box.unarchive(threads) },
-            ] + reminders(list) + [
+            ] + tasks(list) + reminders(list) + [
                 unread ? Entry("Marquer comme lu", "envelope.open", shortcut: "M") { box.markRead(threads) } : Entry("Marquer comme non lu", "envelope.badge", shortcut: "M") { box.markUnread(list) },
                 Entry("Libellés…", "tag", shortcut: "L") { [weak self] in self?.label(list) },
             ],
@@ -260,6 +261,18 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
             ],
         ].filter { !$0.isEmpty }
     }
+    private func tasks(_ list: [Conversation]) -> [Entry] {
+        guard list.count == 1 else { return [] }
+        return [Entry("À faire…", "checklist", shortcut: "T") { [weak self] in self?.plan(list[0]) }]
+    }
+    /// Fait une tâche de cette discussion, ou d'un de ses messages. Si elle existe déjà, c'est elle qu'on rouvre.
+    func plan(_ conversation: Conversation, message: MessageMeta? = nil, only: [ThreadSummary]? = nil) {
+        guard let box, !box.isElsewhere else { return }
+        let draft = box.draftTodo(conversation, message: message, only: only)
+        let known = box.todos(of: conversation).first { $0.message == draft.message.id }
+        planning = TodoRequest(draft: draft, conversation: conversation, only: only, current: known)
+    }
+    func edit(_ todo: Todo) { planning = TodoRequest(current: todo) }
     private func reminders(_ list: [Conversation]) -> [Entry] {
         guard let box, let first = list.first, list.contains(where: { !box.remindable($0).isEmpty }) else { return [] }
         let ask: @MainActor () -> Void = { [weak self] in self?.remind(list) }

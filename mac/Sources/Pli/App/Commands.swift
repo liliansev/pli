@@ -37,10 +37,10 @@ struct PliCommands: Commands {
             let split = app.session.preferences.splitsInbox
             Button("Accueil") { app.showMain(); box?.goHome() }.keyboardShortcut("h", modifiers: [.command, .shift]).disabled(box == nil)
             ForEach(Folder.allCases, id: \.self) { folder in
-                // Le carnet et les rappels sont arrivés après : les autres gardent leur chiffre.
-                let digit = Folder.allCases.filter { $0 != .contacts && $0 != .reminders }.firstIndex(of: folder).map { $0 + 1 } ?? 9
+                // Le carnet, les rappels et les tâches sont arrivés après : les autres gardent leur chiffre.
+                let digit = Folder.allCases.filter { ![.contacts, .reminders, .todos].contains($0) }.firstIndex(of: folder).map { $0 + 1 } ?? 9
                 Button(split && folder == .inbox ? Shelf.people.title : folder.title) { app.showMain(); box?.setView(folder.rawValue) }
-                    .keyboardShortcut(folder == .reminders ? nil : KeyboardShortcut(KeyEquivalent(Character(String(digit))))).disabled(box == nil)
+                    .keyboardShortcut(folder == .reminders || folder == .todos ? nil : KeyboardShortcut(KeyEquivalent(Character(String(digit))))).disabled(box == nil)
             }
             if split {
                 Button(Shelf.news.title) { app.showMain(); box?.setView("INBOX", .news) }.keyboardShortcut("8").disabled(box == nil)
@@ -85,6 +85,7 @@ struct PliCommands: Commands {
             let disabled = !canSort || threads.isEmpty
             Button("Archiver") { box?.dismiss(list, .archive) }.keyboardShortcut("a", modifiers: [.command, .control]).disabled(disabled || !threads.contains(where: \.inInbox))
             Button("Me le rappeler…") { app.remind(list) }.keyboardShortcut("r", modifiers: [.command, .control]).disabled(!canSort)
+            Button("À faire…") { if let one = list.first { app.plan(one) } }.keyboardShortcut("t", modifiers: [.command, .control]).disabled(!canSort || rows.count > 1)
             Button("Libellés…") { app.label(list) }.keyboardShortcut("l").disabled(disabled)
             Button(threads.contains(where: \.isUnread) ? "Marquer comme lu" : "Marquer comme non lu") {
                 box?.toggleRead(list)

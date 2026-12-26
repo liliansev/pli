@@ -139,6 +139,12 @@ public struct Notice: Identifiable, Sendable {
     /// La couleur de chaque sujet de la discussion ouverte.
     public private(set) var hues: [String: Double] = [:]
     var replies: [String: Reply] = [:]
+    /// La tâche choisie dans la liste « À faire ».
+    public internal(set) var pickedTodo: UUID?
+    /// Les tâches dont le sujet a reçu une réponse de moi depuis.
+    var answeredTodos: Set<UUID> = []
+    /// Le message que la discussion doit montrer en s'ouvrant.
+    @ObservationIgnored var wished: String?
     /// Le rappel de chaque sujet mis de côté ou revenu.
     public private(set) var reminded: [String: Reminder] = [:]
     /// Ce qui m'attend, quand aucune discussion n'est ouverte.
@@ -160,6 +166,8 @@ public struct Notice: Identifiable, Sendable {
     /// Un message vient d'arriver : l'app prévient si la personne est ailleurs.
     @ObservationIgnored public var onIncoming: ((MessageMeta, String) -> Void)?
     @ObservationIgnored public var onSignedOut: (() -> Void)?
+    /// La discussion déjà ouverte doit montrer ce sujet, à ce message.
+    @ObservationIgnored public var onGo: ((_ thread: String, _ message: String) -> Void)?
     /// Une fenêtre d'écriture doit réapparaître.
     @ObservationIgnored public var onReopen: ((UUID) -> Void)?
 
@@ -252,6 +260,7 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var guessed: Set<String> = []
     @ObservationIgnored var homeTask: Task<Void, Never>?
     @ObservationIgnored var askTask: Task<Void, Never>?
+    @ObservationIgnored var todoTask: Task<Void, Never>?
 
     /// Compte les écritures : une lecture commencée avant l'une d'elles ne doit pas défaire ce qu'on vient de faire.
     @ObservationIgnored var epoch = 0
@@ -304,6 +313,7 @@ public struct Notice: Identifiable, Sendable {
         await recallWaiting()
         await recallAcquaintances()
         await recallReminders()
+        await recallTodos()
         fillContacts()
         Task(priority: .utility) { [library] in await library.fillIndex() }
         guard let saved = await library.state(SavedList.self, "list:\(view)"), !saved.ids.isEmpty else { return }
@@ -386,7 +396,7 @@ public struct Notice: Identifiable, Sendable {
         guard next != view || side != shelf || isSearching || !searchText.isEmpty else { return }
         searchTask?.cancel()
         shelf = side
-        (view, searchText, search, selection, contactText) = (next, "", "", [], "")
+        (view, searchText, search, selection, contactText, pickedTodo) = (next, "", "", [], "", nil)
         criteria = saved?.criteria ?? Criteria()
         rebuild()
         refreshIfOld()
@@ -417,6 +427,12 @@ public struct Notice: Identifiable, Sendable {
         return Conversations.group(threads, mine: mine, grouping: preferences.grouping, view: "INBOX", knows: knows).first
     }
 
+    /// La liste affichée ne laisse pas voir ce sujet : on passe là où il a sa place.
+    func turn(to thread: String) {
+        guard let thread = summaries[thread] else { return }
+        if splits, !matches(thread, shelf) { setView(Folder.inbox.rawValue, category(thread)) }
+        else if let kind = criteria.kind?.shelf, !matches(thread, kind) { filter(Criteria()) }
+    }
     public func shelf(of conversation: Conversation) -> Shelf {
         let last = conversation.threads.first { $0.id == conversation.last.threadId }
         return last.map { category($0).displayed(in: preferences.extraShelves) } ?? .people
@@ -695,6 +711,7 @@ public struct Notice: Identifiable, Sendable {
             frozen.values.joined().contains { lists[listKey]?.ids.contains($0) != true })
         freeze(shown)
         let before = old.count == 1 ? old.first : nil
+        if openKey == nil { pickedTodo = nil }
         guard openKey != before else {
             if releasesRows { rebuild() }
             return
@@ -702,7 +719,9 @@ public struct Notice: Identifiable, Sendable {
         (depth, firstUnread, knowsFirstUnread, conversationError, reading) = (Self.pageOfThreads, nil, false, nil, [])
         let row = openKey.flatMap { key in shown.first { $0.key == key } }
         endsLater = row.map(isFollowed) ?? false
-        aim = row?.hit?.id ?? (endsLater ? row.flatMap { row in row.threads.flatMap(\.messages).filter { $0.has("UNREAD") && !mine.wrote($0) }.min { $0.date < $1.date } ?? row.last }?.id : nil)
+        let wish = wished
+        wished = nil
+        aim = wish ?? row?.hit?.id ?? (endsLater ? row.flatMap { row in row.threads.flatMap(\.messages).filter { $0.has("UNREAD") && !mine.wrote($0) }.min { $0.date < $1.date } ?? row.last }?.id : nil)
         historyTask?.cancel()
         // Un aller-retour partage la lecture en cours. Seul le sujet le plus récent de la
         // discussion précédente peut finir en arrière-plan, même si on parcourt toute la liste.
@@ -743,7 +762,8 @@ public struct Notice: Identifiable, Sendable {
         let known = histories[key]?.ids.compactMap { summaries[$0] }
         let live = ((row?.threads ?? []) + (known ?? [])).unique
         let isWhole = person(key) != nil
-        let asksPast = isWhole ? !recalledWhole.contains(key) : known == nil && !key.hasPrefix("t:")
+        // Un sujet qu'on y a joint d'avance ne fait pas tout l'historique.
+        let asksPast = isWhole ? !recalledWhole.contains(key) : (known == nil || histories[key]?.readAt == .distantPast && histories[key]?.askedHere == false) && !key.hasPrefix("t:")
         let have = Set(live.flatMap { $0.messages.map(\.id) }.filter { bodies[$0] != nil })
         guard asksPast || live.contains(where: { $0.messages.contains { !have.contains($0.id) && isShown($0, in: "ALL") } }) else { return }
         recalling = true
@@ -755,6 +775,7 @@ public struct Notice: Identifiable, Sendable {
             guard !Task.isCancelled, !isClosed, openKey == key else { return }
             if bookKey == key { book.merge(sorted) { old, _ in old } }
             if isWhole { recalledWhole.insert(key) }
+            histories[key]?.askedHere = true
             meet(found.past)
             if !found.past.isEmpty { histories[key, default: Listing()].ids = ((histories[key]?.ids ?? []) + found.past.map(\.id)).unique }
             remember(found.bodies)
@@ -786,6 +807,7 @@ public struct Notice: Identifiable, Sendable {
 
     /// Passe à la discussion voisine dans la liste.
     public func step(_ offset: Int, extending: Bool = false) {
+        if isTodoList { return stepTodo(offset) }
         let rows = isDirectory ? listedContacts.map(\.id) : shown.map(\.key)
         let at = selection.isEmpty ? nil : offset < 0
             ? rows.firstIndex(where: selection.contains)
@@ -817,6 +839,7 @@ public struct Notice: Identifiable, Sendable {
     private func load(_ key: ListKey, more: Bool = false, replace: Bool = false, _ priority: Pace.Priority = .reading, round: Int = 0) async {
         guard key.view != Folder.contacts.rawValue else { return }
         if key.view == Folder.reminders.rawValue { return await loadReminders(key) }
+        if key.view == Folder.todos.rawValue { return await loadTodos(key) }
         if more, let older = lists[key]?.hereNext { return lists[key]?.loadingMore == true ? () : await loadHere(key, older: older) }
         if !more { await prefill(key) }
         if !key.criteria.isEmpty { return await hunt(key, more: more, priority) }
@@ -1057,6 +1080,8 @@ public struct Notice: Identifiable, Sendable {
         (asleep, raised) = (nap, back)
         let byThread = Dictionary(reminders.flatMap { one in one.threads.map { ($0, one) } }, uniquingKeysWith: { a, _ in a })
         if byThread != reminded { reminded = byThread }
+        let answered = Set(todos.filter(hasReply).map(\.id))
+        if answered != answeredTodos { answeredTodos = answered }
         inbox = InboxIndex(summaries.values, mine: mine, grouping: preferences.grouping,
                            choices: preferences.shelves, extras: preferences.extraShelves, asleep: nap, raised: back)
         lazy var known = wholes()
@@ -1089,8 +1114,8 @@ public struct Notice: Identifiable, Sendable {
             }
             // Un rappel revenu se voit toujours dans Inbox, même trop ancien pour les pages déjà lues.
             if key.view == Folder.inbox.rawValue, key.search.isEmpty, !key.criteria.needsGmail, !back.isEmpty { ids = (back.sorted() + ids).unique }
-            let isAside = key.view == Folder.reminders.rawValue
-            if isAside { ids = reminders.flatMap(\.threads).unique }
+            let isTodos = key.view == Folder.todos.rawValue, isAside = isTodos || key.view == Folder.reminders.rawValue
+            if isAside { ids = (isTodos ? todos.map(\.thread) : reminders.flatMap(\.threads)).unique }
             // Mis de côté : plus dans Inbox, ni dans une vue qui demande qui doit répondre. Partout ailleurs, la discussion se retrouve.
             let hides = !nap.isEmpty && key.search.isEmpty && (key.view == Folder.inbox.rawValue || key.criteria.turn != nil)
             let rows = Conversations.group(
@@ -1155,6 +1180,7 @@ public struct Notice: Identifiable, Sendable {
         return (splits ? shelf : criteria.kind?.shelf).map { matches(thread, $0) } ?? true
     }
     /// Un sujet trouvé plus loin rejoint la discussion.
+    func foresee(_ thread: String, in key: String) { histories[key, default: Listing()].ids = ((histories[key]?.ids ?? []) + [thread]).unique }
     func join(_ thread: String, to key: String) {
         histories[key, default: Listing()].ids = ((histories[key]?.ids ?? []) + [thread]).unique
         rebuildConversation(conversations)
@@ -1460,7 +1486,7 @@ public struct Notice: Identifiable, Sendable {
         downloads.stop()
         preparing?.task.cancel()
         prepared = nil
-        [historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask, homeTask, askTask].forEach { $0?.cancel() }
+        [todoTask, historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask, homeTask, askTask].forEach { $0?.cancel() }
         pulling?.cancel()
         bodyTasks.values.forEach { $0.cancel() }
     }

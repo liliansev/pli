@@ -105,7 +105,7 @@ private struct AccountSettings: View {
                 Button("Annuler", role: .cancel) {}
                 Button("Se déconnecter", role: .destructive, action: leave)
             } message: {
-                Text("Pli effacera de ce Mac l’accès à ton compte, la copie locale des messages, tes vues, tes rappels et tes réponses commencées. Rien ne sera supprimé dans Gmail."
+                Text("Pli effacera de ce Mac l’accès à ton compte, la copie locale des messages, tes vues, tes rappels, ta liste « À faire » et tes réponses commencées. Rien ne sera supprimé dans Gmail."
                     + (app.box?.unsent.map { "\n\nPas encore envoyé à Gmail, et perdu si tu te déconnectes : \($0)." } ?? ""))
             }
         } else {

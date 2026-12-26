@@ -32,14 +32,20 @@ extension Mailbox {
 
     public func archive(_ threads: [ThreadSummary]) {
         let threads = threads.filter(\.inInbox)
+        guard let undo = shelve(threads) else { return }
+        show(words(threads, "Archivé", "# sujets archivés"), undo: undo)
+    }
+    /// Archive sans rien annoncer. Rend de quoi revenir en arrière, ou rien s'il n'y avait rien à archiver.
+    func shelve(_ threads: [ThreadSummary]) -> (() -> Void)? {
+        let threads = threads.filter(\.inInbox)
         let inbox = carrying(threads, "INBOX")
-        guard !inbox.isEmpty else { return }
+        guard !inbox.isEmpty else { return nil }
         let remindAgain = dropReminders(threads)
         // À partir de cinq sujets, un lot de mille messages coûte au plus autant que
         // les modifications séparées. La même liste d'identifiants sert à annuler.
         if threads.count >= 5 { change(messages: inbox, remove: ["INBOX"]) }
         else { change(threads: threads, remove: ["INBOX"]) }
-        show(words(threads, "Archivé", "# sujets archivés")) { [weak self] in self?.change(messages: inbox, add: ["INBOX"]); remindAgain() }
+        return { [weak self] in self?.change(messages: inbox, add: ["INBOX"]); remindAgain() }
     }
     public func unarchive(_ threads: [ThreadSummary]) {
         let away = lacking(threads, "INBOX")
