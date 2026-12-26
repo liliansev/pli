@@ -12,6 +12,9 @@ struct FullEmail: View {
     @Environment(\.colorScheme) private var scheme
     @State private var unfolded = false
     @State private var original = false
+    /// Une longue liste de destinataires repousserait le message hors de la carte.
+    @State private var showsEveryone = false
+    private static let few = 6
 
     private var rows: [(String, [Address])] { [("De", [message.from]), ("Répondre à", Replying.detour(message, mine: box.mine)), ("À", message.to), ("Cc", message.cc), ("Cci", message.bcc)].filter { !$0.1.isEmpty } }
 
@@ -26,7 +29,7 @@ struct FullEmail: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let letter, !original { reading(letter) } else { page }
-                    if letter != nil { Button(original ? "Revenir à la version lisible" : "Voir la mise en page d'origine") { original.toggle() }.buttonStyle(.plain).font(.pli(12.5, 500)).foregroundStyle(Theme.muted).padding(.horizontal, 26).padding(.vertical, 14) }
+                    if letter != nil { Button(original ? "Revenir à la version lisible" : "Voir la mise en page d’origine") { original.toggle() }.buttonStyle(.plain).font(.pli(12.5, 500)).foregroundStyle(Theme.muted).padding(.horizontal, 26).padding(.vertical, 14) }
                     if !pictures.isEmpty || !files.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             if !pictures.isEmpty { Pictures(box: box, files: pictures, width: 320) }
@@ -43,7 +46,7 @@ struct FullEmail: View {
             if !box.isElsewhere { Button("Répondre", systemImage: "arrowshape.turn.up.left") { close(); reply() }.buttonStyle(.pli).help("Répondre dans la discussion").padding(.trailing, 6) }
             tool("Transférer", "arrowshape.turn.up.right") { close(); app.compose(forward: message) }
             if Reader.letter(message) == nil, !message.html.isEmpty, scheme == .dark, Look.shared.darkensMail {
-                tool(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d'origine", "circle.lefthalf.filled") { app.toggleColors(message.id) }
+                tool(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d’origine", "circle.lefthalf.filled") { app.toggleColors(message.id) }
             }
             if !box.mine.contains(message.from.email), !box.isElsewhere { tool("Créer une règle", "wand.and.stars") { close(); app.rule(for: message.from) } }
             CloseButton(keys: "Espace ou Échap", close: close).padding(.leading, 6)
@@ -72,7 +75,17 @@ struct FullEmail: View {
             Text(date.prefix(1).uppercased() + date.dropFirst()).font(.pli(12.5)).foregroundStyle(Theme.muted)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {
                 ForEach(rows, id: \.0) { name, list in
-                    GridRow { Text(name).foregroundStyle(Theme.muted); Text(people(name, list)) }
+                    GridRow {
+                        Text(name).foregroundStyle(Theme.muted)
+                        if list.count <= Self.few + 1 { Text(people(name, list)) }
+                        else if showsEveryone { ScrollView { Text(people(name, list)).frame(maxWidth: .infinity, alignment: .leading) }.frame(height: 110) }
+                        else {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(people(name, Array(list.prefix(Self.few))))
+                                Button("et \(list.count - Self.few) autres") { showsEveryone = true }.buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Theme.primary)
+                            }
+                        }
+                    }
                 }
             }.font(.pli(12.5)).padding(.top, 8)
         }.textSelection(.enabled)

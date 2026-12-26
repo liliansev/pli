@@ -41,7 +41,7 @@ public enum Dates {
 
     public static func dayLabel(_ date: Date, now: Date = Date()) -> String {
         let days = daysAgo(date, now)
-        if days <= 0 { return "Aujourd'hui" }
+        if days <= 0 { return "Aujourd’hui" }
         if days == 1 { return "Hier" }
         return (sameYear(date, now) ? day : dayYear).string(from: date)
     }
@@ -51,7 +51,7 @@ public enum Dates {
         let days = -daysAgo(date, now)
         let name = switch days {
         case -1: "hier"
-        case 0: "aujourd'hui"
+        case 0: "aujourd’hui"
         case 1: "demain"
         case 2...6: weekday.string(from: date)
         // En décembre, « 4 janvier » suffit : l'année ne sert que si elle est loin.

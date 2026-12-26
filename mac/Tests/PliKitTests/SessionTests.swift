@@ -66,7 +66,7 @@ private final class FakeGoogle: URLProtocol, @unchecked Sendable {
 
         FakeGoogle.answer = { _ in (400, #"{"error":"invalid_grant"}"#) }
         await #expect(throws: GmailError.signedOut) { try await auth.accessToken(renew: true) }
-        await auth.signOut()
+        _ = await auth.signOut()
         #expect(keychain.read() == nil)
     }
 

@@ -50,9 +50,9 @@ struct SignIn: Sendable {
     func code(from answer: URL) throws -> String {
         let items = URLComponents(url: answer, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
-        guard value("state") == state else { throw SignInError("La réponse de Google n'est pas celle attendue. Recommence la connexion.") }
-        if value("error") == "access_denied" { throw SignInError("Tu n'as pas autorisé Pli à ouvrir ta boîte.") }
-        guard let code = value("code") else { throw SignInError("Google n'a pas terminé la connexion. Recommence.") }
+        guard value("state") == state else { throw SignInError("La réponse de Google n’est pas celle attendue. Recommence la connexion.") }
+        if value("error") == "access_denied" { throw SignInError("Tu n’as pas autorisé Pli à ouvrir ta boîte.") }
+        guard let code = value("code") else { throw SignInError("Google n’a pas terminé la connexion. Recommence.") }
         return code
     }
 }
@@ -95,7 +95,7 @@ actor GoogleAuth: TokenSource {
         let answer = try JSONDecoder().decode(Answer.self, from: data)
         // Google laisse décocher chaque autorisation : sans la boîte, rien ne marcherait.
         guard answer.scope?.split(separator: " ").contains(Substring(SignIn.mail)) ?? true, let refresh = answer.refresh_token else {
-            throw SignInError("Il manque l'accès à Gmail. Recommence et coche toutes les cases.")
+            throw SignInError("Il manque l’accès à Gmail. Recommence et coche toutes les cases.")
         }
         try keychain.write(refresh)
         keep(answer)

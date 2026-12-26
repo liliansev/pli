@@ -192,6 +192,6 @@ let mine: Set = ["moi@x.fr"]
         let now = Date()
         #expect(Dates.list(now, now: now).contains(":"))
         #expect(Dates.list(now.addingTimeInterval(-86_400), now: now) == "hier")
-        #expect(Dates.dayLabel(now, now: now) == "Aujourd'hui")
+        #expect(Dates.dayLabel(now, now: now) == "Aujourd’hui")
     }
 }

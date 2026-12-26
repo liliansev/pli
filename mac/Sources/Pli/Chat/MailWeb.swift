@@ -103,6 +103,7 @@ private struct WebPage: NSViewRepresentable {
     /// Le défilement traverse l'e-mail : c'est la discussion qui bouge.
     final class Page: WKWebView {
         override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
+        override func keyDown(with event: NSEvent) { if !KeyReturn.give(event) { super.keyDown(with: event) } }
         var onWidth: () -> Void = {}
         var onReady: () -> Void = {}
 
@@ -374,7 +375,7 @@ struct MailWeb: View {
     private var page: String {
         var html = Reader.page(message, images: images).html
         for (place, file) in embedded { html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "\(Reader.blank)#pli-\(place)-", options: .caseInsensitive) }
-        let policy = "default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:\(images ? " https: http:" : ""); style-src 'unsafe-inline'\(images ? " https:" : ""); font-src data:\(images ? " https:" : "")"
+        let policy = "default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:\(images ? " https: http:" : ""); style-src 'unsafe-inline’\(images ? " https:" : ""); font-src data:\(images ? " https:" : "")"
         return """
             <!doctype html><html data-pli-mail><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="\(policy)"><meta name="referrer" content="no-referrer">
             <style>html{overflow:hidden}body{margin:0;background:#fff;color:#1a2036;font:14px/1.5 -apple-system,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head>\(html)</html>
@@ -433,7 +434,7 @@ struct MailWeb: View {
     /// Sur la même ligne que l'heure, posée en dessous par la bulle.
     private var readOn: some View {
         Button { app.view(message) } label: {
-            Text("Lire l'e-mail").font(.pli(13, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 12).frame(height: 28)
+            Text("Lire l’e-mail").font(.pli(13, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 12).frame(height: 28)
                 .background(Theme.accent, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
         }
         .buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).padding(.top, 6).padding(.bottom, endsBubble ? -14 : 4)
@@ -445,10 +446,10 @@ struct MailWeb: View {
             if over {
                 if !box.mine.contains(sender), !box.isElsewhere { tool("Créer une règle", "wand.and.stars") { app.rule(for: message.from) } }
                 if scheme == .dark, Look.shared.darkensMail {
-                    tool(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d'origine", "circle.lefthalf.filled") { app.toggleColors(message.id) }
+                    tool(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d’origine", "circle.lefthalf.filled") { app.toggleColors(message.id) }
                 }
             }
-            tool("Afficher en entier", "arrow.up.left.and.arrow.down.right", keys: " (Espace)") { app.view(message) }
+            tool("Voir en grand", "arrow.up.left.and.arrow.down.right", keys: " (Espace)") { app.view(message) }
         }
         .background(Theme.background.opacity(0.94), in: .capsule).overlay { Capsule(style: .circular).stroke(Theme.border, lineWidth: 1) }
         .shadow(color: .black.opacity(0.14), radius: 5, y: 1).opacity(over ? 1 : 0).padding(8)
@@ -458,14 +459,18 @@ struct MailWeb: View {
             .buttonStyle(.plain).help(title + keys).accessibilityLabel(title)
     }
 
+    /// À l'étroit, le nom de l'expéditeur attend dans l'infobulle.
     private var blocked: some View {
-        HStack(spacing: 14) {
-            Label("Images bloquées", systemImage: "photo").foregroundStyle(Theme.muted)
+        ViewThatFits(in: .horizontal) { blockedLine("Toujours pour cet expéditeur"); blockedLine("Toujours", 8) }
+            .font(.pli(12, 600)).foregroundStyle(Theme.primary).lineLimit(1).frame(height: 34)
+            .overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
+    }
+    private func blockedLine(_ always: String, _ gap: CGFloat = 14) -> some View {
+        HStack(spacing: gap) {
+            Label("Images bloquées", systemImage: "photo").foregroundStyle(Theme.muted).fixedSize()
             Spacer(minLength: 0)
-            Button("Afficher") { showsImages = true }
-            Button("Toujours pour cet expéditeur") { box.preferences.imageSenders.insert(sender) }.help("Toujours afficher les images de \(sender)")
-        }
-        .buttonStyle(.plain).font(.pli(12, 600)).foregroundStyle(Theme.primary).lineLimit(1).padding(.horizontal, 14).frame(height: 34)
-        .overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
+            Button("Afficher") { showsImages = true }.fixedSize()
+            Button(always) { box.trustImages(sender) }.fixedSize().help("Toujours afficher les images de \(sender)")
+        }.buttonStyle(.plain).padding(.horizontal, gap)
     }
 }

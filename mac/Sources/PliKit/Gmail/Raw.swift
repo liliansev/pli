@@ -43,9 +43,9 @@ public struct GmailError: LocalizedError, Equatable, Sendable {
     /// Rien ne s'écrit chez Gmail avant de savoir à qui est la boîte affichée.
     public static let unconfirmed = GmailError(status: 0, message: "Pli vérifie encore ton compte. Réessaie dans un instant.")
     /// Gmail est tombé en panne pendant l'envoi : il l'a peut-être fait quand même.
-    public static let unsure = GmailError(status: 0, message: "Gmail a eu une panne pendant l'envoi. Regarde dans Envoyés avant de réessayer.")
+    public static let unsure = GmailError(status: 0, message: "Gmail a eu une panne pendant l’envoi. Regarde dans Envoyés avant de réessayer.")
     /// La réponse n'est jamais arrivée : Gmail a peut-être tout reçu.
-    public static let cut = GmailError(status: 0, message: "L'envoi a été interrompu. Regarde dans Envoyés avant de réessayer.")
+    public static let cut = GmailError(status: 0, message: "L’envoi a été interrompu. Regarde dans Envoyés avant de réessayer.")
 }
 
 extension Data {

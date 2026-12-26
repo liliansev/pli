@@ -40,8 +40,8 @@ public struct Criteria: Hashable, Sendable {
             case .week: "7 jours"
             case .month: "30 jours"
             case .quarter: "3 mois"
-            case .overMonth: "Plus d'un mois"
-            case .overYear: "Plus d'un an"
+            case .overMonth: "Plus d’un mois"
+            case .overYear: "Plus d’un an"
             }
         }
         var days: Int { switch self { case .day: 1; case .week: 7; case .month, .overMonth: 30; case .quarter: 90; case .overYear: 365 } }

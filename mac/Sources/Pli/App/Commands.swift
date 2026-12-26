@@ -91,7 +91,11 @@ struct PliCommands: Commands {
             }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(disabled)
             Button("Signaler comme spam") { box?.dismiss(list, .spam) }.keyboardShortcut("j", modifiers: [.command, .shift]).disabled(disabled)
             Divider()
-            Button("Mettre à la corbeille") { box?.dismiss(list, .trash) }.keyboardShortcut(.delete).disabled(disabled)
+            Button("Mettre à la corbeille") {
+                // ⌘⌫ dans un champ efface la ligne, comme partout sur le Mac. La discussion n'y est pour rien.
+                if NSApp.currentEvent?.type == .keyDown, let field = NSApp.keyWindow?.firstResponder as? NSTextView, field.isEditable { field.deleteToBeginningOfLine(nil) }
+                else { box?.dismiss(list, .trash) }
+            }.keyboardShortcut(.delete).disabled(disabled)
             Button("Supprimer définitivement…") { app.askDestroy(list) }.disabled(threads.isEmpty || box?.isElsewhere != true)
             Divider()
             Button("Discussion précédente") { box?.step(-1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(box == nil || app.isCovered)

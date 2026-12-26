@@ -21,7 +21,7 @@ struct ReplyBar: View {
                 FileChips(names: reply.files.map { ($0.id.uuidString, $0.name, $0.mime, $0.data.count) }) { id in update { $0.files.removeAll { $0.id.uuidString == id } } }
             }
             HStack(alignment: .bottom, spacing: 6) {
-                IconButton(title: "Joindre un fichier", symbol: "paperclip", size: 34) { Task { box.addFiles(await LocalFile.choose(), key) } }
+                IconButton(title: "Joindre un fichier", symbol: "paperclip", size: 34) { Task { let (files, problem) = await LocalFile.choose(); box.addFiles(files, key); if let problem { box.say(problem) } } }
                 HStack(alignment: .bottom, spacing: 2) {
                     WritingField(text: text, placeholder: "Répondre…", size: size, maxHeight: 170, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: focus, label: "Écrire un message") {
                         if $0.isEmpty { box.say(LocalFile.refused) } else { box.addFiles($0, key) }
@@ -44,7 +44,7 @@ struct ReplyBar: View {
     @ViewBuilder private var detour: some View {
         let list = box.detour(key).map(\.email)
         if !list.isEmpty {
-            (Text("La réponse ira à ") + Text(list.joined(separator: ", ")).fontWeight(.semibold).foregroundStyle(Theme.foreground) + Text(", pas à l'adresse de l'expéditeur."))
+            (Text("La réponse ira à ") + Text(list.joined(separator: ", ")).fontWeight(.semibold).foregroundStyle(Theme.foreground) + Text(", pas à l’adresse de l’expéditeur."))
                 .font(.pli(12)).foregroundStyle(Theme.muted).lineLimit(2).padding(.leading, 4).textSelection(.enabled)
         }
     }

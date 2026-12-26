@@ -70,10 +70,10 @@ struct RuleCard: View {
                 }
             }
             VStack(spacing: 2) { ForEach(Step.allCases) { step in row(step) } }.padding(4).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous))
-            if !request.threads.isEmpty { Toggle("Appliquer aussi aux e-mails déjà dans cette liste", isOn: $now).toggleStyle(.checkbox).font(.pli(13)) }
+            if !request.threads.isEmpty { Toggle("Appliquer aussi aux e-mails de cette discussion", isOn: $now).toggleStyle(.checkbox).font(.pli(13)) }
             if let error { Text(error).font(.pli(12.5)).foregroundStyle(Theme.destructive) }
             HStack {
-                Button("Plus d'options…") { close(); app.settings(.filters, rule: .sender(request.sender.email)) }.buttonStyle(.pliQuiet).padding(.leading, -10)
+                Button("Plus d’options…") { close(); app.settings(.filters, rule: .sender(request.sender.email)) }.buttonStyle(.pliQuiet).padding(.leading, -10)
                 Spacer()
                 Button("Créer la règle", action: create).buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(!isReady)
             }
@@ -97,6 +97,7 @@ struct RuleCard: View {
         }
         .background(on ? Theme.selection : .clear, in: .rect(cornerRadius: 9, style: .continuous))
         .disabled(step == .label && own.isEmpty).opacity(step == .label && own.isEmpty ? 0.5 : 1)
+        .help(step == .label && own.isEmpty ? "Crée d’abord un libellé dans Réglages > Libellés." : "")
     }
 
     /// La corbeille se suffit : le reste n'a plus de sens avec elle.

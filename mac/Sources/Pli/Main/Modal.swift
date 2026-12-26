@@ -6,13 +6,15 @@ struct Modal<Content: View>: View {
     var title: String
     /// Ouverte d'un coup d'Espace, elle se referme de même.
     var peeks = false
+    /// On y remplit quelque chose : un clic à côté ne le jette pas.
+    var holds = false
     var close: () -> Void
     @ViewBuilder var content: Content
     @State private var guardian = ModalGuard()
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.45).ignoresSafeArea().contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true)
+            Color.black.opacity(0.45).ignoresSafeArea().contentShape(.rect).onTapGesture { if !holds { close() } }.accessibilityHidden(true)
             content
                 .background(Theme.background).clipShape(.rect(cornerRadius: 16, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.border, lineWidth: 1) }
@@ -21,7 +23,7 @@ struct Modal<Content: View>: View {
         }
         .transition(.opacity)
         .accessibilityElement(children: .contain).accessibilityLabel(title).accessibilityAddTraits(.isModal).accessibilityAction(.escape, close)
-        .onAppear { guardian.start(peeks: peeks, close) }
+        .onAppear { guardian.start(peeks: peeks, holds: holds, close) }
         .onDisappear { guardian.stop() }
     }
 }
@@ -32,19 +34,20 @@ struct Modal<Content: View>: View {
     private var monitor: Any?
     private weak var previous: NSResponder?
 
-    func start(peeks: Bool = false, _ close: @escaping () -> Void) {
+    func start(peeks: Bool = false, holds: Bool = false, _ close: @escaping () -> Void) {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard MainActor.assumeIsolated({ self?.closes(event, peeks) == true }) else { return event }
             // Une touche restée enfoncée ne fait pas clignoter la carte.
-            if event.type != .keyDown || !event.isARepeat { close() }
+            if event.type != .keyDown ? !holds : !event.isARepeat { close() }
             return nil
         }
     }
     func stop() {
         monitor.map(NSEvent.removeMonitor)
         monitor = nil
-        if let view = previous as? NSView, view.window != nil { view.window?.makeFirstResponder(view) }
+        // « Répondre » a déjà donné le clavier au champ de réponse : le rendre à la liste ferait de chaque lettre un raccourci.
+        if let view = previous as? NSView, let window = view.window, !(window.firstResponder is WritingField.Field) { window.makeFirstResponder(view) }
     }
     /// Le champ de réponse, derrière, ne doit plus recevoir ce qu'on tape. Il retrouve le curseur à la fermeture.
     func take(_ view: NSView) {

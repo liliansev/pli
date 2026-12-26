@@ -70,7 +70,7 @@ private struct LabelEditor: View {
                 HStack {
                     Text("Nom").font(.pli(13, 600))
                     Spacer()
-                    if let problem { Text(problem).font(.callout).foregroundStyle(Theme.destructive) }
+                    if let problem { Text(problem).font(.pli(12.5)).foregroundStyle(Theme.destructive) }
                 }
                 TextField("Nom du libellé", text: $draft.name, prompt: Text(""))
                     .textFieldStyle(.plain).labelsHidden().autocorrectionDisabled().focused($naming).onSubmit(save)
@@ -87,7 +87,7 @@ private struct LabelEditor: View {
             }
             colors
             if let error {
-                Text(error).font(.callout).foregroundStyle(Theme.destructive).fixedSize(horizontal: false, vertical: true)
+                Text(error).font(.pli(12.5)).foregroundStyle(Theme.destructive).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
                 if original != nil {
@@ -123,7 +123,7 @@ private struct LabelEditor: View {
             HStack {
                 Text("Couleur").font(.pli(13, 600))
                 Spacer()
-                Text(choices.first { $0.color == draft.color }?.name ?? "").font(.pli(12.5)).foregroundStyle(.secondary)
+                Text(choices.first { $0.color == draft.color }?.name ?? "").font(.pli(12.5)).foregroundStyle(Theme.muted)
             }
             HStack(spacing: 0) {
                 ForEach(choices, id: \.name) { choice in

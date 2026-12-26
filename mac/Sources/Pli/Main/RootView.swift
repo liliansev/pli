@@ -44,8 +44,8 @@ extension RootView {
                 if let message = app.reading { Modal(title: "E-mail", peeks: true) { app.reading = nil } content: { FullEmail(box: box, message: message) { app.reading = nil } }.id(message.id) }
                 if let request = app.labelling { Modal(title: "Libellés") { app.labelling = nil } content: { LabelPicker(threads: request.threads) { app.labelling = nil } }.id(request.id) }
                 if let request = app.reminding { Modal(title: "Me le rappeler") { app.reminding = nil } content: { ReminderCard(box: box, request: request) { app.reminding = nil } }.id(request.id) }
-                if let request = app.ruling { Modal(title: "Nouvelle règle") { app.ruling = nil } content: { RuleCard(box: box, request: request) { app.ruling = nil } }.id(request.id) }
-                if let request = app.viewing { Modal(title: request.isNew ? "Nouvelle vue" : "Modifier la vue") { app.viewing = nil } content: { ViewCard(box: box, request: request) { app.viewing = nil } }.id(request.id) }
+                if let request = app.ruling { Modal(title: "Nouvelle règle", holds: true) { app.ruling = nil } content: { RuleCard(box: box, request: request) { app.ruling = nil } }.id(request.id) }
+                if let request = app.viewing { Modal(title: request.isNew ? "Nouvelle vue" : "Modifier la vue", holds: true) { app.viewing = nil } content: { ViewCard(box: box, request: request) { app.viewing = nil } }.id(request.id) }
                 if app.showsShortcuts { Modal(title: "Raccourcis clavier") { app.showsShortcuts = false } content: { ShortcutsView { app.showsShortcuts = false } } }
             }
         }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.reminding?.id.uuidString, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.showsShortcuts ? "?" : nil])
@@ -178,13 +178,13 @@ struct MailboxView: View {
                     if box.selection.count > 1 {
                         SelectionCard(box: box)
                     } else if box.view == Folder.draft.rawValue {
-                        EmptyState(title: "Reprends un brouillon", text: "Clique dessus ou appuie sur Entrée : il se rouvre dans sa fenêtre, là où tu l'as laissé.", seed: "pli")
+                        EmptyState(title: "Reprends un brouillon", text: "Clique dessus ou appuie sur Entrée : il se rouvre dans sa fenêtre, là où tu l’as laissé.", seed: "pli")
                     } else if box.isDirectory {
-                        EmptyState(title: "Choisis un contact", text: "Tous vos échanges s'affichent ici, même ceux que tu as archivés.", seed: "pli")
+                        EmptyState(title: "Choisis un contact", text: "Tous vos échanges s’affichent ici, même ceux que tu as archivés.", seed: "pli")
                     } else {
                         EmptyState(title: "Ouvre une discussion", text: "Ou laisse les mains sur le clavier :", seed: "pli") {
                             VStack(spacing: 6) {
-                                hint("Passer d'une discussion à l'autre", "↑ ↓")
+                                hint("Passer d’une discussion à l’autre", "↑ ↓")
                                 // Un spam ou un message jeté ne se met pas de côté.
                                 if !box.isElsewhere { hint("Mettre une discussion de côté", "B") }
                                 hint("Rechercher", "/")

@@ -34,7 +34,7 @@ struct LabelPicker: View {
                     .onKeyPress(.upArrow) { picked = max(picked - 1, 0); return .handled }
                     .onSubmit { if found.indices.contains(picked) { toggle(found[picked], box) } else if canCreate { create(name, box) } }
                     .onChange(of: search) { picked = 0 }
-                ScrollView {
+                ScrollViewReader { reader in ScrollView {
                     VStack(spacing: 1) {
                         ForEach(Array(found.enumerated()), id: \.element.id) { i, label in
                             let state = box.coverage(label, threads)
@@ -55,7 +55,7 @@ struct LabelPicker: View {
                         }
                         if found.isEmpty, name.isEmpty { Text("Tape un nom pour créer ton premier libellé.").font(.pli(12.5)).foregroundStyle(Theme.muted).padding(12) }
                     }
-                }.frame(height: 230)
+                }.onChange(of: picked) { if found.indices.contains(picked) { reader.scrollTo(found[picked].id) } } }.frame(height: 230)
                 if let error { Text(error).font(.pli(12)).foregroundStyle(Theme.destructive) }
                 HStack { Spacer(); Button("Terminé", action: close).buttonStyle(.pliPrimary) }
             }
@@ -139,7 +139,7 @@ struct ShortcutsView: View {
         VStack(spacing: 22) {
             group("Sélectionner", [
                 ("⇧ ↑ ou ⇧ ↓", "Étendre la sélection"), ("⌘ clic", "Ajouter ou retirer une ligne"),
-                ("⌘A", "Tout sélectionner dans la liste"), ("Échap", "Désélectionner, revenir à l'accueil")
+                ("⌘A", "Tout sélectionner dans la liste"), ("Échap", "Désélectionner, revenir à l’accueil")
             ])
             group("Trier une ou plusieurs discussions", [
                 ("E ou ⌃⌘A", "Archiver"), ("B ou ⌃⌘R", "Me le rappeler plus tard"), ("⌘Z", "Annuler la dernière action"),
@@ -159,7 +159,7 @@ struct ShortcutsView: View {
             group("Parcourir la boîte", [
                 ("↓ ou J", "Discussion suivante"), ("↑ ou K", "Discussion précédente"),
                 ("/ ou ⌘F", "Rechercher"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue"),
-                ("Espace", "Voir en grand l'e-mail sous la souris"), ("⌘I", "Infos de la discussion"), ("⇧⌘N", "Relever le courrier"), ("? ou ⌘/", "Raccourcis clavier")
+                ("Espace", "Voir en grand l’e-mail sous la souris"), ("⌘I", "Infos de la discussion"), ("⇧⌘N", "Relever le courrier"), ("? ou ⌘/", "Raccourcis clavier")
             ])
             group("Mettre en forme", [Format.bold, .italic, .strike, .title, .bullets, .numbers, .quote, .link, .code].map { ($0.keys, $0.title) })
         }

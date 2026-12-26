@@ -129,14 +129,14 @@ extension Mailbox {
     }
     /// Jamais par ⌘Z : renvoyer un message n'est pas revenir en arrière.
     private func offerAgain(_ id: UUID, _ text: String) {
-        show("Ton message n'est pas parti. \(text)", isError: true, seconds: 30, action: "Réessayer", isUndo: false) { [weak self] in self?.sendNow(id) }
+        show("Ton message n’est pas parti. \(text)", isError: true, seconds: 30, action: "Réessayer", isUndo: false) { [weak self] in self?.sendNow(id) }
     }
     /// Au lancement : l'app s'est arrêtée pendant un envoi, et la liste des discussions ne le montre pas.
     func tellDoubts() {
         let doubts = outbox.compactMap { pending in if case .failed(let text) = pending.status { (pending, text) } else { nil } }
         guard let (pending, text) = doubts.first(where: { $0.0.key == "none" }) ?? doubts.first else { return }
         guard pending.key != "none" else { return offerAgain(pending.id, text) }
-        show("Un message n'est peut-être pas parti.", isError: true, seconds: 30, action: "Voir", isUndo: false) { [weak self] in self?.open(pending.key) }
+        show("Un message n’est peut-être pas parti.", isError: true, seconds: 30, action: "Voir", isUndo: false) { [weak self] in self?.open(pending.key) }
     }
 
     /// Reprend un message tant qu'il n'est pas parti, ou s'il a échoué.
@@ -245,7 +245,7 @@ extension Mailbox {
             if origin == nil {
                 do { origin = try await loader.messages([last.id], .action).first } catch { return showError(error) }
             }
-            guard let origin else { return show("Le message auquel tu réponds n'existe plus.", isError: true) }
+            guard let origin else { return show("Le message auquel tu réponds n’existe plus.", isError: true) }
             bodies[origin.id] = origin
             (input.to, input.cc) = Replying.recipients(origin, mine: mine, all: reply.toAll)
             (input.replyToId, input.quote, input.signature) = (origin.id, true, preferences.signReplies)
@@ -547,12 +547,12 @@ extension Mailbox {
     private func leave() async -> Bool {
         guard let box, !isBusy else { return false }
         if let wrong = [read(to, typedTo), read(cc, typedCc), read(bcc, typedBcc)].map(\.rest).first(where: { !$0.isEmpty }) {
-            error = "« \(wrong) » n'est pas une adresse e-mail."
+            error = "« \(wrong) » n’est pas une adresse e-mail."
             return false
         }
         let input = input()
         guard !(input.to + input.cc + input.bcc).isEmpty else { error = "Ajoute au moins un destinataire."; return false }
-        guard !text.trimmed.isEmpty || !files.isEmpty || !kept.isEmpty || below != nil else { error = "Écris un message avant de l'envoyer."; return false }
+        guard !text.trimmed.isEmpty || !files.isEmpty || !kept.isEmpty || below != nil else { error = "Écris un message avant de l’envoyer."; return false }
         isBusy = true
         defer { isBusy = false }
         do {

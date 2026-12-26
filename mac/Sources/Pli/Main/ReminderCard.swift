@@ -19,6 +19,7 @@ struct ReminderCard: View {
     @State private var onlySilence: Bool
     @State private var at = 0
     @State private var picking = false
+    @State private var isSilent = false
     @FocusState private var focused: Bool
 
     init(box: Mailbox, request: ReminderRequest, close: @escaping () -> Void) {
@@ -46,7 +47,12 @@ struct ReminderCard: View {
                 Toggle(isOn: $onlySilence) { Text("Seulement si personne ne répond").font(.pli(13, 550)).frame(maxWidth: .infinity, alignment: .leading) }
                     .toggleStyle(.switch).controlSize(.small).padding(.horizontal, 20).frame(height: 48)
             }
+            if isSilent {
+                Theme.border.frame(height: 1)
+                NotificationsRefused().padding(.horizontal, 20).padding(.vertical, 12)
+            }
         }
+        .task { isSilent = await AppDelegate.shared?.notificationsAreRefused() == true }
         .frame(width: 380)
         .animation(.easeOut(duration: 0.12), value: picking)
     }
@@ -181,7 +187,7 @@ struct ReminderBar: View {
             Spacer(minLength: 0)
             Group {
                 Button(reminder.landed ? "Plus tard" : "Modifier") { app.remind([conversation]) }
-                Button(reminder.landed ? "C'est fait" : "Annuler") { box.finish(reminder) }
+                Button(reminder.landed ? "C’est fait" : "Annuler") { box.finish(reminder) }
             }.buttonStyle(.plain).font(.pli(12.5, 700)).fixedSize()
         }
         .padding(.horizontal, 12).frame(height: 32).background(Theme.fill, in: .rect(cornerRadius: 10)).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
@@ -190,7 +196,7 @@ struct ReminderBar: View {
     /// À l'étroit, l'essentiel plutôt qu'une phrase coupée.
     private var short: String { reminder.landed ? "Rappel" : Dates.brief(reminder.due, now: box.clock()) }
     private var text: String {
-        if reminder.landed { return reminder.unlessAnswered ? "Toujours pas de réponse" : "C'est le moment d'y revenir" }
+        if reminder.landed { return reminder.unlessAnswered ? "Toujours pas de réponse" : "C’est le moment d’y revenir" }
         return "Reviendra \(Dates.moment(reminder.due, now: box.clock()))" + (reminder.unlessAnswered ? ", sauf réponse" : "")
     }
 }

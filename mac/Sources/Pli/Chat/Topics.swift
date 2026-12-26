@@ -35,7 +35,7 @@ struct TopicTag: View {
     }
 
     static func entries(_ app: AppModel, _ box: Mailbox, _ thread: ThreadSummary, _ reply: (() -> Void)? = nil) -> [[Entry]] {
-        if box.isElsewhere { return [[Entry("Remettre dans Inbox", "tray.and.arrow.down") { if box.view == "SPAM" { box.notSpam([thread]) } else { box.untrash([thread]) } }]] }
+        if box.isElsewhere { return [[box.view == "SPAM" ? Entry("Pas un spam", "checkmark.shield") { box.notSpam([thread]) } : Entry("Restaurer", "arrow.uturn.backward") { box.untrash([thread]) }]] }
         let inbox = thread.messages.contains { $0.has("INBOX") }
         return [
             (reply.map { run in [Entry("Écrire dans ce sujet", "arrowshape.turn.up.left") { run() }] } ?? []) + [

@@ -102,7 +102,7 @@ struct Bubble: View {
             }
             if box.mine.usurped(item.meta) {
                 Label("Porte ton adresse, mais ne vient pas de ton compte", systemImage: "exclamationmark.shield").font(.pli(12, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 12).padding(.top, 8)
-                    .help("N'importe qui peut écrire ton adresse dans « De ». Un formulaire de ton site le fait aussi.")
+                    .help("N’importe qui peut écrire ton adresse dans « De ». Un formulaire de ton site le fait aussi.")
             }
             if let quoted = item.quoted { quote(quoted) }
             if let message = item.message, let parsed { content(message, parsed, bare, most) } else {
@@ -167,7 +167,7 @@ struct Bubble: View {
         HStack(spacing: 4) {
             if case .text(let text) = parsed, text.hasMore, !text.forwarded, !fromMe, let message = item.message {
                 Button { app.view(message) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 9.5, weight: .semibold)).frame(width: 20, height: 14).contentShape(.rect) }
-                    .buttonStyle(.plain).opacity(over ? 1 : 0).help("Voir l'e-mail complet, avec sa signature").accessibilityLabel("Voir l'e-mail complet")
+                    .buttonStyle(.plain).opacity(over ? 1 : 0).help("Voir en grand, avec la signature").accessibilityLabel("Voir en grand")
             }
             if isPrivate { Label("en privé", systemImage: "lock.fill").labelStyle(.titleAndIcon).font(.pli(11, 600)).help(fromMe ? "Seulement à \(others.map(displayName).joined(separator: ", "))" : "Seulement à toi") }
             if starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
@@ -228,10 +228,10 @@ struct Bubble: View {
         var second = [Entry(starred ? "Retirer des favoris" : "Ajouter aux favoris", starred ? "star.slash" : "star") { box.star(id, !starred) }]
         if !fromMe, !trashed { second.append(Entry("Marquer comme non lu", "envelope.badge") { box.markUnread(message: id) }) }
         if Reader.body(message) == .rich, scheme == .dark, Look.shared.darkensMail {
-            second.append(Entry(app.plainMails.contains(id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d'origine", "circle.lefthalf.filled") { app.toggleColors(id) })
+            second.append(Entry(app.plainMails.contains(id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d’origine", "circle.lefthalf.filled") { app.toggleColors(id) })
         }
         if !fromMe, !trashed { second.append(Entry("Créer une règle…", "wand.and.stars") { app.rule(for: message.from) }) }
-        second.append(Entry("Voir l'e-mail complet", "envelope.open") { app.view(message) })
+        second.append(Entry("Voir en grand", "arrow.up.left.and.arrow.down.right") { app.view(message) })
         return [first, second, [
             trashed ? Entry("Restaurer ce message", "arrow.uturn.backward") { box.trashMessage(id, restore: true) }
                 : Entry("Mettre à la corbeille", "trash", destructive: true) { box.trashMessage(id) },
@@ -270,7 +270,7 @@ struct PendingBubble: View {
                     Text("Partira au retour du réseau").foregroundStyle(Theme.muted)
                     Button("Modifier", action: recall).font(.pli(12.5, 700))
                 case .waiting:
-                    Button("Annuler l'envoi", systemImage: "arrow.uturn.backward", action: recall).font(.pli(12.5, 700))
+                    Button("Annuler l’envoi", systemImage: "arrow.uturn.backward", action: recall).font(.pli(12.5, 700))
                     Button("Envoyer maintenant") { box.sendNow(pending.id) }.foregroundStyle(Theme.muted)
                 case .sending: Text("Envoi…").foregroundStyle(Theme.muted)
                 }

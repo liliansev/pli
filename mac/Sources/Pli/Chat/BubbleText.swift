@@ -77,6 +77,7 @@ struct BubbleText: NSViewRepresentable {
         }
         // Le clavier appartient à la liste et au champ d'écriture, sauf pour copier.
         override var acceptsFirstResponder: Bool { true }
+        override func keyDown(with event: NSEvent) { if !KeyReturn.give(event) { super.keyDown(with: event) } }
         /// On sélectionne le texte à la souris. La touche Tab, elle, va droit au champ de réponse.
         override var canBecomeKeyView: Bool { false }
         override func resignFirstResponder() -> Bool {
@@ -143,3 +144,20 @@ struct BubbleText: NSViewRepresentable {
 }
 
 extension NSAttributedString.Key { static let quoteBar = NSAttributedString.Key("pli.quoteBar") }
+
+/// Un clic dans un message lui donne le clavier, pour copier. La première touche de tri le rend à la liste, qui la reçoit aussitôt.
+@MainActor enum KeyReturn {
+    static var toList: () -> Void = {}
+    private static var given: TimeInterval = 0
+    static func give(_ event: NSEvent) -> Bool {
+        // Maj + flèche étend la sélection du texte ; une touche déjà rendue ne tourne pas en rond.
+        guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]), !(event.modifierFlags.contains(.shift) && (123...126).contains(event.keyCode)), event.timestamp != given else { return false }
+        given = event.timestamp
+        toList()
+        Task {
+            try? await Task.sleep(for: .milliseconds(40))
+            NSApp.postEvent(event, atStart: false)
+        }
+        return true
+    }
+}

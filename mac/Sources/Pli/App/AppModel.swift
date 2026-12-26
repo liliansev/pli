@@ -86,7 +86,10 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// Une notification a ouvert Pli : sa discussion attend que la boîte soit là.
     @ObservationIgnored private var waitingKey: String?
 
-    init(_ session: Session) { self.session = session }
+    init(_ session: Session) {
+        self.session = session
+        KeyReturn.toList = { [weak self] in self?.focusList += 1 }
+    }
     var box: Mailbox? { session.mailbox }
 
     func ask(_ title: String, _ text: String, _ action: String, destructive: Bool = true, _ run: @escaping @MainActor () -> Void) {
@@ -207,7 +210,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         if !sorts, box.isElsewhere { return [] }
         if box.isElsewhere {
             return [
-                [box.view == "TRASH" ? Entry("Restaurer", "arrow.uturn.backward") { box.untrash(threads) } : Entry("Ce n'est pas un spam", "checkmark.shield") { box.notSpam(threads) }],
+                [box.view == "TRASH" ? Entry("Restaurer", "arrow.uturn.backward") { box.untrash(threads) } : Entry("Pas un spam", "checkmark.shield") { box.notSpam(threads) }],
                 [Entry("Supprimer définitivement…", "trash", destructive: true) { [weak self] in self?.askDestroy(list) }],
             ]
         }

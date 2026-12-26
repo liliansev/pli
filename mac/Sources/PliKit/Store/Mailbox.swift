@@ -9,8 +9,8 @@ public func explain(_ error: any Error) -> String {
     case 400 where error.message.localizedCaseInsensitiveContains("already exists"): "Cette règle existe déjà dans Gmail."
     case 400: error.message.contains("destinataire") ? error.message : "Gmail a refusé cette demande."
     case 401: GmailError.signedOut.message
-    case 403: "Gmail refuse l'accès à cette action."
-    case 404: "Cet élément n'existe plus dans Gmail."
+    case 403: "Gmail refuse l’accès à cette action."
+    case 404: "Cet élément n’existe plus dans Gmail."
     case 409: "Un libellé porte déjà ce nom."
     case 413: "Le message dépasse 25 Mo, la limite de Gmail."
     case 429: "Trop de demandes à Gmail. Réessaie dans une minute."

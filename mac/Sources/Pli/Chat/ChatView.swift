@@ -18,7 +18,7 @@ struct ChatView: View {
     private var reminder: Reminder? { box.current.flatMap(box.reminder) }
 
     private var kind: ConversationKind { box.identity?.kind ?? .person }
-    private var canWrite: Bool { !box.isElsewhere && (kind != .channel || writing) }
+    private var canWrite: Bool { !box.isElsewhere && (kind != .channel || writing || !box.replyText(conversationKey).isEmpty || !box.reply(conversationKey).files.isEmpty) }
     /// Un seul sujet : rien à séparer.
     private var isAlone: Bool { Set(box.displayTimeline.map(\.thread.id) + outgoing.compactMap { topic($0)?.id }).count < 2 }
     private var outgoing: [Pending] { box.outbox.filter { $0.key == conversationKey && $0.input.reaction == nil } }
@@ -76,7 +76,7 @@ struct ChatView: View {
     private var subtitle: String {
         switch kind {
         case .group: "\((box.identity?.people.count ?? 0) + 1) participants"
-        case .me: "Les messages que tu t'envoies"
+        case .me: "Les messages que tu t’envoies"
         default: box.identity?.people.first?.email ?? ""
         }
     }
@@ -277,7 +277,7 @@ struct ChatView: View {
         if box.isElsewhere {
             if let conversation = box.current {
                 bar {
-                    Button(box.view == "SPAM" ? "Ce n'est pas un spam" : "Restaurer") { if box.view == "SPAM" { box.notSpam(box.scope(conversation)) } else { box.untrash(box.scope(conversation)) } }
+                    Button(box.view == "SPAM" ? "Pas un spam" : "Restaurer") { if box.view == "SPAM" { box.notSpam(box.scope(conversation)) } else { box.untrash(box.scope(conversation)) } }
                     Button("Supprimer définitivement…", role: .destructive) { app.askDestroy([conversation]) }.buttonStyle(.pliQuiet)
                 }
             }
@@ -314,11 +314,11 @@ struct ChatView: View {
     private func askLeave(_ leave: Unsubscribe) {
         let name = box.identity?.title ?? "ce canal"
         if let url = leave.url.flatMap(URL.init(string:)) {
-            app.ask("Se désabonner de \(name) ?", "La page de désabonnement de l'expéditeur va s'ouvrir dans ton navigateur (\(url.host() ?? "")).", "Ouvrir la page", destructive: false) { NSWorkspace.shared.open(url) }
+            app.ask("Se désabonner de \(name) ?", "La page de désabonnement de l’expéditeur va s’ouvrir dans ton navigateur (\(url.host() ?? "")).", "Ouvrir la page", destructive: false) { NSWorkspace.shared.open(url) }
         } else if let mailto = leave.mailto {
             // L'expéditeur choisit ce texte, et il part à mon nom : il se lit avant.
             let mail = Mailbox.unsubscribing(mailto)
-            app.ask("Se désabonner de \(name) ?", "Cet e-mail partira de ton adresse à \(mail?.to.first?.email ?? "l'expéditeur").\n\nObjet : \(mail?.subject ?? "")\nTexte : \((mail?.text ?? "").prefix(300))", "Envoyer la demande", destructive: false) { Task { await box.unsubscribe(mailto: mailto) } }
+            app.ask("Se désabonner de \(name) ?", "Cet e-mail partira de ton adresse à \(mail?.to.first?.email ?? "l’expéditeur").\n\nObjet : \(mail?.subject ?? "")\nTexte : \((mail?.text ?? "").prefix(300))", "Envoyer la demande", destructive: false) { Task { await box.unsubscribe(mailto: mailto) } }
         }
     }
 }

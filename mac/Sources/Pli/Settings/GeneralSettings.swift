@@ -36,16 +36,18 @@ struct GeneralSettings: View {
             SettingsGroup(title: "Confidentialité et alertes") {
                 SettingsToggle(title: "Bloquer les images distantes", detail: "Limite le suivi des ouvertures par les expéditeurs.", isOn: $preferences.blockImages)
                 Divider()
-                SettingsToggle(title: "Notifications du Mac", detail: "Pour les nouveaux messages, tant que Pli est ouvert, même sans fenêtre. Tes rappels s'annoncent toujours, même Pli fermé.",
+                SettingsToggle(title: "Notifications du Mac", detail: "Pour les nouveaux messages, tant que Pli est ouvert, même sans fenêtre. Tes rappels s’annoncent toujours, même Pli fermé.",
                                isOn: Binding { preferences.notifications } set: { setNotifications($0) })
                     .disabled(asking)
                 if refused {
-                    Text("Autorise les notifications de Pli dans Réglages Système > Notifications.")
-                        .font(.callout).foregroundStyle(Theme.destructive).padding(.bottom, 10)
+                    NotificationsRefused().padding(.bottom, 10)
                 }
             }
-        }
+        }.task { await check() }
     }
+
+    /// Refusées par le Mac : ni les nouveaux messages ni les rappels ne s'annonceront.
+    private func check() async { if await AppDelegate.shared?.notificationsAreRefused() == true { refused = true } }
 
     private var categories: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -67,8 +69,20 @@ struct GeneralSettings: View {
         guard on else { preferences.notifications = false; refused = false; return }
         asking = true
         Task {
-            let allowed = await (NSApp.delegate as? AppDelegate)?.allowNotifications() ?? false
+            let allowed = await AppDelegate.shared?.allowNotifications() ?? false
             (preferences.notifications, refused, asking) = (allowed, !allowed, false)
+        }
+    }
+}
+
+/// Sans l'accord du Mac, rien ne s'annonce. On le dit là où ça compte, avec de quoi y remédier.
+struct NotificationsRefused: View {
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("Ce Mac refuse les notifications de Pli : rien ne s’annoncera.").font(.pli(12.5)).foregroundStyle(Theme.destructive).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Autoriser…") { if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) } }
+                .buttonStyle(.plain).font(.pli(12.5, 600)).foregroundStyle(Theme.primary).fixedSize()
         }
     }
 }

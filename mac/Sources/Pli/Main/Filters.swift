@@ -175,7 +175,7 @@ struct CriteriaForm: View {
 
 /// « 12 discussions », ou « 12+ discussions » tant que Gmail n'a pas tout donné. « Rien » ne se dit qu'après avoir tout lu.
 func foundText(_ count: Int, more: Bool) -> String {
-    if count == 0 { return more ? "Pas encore trouvé." : "Rien pour l'instant." }
+    if count == 0 { return more ? "Pas encore trouvé." : "Rien pour l’instant." }
     return more ? "\(count)+ discussions" : plural(count, "discussion")
 }
 
@@ -202,17 +202,17 @@ struct FilterPanel: View {
             ScrollView { CriteriaForm(labels: box.labels.filter(\.isUser), criteria: $criteria, shelf: box.splits ? box.shelf : nil).padding(16) }.scrollBounceBehavior(.basedOnSize)
             Theme.border.frame(height: 1)
             VStack(alignment: .leading, spacing: 10) {
-                Text(box.status == .loading ? "Recherche…" : foundText(box.shown.count, more: box.hasMore)).font(.pli(12.5)).foregroundStyle(Theme.muted)
+                Text(status).font(.pli(12.5)).foregroundStyle(Theme.muted)
                 HStack {
                     if let saved = box.saved {
                         Button("Rétablir") { criteria = saved.criteria }.buttonStyle(.pli).disabled(criteria.tidy == saved.criteria.tidy)
                         Spacer()
                         Button("Garder dans la vue") { settle(); app.showsFilters = false; box.save(SavedView(id: saved.id, name: saved.name, scope: saved.scope, criteria: criteria)) }
-                            .buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(criteria.isEmpty || criteria.tidy == saved.criteria.tidy)
+                            .buttonStyle(.pliPrimary).disabled(criteria.isEmpty || criteria.tidy == saved.criteria.tidy)
                     } else {
                         Button("Effacer") { criteria = Criteria() }.buttonStyle(.pli).disabled(criteria.isEmpty)
                         Spacer()
-                        Button("Créer une vue…") { settle(); app.showsFilters = false; app.newView(box.draftView) }.buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(criteria.isEmpty && !box.isSearching)
+                        Button("Créer une vue…") { settle(); app.showsFilters = false; app.newView(box.draftView) }.buttonStyle(.pliPrimary).disabled(criteria.isEmpty && !box.isSearching)
                     }
                 }
             }.padding(16)
@@ -246,6 +246,13 @@ struct FilterPanel: View {
             escape.map(NSEvent.removeMonitor)
             escape = nil
             settle()
+        }
+    }
+    private var status: String {
+        switch box.status {
+        case .loading: "Recherche…"
+        case .failed where box.shown.isEmpty: "Gmail n’a pas répondu."
+        default: foundText(box.shown.count, more: box.hasMore)
         }
     }
     private func settle() { box.filter(criteria.tidy, from: origin) }

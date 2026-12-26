@@ -37,7 +37,7 @@ struct HomeView: View {
                 Text(summary(home)).font(.pli(13.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }.padding(.horizontal, 10)
             if home.isEmpty {
-                if home.isReady || isCut(home) { calm } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 80).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t'attend") }
+                if home.isReady || isCut(home) { calm } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 80).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend") }
             }
             section("Rappels", home.reminders)
             section("À répondre", home.answers)
@@ -54,14 +54,14 @@ struct HomeView: View {
     private func isCut(_ home: Home) -> Bool { !home.isReady && (home.isCut || box.isOffline) }
     private func summary(_ home: Home) -> String {
         if home.isEmpty {
-            if isCut(home) { return "Gmail ne répond pas. Je regarderai ce qui t'attend dès son retour." }
-            return home.isReady ? "Rien ne t'attend pour l'instant." : "Je regarde ce qui t'attend."
+            if isCut(home) { return "Gmail ne répond pas. Je regarderai ce qui t’attend dès son retour." }
+            return home.isReady ? "Rien ne t’attend pour l’instant." : "Je regarde ce qui t’attend."
         }
         let (back, answers, chases) = (home.reminders.count, home.answers.count, home.chases.count)
         return [
             back == 0 ? nil : back == 1 ? "Un rappel est revenu." : "\(back) rappels sont revenus.",
             answers == 0 ? nil : answers == 1 ? "Une personne attend ta réponse." : "\(answers) personnes attendent ta réponse.",
-            chases == 0 ? nil : chases == 1 ? "Une \(answers > 0 ? "autre" : "personne") ne t'a pas répondu." : "\(chases) \(answers > 0 ? "autres" : "personnes") ne t'ont pas répondu.",
+            chases == 0 ? nil : chases == 1 ? "Une \(answers > 0 ? "autre" : "personne") ne t’a pas répondu." : "\(chases) \(answers > 0 ? "autres" : "personnes") ne t’ont pas répondu.",
         ].compactMap { $0 }.joined(separator: " ")
     }
 
@@ -88,7 +88,7 @@ struct HomeView: View {
     private var calm: some View {
         VStack(spacing: 6) {
             OpenEnvelope(seed: "pli", width: 104).padding(.vertical, 14)
-            hint("Passer d'une discussion à l'autre", "↑ ↓")
+            hint("Passer d’une discussion à l’autre", "↑ ↓")
             hint("Mettre une discussion de côté", "B")
             hint("Écrire un message", "N")
             hint("Voir tous les raccourcis", "?")
@@ -111,7 +111,7 @@ private struct HomeRow: View {
         if let reminder = item.reminder { return Dates.list(reminder.due, now: box.clock()) }
         return isChase ? "il y a \(Dates.span(item.message.date, now: box.clock()))" : Dates.list(item.message.date)
     }
-    private var done: String { item.reminder == nil ? "C'est bon, retirer d'ici" : "C'est fait" }
+    private var done: String { item.reminder == nil ? "C’est bon, retirer d’ici" : "C’est fait" }
 
     var body: some View {
         let conversation = item.conversation
@@ -157,6 +157,8 @@ private struct HomeRow: View {
     private func open() {
         let key = item.conversation.key
         if box.shown.contains(where: { $0.key == key }) { box.open(key) } else { box.reveal(key) }
+        // Une newsletter se lit, elle n'attend pas de réponse.
+        guard item.conversation.kind != .channel else { return }
         // Le champ de réponse n'existe qu'une fois la discussion en place.
         Task { try? await Task.sleep(for: .milliseconds(120)); app.focusReply += 1 }
     }

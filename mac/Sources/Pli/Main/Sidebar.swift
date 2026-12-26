@@ -80,7 +80,7 @@ struct Sidebar: View {
             }
             Section {
                 ForEach(labels) { item in labelRow(item) }
-            } header: { heading("Libellés", "Gérer les libellés") { app.settings(.labels) } }
+            } header: { heading("Libellés", "Gérer les libellés", "slider.horizontal.3") { app.settings(.labels) } }
         }
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, ids.count == 1 { EntryList(groups: entries(id)) }
@@ -128,11 +128,11 @@ struct Sidebar: View {
         } else { line }
     }
 
-    private func heading(_ title: String, _ help: String, _ add: @escaping () -> Void) -> some View {
+    private func heading(_ title: String, _ help: String, _ symbol: String = "plus", _ add: @escaping () -> Void) -> some View {
         HStack {
             Text(title).font(.pli(11.5, 600)).foregroundStyle(side.text.opacity(0.75))
             Spacer()
-            Button(action: add) { Image(systemName: "plus").frame(width: 20, height: 18).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(side.text.opacity(0.75)).help(help).accessibilityLabel(help)
+            Button(action: add) { Image(systemName: symbol).frame(width: 20, height: 18).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(side.text.opacity(0.75)).help(help).accessibilityLabel(help)
         }.padding(.trailing, 4)
     }
     private func entries(_ id: String) -> [[Entry]] {

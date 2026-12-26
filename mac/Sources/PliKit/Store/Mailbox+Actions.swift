@@ -71,7 +71,7 @@ extension Mailbox {
         guard !trashed.isEmpty else { return }
         move(threads, trashed, .untrash)
         change(messages: trashed, add: ["INBOX"])
-        show("Restauré dans les discussions") { [weak self] in self?.move(threads, trashed, .trash) }
+        show("Restauré") { [weak self] in self?.move(threads, trashed, .trash) }
     }
     public func spam(_ threads: [ThreadSummary]) {
         let (inbox, moved) = (carrying(threads, "INBOX"), lacking(threads, "SPAM"))
@@ -359,5 +359,13 @@ extension Mailbox {
             }
         }
         return changes.filter { !$0.ids.isEmpty }
+    }
+}
+
+extension Mailbox {
+    /// Montre désormais les images de cet expéditeur.
+    public func trustImages(_ sender: String) {
+        preferences.imageSenders.insert(sender)
+        show("Images toujours affichées pour \(sender)") { [weak self] in self?.preferences.imageSenders.remove(sender) }
     }
 }

@@ -11,8 +11,8 @@ private func emptiness(_ view: String) -> (title: String, text: String) {
     case .inbox: ("Tout est trié", "Les nouveaux messages arriveront ici. Ce que tu as archivé reste dans Archives.")
     case .reminders: ("Aucun rappel", "Mets une discussion de côté avec B : elle revient dans Inbox au moment choisi.")
     case .contacts: ("Pas encore de contacts", "Les personnes avec qui tu échanges se rangeront ici.")
-    case .starred: ("Aucun favori", "Ajoute une étoile à un message pour le retrouver ici.")
-    case .sent: ("Rien d'envoyé", "Tes messages envoyés s'afficheront ici.")
+    case .starred: ("Aucun favori", "Ajoute un message aux favoris pour le retrouver ici.")
+    case .sent: ("Rien d’envoyé", "Tes messages envoyés s’afficheront ici.")
     case .draft: ("Aucun brouillon", "Un message commencé puis fermé est gardé ici.")
     case .archive: ("Archives vides", "Archive une discussion pour la ranger ici. Elle revient dans Inbox si on te répond.")
     case .spam: ("Pas de spam", "Gmail efface les spams après 30 jours.")
@@ -163,7 +163,7 @@ struct ConversationList: View {
         } else if box.shown.isEmpty, box.hasMore {
             // Tout n'est pas lu : on ne peut pas dire qu'il n'y a rien.
             centered {
-                EmptyState(title: box.moreFailed ? "La recherche s'est arrêtée" : "Pas encore trouvé", text: box.moreFailed ? "Gmail n'a pas répondu. Ce qui est déjà lu est gardé." : "Rien dans les messages les plus récents. Pli peut continuer plus loin.") {
+                EmptyState(title: box.moreFailed ? "La recherche s’est arrêtée" : "Pas encore trouvé", text: box.moreFailed ? "Gmail n’a pas répondu. Ce qui est déjà lu est gardé." : "Rien dans les messages les plus récents. Pli peut continuer plus loin.") {
                     Button(box.moreFailed ? "Réessayer" : "Chercher plus loin", action: goOn).buttonStyle(.pli).padding(.top, 12)
                 }
             }
@@ -179,7 +179,7 @@ struct ConversationList: View {
         } else { list }
     }
     @ViewBuilder private var offlineEmpty: some View {
-        if box.isSearching, box.search.count < 2 { EmptyState(title: "Continue d'écrire", text: "Hors connexion, il faut au moins deux lettres pour chercher.", plain: true) }
+        if box.isSearching, box.search.count < 2 { EmptyState(title: "Continue d’écrire", text: "Hors connexion, il faut au moins deux lettres pour chercher.", plain: true) }
         else if box.isSearching, box.needsGmail { EmptyState(title: "Seul Gmail peut répondre", text: "Cette recherche reprendra au retour du réseau. Un nom ou un mot du message se cherche sans connexion.", plain: true) }
         else if box.isSearching { EmptyState(title: "Rien sur ce Mac", text: "Le reste de ta boîte sera fouillé au retour du réseau.", plain: true) }
         else { EmptyState(title: "Rien sur ce Mac", text: "La liste se remplira au retour du réseau.") }
@@ -497,7 +497,7 @@ struct ConversationRow: View {
         .accessibilityElement(children: .ignore).accessibilityAddTraits(box.selection.contains(conversation.key) ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel([conversation.title, unread > 0 ? plural(unread, "non lu", "non lus") : nil, subject, conversation.starred ? "favori" : nil, reminder.map { $0.landed ? "rappel revenu" : "rappel \(Dates.moment($0.due, now: box.clock()))" }].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue("\(unfinished.map { "Brouillon : \($0)" } ?? excerpt), \(Dates.list(last.date))\(labels.isEmpty ? "" : ", libellés : " + labels.map(\.name).joined(separator: ", "))")
-        .accessibilityAction(named: "Archiver") { if canArchive { box.dismiss([conversation], .archive) } }
+        .accessibilityActions { if canArchive { Button("Archiver") { box.dismiss([conversation], .archive) } } }
     }
 }
 
@@ -574,9 +574,24 @@ private struct DraftList: View {
             .listStyle(.inset).scrollContentBackground(.hidden).focused(focused)
             .task { await Task.yield(); if !Task.isCancelled, !app.isCovered, !(NSApp.keyWindow?.firstResponder is NSText) { focused.wrappedValue = true } }
             .onKeyPress(.return) { open(); return .handled }
+            .onKeyPress(phases: .down, action: press)
         }
     }
 
+    /// Les mêmes lettres que dans les autres listes.
+    private func press(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers.isDisjoint(with: [.command, .control, .option]), app.isFront, !app.isCovered else { return .ignored }
+        let rows = box.shownDrafts.map(\.id), at = rows.firstIndex { $0 == picked }
+        switch press.characters.lowercased() {
+        case "j": picked = at.map { rows[min($0 + 1, rows.count - 1)] } ?? rows.first
+        case "k": picked = at.map { rows[max($0 - 1, 0)] } ?? rows.first
+        case "n": app.compose()
+        case "/": app.search()
+        case "?": app.showsShortcuts = true
+        default: return .ignored
+        }
+        return .handled
+    }
     private func open() {
         guard !opening, let draft = box.shownDrafts.first(where: { $0.id == picked }) else { return }
         opening = true

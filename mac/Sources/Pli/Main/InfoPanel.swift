@@ -35,8 +35,10 @@ struct InfoPanel: View {
                     section("Fichiers") {
                         let pictures = files.filter(\.isPicture)
                         if !pictures.isEmpty { GeometryReader { Pictures(box: box, files: Array(pictures.prefix(8)), width: $0.size.width) }.frame(height: height(min(pictures.count, 8))) }
+                        if pictures.count > 8 { Text("et \(plural(pictures.count - 8, "autre photo", "autres photos")) dans la discussion").font(.pli(12)).foregroundStyle(Theme.muted) }
                         ForEach(files.filter { !$0.isPicture }, id: \.stableKey) { FileRow(box: box, file: $0) }
-                        if files.isEmpty { Text("Les pièces jointes échangées s'afficheront ici.").font(.pli(12.5)).foregroundStyle(Theme.muted) }
+                        if threads.count > 15 { Text("Seulement ceux des 15 derniers sujets.").font(.pli(12)).foregroundStyle(Theme.muted) }
+                        if files.isEmpty { Text("Les pièces jointes échangées s’afficheront ici.").font(.pli(12.5)).foregroundStyle(Theme.muted) }
                     }
                 }.padding(.bottom, 20)
             }

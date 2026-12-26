@@ -3,6 +3,8 @@ import PliKit
 import UserNotifications
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    /// SwiftUI garde pour lui la place de `NSApp.delegate` et ne fait que nous transmettre ses messages : y chercher cette classe ne donne rien.
+    private(set) static weak var shared: AppDelegate?
     let app: AppModel
     /// Hors d'une app assemblée, le centre de notifications n'existe pas.
     private let center = Bundle.main.bundleIdentifier == nil ? nil : UNUserNotificationCenter.current()
@@ -14,6 +16,7 @@ import UserNotifications
         defaults.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
         app = AppModel(Session(readsOnly: defaults.bool(forKey: "lectureSeule")))
         super.init()
+        Self.shared = self
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -120,6 +123,14 @@ import UserNotifications
     /// Demande l'accord du Mac. Faux : c'est refusé dans les réglages du système.
     func allowNotifications() async -> Bool { (try? await center?.requestAuthorization(options: [.alert, .sound, .badge])) ?? false }
 
+    /// On a déjà répondu non : demander encore ne montrerait plus rien.
+    func notificationsAreRefused() async -> Bool {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "refuse") { return true }
+        #endif
+        return await center?.notificationSettings().authorizationStatus == .denied
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
         done([.banner, .list, .sound])
     }
@@ -168,8 +179,8 @@ import UserNotifications
             let kept = box.outbox.count
             guard isOver, kept > 0 else { return sender.reply(toApplicationShouldTerminate: true) }
             let alert = NSAlert()
-            alert.messageText = kept > 1 ? "\(kept) messages ne sont pas encore partis" : "Un message n'est pas encore parti"
-            alert.informativeText = kept > 1 ? "Ils sont gardés sur ce Mac. Rouvre Pli avec une connexion pour les envoyer." : "Il est gardé sur ce Mac. Rouvre Pli avec une connexion pour l'envoyer."
+            alert.messageText = kept > 1 ? "\(kept) messages ne sont pas encore partis" : "Un message n’est pas encore parti"
+            alert.informativeText = kept > 1 ? "Ils sont gardés sur ce Mac. Rouvre Pli avec une connexion pour les envoyer." : "Il est gardé sur ce Mac. Rouvre Pli avec une connexion pour l’envoyer."
             alert.addButton(withTitle: "Rester")
             alert.addButton(withTitle: "Quitter")
             sender.reply(toApplicationShouldTerminate: alert.runModal() == .alertSecondButtonReturn)

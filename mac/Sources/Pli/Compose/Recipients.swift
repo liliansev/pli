@@ -36,7 +36,7 @@ struct RecipientField: View {
                 .onChange(of: focused) { _, on in if !on { commit() } }
         }
         .contentShape(.rect).onTapGesture { focused = true }
-        .overlay(alignment: .topLeading) { if !found.isEmpty { menu(found).offset(y: 29) } }
+        .overlay(alignment: .bottomLeading) { if !found.isEmpty { menu(found).fixedSize().frame(height: 0, alignment: .top).offset(y: 5) } }
         .onAppear { if startsFocused { focused = true } }
     }
 
@@ -82,8 +82,11 @@ struct RecipientField: View {
         return .handled
     }
     private func take(_ found: [Address]) -> KeyPress.Result {
-        if found.indices.contains(picked) { add([found[picked]]) } else { commit() }
-        return .handled
+        if found.indices.contains(picked) { add([found[picked]]); return .handled }
+        // Rien à en tirer : Tab passe au champ suivant, l'adresse se corrigera après.
+        let before = list.count
+        commit()
+        return list.count > before ? .handled : .ignored
     }
     private func add(_ people: [Address]) {
         for person in people where !list.contains(where: { $0.email == person.email }) { list.append(person) }

@@ -50,14 +50,14 @@ private struct ComposeForm: View {
                 .prompt("Objet", when: model.subject.isEmpty).font(.pli(17, 700)).accessibilityLabel("Objet")
                 .onSubmit { focus += 1 }.padding(.horizontal, margin).padding(.top, 16).padding(.bottom, 6)
             if let error = model.error { Label(error, systemImage: "exclamationmark.circle").font(.pli(12.5, 500)).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, margin).padding(.top, 3).padding(.bottom, 6) }
-            WritingField(text: $model.text, placeholder: "Écris ton message", inset: NSSize(width: margin, height: 8), focus: focus, label: "Message", tail: tail) { add($0) } onSend: { send() } onReady: { ready in Task { field = ready; if !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
+            WritingField(text: $model.text, placeholder: "Écris ton message", size: Look.shared.textSize, inset: NSSize(width: margin, height: 8), focus: focus, label: "Message", tail: tail) { add($0) } onSend: { send() } onReady: { ready in Task { field = ready; if !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
                 // Le texte qui défile s'arrête à un filet, au lieu de buter contre l'objet.
                 .overlay(alignment: .top) { Theme.border.frame(height: 1).opacity(scrolled ? 1 : 0) }
             if !model.kept.isEmpty || !model.files.isEmpty { chips }
             HStack(spacing: 2) {
                 FormatBar(active: formats) { field?.perform($0) }
                 Theme.border.frame(width: 1, height: 16).padding(.horizontal, 6)
-                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30) { Task { model.add(await LocalFile.choose()) } }
+                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30) { Task { let (files, problem) = await LocalFile.choose(); model.add(files); if let problem { model.error = problem } } }
                 EmojiButton(size: 30) { field }
                 Spacer(minLength: 8)
                 IconButton(title: "Supprimer ce message", symbol: "trash", size: 30) { model.discard() }.padding(.trailing, 6)
@@ -84,7 +84,7 @@ private struct ComposeForm: View {
     }
 
     private func add(_ files: [LocalFile]) { if files.isEmpty { model.error = LocalFile.refused } else { model.add(files) } }
-    private func send() { Task { if await model.send(), app.box?.openKey != nil { app.showMain() } } }
+    private func send() { Task { if await model.send(), app.box?.openKey != nil, !app.isCovered { app.showMain() } } }
 
     private let margin: CGFloat = 20
 

@@ -22,7 +22,7 @@ struct Keychain: Sendable {
             let item = query.merging([kSecValueData: data, kSecAttrLabel: "Pli : accès à Gmail", kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) { $1 }
             status = SecItemAdd(item as CFDictionary, nil)
         }
-        guard status == errSecSuccess else { throw SignInError("Le Trousseau de ce Mac n'a pas accepté d'enregistrer l'accès.") }
+        guard status == errSecSuccess else { throw SignInError("Le Trousseau de ce Mac n’a pas accepté d’enregistrer l’accès.") }
     }
     func erase() { SecItemDelete(query as CFDictionary) }
 }

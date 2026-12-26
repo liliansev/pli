@@ -77,7 +77,7 @@ extension Mailbox {
         let id = item.message.id
         mark(id, settled: true)
         rebuild()
-        show("Retiré de l'accueil") { [weak self] in
+        show("Retiré de l’accueil") { [weak self] in
             self?.mark(id, settled: false)
             self?.rebuild()
         }

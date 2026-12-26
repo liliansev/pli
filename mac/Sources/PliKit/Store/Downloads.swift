@@ -8,7 +8,7 @@ public enum Offline: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .opened: "Seulement ceux que j'ouvre"
+        case .opened: "Seulement ceux que j’ouvre"
         case .month: "1 mois"
         case .quarter: "3 mois"
         case .year: "1 an"

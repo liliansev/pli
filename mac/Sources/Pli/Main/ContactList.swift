@@ -25,9 +25,9 @@ struct ContactList: View {
         } else if box.directoryStatus == .loading || box.scan.isReading { ProgressView().controlSize(.small).accessibilityLabel("Lecture des contacts") }
         else if box.isOffline { EmptyState(title: "Pas encore de contacts", text: "Ils arriveront au retour du réseau.") }
         else if box.scan.hasFailed {
-            EmptyState(title: "Pas encore de contacts", text: "Gmail n'a pas répondu.") { Button("Réessayer") { Task { await box.readContacts(asked: true) } }.buttonStyle(.pli).padding(.top, 12) }
+            EmptyState(title: "Pas encore de contacts", text: "Gmail n’a pas répondu.") { Button("Réessayer") { Task { await box.readContacts(asked: true) } }.buttonStyle(.pli).padding(.top, 12) }
         }
-        else { EmptyState(title: "Pas encore de contacts", text: "Les personnes à qui tu écris, et celles qui t'écrivent, se rangeront ici.") }
+        else { EmptyState(title: "Pas encore de contacts", text: "Les personnes à qui tu écris, et celles qui t’écrivent, se rangeront ici.") }
     }
 
     private var list: some View {
@@ -71,7 +71,7 @@ struct ContactList: View {
     }
 
     private func entries(_ contact: Contact) -> [[Entry]] {
-        [[Entry("Nouveau message à \(contact.name)", "square.and.pencil") { app.compose(to: [contact.address]) }], [Entry("Copier l'adresse", "doc.on.doc") {
+        [[Entry("Nouveau message à \(contact.name)", "square.and.pencil") { app.compose(to: [contact.address]) }], [Entry("Copier l’adresse", "doc.on.doc") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(contact.address.email, forType: .string)
             box.say("Adresse copiée")
@@ -86,8 +86,8 @@ struct ContactList: View {
             } else if box.scan.isReading {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Lecture de tes envois plus anciens…").foregroundStyle(Theme.muted) }
             } else if !box.scan.isOver, !box.isOffline {
-                Button(box.scan.hasFailed ? "Réessayer" : "Chercher d'autres contacts") { Task { await box.readContacts(asked: true) } }.buttonStyle(.pliQuiet)
-                    .help("Pli lit tes envois plus anciens dans Gmail pour y trouver d'autres personnes.")
+                Button(box.scan.hasFailed ? "Réessayer" : "Chercher d’autres contacts") { Task { await box.readContacts(asked: true) } }.buttonStyle(.pliQuiet)
+                    .help("Pli lit tes envois plus anciens dans Gmail pour y trouver d’autres personnes.")
             } else { Text(plural(box.directory.count, "contact")).monospacedDigit().foregroundStyle(Theme.muted) }
         }.font(.pli(12)).frame(maxWidth: .infinity).frame(height: 50)
     }

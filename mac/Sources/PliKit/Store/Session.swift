@@ -41,6 +41,8 @@ public struct CutTransport: GmailTransport {
     public private(set) var phase = Phase.starting
     public private(set) var isConnecting = false
     public var error: String?
+    /// Ce qui attendait encore de partir quand l'accès a expiré : un autre compte l'effacerait.
+    public private(set) var leftBehind: String?
     public let preferences: Preferences
     /// Appelé pour chaque boîte ouverte : l'app y branche ses notifications et ses fenêtres.
     @ObservationIgnored public var onOpen: ((Mailbox) -> Void)?
@@ -210,6 +212,7 @@ public struct CutTransport: GmailTransport {
     private func expire() {
         guard account == .google else { return }
         mailbox?.park()
+        leftBehind = mailbox?.unsent
         close()
         phase = .welcome(expired: true)
     }
@@ -238,7 +241,7 @@ public struct CutTransport: GmailTransport {
         if wasGoogle {
             await Library(url: Library.standard).erase()
             if await auth?.signOut() == false {
-                error = "Ce Mac a tout effacé, mais Google n'a pas répondu. Pour lui retirer l'accès de Pli, va sur myaccount.google.com/permissions."
+                error = "Ce Mac a tout effacé, mais Google n’a pas répondu. Pour lui retirer l’accès de Pli, va sur myaccount.google.com/permissions."
             }
         }
         return true

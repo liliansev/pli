@@ -92,7 +92,7 @@ enum Density: String, CaseIterable, Identifiable {
     var text: String {
         switch self {
         case .comfort: "Grand et aéré"
-        case .compact: "Plus de discussions à l'écran"
+        case .compact: "Plus de discussions à l’écran"
         case .zen: "Une ligne, sans avatar"
         }
     }

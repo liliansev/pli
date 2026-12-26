@@ -18,17 +18,20 @@ extension LocalFile {
             return LocalFile(name: url.lastPathComponent, mime: UTType.of("", url.lastPathComponent).preferredMIMEType ?? "application/octet-stream", data: data)
         }
     }
-    static let refused = "Ce fichier ne peut pas être joint. Un dossier doit d'abord être compressé."
+    static let refused = "Ce fichier ne peut pas être joint. Un dossier doit d’abord être compressé."
     /// Ce que contient le presse-papiers : des fichiers copiés, ou une image. `nil` : du texte, ou rien.
     static func pasted(_ board: NSPasteboard) -> [LocalFile]? {
         if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty { return read(urls) }
         guard board.string(forType: .string) == nil, let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return nil }
         return [LocalFile(name: "Image collée.png", mime: "image/png", data: png)]
     }
-    @MainActor static func choose() async -> [LocalFile] {
+    /// Les fichiers choisis, et ce qu'il faut dire si l'un d'eux n'a pas pu être lu.
+    @MainActor static func choose() async -> (files: [LocalFile], problem: String?) {
         let panel = NSOpenPanel()
         (panel.allowsMultipleSelection, panel.canChooseDirectories, panel.prompt) = (true, false, "Joindre")
-        return await panel.ask() ? read(panel.urls) : []
+        guard await panel.ask() else { return ([], nil) }
+        let files = read(panel.urls), missing = panel.urls.count - files.count
+        return (files, missing == 0 ? nil : "\(plural(missing, "fichier n’a pas pu être lu : il ne sera", "fichiers n’ont pas pu être lus : ils ne seront")) pas dans le message.")
     }
     @MainActor static func choosePhoto() async -> URL? {
         let panel = NSOpenPanel()

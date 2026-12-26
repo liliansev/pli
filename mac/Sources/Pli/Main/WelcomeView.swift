@@ -15,7 +15,7 @@ struct WelcomeView: View {
             VStack(spacing: 0) {
                 OpenEnvelope(width: 150)
                 Text("Pli").font(.pliDisplay(34)).tracking(-1).padding(.top, 22)
-                Text(expired ? "Ta connexion Google a expiré. Reconnecte-toi pour retrouver tes discussions." : "Tes e-mails Gmail, comme une messagerie. Tu ouvres une personne, pas un fil.")
+                Text(expired ? "Ta connexion Google a expiré. " + (session.leftBehind.map { "Reconnecte-toi au même compte : ce Mac garde encore \($0) pour Gmail." } ?? "Reconnecte-toi pour retrouver tes discussions.") : "Tes e-mails Gmail, comme une messagerie. Tu ouvres une personne, pas un fil.")
                     .font(.pli(14)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: 280).padding(.top, 6)
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 10) {
@@ -29,7 +29,7 @@ struct WelcomeView: View {
                     }.disabled(opensDemo)
                 }.padding(.top, 26)
                 if let error = session.error { Text(error).font(.pli(12.5, 500)).foregroundStyle(Theme.destructive).multilineTextAlignment(.center).padding(.top, 14).fixedSize(horizontal: false, vertical: true) }
-                Text(session.canConnect ? "Pli parle directement à Gmail depuis ce Mac. Rien ne passe par un autre serveur." : "La connexion à Gmail n'est pas encore branchée dans cette version.")
+                Text(session.canConnect ? "Pli parle directement à Gmail depuis ce Mac. Rien ne passe par un autre serveur." : "La connexion à Gmail n’est pas encore branchée dans cette version.")
                     .font(.pli(11.5)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 18).fixedSize(horizontal: false, vertical: true)
             }
             .frame(width: 300).padding(.horizontal, 40).padding(.vertical, 36)
