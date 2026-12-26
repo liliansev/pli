@@ -24,7 +24,7 @@ export function Taste() {
         <Row title="Lumière"><Choices label="Clair ou sombre" value={light} options={LIGHTS} onChange={setLight} /></Row>
       </div>
       {/* Au téléphone, on cadre la colonne et la liste : c'est là que les choix se voient. */}
-      <div className="mt-6 overflow-hidden rounded-xl shadow-2xl shadow-[oklch(0.3_0.06_264/0.3)] max-md:aspect-[4/5] md:mt-8 md:rounded-2xl">
+      <div className="mt-6 overflow-hidden rounded-xl shadow-2xl shadow-[oklch(0.2_0_0/0.3)] max-md:aspect-[4/5] md:mt-8 md:rounded-2xl">
         <Image src={`/mac/${theme}-${light}-${list}.webp`} width={1800} height={1325} sizes="(min-width: 1280px) 1216px, (min-width: 768px) 95vw, 170vw" alt={`L'app Mac de Pli avec la boîte de démonstration : thème ${title(THEMES, theme)}, liste ${title(LISTS, list)}, en ${title(LIGHTS, light)}.`} className="size-full object-cover object-left-top" />
       </div>
     </figure>

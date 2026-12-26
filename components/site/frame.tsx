@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { Lining } from "@/components/mail/lining"
-import { MAC_CODE_URL, MAC_DOWNLOAD_URL, PUBLISHER, REPO_URL, SITE_NAME } from "@/lib/site"
+import { BUY_URL } from "@/lib/offer"
+import { PUBLISHER, REPO_URL, SITE_NAME } from "@/lib/site"
 import { cn } from "@/lib/utils"
 
 export function Mark({ className }: { className?: string }) {
@@ -12,7 +13,7 @@ export function Mark({ className }: { className?: string }) {
   )
 }
 
-const LINKS = [["/#gestes", "Fonctions"], ["/#apparence", "Apparence"], ["/#donnees", "Tes données"], ["/#questions", "Questions"]] as const
+const LINKS = [["/#gestes", "Fonctions"], ["/#donnees", "Tes données"], ["/#prix", "Prix"], ["/#questions", "Questions"]] as const
 
 export function SiteHeader({ className }: { className?: string }) {
   return (
@@ -24,7 +25,7 @@ export function SiteHeader({ className }: { className?: string }) {
           {LINKS.map(([href, title]) => <li key={href}><Link href={href} className="flex h-11 items-center rounded-lg px-3.5 font-medium underline-offset-4 hover:underline">{title}</Link></li>)}
         </ul>
       </nav>
-      <a href={MAC_DOWNLOAD_URL || MAC_CODE_URL} className="-mr-3.5 ml-auto flex h-11 items-center rounded-lg px-3.5 font-bold underline decoration-2 underline-offset-4 hover:decoration-4 md:ml-0">{MAC_DOWNLOAD_URL ? "Télécharger" : "Voir le code"}</a>
+      {BUY_URL ? <a href={BUY_URL} className="-mr-3.5 ml-auto flex h-11 items-center rounded-lg px-3.5 font-bold underline decoration-2 underline-offset-4 hover:decoration-4 md:ml-0">Acheter</a> : null}
       </div>
     </header>
   )
@@ -37,7 +38,7 @@ export function SiteFooter() {
       <div className="relative mx-auto flex max-w-7xl flex-col gap-8 edge-5 pt-12 pb-[calc(3rem+env(safe-area-inset-bottom))] md:flex-row md:items-end md:justify-between md:edge-8">
         <div>
           <p className="flex items-center gap-2.5 font-display text-2xl font-extrabold tracking-tight text-sidebar-primary [--mark-line:var(--sidebar)]"><Mark /> {SITE_NAME}</p>
-          <p className="mt-3 max-w-[46ch] text-sm text-pretty">{PUBLISHER ? `Proposé par ${PUBLISHER}. ` : ""}App Mac gratuite, logiciel libre sous licence AGPL-3.0. {SITE_NAME} est indépendant de Google. Gmail et Google Workspace sont des marques de Google LLC.</p>
+          <p className="mt-3 max-w-[46ch] text-sm text-pretty">{PUBLISHER ? `Proposé par ${PUBLISHER}. ` : ""}App Mac au code public, sous licence AGPL-3.0. {SITE_NAME} est indépendant de Google. Gmail et Google Workspace sont des marques de Google LLC.</p>
         </div>
         <ul className="flex shrink-0 flex-wrap gap-x-1 text-sm font-medium max-md:-ml-3">
           {([["/confidentialite", "Confidentialité"], ["/conditions", "Conditions"], [REPO_URL, "GitHub"]] as const).map(([href, title]) => (

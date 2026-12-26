@@ -1,10 +1,10 @@
 # Pli
 
-**Gmail comme une app de messagerie, sur Mac.** Tu ouvres une personne, pas un fil : tous les échanges avec quelqu'un s'enchaînent en bulles, et les objets des e-mails deviennent des repères dans la discussion. Pli est gratuit et son code est public.
+**Gmail comme une app de messagerie, sur Mac.** Tu ouvres une personne, pas un fil : tous les échanges avec quelqu'un s'enchaînent en bulles, et les objets des e-mails deviennent des repères dans la discussion. Son code est public.
 
 ![L'app Mac de Pli avec la boîte de démonstration : les dossiers, la liste des personnes et une discussion ouverte en bulles](public/mac/ouverture.webp)
 
-*In English: Pli is a free, open source Mac app that turns Gmail into a chat app. Your mail goes from Gmail to your Mac, with no server in between and no tracking. There is no download yet. The interface is in French for now.*
+*In English: Pli is an open source Mac app that turns Gmail into a chat app. Your mail goes from Gmail to your Mac, with no server in between and no tracking. There is no download yet. The interface is in French for now.*
 
 ## Où en est l'app
 
@@ -12,25 +12,27 @@ L'app est écrite en Swift, pour macOS 14 et plus récent. Elle n'a été essay�
 
 - Elle marche avec la boîte de démonstration. Les essais avec un vrai compte Gmail viennent de commencer.
 - **Il n'y a pas encore de téléchargement.** Il reste à la faire signer par Apple et valider par Google.
-- Si tu sais te servir de Xcode, tu peux l'assembler toi-même : [le code et le mode d'emploi](https://github.com/liliansev/pli/tree/claude/mac/mac).
+- Une version prête à ouvrir est prévue, payée une seule fois. Elle n'est pas encore en vente.
+- Si tu sais te servir de Xcode, tu peux l'assembler toi-même, gratuitement : [le code et le mode d'emploi](https://github.com/liliansev/pli/tree/claude/mac/mac).
 
 Pli est sur Mac pour le moment, pas sur téléphone.
 
 ## Ce que Pli sait faire
 
 - **Discuter** : réponses dans le bon fil, à tous ou en privé, réactions emoji, pièces jointes, brouillons, annulation d'envoi.
+- **Voir ce qui reste** : l'accueil montre les questions auxquelles tu n'as pas répondu, les tiennes restées sans réponse et les rappels revenus. « Me le rappeler » met une discussion de côté jusqu'à une date.
 - **Trier** : les personnes d'un côté, les newsletters, reçus et alertes de l'autre. Archives, favoris, libellés, spam, corbeille, et des règles qui rangent à ta place.
-- **Retrouver** : la recherche de Gmail, avec le mot trouvé surligné.
+- **Retrouver** : la recherche de Gmail, avec le mot trouvé surligné, et un volet qui réunit les pièces jointes de chaque discussion.
 - **Filtrer** : non lus, à répondre, en attente de réponse, pièce jointe, type de correspondant, date, libellés, mots. Un filtre utile se garde comme vue, à côté des dossiers.
 - **Régler** : signature, réponse d'absence, blocage des images distantes, trois thèmes, trois affichages de la liste, clair et sombre.
 
 ## Limites
 
-Pli ne propose ni la mise en attente ni l'envoi programmé : Google ne les ouvre pas aux autres applications. Il gère une boîte à la fois.
+Google n'ouvre ni la mise en attente ni l'envoi programmé aux autres applications. Les rappels de Pli restent donc sur ton Mac, et l'envoi programmé n'existe pas. Pli gère une boîte à la fois.
 
 ## Tes données
 
-Tes e-mails vont de Gmail à ton Mac, sans serveur de Pli entre les deux. L'app garde une copie des messages lus sur ton Mac, et range l'accès à Gmail dans le Trousseau. Quand tu te déconnectes, les deux sont effacés.
+Tes e-mails vont de Gmail à ton Mac, sans serveur de Pli entre les deux. L'app garde une copie des trois derniers mois sur ton Mac, et range l'accès à Gmail dans le Trousseau. Quand tu te déconnectes, les deux sont effacés.
 
 ## Ce dépôt
 
@@ -53,7 +55,8 @@ Ouvre ensuite http://localhost:3000. La boîte de la démo est celle d'une perso
 | --- | --- |
 | `app/(site)` | Page d'accueil, confidentialité, conditions |
 | `components/site` | Les morceaux de ces pages |
-| `lib/site.ts` | Nom, liens et adresse du téléchargement, vide pour l'instant |
+| `lib/site.ts` | Nom et liens |
+| `lib/offer.ts` | Prix, durées et adresse de paiement, vide pour l'instant |
 | `public/mac` | Les captures de l'app Mac |
 | `app/app`, `components/mail` | La démonstration, et la version web en pause |
 | `app/api`, `lib/gmail`, `lib/mail` | Ce qui les fait marcher, dont la fausse boîte |

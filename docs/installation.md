@@ -1,6 +1,6 @@
 # Version web de Pli : la connecter à Gmail
 
-> **Cette version est en pause.** Pli est maintenant une [app Mac gratuite](../README.md). Le code de la version web reste public, mais il n'avance plus et rien n'est prévu pour l'instant. Ce guide reste là pour qui voudrait l'étudier.
+> **Cette version est en pause.** Pli est maintenant une [app Mac](../README.md). Le code de la version web reste public, mais il n'avance plus et rien n'est prévu pour l'instant. Ce guide reste là pour qui voudrait l'étudier.
 
 La version web tourne chez toi, avec ta propre clé Google. Compte une dizaine de minutes la première fois.
 

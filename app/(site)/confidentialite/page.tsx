@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: `Confidentialité · ${SITE_NAME}`, d
 
 export default function Privacy() {
   return (
-    <Letter title="Confidentialité" date="25 décembre 2026" intro={`${SITE_NAME} lit ta boîte Gmail pour te l'afficher. Tes messages ne sont enregistrés sur aucun serveur de ${SITE_NAME}, ni vendus, ni partagés.`}>
+    <Letter title="Confidentialité" date="26 décembre 2026" intro={`${SITE_NAME} lit ta boîte Gmail pour te l'afficher. Tes messages ne sont enregistrés sur aucun serveur de ${SITE_NAME}, ni vendus, ni partagés.`}>
       <h2>À quoi {SITE_NAME} accède</h2>
       <p>Quand tu connectes Gmail, Google te demande d&apos;autoriser deux choses :</p>
       <ul>
@@ -21,16 +21,16 @@ export default function Privacy() {
       <h2>Ce qui reste sur ton Mac</h2>
       <ul>
         <li>L&apos;accès donné par Google, rangé dans le Trousseau de macOS.</li>
-        <li>Une copie des messages déjà lus, pour s&apos;ouvrir vite et rester lisible sans réseau.</li>
+        <li>Une copie de tes messages, pour s&apos;ouvrir vite et rester lisible sans réseau. {SITE_NAME} télécharge d&apos;avance les trois derniers mois. Tu choisis cette durée dans les réglages. La copie n&apos;entre pas dans les sauvegardes Time Machine.</li>
         <li>Les réponses commencées, et les expéditeurs pour qui tu as fait un choix : personnes ou notifications, images affichées ou non.</li>
-        <li>Tes vues, c&apos;est-à-dire les filtres que tu gardes.</li>
-        <li>Tes préférences d&apos;affichage.</li>
+        <li>Tes rappels, et tes vues, c&apos;est-à-dire les filtres que tu gardes.</li>
+        <li>Tes préférences d&apos;affichage, dont la photo de fond si tu en choisis une.</li>
         <li>Les pièces jointes que tu ouvres, dans le dossier temporaire de l&apos;app.</li>
       </ul>
-      <p>Quand tu te déconnectes, l&apos;accès, la copie des messages, les pièces jointes ouvertes, les réponses commencées, les choix par expéditeur et tes vues sont effacés. Tes préférences d&apos;affichage restent. Si l&apos;accès expire tout seul, la copie des messages et les pièces jointes ouvertes restent aussi.</p>
+      <p>Quand tu te déconnectes, l&apos;accès, la copie des messages, les pièces jointes ouvertes, les réponses commencées, les choix par expéditeur, tes rappels et tes vues sont effacés. Tes préférences d&apos;affichage restent. Si l&apos;accès expire tout seul, la copie des messages et les pièces jointes ouvertes restent aussi.</p>
 
       <h2>Images dans les e-mails</h2>
-      <p>Une image distante est chargée chez l&apos;expéditeur, qui peut alors savoir que tu as ouvert son message. Tu peux bloquer ces images dans les réglages, puis les autoriser expéditeur par expéditeur.</p>
+      <p>Une image distante est chargée chez l&apos;expéditeur, qui peut alors savoir que tu as ouvert son message. {SITE_NAME} bloque donc ces images au départ. Tu peux les afficher pour un e-mail, les autoriser pour un expéditeur, ou tout autoriser dans les réglages. Les images cachées, d&apos;un seul point, ne se chargent jamais.</p>
 
       <h2>La démo dans le navigateur</h2>
       <p>La démo de ce site montre une boîte inventée. Elle ne te demande aucun compte et ne lit aucun de tes e-mails. Un cookie retient pendant un jour que la démo est ouverte, et ton navigateur garde une copie des messages inventés. Ils sont effacés quand tu cliques sur « Quitter ». Ce que tu écris dans la démo passe par le serveur du site, qui le garde en mémoire le temps de la démo sans l&apos;envoyer à personne : n&apos;y mets rien de confidentiel.</p>

@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: `Page introuvable · ${SITE_NAME}` }
 
 export default function NotFound() {
   return (
-    <main className="relative flex min-h-dvh items-center justify-center bg-chat p-4">
+    <main data-site className="light relative flex min-h-dvh items-center justify-center bg-chat p-4 text-foreground">
       <Lining seed="404" />
       <div className="relative flex w-full max-w-md flex-col items-center rounded-3xl bg-background px-6 py-10 text-center shadow-bubble">
         <OpenEnvelope className="w-36" />

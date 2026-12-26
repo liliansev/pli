@@ -79,7 +79,7 @@ export function Fold() {
         }}
         className="mb-5 w-fit"
       />
-      <div className="@container h-[32rem] overflow-hidden rounded-3xl border bg-background text-foreground shadow-2xl shadow-[oklch(0.3_0.06_264/0.18)]">
+      <div className="@container h-[32rem] overflow-hidden rounded-3xl border bg-background text-foreground shadow-2xl shadow-[oklch(0.2_0_0/0.18)]">
         {mode === "mail" ? <Rows /> : <Talk />}
       </div>
     </div>
@@ -130,7 +130,7 @@ function Talk() {
         </div>
         <ol className="relative flex flex-1 flex-col justify-center gap-2 px-3 @2xl:px-6">
           {ours.map((m) => (
-            <li key={m.id} style={motion(m.id)} className={cn("max-w-[85%] rounded-[1.125rem] px-3.5 py-2 text-[0.9375rem] leading-snug shadow-bubble @2xl:max-w-[75%]", m.mine ? "self-end rounded-br-[0.3rem] bg-mine text-mine-foreground" : "self-start rounded-bl-[0.3rem] bg-bubble text-bubble-foreground")}>
+            <li key={m.id} style={motion(m.id)} className={cn("max-w-[85%] rounded-[1.125rem] px-3.5 py-2 text-[0.9375rem] leading-snug shadow-bubble @2xl:max-w-[75%]", m.mine ? "self-end bg-mine text-mine-foreground" : "self-start bg-bubble text-bubble-foreground")}>
               {m.file ? <span className="mb-0.5 flex items-center gap-1.5 text-sm font-semibold"><PaperclipIcon aria-hidden className="size-3.5" /> {m.file}</span> : null}
               {m.text} <span className={cn("ml-1.5 text-[0.6875rem] tabular-nums", m.mine ? "text-mine-muted" : "text-muted-foreground")}>{m.time}</span>
             </li>

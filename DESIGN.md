@@ -387,15 +387,21 @@ Six motifs au trait : croisillons, vagues, anneaux, chevrons, tirets, écailles,
 Encre de colonne, coins de 14 px, action en jaune à droite. Sur ordinateur, elle se pose au pied de la liste ; au téléphone, en haut. Elle ne couvre jamais le champ où l'on écrit.
 
 ### Site public
-La page d'accueil est une conversation : le visiteur demande dans une bulle jaune, à droite, et le site répond en grand à gauche (`Exchange`, taille `answer`). Elle ne présente qu'une chose, l'app Mac gratuite. Elle reste en clair, même quand la démonstration est en sombre. Les fonds alternent : jaune postal pour l'ouverture et la fin, blanc pour les fonctions et le prix, bleu de doublure pour les captures et les questions, encre de colonne pour les données. Textes à 1.0625rem.
+La page d'accueil est une conversation : le visiteur demande dans une bulle jaune, à droite, et le site répond en grand à gauche (`Exchange`, taille `answer`). Elle ne présente qu'une chose, l'app Mac, vendue à prix unique. Elle reste en clair, même quand la démonstration est en sombre. Textes à 1.0625rem.
+
+Le site a sa propre palette, dans le bloc `[data-site]` de `app/globals.css` : l'encre bleu nuit y devient un anthracite neutre et la doublure un gris. Le jaune ne change pas. La démonstration garde les couleurs décrites plus haut. Les fonds alternent : jaune postal pour l'ouverture et la fin, blanc pour les fonctions et le prix, gris de doublure pour l'accueil de l'app, les captures et les questions, anthracite pour les données.
+
+Sur le site, les bulles ont quatre coins égaux : pas de pointe. Aucun titre ne finit par un point.
 
 - **Ouverture** : titre sur deux lignes, une phrase, les deux boutons (`Actions`), puis la fenêtre de l'app Mac en pleine largeur. Elle dépasse sur la section blanche, comme une lettre qui sort de son enveloppe.
 - **Pli** (`Fold`) : l'échange en morceaux se replie en une seule discussion. Il s'adapte à sa boîte, pas à l'écran.
-- **Fonctions** (`Gestures`) : chaque geste est montré avec les pièces de Pli (bulles, ligne qui glisse, recherche), jamais avec une icône seule. Tailles et fonds varient.
+- **Ce qui t'attend** (`Waiting`) : l'accueil de l'app Mac, à vider soi-même. L'horloge remet à plus tard, la coche retire la ligne, et la fin est une vraie fin. Mêmes phrases que dans l'app.
+- **Fonctions** (`Gestures`) : chaque geste est montré avec les pièces de Pli (bulles, envoi, pièces jointes), jamais avec une icône seule. Les fonds varient.
 - **Apparence** (`Taste`) : thème, liste et lumière se choisissent, et la vraie capture correspondante s'affiche. Départ en Sapin, Compact, clair.
 - **Captures** : toujours l'app Mac avec la boîte de démonstration, jamais le navigateur. Le texte alternatif le dit. Au téléphone, on recadre sur la partie utile au lieu de réduire toute la fenêtre.
 - **Questions courtes** (`Answers`) : tout est lisible sans clic, bulle jaune puis bulle blanche.
-- **Pas encore prêt** : trait en pointillés, pour distinguer ce qui arrive de ce qui existe.
+- **Prix** (`Offer`) : une seule carte anthracite, le montant en très grand, ce qui est compris, puis à côté ce qui se passe après un an. Tous les chiffres viennent de `lib/offer.ts`.
+- **Pas encore en vente** : écrit en toutes lettres sous le bouton, jamais un bouton grisé ni une fausse date.
 - **Choix** (`Choices`) : le même groupe de boutons pour le pli et l'apparence, 44 px de haut au moins.
 
 ### Mouvement

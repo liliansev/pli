@@ -28,17 +28,26 @@ Une discussion = un correspondant. Tous ses échanges s'enchaînent en bulles, l
 
 ## Capabilities and Constraints
 - Couvre l'API Gmail utile à un client mail : discussions, messages, envoi, brouillons, libellés, pièces jointes, recherche, spam, corbeille, historique, réponse d'absence, signature, filtres, réactions emoji.
-- L'API Gmail n'expose ni la mise en attente (snooze) ni l'envoi programmé : ne pas les simuler sans le dire.
+- L'API Gmail n'expose ni la mise en attente (snooze) ni l'envoi programmé. L'app Mac garde donc ses propres rappels, sur le Mac seulement, et le dit. L'envoi programmé n'existe pas dans Pli.
 - Choix par défaut : regroupement par personne par défaut (un réglage permet « par sujet »), trois affichages de la liste (Confort, Compact et Zen), interface en français.
 
 - Trajet des e-mails : Gmail, puis le Mac. Aucun serveur de Pli.
 - Une seule boîte à la fois.
 
 ## Prix
-L'app Mac est gratuite et son code est public (AGPL-3.0). Aucune autre offre, aucun prix à venir annoncé. `/tarifs` renvoie vers l'accueil.
+**Proposition du 26 décembre 2026, en attente du choix du montant.** Un prix unique de téléchargement, avec un an de mises à jour. Cela remplace « l'app Mac est gratuite ».
 
-## Téléchargement
-Pas encore : il manque la signature Apple et la validation Google. Le site le dit tel quel, sans bouton « Télécharger ». Le jour venu, il suffit de remplir `MAC_DOWNLOAD_URL` dans `lib/site.ts` : le bouton principal devient « Télécharger pour Mac ». D'ici là, le bouton principal est « Essayer la démo », suivi de « Voir le code ».
+- On paie une fois et on garde l'app. Pas d'abonnement, pas de version limitée.
+- Proposé : 39 € TTC, une personne, 2 Mac, un an de nouveautés, remboursement pendant 30 jours.
+- Après un an, la version qu'on a continue de marcher. Reprendre un an de nouveautés est facultatif, à 19 €, et rien n'est prélevé tout seul.
+- Les réparations (faille de sécurité, changement chez Google qui casse l'app) sont gratuites au moins deux ans après l'achat.
+- Si Google retirait l'accès à Gmail, aucune version de Pli ne lirait plus la boîte. Le site le dit.
+- Le code reste public (AGPL-3.0). On peut assembler l'app gratuitement. Ce qui se vend : l'app prête à ouvrir, signée, qui se met à jour, et de l'aide. Le site le dit aussi.
+
+Une seule source : `lib/offer.ts`. Le montant et chaque durée s'y changent en une ligne. `/tarifs` renvoie vers `/#prix`.
+
+## Achat et téléchargement
+Pas encore : il manque la signature Apple, la validation Google et un moyen de paiement. Le site le dit tel quel, sans faux bouton d'achat et sans demander d'e-mail. Le jour venu, il suffit de remplir `BUY_URL` dans `lib/offer.ts` : le bouton principal devient « Acheter Pli ». D'ici là, le bouton principal est « Essayer la démo », suivi de « Voir le prix ».
 
 ## Brand Commitments
 Interface « à la WhatsApp ou Telegram », « belle ». Le site doit être parfait sur téléphone.
@@ -50,4 +59,4 @@ Aucune donnée réelle. La démo et les captures utilisent des personnes et entr
 1. Le geste de messagerie d'abord, la mécanique e-mail en second plan mais jamais cachée.
 2. Chaque action s'affiche tout de suite et s'annule.
 3. Rien d'irréversible sans confirmation.
-4. Le site n'annonce que ce que l'app Mac sait déjà faire.
+4. Le site n'annonce que ce que l'app Mac sait déjà faire. Une nouveauté y entre par `MAC_READY` (`lib/site.ts`), une fois décrite dans `mac/README.md`.

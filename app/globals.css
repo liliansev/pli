@@ -120,6 +120,31 @@
     --star: oklch(0.55 0.125 65);
 }
 
+/* Le site public prend l'anthracite de l'app Mac : le bleu nuit reste à la démonstration. */
+[data-site] {
+    --foreground: oklch(0.235 0.004 264);
+    --card-foreground: oklch(0.235 0.004 264);
+    --primary: oklch(0.29 0.004 264);
+    --secondary: oklch(0.955 0.002 264);
+    --secondary-foreground: oklch(0.29 0.004 264);
+    --muted: oklch(0.965 0.002 264);
+    --muted-foreground: oklch(0.48 0.006 264);
+    --accent: oklch(0.945 0.003 264);
+    --accent-foreground: oklch(0.235 0.004 264);
+    --border: oklch(0.905 0.003 264);
+    --ring: oklch(0.45 0.006 264);
+    --sidebar: oklch(0.225 0.002 264);
+    --sidebar-foreground: oklch(0.84 0.002 264);
+    --sidebar-primary-foreground: oklch(0.225 0.002 264);
+    --sidebar-accent: oklch(0.3 0.002 264);
+    --sidebar-accent-foreground: oklch(0.985 0.001 264);
+    --sidebar-border: oklch(0.36 0.002 264);
+    --chat: oklch(0.945 0.003 264);
+    --lining: oklch(0.82 0.005 264 / 0.32);
+    --bubble-foreground: oklch(0.235 0.004 264);
+    --signal-foreground: oklch(0.225 0.004 264);
+}
+
 .dark {
     color-scheme: dark;
     --background: oklch(0.21 0.025 264);
