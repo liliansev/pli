@@ -52,6 +52,17 @@ import PliKit
         case "mesure": return await measure(point(numbers))
         // Ce que l'app garde dans son dossier temporaire : le bac à sable le cache aux autres programmes.
         case "temporaire": return (FileManager.default.subpaths(atPath: FileManager.default.temporaryDirectory.path) ?? []).sorted().joined(separator: "\n")
+        // Écrit les pièces jointes de la discussion ouverte comme le ferait un clic, et dit si macOS s'en méfiera.
+        case "joints":
+            var lines: [String] = []
+            for file in app?.box?.timeline.compactMap(\.message).flatMap(\.attachments) ?? [] {
+                do {
+                    guard let url = try await app?.box?.open(file) else { continue }
+                    let marked = getxattr(url.path(percentEncoded: false), "com.apple.quarantine", nil, 0, 0, 0) > 0
+                    lines.append("\(url.lastPathComponent.prefix(60).debugDescription) \(marked ? "marqué" : "NON MARQUÉ")")
+                } catch { lines.append("\(file.name.prefix(40).debugDescription) refusé : \(error.localizedDescription.prefix(80))") }
+            }
+            return lines.joined(separator: "\n")
         case "devant": front(rest != "non"); return "ok"
         case "attends": try? await Task.sleep(for: .seconds(numbers.first ?? 0.5)); return "ok"
         case "vise": window?.resignKey(); target = Int(rest); Self.key = window; window?.becomeKey(); return "ok"

@@ -537,7 +537,7 @@ private struct DraftList: View {
     private var look: Look { .shared }
 
     var body: some View {
-        if case .failed(let message) = box.draftsStatus { LoadError(message: message) { Task { await box.refresh() } }.fillsColumn() }
+        if case .failed(let message) = box.draftsStatus, box.shownDrafts.isEmpty { LoadError(message: message) { Task { await box.refresh() } }.fillsColumn() }
         else if box.shownDrafts.isEmpty, box.draftsStatus == .loading { RowSkeletons() }
         else if box.shownDrafts.isEmpty { EmptyState(title: emptiness("DRAFT").title, text: emptiness("DRAFT").text).fillsColumn() }
         else {
@@ -578,7 +578,7 @@ private struct DraftList: View {
     }
 
     private func open() {
-        guard !opening, let draft = box.drafts.first(where: { $0.id == picked }) else { return }
+        guard !opening, let draft = box.shownDrafts.first(where: { $0.id == picked }) else { return }
         opening = true
         Task { await app.resume(draft); opening = false }
     }

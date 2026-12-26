@@ -254,7 +254,7 @@ struct ChatView: View {
             let closes = i == list.count - 1 || topics[i + 1]?.id != thread?.id
             VStack(spacing: 0) {
                 if opens, let thread, !isAlone { TopicBand(box: box, thread: thread, resumes: true, onReply: answer(thread)).padding(.horizontal, -Chapter.overhang) }
-                PendingBubble(box: box, pending: pending, room: room, size: textSize) { box.recallToReply(pending.id); write() }.padding(.top, 10)
+                PendingBubble(box: box, pending: pending, room: room, size: textSize) { if box.recallToReply(pending.id) { write() } }.padding(.top, 10)
             }
             .modifier(Chapter(hue: isAlone ? nil : thread.flatMap { box.hues[$0.id] }, opens: opens, closes: closes))
             .padding(.top, opens && (i > 0 || after != nil) ? Self.gap : 0)

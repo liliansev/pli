@@ -17,6 +17,8 @@ public struct Pending: Codable, Identifiable, Sendable {
     public var createdAt = Date()
     public var sendAt: Date
     public var status = Status.waiting
+    /// Écrit dans sa propre fenêtre : c'est elle qui se rouvre si on l'arrête. Absent des envois gardés par une ancienne version.
+    var window: Bool?
 }
 
 /// Ce qu'on est en train d'écrire dans une discussion.
@@ -54,10 +56,10 @@ extension Array where Element == LocalFile {
 extension Mailbox {
     /* --- Envoyer --- */
 
-    @discardableResult func enqueue(_ key: String, _ input: Outgoing, _ files: [LocalFile] = []) -> UUID {
+    @discardableResult func enqueue(_ key: String, _ input: Outgoing, _ files: [LocalFile] = [], window: Bool = false) -> UUID {
         // Une réaction part tout de suite : il n'y a rien à relire.
         let delay = input.reaction == nil ? Double(preferences.undoSeconds) : 0
-        let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay))
+        let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay), window: window)
         outbox.append(pending)
         rebuild()
         // Sur le disque dès maintenant : même si l'app s'arrête pendant le délai, il partira.
@@ -147,15 +149,18 @@ extension Mailbox {
         rebuild()
         return pending
     }
-    /// Reprend un message et le remet dans le champ d'écriture.
-    public func recallToReply(_ id: UUID) {
-        guard let pending = recall(id) else { return }
+    /// Reprend un message là où il a été écrit. Vrai : c'est dans le champ de réponse. Ce qu'on y avait commencé depuis reste, à la suite.
+    @discardableResult public func recallToReply(_ id: UUID) -> Bool {
+        guard let pending = recall(id) else { return false }
+        if pending.window == true { reopen(pending); return false }
+        let begun = replyText(pending.key)
         var reply = Reply()
-        reply.files = pending.files
+        reply.files = pending.files + (replies[pending.key]?.files ?? [])
         if let origin = pending.input.replyToId, let message = bodies[origin] { reply.topic = .thread(message.threadId) }
         else if pending.input.replyToId == nil { (reply.topic, reply.subject) = (.new, pending.input.subject) }
         replies[pending.key] = reply
-        setReplyText(pending.input.text, pending.key)
+        setReplyText([pending.input.text, begun].filter { !$0.trimmed.isEmpty }.joined(separator: "\n\n"), pending.key)
+        return true
     }
     public func sendNow(_ id: UUID) {
         guard let before = leave(id) else { return }
@@ -173,7 +178,7 @@ extension Mailbox {
     }
     /// Ce que Gmail n'a pas encore reçu, en toutes lettres.
     public var unsent: String? {
-        let parts = [(outbox.count, "message"), (waitingCount, "modification")].filter { $0.0 > 0 }.map { plural($0.0, $0.1) }
+        let parts = [(outbox.count, "message"), (unsaved.count, "brouillon"), (waitingCount, "modification")].filter { $0.0 > 0 }.map { plural($0.0, $0.1) }
         return parts.isEmpty ? nil : parts.joined(separator: " et ")
     }
     /// Fermer maintenant perdrait ou ferait revenir quelque chose.
@@ -274,12 +279,13 @@ extension Mailbox {
     /* --- Brouillons --- */
 
     /// Gmail donne le compte sans qu'on ait à lire les brouillons.
-    public var draftCount: Int { max(0, (labels.first { $0.id == "DRAFT" }?.total ?? 0) - discarding.count) }
+    public var draftCount: Int { max(0, (labels.first { $0.id == "DRAFT" }?.total ?? 0) - discarding.count) + unsaved.count { $0.input.draftId == nil } }
 
-    /// Les brouillons, sans ceux dont l'envoi est en cours.
+    /// Les brouillons, sans ceux dont l'envoi est en cours. Ceux que Gmail n'a pas encore viennent en tête.
     public var shownDrafts: [DraftSummary] {
-        let leaving = Set(outbox.compactMap(\.input.draftId))
-        return leaving.isEmpty ? drafts : drafts.filter { !leaving.contains($0.id) }
+        let hidden = Set((outbox.map(\.input) + unsaved.map(\.input)).compactMap(\.draftId))
+        let me = Address(name: me.name, email: me.email)
+        return unsaved.reversed().map { $0.summary(me) } + (hidden.isEmpty ? drafts : drafts.filter { !hidden.contains($0.id) })
     }
 
     func loadDrafts(more: Bool = false) async {
@@ -311,20 +317,22 @@ extension Mailbox {
     func discardDraft(_ id: String, restore: @escaping () -> Void) {
         let removed = drafts.first { $0.id == id }
         drafts.removeAll { $0.id == id }
-        discarding[id] = Task {
-            try? await Task.sleep(for: .seconds(8))
-            guard !Task.isCancelled else { return }
-            dropUndo(notice?.id)
-            do { try await api.deleteDraft(id) } catch { showError(error) }
-            discarding[id] = nil
-            await loadLabels()
-            await loadDrafts()
-        }
         show("Brouillon supprimé", seconds: 8) { [weak self] in
             self?.discarding[id]?.cancel()
             self?.discarding[id] = nil
             if let removed { self?.drafts.insert(removed, at: 0) }
             restore()
+        }
+        // Son annulation, pas celle de l'action qui aura suivi.
+        let own = notice?.id
+        discarding[id] = Task {
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            dropUndo(own)
+            do { try await api.deleteDraft(id) } catch { showError(error) }
+            discarding[id] = nil
+            await loadLabels()
+            await loadDrafts()
         }
     }
 
@@ -385,6 +393,7 @@ extension Mailbox {
         register(ComposeModel(self, to: to, subject: forward.map { "Tr: \(stripSubjectPrefix($0.subject))" } ?? subject, text: text, forward: forward))
     }
     public func compose(draft id: String) async -> UUID? {
+        if id.hasPrefix(Unsaved.mark) { return await reopenUnsaved(id) }
         if let open = composers.first(where: { $0.value.draftId == id }) { return open.key }
         do {
             let draft = try await api.draft(id)
@@ -410,7 +419,7 @@ extension Mailbox {
 
 /// Un message neuf, un transfert ou un brouillon, dans sa fenêtre.
 @MainActor @Observable public final class ComposeModel: Identifiable {
-    public let id = UUID()
+    public let id: UUID
     public var to: [Address] { didSet { error = nil } }
     public var cc: [Address]
     public var bcc: [Address]
@@ -425,7 +434,17 @@ extension Mailbox {
     public var kept: [Attachment] = []
     public let forward: Message?
     /// Ce que l'e-mail portera sous le texte : le message transmis, ou celui auquel répond un brouillon.
-    public struct Below { public var who: String; public var text: String; public var files = 0 }
+    public struct Below {
+        public var who: String
+        public var text: String
+        public var files = 0
+        init(who: String, text: String) { (self.who, self.text) = (who, text) }
+        init(_ message: Message) { (who, text, files) = (displayName(message.from), message.snippet.isEmpty ? message.subject : message.snippet, message.attachments.count { !$0.inline }) }
+        init(_ html: String) {
+            let quoted = Reader.quoted(html)
+            (who, text) = (quoted?.who ?? "", String((quoted?.segments.map(\.text).joined() ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(200)))
+        }
+    }
     public let below: Below?
     @ObservationIgnored private let carried: String?
     public private(set) var draftId: String?
@@ -434,37 +453,45 @@ extension Mailbox {
     public private(set) var isBusy = false
     /// La fenêtre a fini son travail : elle peut se fermer sans rien enregistrer.
     public private(set) var isDone = false
-    /// Refermé sans que Gmail ait pu garder le brouillon : ce texte n'existe plus que dans cette app.
-    public private(set) var isLost = false
+    /// La fenêtre s'est fermée pendant que l'envoi se préparait : s'il échoue, le message devient un brouillon.
+    @ObservationIgnored private var closesAfter = false
 
     @ObservationIgnored public private(set) weak var box: Mailbox?
     @ObservationIgnored private var initial: [String] = []
     @ObservationIgnored private let isDraft: Bool
+    /// Le message transmis, même quand on n'a pas pu le relire.
+    @ObservationIgnored private let forwardId: String?
     /// La signature se pose à l'envoi : elle n'est jamais dans le texte qu'on écrit.
     @ObservationIgnored private let signs: Bool
 
     init(_ box: Mailbox, to: [Address], cc: [Address] = [], bcc: [Address] = [], subject: String, text: String, forward: Message?) {
-        (self.box, self.to, self.cc, self.bcc, self.subject, self.text, self.forward, isDraft, signs) = (box, to, cc, bcc, subject, text, forward, false, true)
-        below = forward.map { Below(who: displayName($0.from), text: $0.snippet.isEmpty ? $0.subject : $0.snippet, files: $0.attachments.count { !$0.inline }) }
+        (id, self.box, self.to, self.cc, self.bcc, self.subject, self.text, self.forward, forwardId, isDraft, signs) = (UUID(), box, to, cc, bcc, subject, text, forward, forward?.id, false, true)
+        below = forward.map(Below.init)
         carried = nil
         initial = fingerprint
     }
+    /// Un message que ce Mac gardait. Il n'a pas d'état d'origine : le refermer le garde toujours.
+    init(_ box: Mailbox, _ item: Unsaved) {
+        let input = item.input
+        (id, self.box, to, cc, bcc, subject, text) = (item.id, box, input.to, input.cc, input.bcc, input.subject, input.text)
+        (forward, forwardId, isDraft, signs, carried) = (item.forward, input.forwardId, input.draftId != nil, input.signature, input.below)
+        below = item.forward.map(Below.init) ?? input.below.map(Below.init) ?? input.forwardId.map { _ in Below(who: "", text: "") }
+        (typedTo, typedCc, typedBcc) = (item.typed[0], item.typed[1], item.typed[2])
+        (files, kept, draftId) = (item.files, item.kept, input.draftId)
+    }
     init(_ box: Mailbox, draft: Draft) {
         let message = draft.message
-        (self.box, to, cc, bcc, subject, forward, isDraft) = (box, message.to, message.cc, message.bcc, message.subject, nil, true)
+        (id, self.box, to, cc, bcc, subject, forward, forwardId, isDraft) = (UUID(), box, message.to, message.cc, message.bcc, message.subject, nil, nil, true)
         let found = Reader.unfinished(message)
         (text, signs, carried) = (found.typed, found.signed, found.below)
-        below = found.below.map { html in
-            let quoted = Reader.quoted(html)
-            return Below(who: quoted?.who ?? "", text: String((quoted?.segments.map(\.text).joined() ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(200)))
-        }
+        below = found.below.map(Below.init)
         // Une image collée dans le texte y perd sa place : elle part en pièce jointe plutôt que de disparaître.
         kept = message.attachments.filter { !$0.isShown(in: found.below) }
         draftId = draft.id
         initial = fingerprint
     }
 
-    public var title: String { forward != nil ? "Transférer" : isDraft ? "Brouillon" : subject.trimmed.isEmpty ? "Nouveau message" : subject }
+    public var title: String { forwardId != nil ? "Transférer" : isDraft ? "Brouillon" : subject.trimmed.isEmpty ? "Nouveau message" : subject }
     /// Ni destinataire, ni texte, ni fichier : il n'y a rien à envoyer.
     public var isBlank: Bool {
         to.isEmpty && cc.isEmpty && bcc.isEmpty && (typedTo + typedCc + typedBcc + text).trimmed.isEmpty && files.isEmpty && kept.isEmpty && below == nil
@@ -487,7 +514,7 @@ extension Mailbox {
     private func input() -> Outgoing {
         var out = Outgoing()
         (out.to, out.cc, out.bcc) = (read(to, typedTo).list, read(cc, typedCc).list, read(bcc, typedBcc).list)
-        (out.subject, out.text, out.forwardId, out.signature, out.draftId) = (subject.trimmed, text, forward?.id, signs, draftId)
+        (out.subject, out.text, out.forwardId, out.signature, out.draftId) = (subject.trimmed, text, forwardId, signs, draftId)
         out.below = carried
         return out
     }
@@ -501,6 +528,12 @@ extension Mailbox {
 
     /// Envoie. Faux : il manque quelque chose, la fenêtre reste ouverte avec l'explication.
     public func send() async -> Bool {
+        let sent = await leave()
+        // Refermée entre-temps, elle ne peut plus rien expliquer.
+        if !sent, closesAfter { closesAfter = false; await close() }
+        return sent
+    }
+    private func leave() async -> Bool {
         guard let box, !isBusy else { return false }
         if let wrong = [read(to, typedTo), read(cc, typedCc), read(bcc, typedBcc)].map(\.rest).first(where: { !$0.isEmpty }) {
             error = "« \(wrong) » n'est pas une adresse e-mail."
@@ -516,7 +549,7 @@ extension Mailbox {
             let people = (input.to + input.cc).filter { !box.mine.contains($0.email) }
             let onlyHidden = (input.to + input.cc).isEmpty
             let key = Conversations.key(for: people)
-            let pending = box.enqueue(onlyHidden ? "none" : key, input, all)
+            let pending = box.enqueue(onlyHidden ? "none" : key, input, all, window: true)
             finish()
             if onlyHidden {
                 // Destinataires cachés : aucune discussion où montrer le message en partance.
@@ -531,23 +564,40 @@ extension Mailbox {
         }
     }
 
-    /// Fermer ne perd rien : ce qui est commencé devient un brouillon Gmail.
+    /// Ce que la fenêtre contient, pour ce Mac.
+    private func snapshot() -> Unsaved {
+        Unsaved(id: id, input: input(), typed: [read(to, typedTo).rest, read(cc, typedCc).rest, read(bcc, typedBcc).rest], files: files, kept: kept, forward: forward)
+    }
+    /// Fermer ne perd rien : ce qui est commencé devient un brouillon Gmail, ou reste sur ce Mac en attendant.
     public func close() async {
         guard let box, !isDone else { return }
+        // L'envoi se prépare encore : c'est lui qui dira s'il reste quelque chose à garder.
+        if isBusy { closesAfter = true; return box.shelve(snapshot()) }
         let changed = !isUnchanged
         finish()
         guard changed else { return }
+        let item = snapshot(), isNew = draftId == nil
+        box.shelve(item)
         do {
-            let isNew = draftId == nil
-            let id = try await box.api.saveDraft(input(), files: try await allFiles(), id: draftId)
+            let id = try await box.store(item)
             draftId = id
             await box.loadLabels()
             await box.loadDrafts()
             if isNew { box.show("Brouillon enregistré", action: "Supprimer") { [weak box] in box?.discardDraft(id) {} } } else { box.show("Brouillon enregistré") }
         } catch {
-            isLost = true
-            box.show(explain(error), isError: true, seconds: 15, action: "Rouvrir") { [weak box] in box?.reopen(self) }
+            let isCut = error is SignInError || (error as? GmailError).map { $0.status == 0 || $0.status == 401 } ?? true
+            box.show("\(isCut ? "Gmail ne répond pas." : explain(error)) Ton message est gardé dans Brouillons.", seconds: 15, action: "Rouvrir") { [weak box] in
+                // S'il est devenu un brouillon entre-temps, c'est lui qu'on rouvre.
+                if let box, box.unsaved.contains(where: { $0.id == self.id }) { box.reopen(self) } else { box?.setView(Folder.draft.rawValue) }
+            }
         }
+    }
+    /// Garde le texte sans rien demander à Gmail : la boîte s'arrête maintenant.
+    func park() {
+        guard let box, !isDone else { return }
+        let changed = !isUnchanged
+        finish()
+        if changed { box.shelve(snapshot()) }
     }
 
     public func discard() {
@@ -561,10 +611,9 @@ extension Mailbox {
     private func finish() {
         isDone = true
         box?.composers[id] = nil
+        box?.unshelve(id)
     }
-    fileprivate func wakeUp() { (isDone, isLost) = (false, false) }
-    /// Rouvre la fenêtre telle qu'on l'avait laissée.
-    public func reopen() { box?.reopen(self) }
+    fileprivate func wakeUp() { isDone = false }
 }
 
 extension Mailbox {
@@ -572,6 +621,7 @@ extension Mailbox {
     func reopen(_ model: ComposeModel) {
         model.wakeUp()
         composers[model.id] = model
+        if let at = unsaved.firstIndex(where: { $0.id == model.id }) { unsaved.remove(at: at); reopened.insert(model.id) }
         onReopen?(model.id)
     }
 }

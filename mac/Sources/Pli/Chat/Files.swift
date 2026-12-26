@@ -50,7 +50,7 @@ private extension NSSavePanel {
 @MainActor enum Files {
     static func save(_ file: Attachment, _ box: Mailbox) async {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = file.name
+        panel.nameFieldStringValue = file.title
         panel.directoryURL = .downloadsDirectory
         guard await panel.ask(), let url = panel.url else { return }
         do { try await box.content(file).write(to: url, options: .atomic); box.say("Enregistré : \(url.lastPathComponent)") }
@@ -65,8 +65,8 @@ private extension NSSavePanel {
     /// Glisser une pièce jointe vers le Bureau ou une autre app : le fichier n'est lu qu'au dépôt.
     static func provider(_ file: Attachment, _ box: Mailbox) -> NSItemProvider {
         let provider = NSItemProvider()
-        provider.suggestedName = file.name
-        provider.registerFileRepresentation(forTypeIdentifier: UTType.of(file.mime, file.name).identifier, visibility: .all) { done in
+        provider.suggestedName = file.title
+        provider.registerFileRepresentation(forTypeIdentifier: UTType.of(file.mime, file.title).identifier, visibility: .all) { done in
             Task { @MainActor in do { done(try await box.open(file), false, nil) } catch { done(nil, false, error) } }
             return nil
         }
@@ -95,9 +95,9 @@ struct FileRow: View {
             Task { do { preview = try await box.open(file) } catch { box.say(explain(error)) }; busy = false }
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: Files.symbol(file.mime, file.name)).font(.system(size: 16)).foregroundStyle(Theme.onPrimary).frame(width: 36, height: 36).background(Theme.primary, in: .rect(cornerRadius: 8))
+                Image(systemName: Files.symbol(file.mime, file.title)).font(.system(size: 16)).foregroundStyle(Theme.onPrimary).frame(width: 36, height: 36).background(Theme.primary, in: .rect(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(file.name).font(.pli(12.5, 600)).lineLimit(1).truncationMode(.middle)
+                    Text(file.title).font(.pli(12.5, 600)).lineLimit(1).truncationMode(.middle)
                     Text(formatSize(file.size)).font(.pli(11.5)).opacity(0.75)
                 }
                 Spacer(minLength: 6)
@@ -107,7 +107,7 @@ struct FileRow: View {
         }
         .buttonStyle(.plain).onHover { over = $0 }.quickLookPreview($preview).help("Aperçu")
         .onDrag { Files.provider(file, box) }.contextMenu { EntryList(groups: Files.entries(file, box)) }
-        .accessibilityLabel("Pièce jointe \(file.name), \(formatSize(file.size))")
+        .accessibilityLabel("Pièce jointe \(file.title), \(formatSize(file.size))")
     }
 }
 
@@ -128,7 +128,7 @@ private struct Picture: View {
                 else { ProgressView().controlSize(.small) }
             }.clipped().contentShape(.rect)
         }
-        .buttonStyle(.plain).help(file.name).accessibilityLabel(failed ? "Recharger \(file.name)" : "Agrandir \(file.name)")
+        .buttonStyle(.plain).help(file.title).accessibilityLabel(failed ? "Recharger \(file.title)" : "Agrandir \(file.title)")
         .onDrag { Files.provider(file, box) }.contextMenu { EntryList(groups: Files.entries(file, box)) }
         .task(id: attempt) {
             guard image == nil else { return }

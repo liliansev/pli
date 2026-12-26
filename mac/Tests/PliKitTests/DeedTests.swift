@@ -5,14 +5,14 @@ import Testing
 private let lea = "p:lea.marchand@courriel.example"
 
 /// Un dossier à soi, effacé à la fin.
-private final class Place {
+final class Place {
     let folder = FileManager.default.temporaryDirectory.appending(path: "pli-\(UUID().uuidString)")
     var library: Library { Library(url: folder.appending(path: "boite.sqlite")) }
     deinit { try? FileManager.default.removeItem(at: folder) }
 }
 
 /// La même boîte après une fermeture : même disque, même Gmail, mais Google n'a pas encore répondu.
-@MainActor private func relaunch(_ box: Mailbox, _ transport: Flaky, _ place: Place) async -> Mailbox {
+@MainActor func relaunch(_ box: Mailbox, _ transport: Flaky, _ place: Place) async -> Mailbox {
     box.stop()
     let next = Mailbox(me: box.me, api: GmailAPI(transport: transport, pace: Pace(unlimited: true)), library: place.library, preferences: box.preferences)
     await next.restore()

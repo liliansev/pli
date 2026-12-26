@@ -117,6 +117,8 @@ public struct Notice: Identifiable, Sendable {
     public internal(set) var draftsStatus = LoadStatus.loading
     public internal(set) var draftsNext: String?
     public internal(set) var outbox: [Pending] = []
+    /// Messages refermés que Gmail n'a pas encore : ils sont sur ce Mac.
+    public internal(set) var unsaved: [Unsaved] = []
     public internal(set) var notice: Notice?
     /// Gmail demande une pause : mieux vaut le dire que laisser croire à un blocage.
     public internal(set) var isSlowed = false
@@ -186,6 +188,9 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var isFillingContacts = false
     @ObservationIgnored var contactTask: Task<Void, Never>?
     private var depth = Mailbox.pageOfThreads
+    /// Ceux qu'on est en train d'enregistrer, et ceux dont la fenêtre s'est rouverte.
+    @ObservationIgnored var storing: Set<UUID> = []
+    @ObservationIgnored var reopened: Set<UUID> = []
     @ObservationIgnored private var knowsFirstUnread = false
     /// On est entré dans la discussion par un sujet ancien, et on n'en a pas encore vu la fin.
     @ObservationIgnored private var endsLater = false

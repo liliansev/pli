@@ -10,7 +10,7 @@ public struct OpenedFiles: Sendable {
 
     /// Un dossier par pièce jointe : deux fichiers du même nom ne se mélangent pas.
     func url(_ file: Attachment) -> URL {
-        root.appending(path: String(stableHash(file.stableKey)), directoryHint: .isDirectory).appending(path: file.name.replacingOccurrences(of: "/", with: "-"))
+        root.appending(path: String(stableHash(file.stableKey)), directoryHint: .isDirectory).appending(path: file.title)
     }
     func erase() { try? FileManager.default.removeItem(at: root) }
 }

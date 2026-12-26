@@ -156,33 +156,23 @@ import UserNotifications
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let box = app.box, box.hasUnsent || !box.composers.isEmpty else { return .terminateNow }
         Task {
-            let models = Array(box.composers.values)
-            let work = Task {
-                for model in models { await model.close() }
+            var isOver = false
+            Task {
+                for model in Array(box.composers.values) { await model.close() }
                 await box.flush()
+                isOver = true
             }
-            // Gmail muet : on n'empêche pas le Mac de s'éteindre pour autant.
-            let limit = Task {
-                try await Task.sleep(for: .seconds(20))
-                sender.reply(toApplicationShouldTerminate: true)
-            }
-            await work.value
-            limit.cancel()
-            let lost = models.filter(\.isLost), kept = box.outbox.count
-            guard !lost.isEmpty || kept > 0 else { return sender.reply(toApplicationShouldTerminate: true) }
+            // Gmail muet : on n'empêche pas le Mac de s'éteindre pour autant. Tout est déjà gardé sur ce Mac.
+            let limit = Date().addingTimeInterval(20)
+            while !isOver, Date() < limit { try? await Task.sleep(for: .milliseconds(50)) }
+            let kept = box.outbox.count
+            guard isOver, kept > 0 else { return sender.reply(toApplicationShouldTerminate: true) }
             let alert = NSAlert()
-            if !lost.isEmpty {
-                alert.messageText = "Ton brouillon n'est pas enregistré"
-                alert.informativeText = "Gmail ne répond pas. Si tu quittes maintenant, ce que tu as écrit sera perdu."
-            } else {
-                alert.messageText = kept > 1 ? "\(kept) messages ne sont pas encore partis" : "Un message n'est pas encore parti"
-                alert.informativeText = kept > 1 ? "Ils sont gardés sur ce Mac. Rouvre Pli avec une connexion pour les envoyer." : "Il est gardé sur ce Mac. Rouvre Pli avec une connexion pour l'envoyer."
-            }
+            alert.messageText = kept > 1 ? "\(kept) messages ne sont pas encore partis" : "Un message n'est pas encore parti"
+            alert.informativeText = kept > 1 ? "Ils sont gardés sur ce Mac. Rouvre Pli avec une connexion pour les envoyer." : "Il est gardé sur ce Mac. Rouvre Pli avec une connexion pour l'envoyer."
             alert.addButton(withTitle: "Rester")
-            alert.addButton(withTitle: lost.isEmpty ? "Quitter" : "Quitter quand même")
-            let leaves = alert.runModal() == .alertSecondButtonReturn
-            if !leaves { lost.forEach { $0.reopen() } }
-            sender.reply(toApplicationShouldTerminate: leaves)
+            alert.addButton(withTitle: "Quitter")
+            sender.reply(toApplicationShouldTerminate: alert.runModal() == .alertSecondButtonReturn)
         }
         return .terminateLater
     }

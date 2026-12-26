@@ -145,6 +145,7 @@ public struct CutTransport: GmailTransport {
             let isSame = mailbox.map { $0.me.email == me.email && $0.mine == Set(me.aliases) } ?? false
             if !isSame, let old = mailbox {
                 // Ce qui attendait dans l'ancienne boîte doit être écrit avant de savoir à qui est ce disque.
+                old.park()
                 old.stop()
                 await old.saved()
             }
@@ -204,6 +205,7 @@ public struct CutTransport: GmailTransport {
     /// Google ne reconnaît plus l'accès : on garde la copie locale, seule la connexion est à refaire.
     private func expire() {
         guard account == .google else { return }
+        mailbox?.park()
         close()
         phase = .welcome(expired: true)
     }
@@ -217,8 +219,11 @@ public struct CutTransport: GmailTransport {
         onClose?()
     }
 
-    public func signOut() async {
+    /// Faux : Gmail n'a pas pris un message en cours d'écriture, qui serait perdu. `losing` : on le sait, et on part quand même.
+    @discardableResult public func signOut(losing: Bool = false) async -> Bool {
+        for model in (mailbox?.composers).map({ Array($0.values) }) ?? [] { await model.close() }
         await mailbox?.flush()
+        if !losing, mailbox?.unsaved.isEmpty == false { return false }
         close()
         let wasGoogle = account == .google
         let known = mailbox?.me.email
@@ -230,5 +235,6 @@ public struct CutTransport: GmailTransport {
             await Library(url: Library.standard).erase()
             await auth?.signOut()
         }
+        return true
     }
 }

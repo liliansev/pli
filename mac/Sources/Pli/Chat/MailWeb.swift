@@ -101,6 +101,16 @@ private struct WebPage: NSViewRepresentable {
     /// Le défilement traverse l'e-mail : c'est la discussion qui bouge.
     final class Page: WKWebView {
         override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
+        /// Un champ de l'e-mail peut réclamer le clavier à l'ouverture : il ne l'a que si on clique dedans, ou si on y vient avec Tab.
+        override func becomeFirstResponder() -> Bool {
+            guard let event = NSApp.currentEvent else { return false }
+            let asked = switch event.type {
+            case .leftMouseDown, .rightMouseDown: event.window === window && bounds.contains(convert(event.locationInWindow, from: nil))
+            case .keyDown: event.keyCode == 48
+            default: false
+            }
+            return asked && super.becomeFirstResponder()
+        }
         var onWidth: () -> Void = {}
         var onReady: () -> Void = {}
 
@@ -350,7 +360,7 @@ struct MailWeb: View {
 
     private var sender: String { message.from.email }
     private var images: Bool { !box.preferences.blockImages || showsImages || box.preferences.imageSenders.contains(sender) }
-    private var hasRemote: Bool { message.html.range(of: #"<img[^>]+src\s*=\s*["']?(https?:)?//"#, options: [.regularExpression, .caseInsensitive]) != nil }
+    private var hasRemote: Bool { Reader.page(message).range(of: #"<img[^>]+src\s*=\s*["']?(https?:)?//"#, options: [.regularExpression, .caseInsensitive]) != nil }
     private var paint: MailPaint? {
         guard scheme == .dark, Look.shared.darkensMail, !app.plainMails.contains(message.id) else { return nil }
         return MailPaint(paper: NSColor(full ? Theme.background : Theme.bubble), ink: Theme.Ink.bubble)
@@ -363,10 +373,9 @@ struct MailWeb: View {
             return (index, file)
         }.sorted { ($0.file.cid?.count ?? 0) > ($1.file.cid?.count ?? 0) } // « image1 » est aussi le début de « image10 ».
     }
-    private static let blank = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
     private var page: String {
-        var html = message.html
-        for (place, file) in embedded { html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "\(Self.blank)#pli-\(place)-", options: .caseInsensitive) }
+        var html = Reader.page(message)
+        for (place, file) in embedded { html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "\(Reader.blank)#pli-\(place)-", options: .caseInsensitive) }
         let policy = "default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:\(images ? " https: http:" : ""); style-src 'unsafe-inline'\(images ? " https:" : ""); font-src data:\(images ? " https:" : "")"
         return """
             <!doctype html><html data-pli-mail><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="\(policy)"><meta name="referrer" content="no-referrer">
