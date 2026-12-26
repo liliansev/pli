@@ -36,6 +36,8 @@ private func query(_ text: String, now: Date = Date()) -> Query? { Query(text, m
     @Test func combinations() {
         #expect(query("devis -lumen") == .all([.words("devis"), .not(.words("lumen"))]))
         #expect(query("devis OR facture lumen") == .all([.any([.words("devis"), .words("facture")]), .words("lumen")]))
+        #expect(query("from:(lea OR hugo)") == .any([.words("lea", [.sender]), .words("hugo", [.sender])]))
+        #expect(query("from:(lea AND hugo)") == .all([.words("lea", [.sender]), .words("hugo", [.sender])]))
         #expect(query("{from:lea from:hugo}") == .any([.words("lea", [.sender]), .words("hugo", [.sender])]))
         #expect(query("(devis facture) OR contrat") == .any([.all([.words("devis"), .words("facture")]), .words("contrat")]))
     }
@@ -151,6 +153,18 @@ private func message(_ id: String, _ thread: String, from: String = "lea@courrie
         // Un message effacé dans Gmail ne se retrouve plus.
         await library.keep([ThreadSummary(id: "A", messages: [])], mine: me)
         #expect(await find(library, "in:anywhere douze") == [])
+    }
+
+    /// Gmail a refusé un rangement : la recherche retrouve le message là où il est vraiment.
+    @Test func refusedDeedLeavesTheIndexRight() async {
+        let library = Library(url: nil)
+        await library.keep([ThreadSummary(id: "A", messages: [message("a", "A").meta])], mine: me)
+        var deed = Deed(messages: ["a"], remove: ["INBOX"])
+        deed.n = 1
+        await library.save(deed)
+        #expect(await find(library, "in:inbox") == [])
+        await library.finish(deed, [], mine: me, refused: true)
+        #expect(await find(library, "in:inbox") == ["a"])
     }
 
     @Test func olderPages() async {

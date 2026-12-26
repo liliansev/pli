@@ -19,6 +19,17 @@ private final class Place {
     return next
 }
 
+/// Le même Gmail, mais au nom de quelqu'un d'autre.
+private struct SomeoneElse: GmailTransport {
+    let inner: Flaky
+    var isDemo: Bool { true }
+    var fallbackName: String { "Autre" }
+    func send(_ request: GmailRequest) async throws -> Data {
+        let data = try await inner.send(request)
+        return Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "camille@atelier-roche.example", with: "autre@atelier-roche.example").utf8)
+    }
+}
+
 @MainActor @Suite struct DeedTests {
     /// Tout ce qu'on range sans réseau se voit tout de suite, survit à une fermeture, puis arrive chez Gmail dans l'ordre.
     @Test func survivesQuitting() async throws {
@@ -114,7 +125,7 @@ private final class Place {
         #expect(thread.messages.allSatisfy { kept[$0.id]?.contains("STARRED") == false && kept[$0.id]?.contains("Label_1") == true })
     }
 
-    /// Gmail bute toujours sur la même action : après cinq essais, elle libère les suivantes.
+    /// Gmail bute toujours sur la même action : une panne courte ne défait rien et n'arrête pas le courrier, une panne qui dure libère les suivantes.
     @Test func aStuckActionLetsGo() async throws {
         let transport = Flaky()
         let box = try await open(transport)
@@ -124,10 +135,68 @@ private final class Place {
         box.archive(box.shown[1].threads)
         await box.settle()
         #expect(box.deeds.count == 1 && box.shown.count == shown.count - 1)
-        for _ in 0..<3 { await box.sync() }
-        #expect(box.deeds.count == 1)
+        await transport.demo.put("nouveau", "fil-nouveau", from: "nouvelle@courriel.example", to: box.me.email, days: 0, ["INBOX", "UNREAD"], "Bonjour")
+        for _ in 0..<8 { await box.sync() }
+        #expect(box.deeds.count == 1 && box.shown.count == shown.count && box.shown.contains { $0.last.id == "nouveau" })
+        for i in 0..<5 { box.stuck.count(Date(timeIntervalSinceNow: Double(i) * 11 - 700)) }
+        // Le compte a commencé à la première vraie panne, il y a un instant.
         await box.sync()
-        #expect(box.deeds.isEmpty && box.shown == shown && box.notice?.isError == true)
+        #expect(box.deeds.count == 1)
+        box.stuck = Stuck()
+        for i in 0..<5 { box.stuck.count(Date(timeIntervalSinceNow: Double(i) * 11 - 700)) }
+        await box.sync()
+        #expect(box.deeds.isEmpty && box.shown.count == shown.count + 1 && box.notice?.isError == true)
+    }
+
+    @Test func patience() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func after(_ seconds: [Double]) -> Bool {
+            var stuck = Stuck()
+            for second in seconds { stuck.count(start + second) }
+            return stuck.isHopeless
+        }
+        #expect(!after([]) && !after([0, 1, 2, 3, 4, 5, 6]) && !after([0, 20, 40, 60, 80, 100]))
+        // Le Mac a dormi une heure entre deux essais.
+        #expect(!after([0, 3600, 3601, 3602, 3603]))
+        #expect(after([0, 150, 300, 450, 600]))
+    }
+
+    /// Un fil entier emporterait une réponse arrivée entre-temps : dès que l'attente peut durer, seuls partent les messages vus.
+    @Test func wholeThreadsOnlyAtOnce() async throws {
+        let transport = Flaky()
+        let box = try await open(transport)
+        let few = box.shown[1].threads[0], many = box.shown[2].threads[0]
+        box.archive([few])
+        await box.settle()
+        #expect(transport.writes == ["threads/\(few.id)/modify"])
+        box.perform(Deed(messages: many.messages.map(\.id), threads: [many.id] + (0..<100).map { "fil-\($0)" }, remove: ["INBOX"]))
+        await box.settle()
+        #expect(transport.writes.count == 2 && transport.writes[1] == "messages/batchModify")
+        await #expect(throws: GmailAPI.TooLate.self) { try await box.api.modify(threads: [few.id], add: ["INBOX"], remove: [], before: .distantPast) }
+        await #expect(throws: GmailAPI.TooLate.self) { try await box.api.move(.trash, [few.id], before: .distantPast) }
+        #expect(transport.writes.count == 2)
+    }
+
+    /// Un message qu'on vient de sortir de la corbeille y est encore pour Gmail : la vider maintenant l'effacerait pour toujours.
+    @Test func emptyingTrashSparesWhatWasRestored() async throws {
+        let transport = Flaky()
+        let box = try await open(transport)
+        box.isActive = false
+        let saved = box.shown[1].threads[0], lost = box.shown[2].threads[0]
+        box.trash([saved, lost])
+        await box.settle()
+        box.setView("TRASH")
+        try await wait { box.status == .ready && box.shown.contains { $0.threads.contains { $0.id == saved.id } } }
+        (transport.fails, transport.error) = (.post, GmailError(status: 503, message: "Panne"))
+        box.untrash([box.summaries[saved.id]!])
+        await box.emptyFolder()
+        #expect(box.notice?.isError == true && !box.deeds.isEmpty)
+        var kept = await transport.demo.kept()
+        #expect(lost.messages.allSatisfy { kept[$0.id] != nil })
+        transport.fails = nil
+        await box.emptyFolder()
+        kept = await transport.demo.kept()
+        #expect(saved.messages.allSatisfy { kept[$0.id]?.contains("TRASH") == false } && lost.messages.allSatisfy { kept[$0.id] == nil })
     }
 
     /// Relire la boîte sans réseau rétabli ailleurs ne ramène pas l'ancien état.
@@ -201,6 +270,112 @@ private final class Place {
         try await wait("envoyé à la demande") { next.outbox.isEmpty }
     }
 
+    /// Écrit, puis l'app s'arrête pendant le délai d'annulation : il est déjà sur le disque et partira une seule fois.
+    @Test func mailSurvivesAStopBeforeLeaving() async throws {
+        let (transport, place) = (Flaky(), Place())
+        let box = try await open(transport, library: place.library)
+        box.preferences.undoSeconds = 30
+        box.open(lea)
+        try await wait { box.timeline.last?.message != nil }
+        box.setReplyText("Écrit juste avant la panne", lea)
+        await box.sendReply(lea)
+        await box.saved()
+        #expect(box.outbox.first?.status == .waiting)
+        #expect(await place.library.outbox().map(\.status) == [.offline])
+        let next = await relaunch(box, transport, place)
+        next.isActive = false
+        await next.start()
+        try await wait("parti") { next.outbox.isEmpty && transport.writes.contains { $0.hasSuffix("send") } }
+        #expect(transport.writes.filter { $0.hasSuffix("send") }.count == 1)
+        await next.saved()
+        #expect(await place.library.outbox().isEmpty)
+    }
+
+    /// Arrêté pendant un premier envoi muet : ni perdu, ni renvoyé tout seul. Une réaction, elle, s'efface.
+    @Test func mailSurvivesASilentSend() async throws {
+        let (transport, place) = (Flaky(), Place())
+        let box = try await open(transport, library: place.library)
+        box.open(lea)
+        try await wait { box.timeline.last?.message != nil }
+        transport.hangs = .post
+        box.setReplyText("Bien arrivé ?", lea)
+        await box.sendReply(lea)
+        box.react(try #require(box.timeline.last { $0.message != nil }?.message), "👍")
+        try await wait { box.outbox.count == 2 && box.outbox.allSatisfy { $0.status == .sending } }
+        await box.saved()
+        #expect(await place.library.outbox().map(\.status) == [.failed(GmailError.cut.message), .failed(GmailError.cut.message)])
+        transport.hangs = nil
+        let next = await relaunch(box, transport, place)
+        await next.start()
+        await next.sync()
+        #expect(next.outbox.map(\.input.text) == ["Bien arrivé ?"] && next.outbox[0].status == .failed(GmailError.cut.message))
+        #expect(!transport.writes.contains { $0.hasSuffix("send") })
+        await next.saved()
+        #expect(await place.library.outbox().count == 1)
+    }
+
+    /// Annulé puis fermé aussitôt : il ne revient pas.
+    @Test func recalledMailStaysHere() async throws {
+        let (transport, place) = (Flaky(), Place())
+        let box = try await open(transport, library: place.library)
+        box.preferences.undoSeconds = 30
+        box.open(lea)
+        try await wait { box.timeline.last?.message != nil }
+        box.setReplyText("Finalement non", lea)
+        await box.sendReply(lea)
+        box.recallToReply(try #require(box.outbox.first?.id))
+        #expect(box.outbox.isEmpty && box.hasUnsent && box.replyText(lea) == "Finalement non")
+        await box.flush()
+        #expect(!box.hasUnsent && !transport.writes.contains { $0.hasSuffix("send") })
+        #expect(await place.library.outbox().isEmpty)
+    }
+
+    /// Avant que Google dise à qui est la boîte, aucune écriture ne part, quel que soit le chemin.
+    @Test func nothingIsWrittenBeforeTheAccountIsKnown() async throws {
+        let (transport, place) = (Flaky(), Place())
+        let box = try await open(transport, library: place.library)
+        let next = await relaunch(box, transport, place)
+        await #expect(throws: GmailError.unconfirmed) { try await next.api.destroy([box.shown[0].last.id]) }
+        await #expect(throws: GmailError.unconfirmed) { try await next.api.modify(messages: ["a"], add: ["STARRED"], remove: []) }
+        #expect(transport.writes.isEmpty && !next.isOffline)
+        await next.start()
+        try await next.api.modify(messages: [next.shown[0].last.id], add: ["STARRED"], remove: [])
+        #expect(transport.writes.count == 1)
+    }
+
+    /// Un autre compte s'ouvre sur le même disque : ce qui attendait pour le premier n'atteint jamais le second.
+    @Test func anotherAccountInheritsNothing() async throws {
+        let (transport, place) = (Flaky(), Place())
+        let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
+        let session = Session(client: nil, defaults: defaults)
+        await session.open(transport, place.library)
+        let box = try #require(session.mailbox)
+        box.isActive = false
+        transport.isCut = true
+        box.archive(box.shown[1].threads)
+        await box.settle()
+        box.stop()
+        transport.isCut = false
+        let other = Session(client: nil, defaults: defaults)
+        await other.open(SomeoneElse(inner: transport), place.library)
+        let next = try #require(other.mailbox)
+        await next.settle()
+        #expect(next.me.email == "autre@atelier-roche.example" && next.isConfirmed && next.deeds.isEmpty && transport.writes.isEmpty)
+        #expect(await place.library.deeds().isEmpty)
+    }
+
+    /// Google ne répond jamais à une première ouverture : la suivante n'attend pas derrière elle.
+    @Test func aSilentStartDoesNotBlockTheNext() async throws {
+        let (mute, transport) = (Flaky(), Flaky())
+        mute.hangs = .get
+        let session = Session(client: nil, defaults: UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!)
+        let first = Task { await session.open(mute, Library(url: nil)) }
+        try await wait { mute.isHanging }
+        await session.open(transport, Library(url: nil))
+        #expect(session.mailbox?.isConfirmed == true && session.mailbox?.shown.isEmpty == false)
+        first.cancel()
+    }
+
     @Test func deletingForGoodNeedsTheNetwork() async throws {
         let transport = Flaky()
         let box = try await open(transport)
@@ -261,6 +436,47 @@ private final class Place {
         #expect(transport.reads > reads && box.shown.count == 1 && box.shown[0].hit?.id == hit)
         box.searchText = ""
         #expect(!box.isSearching && box.shown.count > 1)
+    }
+
+    /// Une espace tapée pendant que Gmail cherche ne laisse pas la recherche en suspens.
+    @Test func aTrailingSpaceChangesNothing() async throws {
+        let (box, transport) = try await kept()
+        let reads = transport.reads
+        box.searchText = "gîte"
+        try await wait { box.isSearching }
+        box.searchText = "gîte "
+        try await wait("Gmail a répondu") { box.status == .ready && transport.reads > reads }
+        #expect(box.search == "gîte" && box.shown.count == 1)
+        // Effacée puis retapée à l'identique, elle repart.
+        box.searchText = ""
+        box.searchText = "gîte"
+        try await wait { box.isSearching && box.status == .ready && box.shown.count == 1 }
+    }
+
+    /// Des fils effacés ailleurs pendant que Pli était fermé quittent la liste, même au-delà des vingt premiers.
+    @Test func doubtfulThreadsAreAllChecked() async throws {
+        let (box, _) = try await kept()
+        let real = box.shown[0].threads[0]
+        let ghosts = (0..<45).map { i in
+            var meta = real.messages[0]
+            (meta.id, meta.threadId) = ("fantôme-\(i)", "ailleurs-\(i)")
+            return ThreadSummary(id: "ailleurs-\(i)", messages: [meta])
+        }
+        for ghost in ghosts { box.summaries[ghost.id] = ghost }
+        await box.verify(ghosts.map(\.id) + [real.id])
+        #expect(ghosts.allSatisfy { box.summaries[$0.id] == nil } && box.summaries[real.id] != nil)
+    }
+
+    /// Tant que Gmail n'a pas dit ce qui a changé ailleurs, ce que ce Mac propose reste à vérifier.
+    @Test func nothingIsCertainBeforeCatchingUp() async throws {
+        let (box, transport) = try await kept()
+        box.stop()
+        let next = Mailbox(me: box.me, api: GmailAPI(transport: transport, pace: Pace(unlimited: true)), library: box.library, preferences: box.preferences)
+        await next.restore()
+        let key = Mailbox.ListKey(view: "SENT")
+        await next.prefill(key)
+        let listing = try #require(next.lists[key])
+        #expect(!listing.ids.isEmpty && listing.doubtful == Set(listing.ids))
     }
 
     @Test func worksWithoutNetwork() async throws {

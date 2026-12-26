@@ -59,6 +59,14 @@ public protocol TokenSource: Sendable {
     func accessToken(renew: Bool) async throws -> String
 }
 
+/// Dit si quelque chose a déjà quitté le Mac.
+private final class Trace: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: URLSessionTask?
+    var hasSent: Bool { lock.withLock { (task?.countOfBytesSent ?? 0) > 0 } }
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) { lock.withLock { self.task = task } }
+}
+
 /// Parle directement à Gmail depuis le Mac : aucun serveur de Pli entre les deux.
 struct GoogleTransport: GmailTransport {
     let tokens: any TokenSource
@@ -119,11 +127,12 @@ struct GoogleTransport: GmailTransport {
         while true {
             call.setValue("Bearer \(try await tokens.accessToken(renew: false))", forHTTPHeaderField: "Authorization")
             let (data, response): (Data, URLResponse)
-            do { (data, response) = try await session.data(for: call) }
+            let trace = Trace()
+            do { (data, response) = try await session.data(for: call, delegate: trace) }
             catch let error as URLError {
                 if error.code == .cancelled { throw CancellationError() }
                 // Seul un envoi craint d'être fait deux fois.
-                throw request.envelope == nil || Self.unsent.contains(error.code) ? GmailError.offline : GmailError.cut
+                throw request.envelope == nil || (Self.unsent.contains(error.code) && !trace.hasSent) ? GmailError.offline : GmailError.cut
             }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if (200..<300).contains(status) { return data }

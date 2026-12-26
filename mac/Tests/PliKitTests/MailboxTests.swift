@@ -10,6 +10,10 @@ final class Flaky: GmailTransport, @unchecked Sendable {
     var onlyFailsOnce = false
     /// Tout le réseau est coupé.
     var isCut = false
+    /// Gmail ne répond ni oui ni non.
+    var hangs: GmailRequest.Method?
+    var isHanging: Bool { lock.withLock { hung } }
+    private var hung = false
     /// Les écritures reçues, dans l'ordre.
     var writes: [String] { lock.withLock { written } }
     private var written: [String] = []
@@ -19,6 +23,7 @@ final class Flaky: GmailTransport, @unchecked Sendable {
     let fallbackName = "Camille Roche"
     func send(_ request: GmailRequest) async throws -> Data {
         if isCut { throw GmailError.offline }
+        if request.method == hangs { lock.withLock { hung = true }; try await Task.sleep(for: .seconds(60)) }
         if request.method == fails {
             if onlyFailsOnce { fails = nil }
             throw error

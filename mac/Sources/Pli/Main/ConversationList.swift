@@ -124,7 +124,11 @@ struct ConversationList: View {
     /// Un état, pas une alerte : Pli continue avec ce que ce Mac connaît.
     private var offline: some View {
         let rest = box.isSearching ? (box.needsGmail ? nil : "résultats de ce Mac") : box.unsent.map { "\($0) en attente" }
-        return Label { Text(["Hors connexion", rest].compactMap { $0 }.joined(separator: " · ")).lineLimit(1).monospacedDigit() } icon: { Image(systemName: "wifi.slash").font(.system(size: 11)) }
+        func line(_ rest: String?) -> some View { Text(["Hors connexion", rest].compactMap { $0 }.joined(separator: " · ")).lineLimit(1).monospacedDigit() }
+        return Label {
+            // Un message et des modifications ne tiennent pas toujours : le total suffit alors.
+            ViewThatFits(in: .horizontal) { line(rest); line(box.isSearching ? rest : "\(box.outbox.count + box.waitingCount) en attente") }
+        } icon: { Image(systemName: "wifi.slash").font(.system(size: 11)) }
             .font(.pli(12, 500)).foregroundStyle(Theme.muted).padding(.leading, 8)
             .help("Tes actions sont gardées sur ce Mac et partiront au retour du réseau.")
     }

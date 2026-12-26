@@ -174,6 +174,8 @@ public struct Notice: Identifiable, Sendable {
     /// La discussion ouverte se relit sur le Mac : rien ne se demande à Gmail avant de savoir ce qui manque.
     @ObservationIgnored private var recalling = false
     @ObservationIgnored private var searchTask: Task<Void, Never>?
+    /// Ce que cherche `searchTask`.
+    @ObservationIgnored private var sought = ""
     @ObservationIgnored private var labelsTask: Task<Void, Never>?
     @ObservationIgnored private var historyId: String
     @ObservationIgnored private var syncing = false
@@ -196,13 +198,14 @@ public struct Notice: Identifiable, Sendable {
     /// Les libellés que Gmail connaît, pour les seuls messages que ces rangements touchent.
     @ObservationIgnored var truth: [String: [String]] = [:]
     @ObservationIgnored var lastDeed = 0
-    /// Pannes de Gmail d'affilée sur le même rangement.
-    @ObservationIgnored var stumbles = 0
+    @ObservationIgnored var stuck = Stuck()
     /// Google a confirmé à qui est cette boîte. Avant, on ne fait que regarder.
-    @ObservationIgnored public private(set) var isConfirmed = false
+    @ObservationIgnored public private(set) var isConfirmed = false { didSet { link.allowsWriting = isConfirmed } }
+    @ObservationIgnored private let link = Link()
     @ObservationIgnored var lastWrite: Task<Void, Never>?
-    /// L'écriture sur le disque du dernier rangement.
+    /// La dernière écriture sur le disque, et combien il en reste.
     @ObservationIgnored var saving: Task<Void, Never>?
+    @ObservationIgnored var savesLeft = 0
     @ObservationIgnored var undoSteps: [UndoStep] = []
     @ObservationIgnored var noticeTask: Task<Void, Never>?
     @ObservationIgnored var sendTasks: [UUID: Task<Void, Never>] = [:]
@@ -219,7 +222,6 @@ public struct Notice: Identifiable, Sendable {
 
     init(me: Me, api: GmailAPI, library: Library, preferences: Preferences, opened: OpenedFiles = .standard) {
         self.opened = opened
-        let link = Link()
         let api = api.watched(link)
         (self.me, self.api, self.library, self.preferences) = (me, api, library, preferences)
         mine = Set(me.aliases)
@@ -472,8 +474,11 @@ public struct Notice: Identifiable, Sendable {
     }
 
     private func searchChanged() {
-        searchTask?.cancel()
         let text = searchText.trimmed
+        // Une espace de plus ne relance rien, et surtout n'arrête pas la recherche en cours.
+        guard text != sought else { return }
+        sought = text
+        searchTask?.cancel()
         if text.isEmpty {
             guard isSearching else { return }
             lists = lists.filter { $0.key.search.isEmpty }
@@ -481,18 +486,18 @@ public struct Notice: Identifiable, Sendable {
             rebuild()
             return refreshIfOld()
         }
-        guard text != search else { return }
         searchTask = Task {
+            var isStale: Bool { Task.isCancelled || isClosed || sought != text }
             // Ce Mac répond pendant la frappe, Gmail quand elle se pose.
             try? await Task.sleep(for: .milliseconds(30))
-            guard !Task.isCancelled else { return }
+            guard !isStale else { return }
             // La recherche fouille toute la boîte : elle ne garde pas le filtre du dossier d'où elle part.
             let kept = isSearching ? criteria : Criteria()
             let near = await near(ListKey(view: "ALL", search: text, criteria: kept.tidy))
-            guard !Task.isCancelled, !isClosed else { return }
+            guard !isStale else { return }
             if let near { begin(text, kept, near) }
             try? await Task.sleep(for: .milliseconds(320))
-            guard !Task.isCancelled, !isClosed else { return }
+            guard !isStale else { return }
             if near == nil { begin(text, kept, nil) }
             await askGmail(text)
         }
@@ -537,7 +542,9 @@ public struct Notice: Identifiable, Sendable {
         let threads = found.map(\.thread).unique
         meet(await library.take(ThreadSummary.self, from: .summaries, threads.filter { summaries[$0] == nil }).values)
         return Near(threads: threads.filter { summaries[$0] != nil }, hits: key.search.isEmpty ? [] : found.map(\.id),
-                    next: found.count == most ? found.last?.date : nil, doubtful: Set(found.filter { !$0.isTrusted }.map(\.thread)))
+                    next: found.count == most ? found.last?.date : nil,
+                    // Tant qu'on n'a pas demandé ce qui a changé ailleurs, rien n'est sûr.
+                    doubtful: Set(found.filter { !$0.isTrusted || !caughtUp }.map(\.thread)))
     }
 
     /// Une liste encore vide montre d'abord ce que ce Mac connaît.
@@ -547,6 +554,7 @@ public struct Notice: Identifiable, Sendable {
         let near = await near(key)
         guard !isClosed, var listing = lists[key], listing.ids.isEmpty else { return }
         (listing.ids, listing.here, listing.hereNext, listing.isHereOver) = (near?.threads ?? [], near?.threads ?? [], near?.next, near?.next == nil)
+        listing.doubtful = near?.doubtful ?? []
         lists[key] = listing
         if !listing.ids.isEmpty { rebuild() }
     }
@@ -566,12 +574,14 @@ public struct Notice: Identifiable, Sendable {
     }
     /// Ces fils ont changé pendant que Pli était fermé, et Gmail ne les a pas cités : existent-ils encore ?
     func verify(_ ids: [String]) async {
-        let started = epoch
-        guard !ids.isEmpty, let read = try? await loader.summaries(Array(ids.prefix(20)), .background) else { return }
-        receive(read, since: started)
-        let gone = ids.prefix(20).filter { id in !read.contains { $0.id == id } }
-        if !gone.isEmpty { forget(gone); await library.remove(threads: gone) }
-        rebuild()
+        for start in stride(from: 0, to: ids.count, by: 20) {
+            let (batch, started) = (Array(ids[start..<min(start + 20, ids.count)]), epoch)
+            guard !isClosed, let read = try? await loader.summaries(batch, .background) else { return }
+            receive(read, since: started)
+            let gone = batch.filter { id in !read.contains { $0.id == id } }
+            if !gone.isEmpty { forget(gone); await library.remove(threads: gone) }
+            rebuild()
+        }
     }
 
     /// Le réseau est revenu : les listes que Gmail n'a pas pu lire se relisent.
@@ -1132,7 +1142,7 @@ public struct Notice: Identifiable, Sendable {
             // Ce qui attend part d'abord. Si Gmail ne répond toujours pas, inutile de lui demander autre chose.
             push()
             await settle()
-            guard deeds.isEmpty else { return }
+            if isOffline { return }
         }
         let started = epoch
         do {

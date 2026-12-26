@@ -198,8 +198,14 @@ struct GmailAPI: Sendable {
 
     private struct Relabel: Encodable { var ids: [String]?; var addLabelIds: [String]; var removeLabelIds: [String] }
 
-    func modify(threads: [String] = [], messages: [String] = [], add: [String], remove: [String]) async throws {
+    /// L'attente a trop duré : ces fils ont pu recevoir une réponse que personne n'a vue.
+    struct TooLate: Error {}
+    private static func check(_ limit: Date?) throws { if let limit, limit < Date() { throw TooLate() } }
+
+    /// `limit` : après cette date, un fil entier ne part plus.
+    func modify(threads: [String] = [], messages: [String] = [], add: [String], remove: [String], before limit: Date? = nil) async throws {
         if !threads.isEmpty { try await paced(10 * threads.count) {
+            try Self.check(limit)
             _ = try await pool(threads, 8) {
                 try await transport.send(GmailRequest(.post, "threads", $0, "modify").with(Relabel(addLabelIds: add, removeLabelIds: remove)))
             }
@@ -228,16 +234,17 @@ struct GmailAPI: Sendable {
     }
 
     enum Move: String, Codable, Sendable { case trash, untrash }
-    /// `skipsMissing` : ce qui a été effacé ailleurs entre-temps n'a plus à bouger.
-    func move(_ move: Move, _ ids: [String], messages: Bool = false, skipsMissing: Bool = false) async throws {
+    func move(_ move: Move, _ ids: [String], messages: Bool = false, before limit: Date? = nil) async throws {
         let root = messages ? "messages" : "threads"
         // Par paquets : une minute de quota ne suffirait pas à une grosse sélection.
         for start in stride(from: 0, to: ids.count, by: 100) {
             let batch = Array(ids[start..<min(start + 100, ids.count)])
             try await paced(20 * batch.count) {
+                try Self.check(limit)
                 _ = try await pool(batch, 8) { id in
                     do { _ = try await transport.send(GmailRequest(.post, root, id, move.rawValue)) }
-                    catch let error as GmailError where error.status == 404 && skipsMissing {}
+                    // Un message effacé ailleurs entre-temps n'a plus à bouger.
+                    catch let error as GmailError where error.status == 404 && messages {}
                 }
             }
         }

@@ -25,7 +25,7 @@ struct Deed: Codable, Equatable, Sendable {
     }
 
     /// Au-delà, on ne sait plus ce que le fil contient chez Gmail.
-    var isLate: Bool { at.timeIntervalSinceNow < -10 }
+    var limit: Date { at.addingTimeInterval(10) }
     func patch(_ labels: [String]) -> [String] { (labels + add).unique.filter { !remove.contains($0) } }
     func changes(_ labels: [String]) -> Bool { Set(patch(labels)) != Set(labels) }
 
@@ -34,6 +34,19 @@ struct Deed: Codable, Equatable, Sendable {
         guard let error = error as? GmailError else { return error is SignInError || error is CancellationError }
         return [0, 401, 429].contains(error.status) || error.status >= 500
     }
+}
+
+/// Gmail répond, mais bute toujours sur la même action. Une panne courte ne doit rien défaire, une panne qui dure ne doit pas retenir
+/// les actions suivantes : on abandonne après cinq essais espacés, sur dix minutes au moins.
+struct Stuck: Sendable {
+    var since: Date?
+    private var last = Date.distantPast
+    private var times = 0
+    mutating func count(_ now: Date = Date()) {
+        guard now.timeIntervalSince(last) >= 10 else { return }
+        (since, last, times) = (since ?? now, now, times + 1)
+    }
+    var isHopeless: Bool { times >= 5 && last.timeIntervalSince(since ?? last) >= 600 }
 }
 
 /* --- Sur le disque --- */
@@ -52,10 +65,15 @@ extension Library {
         relabel(deed.messages, deed)
     }
     /// Gmail a répondu. `threads` : ces fils tels que Gmail les connaît maintenant.
-    func finish(_ deed: Deed, _ threads: [ThreadSummary], mine: Set<String>) {
+    func finish(_ deed: Deed, _ threads: [ThreadSummary], mine: Set<String>, refused: Bool) {
         waiting = deeds().filter { $0.n != deed.n }
         write("DELETE FROM deeds WHERE n = ?", [[.whole(deed.n)]])
         if !threads.isEmpty { keep(threads, mine: mine) }
+        guard refused else { return }
+        // L'index reprend les libellés d'avant, même pour ce qui n'est pas à l'écran.
+        let known = Set(threads.map(\.id))
+        let rest = deed.messages.flatMap { rows("SELECT thread FROM entries WHERE id = ?", [.text($0)]) { Self.name($0) } }.unique.filter { !known.contains($0) }
+        index(Array(take(ThreadSummary.self, from: .summaries, rest).values))
     }
     /// L'index cherche dans ce que la personne voit, pas dans ce que Gmail sait déjà.
     private func relabel(_ ids: [String], _ deed: Deed) {
@@ -77,13 +95,23 @@ extension Library {
 
     /* --- Les e-mails qui attendent le réseau --- */
 
-    func outbox() -> [Pending] { rows("SELECT data FROM outbox ORDER BY at") { Self.data($0).flatMap { try? PropertyListDecoder().decode(Pending.self, from: $0) } } }
-    func keep(_ pending: Pending) {
+    func outbox() -> [Pending] {
+        rows("SELECT data, status FROM outbox ORDER BY at") { row in
+            guard let data = Self.data(row, 0), var found = try? PropertyListDecoder().decode(Pending.self, from: data) else { return nil }
+            found.status = Self.unpack(Pending.Status.self, Self.data(row, 1)) ?? .failed(GmailError.cut.message)
+            return found
+        }
+    }
+    /// `status` : ce qu'il faudra en faire si l'app s'arrête maintenant.
+    func keep(_ pending: Pending, _ status: Pending.Status) {
         let encoder = PropertyListEncoder()
         // Les pièces jointes voyagent telles quelles, sans grossir.
         encoder.outputFormat = .binary
-        guard let data = try? encoder.encode(pending) else { return }
-        write("INSERT OR REPLACE INTO outbox (id, data, at) VALUES (?, ?, ?)", [[.text(pending.id.uuidString), .blob(data), .real(pending.createdAt.timeIntervalSince1970)]])
+        guard let data = try? encoder.encode(pending), let status = Self.pack(status) else { return }
+        write("INSERT OR REPLACE INTO outbox (id, data, status, at) VALUES (?, ?, ?, ?)", [[.text(pending.id.uuidString), .blob(data), .blob(status), .real(pending.createdAt.timeIntervalSince1970)]])
+    }
+    func mark(_ pending: UUID, _ status: Pending.Status) {
+        if let status = Self.pack(status) { write("UPDATE outbox SET status = ? WHERE id = ?", [[.blob(status), .text(pending.uuidString)]]) }
     }
     func forget(_ pending: UUID) { write("DELETE FROM outbox WHERE id = ?", [[.text(pending.uuidString)]]) }
 }
@@ -93,6 +121,7 @@ extension Library {
 extension Mailbox {
     /// Change l'écran tout de suite, note le rangement sur le disque, puis l'envoie à Gmail.
     func perform(_ deed: Deed) {
+        guard !isClosed else { return }
         var deed = deed
         let ids = Set(deed.messages)
         var threads: Set<String> = []
@@ -121,13 +150,23 @@ extension Mailbox {
         for id in threads { touched[id] = epoch }
         rebuild()
         let (saved, labels) = (deed, labels)
-        saving = Task { [library, saving] in
-            await saving?.value
-            await library.save(saved)
-            await library.setState(labels, "labels")
-        }
+        save { await $0.save(saved); await $0.setState(labels, "labels") }
         push()
     }
+
+    /// Écrit sur le disque, dans l'ordre : ce qu'on vient d'oublier ne doit pas revenir parce qu'une écriture plus ancienne finit après.
+    @discardableResult func save(_ work: @escaping @Sendable (Library) async -> Void) -> Task<Void, Never> {
+        savesLeft += 1
+        let task = Task { [library, saving] in
+            await saving?.value
+            await work(library)
+            savesLeft -= 1
+        }
+        saving = task
+        return task
+    }
+    /// Attend que tout soit sur le disque.
+    func saved() async { while savesLeft > 0 { await saving?.value } }
 
     /// Envoie ce qui attend, sans jamais doubler un rangement plus ancien : annuler une action ne doit pas dépasser l'action elle-même.
     func push() {
@@ -145,10 +184,9 @@ extension Mailbox {
             await saving?.value
             do { try await send(deed) } catch {
                 if Deed.willPass(error) {
-                    // Gmail répond, mais bute toujours sur la même action : elle ne doit pas retenir les suivantes pour toujours.
                     let isStuck = (error as? GmailError).map { $0.status >= 500 } ?? false
-                    stumbles = isStuck ? stumbles + 1 : 0
-                    if stumbles < 5 { _ = note(error); return }
+                    if isStuck { stuck.count() } else { stuck = Stuck() }
+                    guard stuck.isHopeless else { _ = note(error); return }
                 }
                 await settle(deed, refused: error)
                 continue
@@ -157,16 +195,20 @@ extension Mailbox {
         }
     }
     private func send(_ deed: Deed) async throws {
-        let whole = deed.isLate ? [] : deed.threads
-        if let move = deed.move {
-            if whole.isEmpty { try await api.move(move, deed.messages, messages: true, skipsMissing: deed.isLate) } else { try await api.move(move, whole) }
-        } else if whole.isEmpty { try await api.modify(messages: deed.messages, add: deed.add, remove: deed.remove) }
-        else { try await api.modify(threads: whole, add: deed.add, remove: deed.remove) }
+        // Au-delà de cent fils, le quota de Gmail impose d'attendre entre deux paquets : trop long pour des fils entiers.
+        if !deed.threads.isEmpty, deed.threads.count <= 100, deed.limit > Date() {
+            do {
+                if let move = deed.move { return try await api.move(move, deed.threads, before: deed.limit) }
+                return try await api.modify(threads: deed.threads, add: deed.add, remove: deed.remove, before: deed.limit)
+            } catch is GmailAPI.TooLate {}
+        }
+        if let move = deed.move { try await api.move(move, deed.messages, messages: true) }
+        else { try await api.modify(messages: deed.messages, add: deed.add, remove: deed.remove) }
     }
 
     /// Gmail a accepté le rangement, ou l'a refusé : dans ce cas les messages reviennent là où ils étaient, sans défaire ce qui a suivi.
     private func settle(_ deed: Deed, refused error: (any Error)?) async {
-        stumbles = 0
+        stuck = Stuck()
         deeds.removeAll { $0.n == deed.n }
         let ids = Set(deed.messages), still = Set(deeds.flatMap(\.messages))
         epoch += 1
@@ -189,7 +231,7 @@ extension Mailbox {
             real.append(known)
         }
         if let error { rebuild(); showError(error) } else { countWaiting() }
-        await library.finish(deed, real, mine: mine)
+        await library.finish(deed, real, mine: mine, refused: error != nil)
         scheduleLabels()
     }
 
@@ -226,7 +268,11 @@ extension Mailbox {
         let saved = await library.deeds()
         deeds = saved + deeds.filter { new in !saved.contains { $0.n == new.n } }
         lastDeed = max(lastDeed, saved.last?.n ?? 0)
-        outbox = await library.outbox() + outbox
+        let mails = await library.outbox()
+        // Une réaction n'a pas de bulle où réessayer : dans le doute, elle s'efface.
+        let lost = mails.filter { if case .failed = $0.status { $0.input.reaction != nil } else { false } }.map(\.id)
+        for id in lost { save { await $0.forget(id) } }
+        outbox = mails.filter { mail in !lost.contains(mail.id) && !outbox.contains { $0.id == mail.id } } + outbox
     }
 
     /* --- Le réseau --- */
@@ -255,6 +301,12 @@ final class Link: @unchecked Sendable {
     private let lock = NSLock()
     private var online = true
     private var changed: (@MainActor (Bool) -> Void)?
+    private var writes = false
+    /// Le compte est confirmé : écrire chez Gmail devient possible.
+    var allowsWriting: Bool {
+        get { lock.withLock { writes } }
+        set { lock.withLock { writes = newValue } }
+    }
 
     func listen(_ changed: @escaping @MainActor (Bool) -> Void) { lock.withLock { self.changed = changed } }
     func report(_ now: Bool) {
@@ -273,6 +325,7 @@ struct WatchedTransport: GmailTransport {
     var isDemo: Bool { inner.isDemo }
     var fallbackName: String { inner.fallbackName }
     func send(_ request: GmailRequest) async throws -> Data {
+        guard request.method == .get || link.allowsWriting else { throw GmailError.unconfirmed }
         do {
             let data = try await inner.send(request)
             link.report(true)

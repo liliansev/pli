@@ -60,6 +60,8 @@ extension Mailbox {
         let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay))
         outbox.append(pending)
         rebuild()
+        // Sur le disque dès maintenant : même si l'app s'arrête pendant le délai, il partira.
+        if !isClosed { save { await $0.keep(pending, .offline) } }
         sendTasks[pending.id] = Task {
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             if !Task.isCancelled, let before = leave(pending.id) { await deliver(before) }
@@ -78,15 +80,11 @@ extension Mailbox {
         let id = pending.id
         // Google n'a pas encore dit à qui est cette boîte : `resume` le fera partir.
         guard isConfirmed else { return await hold(id, .offline) }
-        if pending.status != .waiting {
-            // Si l'app s'arrête au milieu, on ne saura pas s'il est parti : il ne doit pas repartir tout seul.
-            var unsure = pending
-            unsure.status = .failed(GmailError.cut.message)
-            await library.keep(unsure)
-        }
+        // Si l'app s'arrête au milieu, on ne saura pas s'il est parti : il ne doit pas repartir tout seul.
+        await save { await $0.mark(id, .failed(GmailError.cut.message)) }.value
         do {
             let sent = try await api.send(pending.input, files: pending.files)
-            await library.forget(id)
+            await save { await $0.forget(id) }.value
             // Gmail supprime le brouillon en l'envoyant.
             if let draft = pending.input.draftId { drafts.removeAll { $0.id == draft } }
             // L'e-mail est parti : un raté d'affichage ne doit jamais proposer de le renvoyer.
@@ -106,7 +104,7 @@ extension Mailbox {
             if (error as? GmailError) == .offline { await hold(id, .offline) }
             else if pending.input.reaction != nil {
                 outbox.remove(at: at)
-                await library.forget(id)
+                save { await $0.forget(id) }
                 showError(error)
                 rebuild()
             } else { await hold(id, .failed(explain(error))) }
@@ -117,14 +115,14 @@ extension Mailbox {
     private func hold(_ id: UUID, _ status: Pending.Status) async {
         guard let at = outbox.firstIndex(where: { $0.id == id }) else { return }
         outbox[at].status = status
-        let pending = outbox[at]
+        let isHidden = outbox[at].key == "none"
         rebuild()
         // Destinataires cachés : aucune discussion ne montre où il en est.
-        if pending.key == "none" {
+        if isHidden {
             if case .failed(let text) = status { show("Ton message n'est pas parti. \(text)", isError: true, seconds: 30, action: "Réessayer") { [weak self] in self?.sendNow(id) } }
             else { show("Ton message partira au retour du réseau.") }
         }
-        await library.keep(pending)
+        await save { await $0.mark(id, status) }.value
     }
 
     /// Reprend un message tant qu'il n'est pas parti, ou s'il a échoué.
@@ -133,7 +131,7 @@ extension Mailbox {
         sendTasks[id]?.cancel()
         sendTasks[id] = nil
         let pending = outbox.remove(at: at)
-        Task { await library.forget(id) }
+        save { await $0.forget(id) }
         rebuild()
         return pending
     }
@@ -159,13 +157,15 @@ extension Mailbox {
         for (id, task) in discarding { task.cancel(); try? await api.deleteDraft(id) }
         discarding = [:]
         await settle()
+        await saved()
     }
     /// Ce que Gmail n'a pas encore reçu, en toutes lettres.
     public var unsent: String? {
         let parts = [(outbox.count, "message"), (waitingCount, "modification")].filter { $0.0 > 0 }.map { plural($0.0, $0.1) }
         return parts.isEmpty ? nil : parts.joined(separator: " et ")
     }
-    public var hasUnsent: Bool { !outbox.isEmpty || !discarding.isEmpty || !deeds.isEmpty }
+    /// Fermer maintenant perdrait ou ferait revenir quelque chose.
+    public var hasUnsent: Bool { !outbox.isEmpty || !discarding.isEmpty || !deeds.isEmpty || savesLeft > 0 }
 
     /* --- Répondre dans une discussion --- */
 

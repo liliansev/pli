@@ -168,12 +168,18 @@ extension Mailbox {
         let folder = view
         guard isElsewhere else { return }
         guard !isOffline else { return show("Supprimer définitivement demande une connexion.", isError: true) }
+        // Un message qu'on vient de restaurer est encore dans la corbeille tant que Gmail ne l'a pas su.
+        if !deeds.isEmpty { push() }
+        await settle()
+        guard deeds.isEmpty else { return show("Tes dernières modifications attendent encore Gmail. Réessaie dans un instant.", isError: true) }
         close()
         show("Suppression en cours…", seconds: 120)
         do {
             // On relit la première page tant qu'il en reste : supprimer décale la pagination.
             for _ in 0..<50 {
-                let ids = try await api.contents(folder)
+                // Ce qu'on restaure pendant ce temps-là n'est plus à jeter.
+                let before = deeds, found = try await api.contents(folder)
+                let restored = Set((before + deeds).flatMap(\.messages)), ids = found.filter { !restored.contains($0) }
                 if ids.isEmpty { break }
                 try await api.destroy(ids)
                 await library.remove(messages: Set(ids), mine: mine)

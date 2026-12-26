@@ -56,7 +56,8 @@ public struct CutTransport: GmailTransport {
     @ObservationIgnored private var network: NWPathMonitor?
     /// Change à chaque boîte ouverte ou fermée : une réponse de Google arrivée après ne rouvre rien.
     @ObservationIgnored private var visit = 0
-    @ObservationIgnored private var isConfirming = false
+    /// La visite dont on attend la confirmation : celle d'avant ne doit pas bloquer la suivante.
+    @ObservationIgnored private var confirming: Int?
     @ObservationIgnored private var link: (api: GmailAPI, library: Library)?
 
     private enum Account: String { case demo, google }
@@ -133,20 +134,25 @@ public struct CutTransport: GmailTransport {
 
     /// Demande à Google à qui est cette boîte. Tant qu'il n'a pas répondu, la copie locale se lit, mais rien ne part.
     private func confirm(again: Bool = false) async {
-        guard let (api, library) = link, !isConfirming else { return }
-        isConfirming = true
-        defer { isConfirming = false }
         let asked = visit
+        guard let (api, library) = link, confirming != asked else { return }
+        confirming = asked
+        defer { if confirming == asked { confirming = nil } }
         do {
             // Par la boîte ouverte quand il y en a une : elle sait alors si le réseau est là.
             let me = try await (mailbox?.api ?? api).me()
             guard asked == visit else { return }
+            let isSame = mailbox.map { $0.me.email == me.email && $0.mine == Set(me.aliases) } ?? false
+            if !isSame, let old = mailbox {
+                // Ce qui attendait dans l'ancienne boîte doit être écrit avant de savoir à qui est ce disque.
+                old.stop()
+                await old.saved()
+            }
             if await library.claim(me.email) { opened.erase() }
             await library.setState(me, "me")
             guard asked == visit else { return }
-            if let box = mailbox, box.me.email == me.email, box.mine == Set(me.aliases) { await box.start(me) }
+            if isSame, let box = mailbox { await box.start(me) }
             else {
-                mailbox?.stop()
                 let box = Mailbox(me: me, api: api, library: library, preferences: preferences, opened: opened)
                 await box.recallWaiting()
                 show(box)

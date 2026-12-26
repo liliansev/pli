@@ -139,9 +139,9 @@ private struct Scan {
                 at += 1
             }
             let word = String(text[start..<at])
-            if field == nil, word == "OR" { return .or }
-            if field == nil, word == "AND" { return .nothing }
-            if field == nil, word == "AROUND" { throw OnlyGmail() }
+            if word == "OR" { return .or }
+            if word == "AND" { return .nothing }
+            if word == "AROUND" { throw OnlyGmail() }
             return try leaf(field, word, whole: false)
         }
     }

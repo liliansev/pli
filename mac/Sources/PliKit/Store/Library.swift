@@ -69,7 +69,7 @@ public actor Library {
         run(db, "CREATE TABLE IF NOT EXISTS pictures (id TEXT PRIMARY KEY, data BLOB NOT NULL, at REAL NOT NULL)")
         // Ce qui n'existe nulle part ailleurs tant que Gmail ne l'a pas reçu : ces deux tables ne se jettent jamais avec la copie.
         run(db, "CREATE TABLE IF NOT EXISTS deeds (n INTEGER PRIMARY KEY, json BLOB NOT NULL)")
-        run(db, "CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, data BLOB NOT NULL, at REAL NOT NULL)")
+        run(db, "CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, data BLOB NOT NULL, status BLOB NOT NULL, at REAL NOT NULL)")
         openIndex(db)
         return db
     }
