@@ -63,8 +63,7 @@ struct HomeView: View {
                 HStack(spacing: 8) { Text("Newsletters et notifications"); Text("\(topics)\(box.clutter.more ? "+" : "")").monospacedDigit().opacity(0.7) }
             }.buttonStyle(.pli).fixedSize().help("Les archiver d’un coup, ou s’en désabonner")
         }
-        // Une seule page suffit à l'Inbox de tous les jours : au-delà, elle a pris du retard.
-        if box.toSort.more { Button("Repartir à neuf…") { app.clean(.fresh) }.buttonStyle(.pliQuiet).fixedSize().help("Archiver d’un coup ce qui dort dans Inbox") }
+        if box.isBehind { Button("Repartir à neuf…") { app.clean(.fresh) }.buttonStyle(.pliQuiet).fixedSize().help("Archiver d’un coup ce qui dort dans Inbox") }
     }
 
     @ViewBuilder private var sort: some View { if box.toSort.count > 0 { sortButton } }

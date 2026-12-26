@@ -18,6 +18,8 @@ public struct FreshStart: Equatable, Sendable {
     static let memory: TimeInterval = 90 * 86_400
     /// Plus de sujets que ça à vérifier : Gmail ferait attendre des minutes. Les suivants restent, sans qu'on les ait lus.
     static let most = 240
+    /// Autant de vieux sujets dans Inbox : elle a pris du retard.
+    static let behind = 20
 
     public var age: Age
     /// Exactement les messages qui quitteront Inbox : ce qui arrive ensuite n'est pas concerné.

@@ -147,6 +147,8 @@ public struct Notice: Identifiable, Sendable {
     public internal(set) var sorting: Sorting?
     /// Ce que le tri trouverait dans Inbox. Ne se compte que pour l'accueil.
     public private(set) var toSort = Found(count: 0, more: false)
+    /// Inbox a pris du retard : « Repartir à neuf » se propose.
+    public private(set) var isBehind = false
     /// Les envois automatiques d'Inbox, par expéditeur. Pour l'accueil et leur carte.
     public private(set) var clutter = Clutter()
     /// Ce que « Repartir à neuf » a archivé et qu'on peut encore remettre.
@@ -1198,6 +1200,10 @@ public struct Notice: Identifiable, Sendable {
             if mess != clutter { clutter = mess }
             let left = Found(count: all.count { row in !preferences.splitsInbox || row.threads.contains { matches($0, .people) } }, more: lists[inbox]?.isOpen ?? false)
             if left != toSort { toSort = left }
+            // Une seule page suffit à l'Inbox de tous les jours.
+            let old = clock().addingTimeInterval(-Double(FreshStart.Age.month.rawValue) * 86_400)
+            let behind = left.more || all.reduce(0) { $0 + $1.threads.count { ($0.messages.last?.date ?? .now) < old } } >= FreshStart.behind
+            if behind != isBehind { isBehind = behind }
         }
         if loaded != listing.steps { loaded = listing.steps }
         if inbox.counts != waiting { waiting = inbox.counts }

@@ -66,6 +66,19 @@ private let list = ["List-Unsubscribe": "<https://lettre.example/stop>, <mailto:
         #expect(box.freshRecord == nil && box.shown.count == 7)
     }
 
+    /// Le bouton de l'accueil tient au retard d'Inbox, pas à ce qu'on en a déjà déroulé.
+    @Test func isOfferedWhileInboxIsBehind() async throws {
+        for (count, days, wanted) in [(20, 40, true), (19, 40, false), (22, 10, false)] {
+            let box = try await old { s in
+                for i in 0..<count { await s.put("m\(i)", "t\(i)", from: "ana@amis.example", to: me, days: Double(days), ["INBOX"], "Voilà.") }
+            }
+            try await quiet(box)
+            box.lookClutter(true)
+            try await quiet(box)
+            #expect(!box.toSort.more && box.isBehind == wanted, "\(count) sujets de \(days) jours")
+        }
+    }
+
     @Test func canBePutBackLater() async throws {
         let transport = Flaky()
         let folder = FileManager.default.temporaryDirectory.appending(path: "pli-\(UUID().uuidString)")

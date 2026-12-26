@@ -67,6 +67,22 @@ Quand aucune discussion n'est ouverte, l'**accueil** montre ce qui t'attend : le
 
 Gmail n'a pas de rappels accessibles aux autres apps. Ils sont donc gardés sur ce Mac, compte par compte, et rien ne change dans Gmail tant que la discussion dort : elle reste visible sur le téléphone. Seule une discussion archivée est remise dans Inbox, à son retour. Le Mac annonce les rappels même si Pli est fermé. Le code est dans `Mailbox+Reminders.swift` et `Mailbox+Home.swift`.
 
+## Faire le tri
+
+⇧⌘T, ou le bouton de l'accueil, montre les discussions d'Inbox **une par une**, en plein écran, avec un compteur de ce qui reste. E archive, B rappelle plus tard, T en fait une tâche, → passe, ← revient, M laisse non lu, Échap quitte. Répondre fait avancer. À la fin, l'enveloppe se ferme et Pli dit ce qui a été fait. Au-delà de 25 discussions, il s'arrête et propose de continuer. Le petit son se coupe dans Réglages > Général. Le code est dans `Rules/Sorting.swift`, `Mailbox+Sorting.swift` et `Main/SortView.swift`.
+
+## À faire
+
+**T** transforme un e-mail en tâche. Pli écrit le titre à partir de la demande (« Tu peux m'envoyer la facture ? » devient « Envoyer la facture »), lit la date s'il y en a une, et archive l'e-mail. Ce qu'il ne sait pas tourner sans se tromper reste dans les mots de l'expéditeur. Tout se passe sur ce Mac, avec des règles simples (`Rules/Todo.swift`). La liste **À faire** et l'accueil gardent les tâches, un clic ramène à l'e-mail, et une réponse envoyée fait demander « c'est fait ? ». Les tâches cochées restent un mois.
+
+**Réglages > Général > Copier mes tâches dans Rappels**, désactivé au départ, les recopie dans une liste « Pli » de l'app Rappels d'Apple. Cocher, renommer ou dater d'un côté suit de l'autre. Ce qu'on efface là-bas reste dans Pli ; effacer toute la liste arrête la copie. Pli ne lit et ne touche aucune autre liste. Chaque copie porte l'adresse `pli://tache/…` de sa tâche : elle ne sait qu'ouvrir une tâche déjà connue. La comparaison est dans `Mailbox+Mirror.swift`, le lien avec Apple dans `App/AppleReminders.swift`. La démo n'écrit jamais dans les vrais Rappels.
+
+## Alléger Inbox
+
+**Newsletters et notifications** réunit par expéditeur ce qui n'attend pas de réponse. On décoche ce qu'on garde, un bouton archive le reste, et la cloche barrée se désabonne, toujours après une question.
+
+**Repartir à neuf** archive tout ce qui a plus d'une semaine, d'un mois ou de trois mois. Restent dans Inbox les questions sans réponse, les favoris et les rappels. Rien n'est supprimé ni marqué comme lu, ⌘Z annule, et « Tout remettre » reste possible quatre semaines. Le code est dans `Rules/FreshStart.swift`, `Mailbox+Cleaning.swift` et `Main/Cleaning.swift`.
+
 ## Vues et filtres
 
 Un filtre combine état, réponse attendue, expéditeur, date, libellés et mots. Gardé sous un nom, il devient une vue dans la barre latérale. À la différence d'un libellé, une vue ne colle rien sur les messages : les discussions y entrent et en sortent toutes seules. Gmail n'a pas cette notion, les vues sont donc gardées sur ce Mac, compte par compte.
@@ -113,6 +129,7 @@ Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sél
 | U | Marquer comme non lu |
 | L | Gérer les libellés de la sélection |
 | B | Se faire rappeler la sélection plus tard |
+| T | Transformer la discussion en tâche |
 | ⌫ | Mettre à la corbeille |
 | Espace | Voir en grand l'e-mail sous la souris, puis revenir |
 | R ou Entrée | Répondre à la discussion ouverte |
@@ -136,4 +153,5 @@ Dans la discussion, un e-mail mis en page n'est qu'un aperçu. Espace ouvre en g
 | `scripts/build-app.sh debug` | Assemble l'app d'essai, avec ses propres réglages, dans `build/debug`. |
 | `scripts/pilote.sh` | Pilote l'app d'essai en arrière-plan et prend des photos. |
 | `scripts/pilote.sh dis "avance 2"` | Dans la démo, avance l'horloge des rappels de deux jours. |
+| `scripts/pilote.sh dis rappels` | Dans la démo, montre la fausse app Rappels. `rappels coche Titre`, `efface Titre` ou `humeur refuse` la changent. |
 | `scripts/pilote.sh dis "mesure 310 150"` | Dans la démo, clique à ces coordonnées et relève pendant 1,4 seconde la position et la hauteur du contenu, puis de chaque ligne visible, sans enregistrer le texte. |
