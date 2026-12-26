@@ -35,10 +35,11 @@ Une discussion = un correspondant. Tous ses échanges s'enchaînent en bulles, l
 - Une seule boîte à la fois.
 
 ## Prix
-**Proposition du 26 décembre 2026, en attente du choix du montant.** Un prix unique de téléchargement, avec un an de mises à jour. Cela remplace « l'app Mac est gratuite ».
+**Choisi le 26 décembre 2026 : 39 €, avec un an de mises à jour.** Un prix unique de téléchargement. Cela remplace « l'app Mac est gratuite ».
 
 - On paie une fois et on garde l'app. Pas d'abonnement, pas de version limitée.
-- Proposé : 39 € TTC, une personne, 2 Mac, un an de nouveautés, remboursement pendant 30 jours.
+- 39 € TTC pour une personne, avec un an de nouveautés.
+- Encore à l'état de proposition : 2 Mac, le remboursement pendant 30 jours, et les deux points suivants.
 - Après un an, la version qu'on a continue de marcher. Reprendre un an de nouveautés est facultatif, à 19 €, et rien n'est prélevé tout seul.
 - Les réparations (faille de sécurité, changement chez Google qui casse l'app) sont gratuites au moins deux ans après l'achat.
 - Si Google retirait l'accès à Gmail, aucune version de Pli ne lirait plus la boîte. Le site le dit.
@@ -59,4 +60,4 @@ Aucune donnée réelle. La démo et les captures utilisent des personnes et entr
 1. Le geste de messagerie d'abord, la mécanique e-mail en second plan mais jamais cachée.
 2. Chaque action s'affiche tout de suite et s'annule.
 3. Rien d'irréversible sans confirmation.
-4. Le site n'annonce que ce que l'app Mac sait déjà faire. Une nouveauté y entre par `MAC_READY` (`lib/site.ts`), une fois décrite dans `mac/README.md`.
+4. Le site n'annonce que ce que l'app Mac sait déjà faire. Une nouveauté y entre une fois décrite dans `mac/README.md`. La copie dans l'app Rappels d'Apple y est présentée comme « à l'essai » : elle n'a pas encore été essayée avec la vraie app.

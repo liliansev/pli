@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils"
 
-/** Le point d'interrogation ne part jamais seul à la ligne. */
-export const glued = (text: string) => text.replace(/ (?=[?!:;])/g, "\u00a0")
+/** Le point d'interrogation ne part jamais seul à la ligne, et « e-mail » ne se coupe pas en deux. */
+export const glued = (text: string) => text.replace(/ (?=[?!:;])/g, "\u00a0").replace(/e-mail/g, "e\u2060-\u2060mail")
 
 /** Tête de section : le visiteur demande, en jaune à droite ; le site répond, en grand à gauche. */
 export function Exchange({ id, question, answer, className, children }: { id: string; question: string; answer: React.ReactNode; className?: string; /** Une ou deux phrases sous la réponse. */ children?: React.ReactNode }) {

@@ -21,7 +21,9 @@ Pli est sur Mac pour le moment, pas sur téléphone.
 
 - **Discuter** : réponses dans le bon fil, à tous ou en privé, réactions emoji, pièces jointes, brouillons, annulation d'envoi.
 - **Voir ce qui reste** : l'accueil montre les questions auxquelles tu n'as pas répondu, les tiennes restées sans réponse et les rappels revenus. « Me le rappeler » met une discussion de côté jusqu'à une date.
-- **Trier** : les personnes d'un côté, les newsletters, reçus et alertes de l'autre. Archives, favoris, libellés, spam, corbeille, et des règles qui rangent à ta place.
+- **Vider sa boîte** : « Faire le tri » montre une discussion à la fois, jusqu'à la dernière. « Repartir à neuf » archive ce qui a vieilli, sans rien supprimer, et garde les questions sans réponse, les favoris et les rappels.
+- **Noter ce qu'il reste à faire** : un e-mail devient une tâche, gardée dans la liste « À faire ». Une option, encore à l'essai, la recopie dans l'app Rappels d'Apple.
+- **Trier** : les personnes d'un côté, les newsletters, reçus et alertes de l'autre, à archiver d'un coup ou à quitter en se désabonnant. Archives, favoris, libellés, spam, corbeille, et des règles qui rangent à ta place.
 - **Retrouver** : la recherche de Gmail, avec le mot trouvé surligné, et un volet qui réunit les pièces jointes de chaque discussion.
 - **Filtrer** : non lus, à répondre, en attente de réponse, pièce jointe, type de correspondant, date, libellés, mots. Un filtre utile se garde comme vue, à côté des dossiers.
 - **Régler** : signature, réponse d'absence, blocage des images distantes, trois thèmes, trois affichages de la liste, clair et sombre.

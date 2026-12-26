@@ -395,10 +395,12 @@ Sur le site, les bulles ont quatre coins égaux : pas de pointe. Aucun titre ne 
 
 - **Ouverture** : titre sur deux lignes, une phrase, les deux boutons (`Actions`), puis la fenêtre de l'app Mac en pleine largeur. Elle dépasse sur la section blanche, comme une lettre qui sort de son enveloppe.
 - **Pli** (`Fold`) : l'échange en morceaux se replie en une seule discussion. Il s'adapte à sa boîte, pas à l'écran.
+- **Faire le tri** : la capture du tri en grand, et à côté ce qui se passe, puis la carte de fin. C'est le premier argument de la section « en venir à bout ». Au téléphone, `tri-petit.webp` montre la même app dans une petite fenêtre.
 - **Ce qui t'attend** (`Waiting`) : l'accueil de l'app Mac, à vider soi-même. L'horloge remet à plus tard, la coche retire la ligne, et la fin est une vraie fin. Mêmes phrases que dans l'app.
+- **À faire et Pas maintenant** (`TodoAndLater`) : une demande devient une ligne à cocher, ou revient plus tard.
 - **Fonctions** (`Gestures`) : chaque geste est montré avec les pièces de Pli (bulles, envoi, pièces jointes), jamais avec une icône seule. Les fonds varient.
 - **Apparence** (`Taste`) : thème, liste et lumière se choisissent, et la vraie capture correspondante s'affiche. Départ en Sapin, Compact, clair.
-- **Captures** : toujours l'app Mac avec la boîte de démonstration, jamais le navigateur. Le texte alternatif le dit. Au téléphone, on recadre sur la partie utile au lieu de réduire toute la fenêtre.
+- **Captures** : toujours l'app Mac avec la boîte de démonstration, jamais le navigateur. Le texte alternatif le dit. Au téléphone, on recadre sur la partie utile au lieu de réduire toute la fenêtre. Une carte de l'app se montre détourée, sans la fenêtre autour (`Card`), et garde son arrondi à toutes les tailles. Les captures sont en sombre, sauf dans « Apparence ».
 - **Questions courtes** (`Answers`) : tout est lisible sans clic, bulle jaune puis bulle blanche.
 - **Prix** (`Offer`) : une seule carte anthracite, le montant en très grand, ce qui est compris, puis à côté ce qui se passe après un an. Tous les chiffres viennent de `lib/offer.ts`.
 - **Pas encore en vente** : écrit en toutes lettres sous le bouton, jamais un bouton grisé ni une fausse date.

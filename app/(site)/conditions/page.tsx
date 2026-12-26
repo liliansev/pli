@@ -33,7 +33,7 @@ export default function Terms() {
       <p>{BUY_URL ? "" : "Pour ouvrir l'app aujourd'hui, il faut assembler le code soi-même. "}Les essais avec un vrai compte Gmail viennent de commencer : elle peut contenir des erreurs.</p>
 
       <h2>La démo</h2>
-      <p>La démo du site est un aperçu dans le navigateur, avec une boîte inventée. Elle est un peu différente de l&apos;app Mac et n&apos;envoie aucun e-mail.</p>
+      <p>La démo du site est un aperçu dans le navigateur, avec une boîte inventée. Elle est un peu différente de l&apos;app Mac et n&apos;envoie aucun e&#x2060;-&#x2060;mail.</p>
 
       <h2>Licence</h2>
       <p>Le code est distribué sous <a href={REPO_URL}>licence AGPL-3.0</a>. Tu peux l&apos;utiliser, le modifier et le partager, sans acheter de licence. Tu assembles alors l&apos;app toi-même. Si tu proposes une version modifiée en ligne, tu dois en publier le code.</p>

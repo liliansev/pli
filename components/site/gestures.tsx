@@ -1,10 +1,10 @@
-import { ClockIcon, FileTextIcon, FolderDownIcon, ImageIcon, PaperclipIcon, SearchIcon, SendHorizontalIcon, SmileIcon, UndoIcon } from "lucide-react"
+import { CircleIcon, ClockIcon, FileTextIcon, FolderDownIcon, ImageIcon, PaperclipIcon, SearchIcon, SendHorizontalIcon, SmileIcon, UndoIcon } from "lucide-react"
 import { Lining } from "@/components/mail/lining"
+import { glued } from "@/components/site/exchange"
 import { cn } from "@/lib/utils"
 
 const FILES = [["Devis vitrine.pdf", "Karim, le 14", FileTextIcon], ["Essais couleur.jpg", "Karim, le 12", ImageIcon]] as const
 const LATER = ["Demain matin", "Dans trois jours", "Lundi prochain"]
-const KEYS = [["Discussion suivante", "J"], ["Archiver", "E"], ["Me le rappeler", "B"], ["Annuler", "⌘ Z"]] as const
 
 /** Ce qui se fait aussi dans Pli, sans qu'une image soit nécessaire. */
 const ALSO = [
@@ -45,26 +45,28 @@ export function Gestures() {
       </ul>
 
       <dl className="mt-12 grid gap-x-10 gap-y-7 md:mt-16 md:grid-cols-3">
-        {ALSO.map(([name, text]) => <div key={name}><dt className="text-[1.1875rem] font-bold">{name}</dt><dd className="mt-1 max-w-[44ch] text-[1.0625rem] text-pretty text-muted-foreground">{text}</dd></div>)}
+        {ALSO.map(([name, text]) => <div key={name}><dt className="text-[1.1875rem] font-bold">{name}</dt><dd className="mt-1 max-w-[44ch] text-[1.0625rem] text-pretty text-muted-foreground">{glued(text)}</dd></div>)}
       </dl>
-      <p className="mt-9 max-w-[64ch] text-[1.0625rem] text-pretty">Et aussi&nbsp;: le gras, les listes et les liens dans tes messages, les réactions emoji, ta signature et la réponse d&apos;absence.</p>
+      <p className="mt-9 max-w-[64ch] text-[1.0625rem] text-pretty">Et aussi&nbsp;: le gras, les listes et les liens dans tes messages, les réactions emoji, ta signature, la réponse d&apos;absence, et une touche par geste si tu préfères le clavier.</p>
     </>
   )
 }
 
-/** Les deux gestes qui aident à finir : remettre à plus tard, et trier sans la souris. */
-export function LaterAndKeys() {
+/** Ce qui n'est pas pour maintenant : une ligne à cocher, ou un retour plus tard. */
+export function TodoAndLater() {
   return (
     <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-1 lg:gap-5">
+      <Gesture name="À faire" dark text="Ce qu'on te demande devient une ligne à cocher, et l'e-mail part dans les archives. Un clic t'y ramène. Une option, encore à l'essai, recopie la liste dans Rappels, l'app d'Apple.">
+        <Bubble>Tu peux m&apos;envoyer la facture&nbsp;?</Bubble>
+        <p className="flex items-center gap-3.5 rounded-2xl bg-sidebar-accent px-4 py-3.5 text-sidebar-accent-foreground">
+          <CircleIcon className="size-6 shrink-0" />
+          <span className="min-w-0"><span className="block font-semibold">Envoyer la facture</span><span className="block text-sm text-sidebar-foreground">Karim Benali</span></span>
+        </p>
+      </Gesture>
       <Gesture name="Pas maintenant" className="bg-background shadow-bubble" text="La discussion part et revient au bon moment. Ton Mac te prévient, même si Pli est fermé. Après un envoi, elle ne revient que si personne n'a répondu.">
         <div className="rounded-2xl bg-secondary p-2 font-medium">
           {LATER.map((moment, i) => <p key={moment} className={cn("flex items-center gap-3 rounded-xl px-3.5 py-2.5", !i && "bg-background shadow-bubble")}><ClockIcon className="size-4.5 text-muted-foreground" /> {moment}</p>)}
           <p className="flex items-center justify-between gap-3 px-3.5 py-2.5">Seulement si personne ne répond <span className="flex h-6 w-10 shrink-0 justify-end rounded-full bg-primary p-0.5"><span className="size-5 rounded-full bg-background" /></span></p>
-        </div>
-      </Gesture>
-      <Gesture name="Sans la souris" dark text="Une touche par geste. Tu descends la liste, et tout s'annule.">
-        <div className="flex flex-col gap-2.5 font-medium">
-          {KEYS.map(([action, key]) => <p key={key} className="flex items-center justify-between gap-4 text-[1.0625rem]">{action} <kbd className="grid h-9 min-w-9 place-items-center rounded-lg bg-sidebar-accent px-2.5 font-sans font-semibold text-sidebar-accent-foreground">{key}</kbd></p>)}
         </div>
       </Gesture>
     </ul>
@@ -78,7 +80,7 @@ function Gesture({ name, text, seed, dark, className, children }: { name: string
       <div aria-hidden className="flex min-h-40 flex-1 flex-col justify-center gap-2.5 select-none">{children}</div>
       <div>
         <h3 className={cn("font-display text-2xl font-extrabold tracking-tight", dark && "text-sidebar-accent-foreground")}>{name}</h3>
-        <p className="mt-1.5 max-w-[56ch] text-[1.0625rem] text-pretty">{text}</p>
+        <p className="mt-1.5 max-w-[56ch] text-[1.0625rem] text-pretty">{glued(text)}</p>
       </div>
     </li>
   )

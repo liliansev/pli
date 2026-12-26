@@ -27,6 +27,7 @@
     --text-answer: clamp(2.125rem, 3.6vw + 1rem, 4rem);
     --text-price: clamp(4rem, 5vw + 2rem, 6.5rem);
     --text-question: clamp(1.5rem, 2.2vw + 0.9rem, 2.5rem);
+    --text-heading: clamp(1.75rem, 1.4vw + 1.2rem, 2.375rem);
     --text-lead: clamp(1.0625rem, 0.5vw + 0.95rem, 1.3125rem);
     --spacing-section: clamp(4rem, 9vw, 8rem);
     --font-sans: var(--font-madefor);

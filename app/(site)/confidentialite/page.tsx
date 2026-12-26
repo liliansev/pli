@@ -10,7 +10,7 @@ export default function Privacy() {
       <h2>À quoi {SITE_NAME} accède</h2>
       <p>Quand tu connectes Gmail, Google te demande d&apos;autoriser deux choses :</p>
       <ul>
-        <li><strong>lire, écrire, envoyer et supprimer tes e-mails</strong>, pour afficher les discussions, répondre, trier et vider la corbeille ;</li>
+        <li><strong>lire, écrire, envoyer et supprimer tes e&#x2060;-&#x2060;mails</strong>, pour afficher les discussions, répondre, trier et vider la corbeille ;</li>
         <li><strong>gérer tes réglages Gmail de base</strong>, pour la signature, la réponse d&apos;absence et les filtres.</li>
       </ul>
       <p>{SITE_NAME} lit aussi ton nom et ton adresse. Il n&apos;agit que sur une action de ta part, à une exception près : ouvrir une discussion marque ses messages comme lus.</p>
@@ -23,17 +23,20 @@ export default function Privacy() {
         <li>L&apos;accès donné par Google, rangé dans le Trousseau de macOS.</li>
         <li>Une copie de tes messages, pour s&apos;ouvrir vite et rester lisible sans réseau. {SITE_NAME} télécharge d&apos;avance les trois derniers mois. Tu choisis cette durée dans les réglages. La copie n&apos;entre pas dans les sauvegardes Time Machine.</li>
         <li>Les réponses commencées, et les expéditeurs pour qui tu as fait un choix : personnes ou notifications, images affichées ou non.</li>
-        <li>Tes rappels, et tes vues, c&apos;est-à-dire les filtres que tu gardes.</li>
+        <li>Tes rappels, tes choses à faire, et tes vues, c&apos;est-à-dire les filtres que tu gardes.</li>
         <li>Tes préférences d&apos;affichage, dont la photo de fond si tu en choisis une.</li>
         <li>Les pièces jointes que tu ouvres, dans le dossier temporaire de l&apos;app.</li>
       </ul>
-      <p>Quand tu te déconnectes, l&apos;accès, la copie des messages, les pièces jointes ouvertes, les réponses commencées, les choix par expéditeur, tes rappels et tes vues sont effacés. Tes préférences d&apos;affichage restent. Si l&apos;accès expire tout seul, la copie des messages et les pièces jointes ouvertes restent aussi.</p>
+      <p>Quand tu te déconnectes, l&apos;accès, la copie des messages, les pièces jointes ouvertes, les réponses commencées, les choix par expéditeur, tes rappels, tes choses à faire et tes vues sont effacés. Tes préférences d&apos;affichage restent. Si l&apos;accès expire tout seul, la copie des messages et les pièces jointes ouvertes restent aussi.</p>
 
-      <h2>Images dans les e-mails</h2>
-      <p>Une image distante est chargée chez l&apos;expéditeur, qui peut alors savoir que tu as ouvert son message. {SITE_NAME} bloque donc ces images au départ. Tu peux les afficher pour un e-mail, les autoriser pour un expéditeur, ou tout autoriser dans les réglages. Les images cachées, d&apos;un seul point, ne se chargent jamais.</p>
+      <h2>L&apos;app Rappels d&apos;Apple</h2>
+      <p>Une option, coupée au départ, recopie tes choses à faire dans une liste « {SITE_NAME} » de l&apos;app Rappels. {SITE_NAME} ne lit et ne touche aucune autre liste. Si tes rappels sont synchronisés avec iCloud, Apple reçoit aussi cette liste. Ce qui est déjà recopié reste dans Rappels quand tu te déconnectes de {SITE_NAME} : efface la liste là-bas si tu n&apos;en veux plus.</p>
+
+      <h2>Images dans les e&#x2060;-&#x2060;mails</h2>
+      <p>Une image distante est chargée chez l&apos;expéditeur, qui peut alors savoir que tu as ouvert son message. {SITE_NAME} bloque donc ces images au départ. Tu peux les afficher pour un e&#x2060;-&#x2060;mail, les autoriser pour un expéditeur, ou tout autoriser dans les réglages. Les images cachées, d&apos;un seul point, ne se chargent jamais.</p>
 
       <h2>La démo dans le navigateur</h2>
-      <p>La démo de ce site montre une boîte inventée. Elle ne te demande aucun compte et ne lit aucun de tes e-mails. Un cookie retient pendant un jour que la démo est ouverte, et ton navigateur garde une copie des messages inventés. Ils sont effacés quand tu cliques sur « Quitter ». Ce que tu écris dans la démo passe par le serveur du site, qui le garde en mémoire le temps de la démo sans l&apos;envoyer à personne : n&apos;y mets rien de confidentiel.</p>
+      <p>La démo de ce site montre une boîte inventée. Elle ne te demande aucun compte et ne lit aucun de tes e&#x2060;-&#x2060;mails. Un cookie retient pendant un jour que la démo est ouverte, et ton navigateur garde une copie des messages inventés. Ils sont effacés quand tu cliques sur « Quitter ». Ce que tu écris dans la démo passe par le serveur du site, qui le garde en mémoire le temps de la démo sans l&apos;envoyer à personne : n&apos;y mets rien de confidentiel.</p>
 
       <h2>Règles de Google</h2>
       <p>L&apos;utilisation et le transfert des informations reçues des API Google respectent les <a href="https://developers.google.com/terms/api-services-user-data-policy">règles sur les données utilisateur des services d&apos;API Google</a>, y compris leurs exigences d&apos;utilisation limitée. Ces données ne servent ni à la publicité, ni à entraîner des modèles d&apos;intelligence artificielle, et personne ne les lit.</p>

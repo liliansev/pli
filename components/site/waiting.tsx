@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 
 type Item = { id: string; name: string; email: string; date: string; text: string }
 
-/** Les trois rubriques de l'accueil de l'app Mac, avec les personnes de la boîte de démonstration. */
+/** Trois rubriques de l'accueil de l'app Mac, avec les personnes de la boîte de démonstration. */
 const PARTS: { title: string; items: Item[] }[] = [
   { title: "Rappels", items: [{ id: "verdier", name: "Cabinet Verdier", email: "accueil@cabinet-verdier.example", date: "09:00", text: "Toujours pas de réponse : vous pouvez me confirmer la date limite ?" }] },
   {
