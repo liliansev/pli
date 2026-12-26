@@ -366,6 +366,16 @@ private func tidy(_ source: [Segment]) -> [Segment] {
     return segments
 }
 
+private let loneMark = Pattern(#"(?:^|\n)[ \t]*--\s*$"#)
+/// Une signature faite d'un seul logo : une fois l'image écartée, il ne reste que les deux tirets qui l'annonçaient. `nil` s'il n'y en a pas.
+private func withoutMark(_ source: [Segment]) -> [Segment]? {
+    guard let last = source.lastIndex(where: { !$0.text.trimmed.isEmpty }), loneMark.test(source[last].text),
+          source[last].text.trimmed != "--" || last == 0 || source[last].text.hasPrefix("\n") || source[last - 1].text.hasSuffix("\n") else { return nil }
+    var segments = Array(source[...last])
+    segments[last].text = loneMark.replace(segments[last].text, "")
+    return segments
+}
+
 private func isEmojiOnly(_ text: String) -> Bool {
     let shown = text.filter { !$0.isWhitespace }
     guard !shown.isEmpty, shown.count <= 8 else { return false }
@@ -394,10 +404,11 @@ public enum Reader {
     static func parse(_ message: Message) -> MessageBody {
         if isRich(message) { return .rich }
         let source = read(message, signed: false)
-        let segments = tidy(source.segments)
+        let bare = withoutMark(source.segments)
+        let segments = tidy(bare ?? source.segments)
         let plain = manyLines.replace(segments.map(\.text).joined(), "\n\n").trimmed
         return .text(.init(
-            segments: segments.flatMap(linkify).filter { !$0.text.isEmpty }, plain: plain, hasMore: source.hasMore,
+            segments: segments.flatMap(linkify).filter { !$0.text.isEmpty }, plain: plain, hasMore: source.hasMore || bare != nil,
             // Sans ce repère, un « pour info » cacherait le message qu'il transmet.
             forwarded: source.forwarded, emojiOnly: isEmojiOnly(plain)))
     }
@@ -430,6 +441,18 @@ public enum Reader {
         }
         // Un message transmis est la nouvelle elle-même, pas un rappel.
         return String((body.forwarded ? body.plain + "\n" + read(message, signed: false).history : body.plain).prefix(30_000))
+    }
+
+    /// Où l'e-mail pose ses images : dans son propos, dans une signature déclarée, ou n'importe où, citation comprise.
+    static func places(_ message: Message) -> (own: [String: ShownImage], signed: Set<String>, all: Set<String>) {
+        let body = HTMLNode.parse(message.html)
+        let all = Set(images(in: body).keys)
+        // Un message transmis est la nouvelle elle-même : ses photos comptent autant que les miennes.
+        let own = takeHistory(body, message.subject).forwarded ? HTMLNode.parse(message.html) : body
+        let signatures = own.all(isSignature)
+        let signed = signatures.reduce(into: Set<String>()) { $0.formUnion(images(in: $1).keys) }
+        HTMLNode.remove(signatures)
+        return (images(in: own), signed, all)
     }
 
     /// Un e-mail cité ne donne souvent qu'un nom : on le rapproche des personnes de l'échange, pour garder leur couleur.

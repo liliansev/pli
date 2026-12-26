@@ -23,6 +23,8 @@ public struct Attachment: Codable, Hashable, Sendable, Identifiable {
     public var isPicture: Bool { mime.hasPrefix("image/") && !mime.contains("svg") }
     /// Gmail change parfois l'identifiant d'une pièce jointe d'une lecture à l'autre : le message, le nom et la taille restent.
     public var stableKey: String { "\(messageId)/\(name)/\(size)" }
+    /// La même image, d'un e-mail à l'autre.
+    var mark: String { "\(mime)/\(size)" }
 }
 
 /// Ce qu'il faut d'un message pour dessiner la liste.

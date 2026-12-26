@@ -20,6 +20,8 @@ import Observation
     public var blockImages: Bool { didSet { defaults.set(blockImages, forKey: "blocksImages") } }
     /// Expéditeurs dont on montre toujours les images.
     public var imageSenders: Set<String> { didSet { defaults.set(imageSenders.sorted(), forKey: "imageSenders") } }
+    /// Les images que la personne a reconnues elle-même : vrai, c'est une signature.
+    var pieceMarks: [String: Bool] { didSet { defaults.set(pieceMarks, forKey: "pieceMarks") } }
     /// Les messages gardés sur ce Mac. Se change avec `Mailbox.keepOffline`.
     public internal(set) var offline: Offline { didSet { defaults.set(offline.rawValue, forKey: "offline") } }
     public var signReplies: Bool { didSet { defaults.set(signReplies, forKey: "signReplies") } }
@@ -40,7 +42,7 @@ import Observation
 
     /// À la déconnexion, rien de ce qu'on écrivait ni aucune adresse ne reste sur ce Mac.
     func forgetTexts(_ account: String?) {
-        (unsent, imageSenders, shelves) = ([:], [], [:])
+        (unsent, imageSenders, shelves, pieceMarks) = ([:], [], [:], [:])
         // Quitter la démo ne touche pas aux vues de la vraie boîte.
         if let account {
             views[account] = nil
@@ -64,6 +66,7 @@ import Observation
         undoSeconds = defaults.integer(forKey: "undoSeconds")
         blockImages = defaults.bool(forKey: "blocksImages")
         imageSenders = Set(defaults.stringArray(forKey: "imageSenders") ?? [])
+        pieceMarks = defaults.dictionary(forKey: "pieceMarks") as? [String: Bool] ?? [:]
         offline = Offline(rawValue: defaults.string(forKey: "offline") ?? "") ?? .quarter
         signReplies = defaults.bool(forKey: "signReplies")
         notifications = defaults.bool(forKey: "notifications")

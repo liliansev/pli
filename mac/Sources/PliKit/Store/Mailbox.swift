@@ -170,6 +170,15 @@ public struct Notice: Identifiable, Sendable {
     private var histories: [String: Listing] = [:]
     @ObservationIgnored var summaries: [String: ThreadSummary] = [:]
     public internal(set) var bodies: [String: Message] = [:]
+    /// Les pièces jointes de la discussion ouverte.
+    public internal(set) var pieces = PieceList()
+    /// Ce que toute la discussion a fait changer d'avis sur une image : vrai, elle se montre.
+    var verdicts: [String: Bool] = [:]
+    /// Les fichiers de chaque message lu de la discussion ouverte.
+    @ObservationIgnored var book: [String: [Piece]] = [:]
+    @ObservationIgnored var bookKey: String?
+    @ObservationIgnored var askedPieces: Set<String> = []
+    @ObservationIgnored var pieceReadings: [String: PieceReading] = [:]
     private var hits: Set<String> = []
     /// Trouvés par Gmail dans des messages que ce Mac connaît sans y voir ces mots : souvent une réponse qui recopie le bon message.
     private var echoes: Set<String> = []
@@ -704,11 +713,7 @@ public struct Notice: Identifiable, Sendable {
             bodyTasks[id] = nil
         }
         visit += 1
-        if let message = prepared, message.id == row?.last.id {
-            prepared = nil
-            remember([message])
-            Task { if !isClosed { await library.keep([message]) } }
-        }
+        if let id = row?.last.id { usePrepared([id]) }
         recallTask?.cancel()
         recalling = false
         if let key = openKey { recall(key, row) }
@@ -745,6 +750,10 @@ public struct Notice: Identifiable, Sendable {
         recallTask = Task {
             let found = await library.recall(asksPast ? key : nil, everything: isWhole, with: live, depth: Self.pageOfThreads, except: have)
             guard !Task.isCancelled, !isClosed, openKey == key else { return }
+            // Avec les messages, ce qu'on sait déjà de leurs fichiers : aucun logo ne se montre le temps d'un éclair.
+            let sorted = await library.pieces(found.bodies.map(\.id))
+            guard !Task.isCancelled, !isClosed, openKey == key else { return }
+            if bookKey == key { book.merge(sorted) { old, _ in old } }
             if isWhole { recalledWhole.insert(key) }
             meet(found.past)
             if !found.past.isEmpty { histories[key, default: Listing()].ids = ((histories[key]?.ids ?? []) + found.past.map(\.id)).unique }
@@ -1139,23 +1148,30 @@ public struct Notice: Identifiable, Sendable {
     /// L'adresse de la personne ouverte dans le carnet. On y voit tous nos échanges, même à plusieurs.
     private func person(_ key: String) -> String? { isDirectory && key.hasPrefix("p:") ? String(key.dropFirst(2)) : nil }
 
+    private func grouping(_ key: String) -> Grouping { key.hasPrefix("t:") ? .subject : .person }
+    /// Ce sujet se montre-t-il dans cette discussion ?
+    func isPart(_ thread: ThreadSummary, of key: String) -> Bool {
+        guard person(key).map({ Conversations.involves(thread, $0) }) ?? (Conversations.key(of: thread, mine: mine, grouping: grouping(key)) == key) else { return false }
+        return (splits ? shelf : criteria.kind?.shelf).map { matches(thread, $0) } ?? true
+    }
+    /// Un sujet trouvé plus loin rejoint la discussion.
+    func join(_ thread: String, to key: String) {
+        histories[key, default: Listing()].ids = ((histories[key]?.ids ?? []) + [thread]).unique
+        rebuildConversation(conversations)
+    }
+
     private func rebuildConversation(_ groups: [Conversation]) {
         guard let key = openKey else {
             (current, timeline, isLoadingConversation, hasOlder, loadingOlder) = (nil, [], false, false, false)
-            return
+            return refreshPieces()
         }
-        let target = splits ? shelf : criteria.kind?.shelf
         let live = shown.first { $0.key == key } ?? groups.first { $0.key == key }.flatMap { inCurrentShelf($0) }
         let scope = isElsewhere ? view : "ALL"
         let history = isElsewhere ? nil : histories[key]
-        let grouping: Grouping = key.hasPrefix("t:") ? .subject : .person
+        let grouping = grouping(key)
         var all: [String: ThreadSummary] = [:]
         let person = person(key)
-        for thread in (history?.ids ?? []).compactMap({ summaries[$0] })
-        where person.map({ Conversations.involves(thread, $0) }) ?? (Conversations.key(of: thread, mine: mine, grouping: grouping) == key) {
-            if let target, !matches(thread, target) { continue }
-            all[thread.id] = thread
-        }
+        for thread in (history?.ids ?? []).compactMap({ summaries[$0] }) where isPart(thread, of: key) { all[thread.id] = thread }
         for thread in live?.threads ?? [] { all[thread.id] = thread }
         let ordered = all.values.sorted { ($0.messages.last?.date ?? .distantPast, $0.id) < ($1.messages.last?.date ?? .distantPast, $1.id) }
         let whole = person.map { email in
@@ -1173,6 +1189,8 @@ public struct Notice: Identifiable, Sendable {
 
         let aimed = aim.flatMap { id in ordered.firstIndex { $0.messages.contains { $0.id == id } } }
         let threads = Array(ordered.suffix(max(depth, aimed.map { ordered.count - $0 } ?? 0)))
+        // Lu au survol, arrivé pendant que ce Mac relisait sa copie de la discussion : inutile de le redemander.
+        if !recalling { usePrepared(threads.flatMap(\.messages).map(\.id)) }
         var items = Timeline.build(threads, bodies: bodies, view: scope, mine: mine)
         for pending in outbox where pending.key == key {
             guard let emoji = pending.input.reaction, let at = items.firstIndex(where: { $0.id == pending.input.replyToId }) else { continue }
@@ -1182,8 +1200,8 @@ public struct Notice: Identifiable, Sendable {
             firstUnread = items.first { $0.meta.has("UNREAD") && !mine.wrote($0.meta) }?.id
             knowsFirstUnread = true
         }
-        // Les sujets plus anciens, pas encore affichés, ont déjà leur couleur dans le volet d'infos.
-        let painted = Topics.paint(items.map(\.meta.threadId) + ordered.dropLast(threads.count).reversed().map(\.id), hues)
+        // Les sujets plus anciens, pas encore affichés, ont déjà leur couleur dans le volet. À leur vraie place : remonter la discussion ne repeint rien.
+        let painted = Topics.paint(ordered.dropLast(threads.count).map(\.id) + items.map(\.meta.threadId), hues)
         if painted != hues { hues = painted }
         if items != timeline { timeline = items }
         let waits = !isElsewhere && found == nil && history?.status != .ready && conversationError == nil
@@ -1191,6 +1209,7 @@ public struct Notice: Identifiable, Sendable {
         let older = ordered.count > threads.count || history?.next != nil
         if hasOlder != older { hasOlder = older }
         if loadingOlder != (history?.loadingMore ?? false) { loadingOlder = history?.loadingMore ?? false }
+        refreshPieces()
         loadBodies(threads)
         readOpen()
         seeReminder()
@@ -1215,6 +1234,14 @@ public struct Notice: Identifiable, Sendable {
         preparing = nil
         guard !isClosed, let message, message.id == id, bodies[id] == nil, bodyTasks[row.last.threadId] == nil else { return }
         prepared = message
+    }
+
+    /// Le message lu au survol sert à l'ouverture, et ne rejoint la copie de ce Mac qu'à ce moment-là.
+    private func usePrepared(_ wanted: [String]) {
+        guard let message = prepared, wanted.contains(message.id) else { return }
+        prepared = nil
+        remember([message])
+        Task { if !isClosed { await library.keep([message]) } }
     }
 
     /// La mémoire est réservée en priorité aux dernières discussions parcourues. Garder aussi

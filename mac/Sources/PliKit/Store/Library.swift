@@ -58,6 +58,7 @@ public actor Library {
             run(db, "DROP TABLE IF EXISTS entries")
             run(db, "DROP TABLE IF EXISTS words")
             run(db, "DROP TABLE IF EXISTS faces")
+            run(db, "DROP TABLE IF EXISTS pieces")
         }
         run(db, "PRAGMA user_version = \(version)")
         run(db, "PRAGMA journal_mode = WAL")
@@ -74,6 +75,7 @@ public actor Library {
         run(db, "CREATE TABLE IF NOT EXISTS unsaved (id TEXT PRIMARY KEY, data BLOB NOT NULL, at REAL NOT NULL)")
         openIndex(db)
         openContacts(db)
+        openPieces(db)
         return db
     }
 
@@ -186,14 +188,15 @@ public actor Library {
     nonisolated func keep(_ messages: [Message], ahead: Bool = false) async {
         guard !messages.isEmpty else { return }
         // Un message qu'on ouvre est lu aussitôt après pour l'écran : autant garder cette lecture.
-        await store(messages, messages.map { Reader.searchable($0, fresh: ahead) }, ahead)
+        await store(messages, messages.map { Reader.searchable($0, fresh: ahead) }, messages.map { ($0.id, Reader.pieces($0)) }, ahead)
     }
-    private func store(_ messages: [Message], _ texts: [String], _ ahead: Bool) {
+    private func store(_ messages: [Message], _ texts: [String], _ pieces: [(message: String, list: [Piece])], _ ahead: Bool) {
         let now = ahead ? 0 : Date().timeIntervalSince1970
         write("INSERT OR REPLACE INTO messages (id, json, at, date) VALUES (?, ?, ?, ?)", messages.compactMap { message in
             Self.pack(message).map { [.text(message.id), .blob($0), .real(now), .real(message.date.timeIntervalSince1970)] }
         })
         index(messages, texts)
+        keep(pieces)
     }
     /// `mine` : mes adresses, pour savoir avec qui se passe chaque fil. `ifMissing` ne remplace jamais ce qu'on sait déjà.
     func keep(_ threads: [ThreadSummary], mine: Set<String>, ifMissing: Bool = false) {
@@ -245,10 +248,13 @@ public actor Library {
         let gone = known.filter { !ids.contains($0) }
         write("DELETE FROM messages WHERE id = ?", gone.map { [.text($0)] })
         unindex(gone)
-        dropPictures()
+        dropFiles()
     }
-    /// Les images partent avec leur message.
-    func dropPictures() { write("DELETE FROM pictures WHERE substr(id, 1, instr(id, '/') - 1) NOT IN (SELECT id FROM messages)", [[]]) }
+    /// Les images et la liste des fichiers partent avec leur message.
+    func dropFiles() {
+        write("DELETE FROM pictures WHERE substr(id, 1, instr(id, '/') - 1) NOT IN (SELECT id FROM messages)", [[]])
+        dropPieces()
+    }
 
     /// Retire ce qui est sorti de la période, sauf les derniers messages ouverts à la main.
     func trim(before start: Date) {
@@ -258,7 +264,7 @@ public actor Library {
             write("DELETE FROM \(shelf.rawValue) WHERE (date IS NULL OR date < ?1) AND id NOT IN (SELECT id FROM \(shelf.rawValue) WHERE date IS NULL OR date < ?1 ORDER BY at DESC LIMIT \(shelf.most))", [[limit]])
         }
         trimIndex()
-        dropPictures()
+        dropFiles()
         write("DELETE FROM pictures WHERE id NOT IN (SELECT id FROM pictures ORDER BY at DESC LIMIT 400)", [[]])
         // La place libérée revient au Mac quand elle en vaut la peine.
         let free = Self.number(db, "PRAGMA freelist_count")
@@ -333,10 +339,10 @@ struct Loader: Sendable {
     }
 
     /// La copie locale est déjà à l'écran. Au-delà de deux manquants, lire le fil entier coûte moins cher.
-    func missingBodies(_ ids: [String], thread: String) async throws -> [Message] {
+    func missingBodies(_ ids: [String], thread: String, _ priority: Pace.Priority = .action) async throws -> [Message] {
         let wanted = Set(ids)
-        let read = ids.count > 2 ? try await api.thread(thread, priority: .action).filter { wanted.contains($0.id) }
-            : try await api.messages(ids, priority: .action)
+        let read = ids.count > 2 ? try await api.thread(thread, priority: priority).filter { wanted.contains($0.id) }
+            : try await api.messages(ids, priority: priority)
         try Task.checkCancellation()
         await library.keep(read)
         return read

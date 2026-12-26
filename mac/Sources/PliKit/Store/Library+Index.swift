@@ -194,7 +194,7 @@ extension Library {
             write("DELETE FROM messages WHERE id = ?", ids.map { [.text($0)] })
             unindex(ids)
         }
-        dropPictures()
+        dropFiles()
         write("DELETE FROM summaries WHERE id = ?", threads.map { [.text($0)] })
         forgetFaces(of: threads)
     }
@@ -202,7 +202,7 @@ extension Library {
     func remove(messages: Set<String>, mine: Set<String>) {
         let threads = messages.flatMap { rows("SELECT thread FROM entries WHERE id = ?", [.text($0)]) { Self.name($0) } }.unique
         write("DELETE FROM messages WHERE id = ?", messages.map { [.text($0)] })
-        dropPictures()
+        dropFiles()
         var rest: [ThreadSummary] = []
         for var thread in take(ThreadSummary.self, from: .summaries, threads).values {
             thread.messages.removeAll { messages.contains($0.id) }

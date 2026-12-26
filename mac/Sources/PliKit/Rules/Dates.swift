@@ -14,6 +14,8 @@ public enum Dates {
     private static let digits = formatter("dd/MM/yyyy")
     private static let day = formatter("EEEE d MMMM")
     private static let dayYear = formatter("d MMMM yyyy")
+    private static let monthName = formatter("LLLL")
+    private static let monthYear = formatter("LLLL yyyy")
     private static let weekdayYear = formatter("EEEE d MMMM yyyy")
     private static let shortDay = formatter("EEE")
     private static let complete = formatter("EEEE d MMMM yyyy 'à' HH:mm")
@@ -44,6 +46,12 @@ public enum Dates {
         if days <= 0 { return "Aujourd’hui" }
         if days == 1 { return "Hier" }
         return (sameYear(date, now) ? day : dayYear).string(from: date)
+    }
+
+    /// « Décembre », ou « Décembre 2025 » quand ce n'est plus cette année.
+    public static func month(_ date: Date, now: Date = Date()) -> String {
+        let name = (sameYear(date, now) ? monthName : monthYear).string(from: date)
+        return name.prefix(1).uppercased() + name.dropFirst()
     }
 
     /// Un moment à venir ou qui vient de passer : « demain à 09:00 », « lundi à 09:00 », « jeudi 14 janvier à 09:00 ».

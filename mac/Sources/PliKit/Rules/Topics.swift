@@ -15,8 +15,8 @@ public enum Topics {
         let topics = order.unique
         var painted: [String: Double] = [:]
         var uses: [Double: Int] = [:]
-        // Ce qui a déjà une couleur passe d'abord : charger des échanges plus anciens ne repeint pas ce qu'on lit.
-        for topic in topics.filter({ known[$0] != nil }) + topics.filter({ known[$0] == nil }) {
+        // Ce qui a déjà une couleur passe d'abord, en commençant par le plus récent : charger des échanges plus anciens ne repeint pas ce qu'on lit.
+        for topic in topics.reversed().filter({ known[$0] != nil }) + topics.filter({ known[$0] == nil }) {
             let taken = Set((beside[topic] ?? []).compactMap { painted[$0] })
             let free = hues.filter { !taken.contains($0) }
             var hue = known[topic]
