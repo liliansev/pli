@@ -52,6 +52,28 @@ let mine: Set = ["moi@x.fr"]
         #expect(Shelf.company("Contact@Boutique.fr") == "boutique.fr" && Shelf.company("lea@gmail.com") == nil && Shelf.company("lea") == nil)
     }
 
+    /// Carré pour un service, rond pour quelqu'un : l'en-tête d'envoi en masse n'en décide pas.
+    @Test func personneOuService() {
+        func isService(_ messages: MessageMeta..., view: String = "INBOX", knows: String? = nil) -> Bool? {
+            Conversations.group([ThreadSummary(id: "t", messages: messages)], mine: mine, grouping: .person, view: view) { $0 == knows }.first?.isService
+        }
+        // Le même service, avec ou sans l'en-tête.
+        #expect(isService(meta("a", from: "bonjour@outil.example", bulk: true)) == true)
+        #expect(isService(meta("a", from: "bonjour@outil.example", labels: ["INBOX", "CATEGORY_UPDATES"])) == true)
+        #expect(isService(meta("a", from: "noreply@outil.example")) == true)
+        // Une réponse d'absence : la personne reste une personne si je la connais.
+        #expect(isService(meta("a", from: "lea@x.fr", bulk: true)) == true)
+        #expect(isService(meta("a", from: "lea@x.fr", bulk: true), knows: "lea@x.fr") == false)
+        // Tout ce qui va dans Inbox est rond, un groupe et mes notes ne sont jamais un service.
+        #expect(isService(meta("a", from: "contact@x.fr")) == false)
+        #expect(isService(meta("a", from: "noreply@x.fr"), meta("b", from: "moi@x.fr", to: ["noreply@x.fr"], at: 2)) == false)
+        #expect(isService(meta("a", from: "noreply@x.fr", cc: ["lea@x.fr"])) == false)
+        #expect(isService(meta("a", from: "moi@x.fr")) == false)
+        // Dans la corbeille aussi, quelqu'un reste quelqu'un.
+        #expect(isService(meta("a", from: "lea@x.fr", labels: ["TRASH"]), view: "TRASH") == false)
+        #expect(isService(meta("a", from: "noreply@x.fr", labels: ["TRASH"]), view: "TRASH") == true)
+    }
+
     @Test func regleGmail() throws {
         // Une règle complète faite sur le site de Gmail ressort identique, y compris ce que Pli ne montre pas.
         let json = #"{"id":"r1","criteria":{"from":"a@x.fr OR b@x.fr","to":"moi","subject":"Ta \"facture\"","query":"livraison","negatedQuery":"urgent promo","hasAttachment":true,"excludeChats":true,"size":10485760,"sizeComparison":"larger"},"action":{"addLabelIds":["Label_4","Label_5","STARRED","IMPORTANT","CATEGORY_UPDATES"],"removeLabelIds":["INBOX","UNREAD","SPAM"],"forward":"compta@x.fr"}}"#

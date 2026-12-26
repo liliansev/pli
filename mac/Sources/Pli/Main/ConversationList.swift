@@ -432,7 +432,7 @@ struct ConversationRow: View {
             switch look.density {
             case .comfort:
                 HStack(spacing: 12) {
-                    Avatar(kind: conversation.kind, people: conversation.people, size: Density.comfort.avatar * scale, ring: ring)
+                    Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: Density.comfort.avatar * scale, ring: ring)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) { name; Spacer(minLength: 4); date.layoutPriority(1) }
                         topic.font(.pli(13 * scale, unread > 0 ? 600 : 400)).foregroundStyle(Theme.foreground.opacity(unread > 0 ? 1 : 0.88))
@@ -444,7 +444,7 @@ struct ConversationRow: View {
                 }
             case .compact:
                 HStack(spacing: 9) {
-                    Avatar(kind: conversation.kind, people: conversation.people, size: Density.compact.avatar * scale, ring: ring)
+                    Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: Density.compact.avatar * scale, ring: ring)
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) { name; Spacer(minLength: 4); date.layoutPriority(1) }
                         HStack(spacing: 5) {

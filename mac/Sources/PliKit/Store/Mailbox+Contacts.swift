@@ -44,9 +44,17 @@ extension Mailbox {
         scanRound += 1
         await library.forgetFaces()
         (scan.hasStarted, scan.token, scan.before, scan.isOver) = (false, nil, nil, false)
+        acquaintances = []
+        for thread in summaries.values { Contacts.meet(thread, mine: mine, known: &acquaintances) }
         fillContacts()
         if isDirectory, !scan.isReading { openDirectory() }
     }
+
+    /// Quelqu'un, pas un service : je l'ai rangé dans Inbox, ou on s'est déjà écrit.
+    func knows(_ email: String) -> Bool {
+        preferences.shelves[email] == Shelf.people.rawValue || (acquaintances.contains(email) && !Contacts.isDesk(email))
+    }
+    func recallAcquaintances() async { acquaintances.formUnion(await library.acquaintances()) }
 
     /// Relit le carnet sur ce Mac. Les demandes rapprochées n'en font qu'une.
     func refreshDirectory() {
@@ -57,6 +65,9 @@ extension Mailbox {
                 directoryIsStale = false
                 let found = await library.contacts()
                 guard !isClosed else { return }
+                let known = acquaintances
+                acquaintances.formUnion(found.lazy.filter(\.isReal).map(\.address.email))
+                if acquaintances != known, !isDirectory { rebuild() }
                 let choices = preferences.shelves
                 let next = found.filter { contact in
                     guard !mine.contains(contact.address.email) else { return false }

@@ -42,6 +42,11 @@ extension Library {
         }
     }
 
+    /// Les adresses de celles et ceux qui m'ont écrit eux-mêmes, ou à qui j'ai écrit.
+    func acquaintances() -> Set<String> {
+        Set(rows("SELECT DISTINCT email FROM faces WHERE tie > \(Contacts.Tie.automatic.rawValue)") { Self.name($0, 0) })
+    }
+
     /// Tous nos échanges connus de ce Mac, même à plusieurs, du plus récent au plus ancien.
     func exchanges(with email: String, most: Int = 600) -> (threads: [ThreadSummary], doubtful: [String]) {
         let hits = search([.words(email, [.sender, .recipients, .copies], whole: true)], most: most) ?? []

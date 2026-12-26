@@ -177,6 +177,8 @@ public struct Notice: Identifiable, Sendable {
     /// Change quand le carnet repart de zéro : une lecture commencée avant n'a plus rien à dire.
     @ObservationIgnored var scanRound = 0
     @ObservationIgnored var directoryIsStale = false
+    /// Celles et ceux que je connais, pour distinguer une personne d'un service.
+    @ObservationIgnored var acquaintances: Set<String> = []
     @ObservationIgnored var isFillingContacts = false
     @ObservationIgnored var contactTask: Task<Void, Never>?
     private var depth = Mailbox.pageOfThreads
@@ -257,6 +259,7 @@ public struct Notice: Identifiable, Sendable {
     func restore() async {
         labels = LabelColors.spread(await library.state([MailLabel].self, "labels") ?? [])
         await recallWaiting()
+        await recallAcquaintances()
         fillContacts()
         Task(priority: .utility) { [library] in await library.fillIndex() }
         guard let saved = await library.state(SavedList.self, "list:\(view)"), !saved.ids.isEmpty else { return }
@@ -272,7 +275,9 @@ public struct Notice: Identifiable, Sendable {
         Task(priority: .utility) {
             await library.fillContacts(mine: mine)
             isFillingContacts = false
-            if isDirectory { refreshDirectory() }
+            let known = acquaintances
+            await recallAcquaintances()
+            if isDirectory { refreshDirectory() } else if acquaintances != known, !isClosed { rebuild() }
         }
     }
 
@@ -362,7 +367,7 @@ public struct Notice: Identifiable, Sendable {
         let threads = row.threads.filter { matches($0, shelf) }
         if threads.isEmpty { return nil }
         if threads.count == row.threads.count { return row }
-        return Conversations.group(threads, mine: mine, grouping: preferences.grouping, view: "INBOX").first
+        return Conversations.group(threads, mine: mine, grouping: preferences.grouping, view: "INBOX", knows: knows).first
     }
 
     public func shelf(of conversation: Conversation) -> Shelf {
@@ -722,12 +727,12 @@ public struct Notice: Identifiable, Sendable {
     }
 
     /// De qui il s'agit, même avant d'avoir lu le moindre message.
-    public var identity: (kind: ConversationKind, title: String, people: [Address])? {
+    public var identity: (kind: ConversationKind, title: String, people: [Address], isService: Bool)? {
         guard let key = openKey else { return nil }
-        if let current { return (current.kind, current.title, current.people) }
+        if let current { return (current.kind, current.title, current.people, current.isService) }
         let (kind, people) = Conversations.fromKey(key)
         let known = people.map { person in directory.first { $0.address.email == person.email }?.address ?? contacts.first { $0.email == person.email } ?? person }
-        return (kind, key.hasPrefix("t:") ? "Discussion" : Conversations.title(kind, known), known)
+        return (kind, key.hasPrefix("t:") ? "Discussion" : Conversations.title(kind, known), known, kind == .channel && !people.contains { knows($0.email) })
     }
 
     /* --- Lire les listes --- */
@@ -908,11 +913,15 @@ public struct Notice: Identifiable, Sendable {
                 for i in thread.messages.indices { if let known = mineNow[thread.messages[i].id] { thread.messages[i].labelIds = known } }
                 summaries[thread.id] = thread
             } else { summaries[thread.id] = dressed(thread) }
+            Contacts.meet(thread, mine: mine, known: &acquaintances)
         }
     }
     /// Des résumés relus sur ce Mac. Ce qui est déjà en mémoire est au moins aussi frais.
     private func meet(_ threads: some Sequence<ThreadSummary>) {
-        for thread in threads where summaries[thread.id] == nil { summaries[thread.id] = dressed(thread) }
+        for thread in threads where summaries[thread.id] == nil {
+            summaries[thread.id] = dressed(thread)
+            Contacts.meet(thread, mine: mine, known: &acquaintances)
+        }
     }
 
     /// Range des fils nouveaux ou modifiés dans toutes les listes où ils ont leur place.
@@ -1006,7 +1015,7 @@ public struct Notice: Identifiable, Sendable {
                     if let target = key.criteria.kind?.shelf, !matches(thread, target) { return false }
                     return held.contains(thread.id) || fits(thread, key.criteria)
                 },
-                mine: mine, grouping: preferences.grouping, view: key.view)
+                mine: mine, grouping: preferences.grouping, view: key.view, knows: knows)
         }
         var groups = arrange(key, keeping: Set(frozen.values.joined()))
         if !hits.isEmpty || !echoes.isEmpty {
@@ -1067,8 +1076,10 @@ public struct Notice: Identifiable, Sendable {
             let name = directory.first { $0.address.email == email }?.address ?? ordered.reversed().lazy.flatMap(\.messages).map(\.from).first { $0.email == email && !$0.name.isEmpty }
             return Conversations.Identity(key: key, kind: .person, people: [name ?? Address(email: email)])
         }
-        var found = Conversations.group(ordered, mine: mine, grouping: grouping, view: scope, whole: whole).first { $0.key == key }
+        var found = Conversations.group(ordered, mine: mine, grouping: grouping, view: scope, whole: whole, knows: knows).first { $0.key == key }
         found?.threads = ordered
+        // Le même avatar que sur la ligne ouverte, même si l'historique en dit plus.
+        if let live { found?.isService = live.isService }
         if found != current { current = found }
 
         // Dans la corbeille ou les spams, une discussion restaurée n'a plus rien à montrer.

@@ -29,6 +29,20 @@ import Testing
         }
     }
 
+    @Test func iKnowThoseIWroteToAndThoseWhoWroteThemselves() {
+        var known: Set<String> = []
+        var away = meta("3", from: tom, to: [me])
+        away.bulk = true
+        Contacts.meet(ThreadSummary(id: "t", messages: [away]), mine: mine, known: &known)
+        #expect(known.isEmpty)
+        Contacts.meet(ThreadSummary(id: "t", messages: [meta("1", from: lea, to: [me], cc: [tom])]), mine: mine, known: &known)
+        #expect(known == [lea.email])
+        Contacts.meet(ThreadSummary(id: "t", messages: [meta("2", from: me, to: [tom, me, Address(email: "no-reply@b.example")])]), mine: mine, known: &known)
+        #expect(known == [lea.email, tom.email])
+        for email in ["contact@b.example", "Support+42@b.example", "hello@b.example", "sav@b.example"] { #expect(Contacts.isDesk(email), "\(email)") }
+        for email in ["lea@b.example", "helene@b.example", "infante@b.example", "teamrat@b.example", "savannah@b.example"] { #expect(!Contacts.isDesk(email), "\(email)") }
+    }
+
     @Test func theNameAPersonUsesWins() {
         let thread = ThreadSummary(id: "t", messages: [
             meta("1", from: me, to: [Address(name: "martin l.", email: lea.email)], at: 1), meta("2", from: lea, to: [me], at: 2), meta("3", from: me, to: [Address(name: "", email: lea.email)], at: 3),
@@ -225,6 +239,36 @@ import Testing
         while !box.scan.isOver { await box.readContacts(asked: true) }
         try await wait("tous") { (0..<70).allSatisfy { i in box.directory.contains { $0.address.email == "p\(i)@exemple.example" } } }
         #expect(!box.directory.contains { $0.address.email.hasPrefix("no-reply") })
+    }
+
+    /// Une réponse d'absence arrive dans Notifications : la personne y garde son avatar rond, dès l'ouverture suivante aussi.
+    @Test func someoneIKnowIsNotAService() async throws {
+        let library = Library(url: nil)
+        let transport = Flaky()
+        for (id, from) in [("away", "Zoé <\(zoe)>"), ("shop", "Boutique <commandes@boutique.example>")] {
+            await transport.demo.put(id, id, from: from, to: "camille@atelier-roche.example", days: 1, ["INBOX"], headers: ["Auto-Submitted": "auto-replied"])
+        }
+        await transport.demo.put("m1", "m1", from: "camille@atelier-roche.example", to: "\(zoe), commandes@boutique.example", days: 200, ["SENT"])
+        func shapes(_ box: Mailbox) -> [String: Bool] {
+            Dictionary(box.conversations.filter { [zoe, "commandes@boutique.example"].contains($0.people.first?.email) }.map { ($0.people[0].email, $0.isService) }, uniquingKeysWith: { a, _ in a })
+        }
+        let first = try await open(transport, library: library)
+        try await quiet(first)
+        #expect(shapes(first) == [zoe: true, "commandes@boutique.example": true])
+        // Mon ancien envoi est lu en remplissant le carnet.
+        first.setView(Folder.contacts.rawValue)
+        try await wait("carnet") { first.directory.contains { $0.address.email == zoe } }
+        first.setView("INBOX")
+        try await wait("ronde") { shapes(first) == [zoe: false, "commandes@boutique.example": true] }
+        first.open("c:\(zoe)")
+        try await wait("en-tête") { first.identity?.isService == false }
+        first.open("c:commandes@boutique.example")
+        try await wait("en-tête du service") { first.identity?.isService == true }
+        await first.settle()
+
+        let second = try await open(transport, library: library)
+        await second.restore()
+        try await wait("relue") { shapes(second) == [zoe: false, "commandes@boutique.example": true] }
     }
 
     /// Une réponse préparée sur un message de groupe ne suit pas dans la discussion à deux, qui a la même clé.

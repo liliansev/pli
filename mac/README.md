@@ -47,6 +47,8 @@ Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de
 
 Un contact est une personne qui t'a écrit elle-même, ou à qui tu as écrit. Être en copie du même message ne suffit pas, et les adresses automatiques n'y entrent pas. La table `faces` de `Library+Contacts.swift` retient qui apparaît dans quel échange ; `Mailbox+Contacts.swift` la complète en remontant tes envois dans Gmail, en lecture seule. Depuis le carnet, une réponse part à la personne : un groupe n'en reçoit une que si tu choisis son sujet.
 
+L'avatar est **rond** pour une personne, **carré** pour un service, et fait de deux pastilles pour un groupe. Tout ce qui arrive dans Inbox est rond. Ailleurs, un envoi automatique est carré, sauf s'il vient de quelqu'un que tu connais : une réponse d'absence garde l'avatar rond de la personne. Les adresses d'accueil (`contact@`, `support@`…) restent des services. La règle est dans `Conversations.isService`.
+
 Dans une discussion, chaque sujet est un chapitre : un bandeau et une feuille à sa couleur, et son titre reste en haut pendant qu'on le lit. `Topics.swift` choisit les couleurs : deux sujets voisins n'ont jamais la même, et un sujet garde la sienne.
 
 Dans **Réglages > Général**, coche **Réseaux sociaux**, **Publicités** ou **Newsletters** pour les afficher à part. Les catégories décochées restent dans **Notifications**. Désactive « Séparer Inbox et Notifications » pour retrouver une seule liste. La pastille du Dock et les alertes du Mac suivent Inbox quand le tri est activé.

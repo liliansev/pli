@@ -26,6 +26,9 @@ public enum ContactOrder: String, CaseIterable, Sendable {
 /// Désabonnements et retours d'erreur : on leur écrit parfois, ce n'est personne.
 private let nobody = Pattern(#"^(.*[._+-])?(no|not|do-?not|ne-?pas)[._-]?(reply|repondre)|^(.*[._+-])?(unsub(scribe)?|desabo\w*|desinscri\w*|bounces?|postmaster|mailer-daemon)([._+-]|$)|^.{48,}$"#, .caseInsensitive)
 
+/// L'accueil d'une entreprise : on y écrit, on en reçoit des envois automatiques, mais ce n'est pas quelqu'un.
+private let desk = Pattern(#"^(contact|support|info|infos|hello|hi|hey|bonjour|team|equipe|service|services|sav|sales|ventes|commercial|billing|facturation|factures?|invoices?|compta(bilite)?|admin|help|helpdesk|aide|accueil|office|marketing|orders?|commandes?|booking|reservations?|press|presse|jobs|recrutement|feedback|community|client|clients|serviceclient|customer|care)([._+-]|$)"#, .caseInsensitive)
+
 public enum Contacts {
     /// Ce qui lie une personne à un échange.
     enum Tie: Int { case automatic, written, author }
@@ -53,13 +56,27 @@ public enum Contacts {
             faces[person.email] = known
         }
         for message in thread.messages where isShown(message, in: "ALL") {
-            if mine.contains(message.from.email) {
-                for person in message.to + message.cc { add(person, message.date, isNobody(person.email) ? .automatic : .written) }
-            } else { add(message.from, message.date, Shelf.isAutomatic(message) || isNobody(message.from.email) ? .automatic : .author) }
+            let isMine = mine.contains(message.from.email)
+            for person in isMine ? message.to + message.cc : [message.from] {
+                add(person, message.date, !isPerson(person.email, in: message) ? .automatic : isMine ? .written : .author)
+            }
         }
         return order.compactMap { faces[$0] }
     }
     private static func isNobody(_ email: String) -> Bool { nobody.test(String(email.prefix { $0 != "@" })) }
+    /// Mon envoi n'est jamais automatique : seule l'adresse compte.
+    private static func isPerson(_ email: String, in message: MessageMeta) -> Bool {
+        !isNobody(email) && (message.from.email != email || !Shelf.isAutomatic(message))
+    }
+    static func isDesk(_ email: String) -> Bool { desk.test(String(email.prefix { $0 != "@" })) }
+
+    /// Ajoute à celles que je connais les personnes de cet échange : celles qui m'ont écrit elles-mêmes, et celles à qui j'ai écrit.
+    static func meet(_ thread: ThreadSummary, mine: Set<String>, known: inout Set<String>) {
+        for message in thread.messages where isShown(message, in: "ALL") {
+            for person in mine.contains(message.from.email) ? message.to + message.cc : [message.from]
+            where !known.contains(person.email) && !mine.contains(person.email) && isPerson(person.email, in: message) { known.insert(person.email) }
+        }
+    }
 
     /// Chaque mot tapé commence un des noms de la personne, ou se trouve dans son adresse.
     public static func find(_ text: String, in list: [Contact]) -> [Contact] {

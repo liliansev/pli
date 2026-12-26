@@ -15,7 +15,7 @@ struct InfoPanel: View {
             let files = box.bodies.values.filter { shown.contains($0.threadId) }.sorted { $0.date > $1.date }.flatMap(\.attachments).filter { !$0.inline }
             ScrollView {
                 VStack(spacing: 0) {
-                    head(identity.kind, identity.title, identity.people)
+                    head(identity.kind, identity.title, identity.people, identity.isService)
                     if identity.kind == .group {
                         section("\(identity.people.count) personnes et toi") {
                             ForEach(identity.people, id: \.email) { person in
@@ -50,9 +50,9 @@ struct InfoPanel: View {
         return CGFloat(count / 2) * ((width - 3) / 2 * 0.75 + 3) + (count % 2 == 1 ? width * 0.56 : 0)
     }
 
-    private func head(_ kind: ConversationKind, _ title: String, _ people: [Address]) -> some View {
+    private func head(_ kind: ConversationKind, _ title: String, _ people: [Address], _ isService: Bool) -> some View {
         VStack(spacing: 4) {
-            Avatar(kind: kind, people: people, size: 72)
+            Avatar(kind: kind, people: people, isService: isService, size: 72)
             Text(title).font(.pli(16, 700)).multilineTextAlignment(.center).padding(.top, 8)
             if kind != .group, let email = people.first?.email { Text(email).font(.pli(12)).foregroundStyle(Theme.muted).textSelection(.enabled).multilineTextAlignment(.center) }
             if !people.isEmpty {

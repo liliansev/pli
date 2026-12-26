@@ -1,10 +1,11 @@
 import PliKit
 import SwiftUI
 
-/// Rond pour une personne, carré arrondi pour un canal, deux pastilles pour un groupe.
+/// Rond pour une personne, carré arrondi pour un service, deux pastilles pour un groupe.
 struct Avatar: View {
     var kind: ConversationKind
     var people: [Address]
+    var isService = false
     var size: CGFloat = 44
     /// Le fond sur lequel les deux pastilles d'un groupe se découpent.
     var ring = Theme.background
@@ -26,7 +27,7 @@ struct Avatar: View {
 
     private func disc(_ person: Address, _ side: CGFloat, letters: Int) -> some View {
         let hue = Hue.of(person.email)
-        return RoundedRectangle(cornerRadius: kind == .channel ? side * 0.28 : side / 2, style: kind == .channel ? .continuous : .circular)
+        return RoundedRectangle(cornerRadius: isService ? side * 0.28 : side / 2, style: isService ? .continuous : .circular)
             .fill(Theme.tint(hue)).frame(width: side, height: side)
             .overlay { Text(initials(person).prefix(letters)).font(.pli(letters == 1 ? max(side * 0.42, 10.5) : side * 0.35, 600)).foregroundStyle(Theme.onTint(hue)) }
     }

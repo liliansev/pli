@@ -59,7 +59,7 @@ struct ChatView: View {
     /// Avec qui on parle, dans la bande du titre. Les boutons de la barre d'outils occupent la droite.
     private var heading: some View {
         HStack(spacing: 10) {
-            Avatar(kind: kind, people: box.identity?.people ?? [], size: 32)
+            Avatar(kind: kind, people: box.identity?.people ?? [], isService: box.identity?.isService ?? false, size: 32)
             VStack(alignment: .leading, spacing: 0) {
                 Text(box.identity?.title ?? "").font(.pli(14, 700))
                 Text(subtitle).font(.pli(11.5)).foregroundStyle(Theme.muted)

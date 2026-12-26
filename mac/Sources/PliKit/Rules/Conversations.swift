@@ -61,6 +61,8 @@ public struct Conversation: Identifiable, Hashable, Sendable {
     public var unread: Int
     public var starred: Bool
     public var labelIds: Set<String>
+    /// Personne derrière : des envois automatiques, d'un expéditeur que je ne connais pas. Son avatar est carré.
+    public var isService = false
     /// Pendant une recherche : le message trouvé, qui n'est pas forcément le dernier.
     public var hit: MessageMeta?
     public var id: String { key }
@@ -111,7 +113,9 @@ public enum Conversations {
     }
 
     /// `whole` : tous ces fils ne font qu'une discussion, avec cette personne.
-    static func group(_ threads: [ThreadSummary], mine: Set<String>, grouping: Grouping, view: String, whole: Identity? = nil) -> [Conversation] {
+    /// `knows` : cette adresse est celle de quelqu'un que je connais.
+    static func group(_ threads: [ThreadSummary], mine: Set<String>, grouping: Grouping, view: String, whole: Identity? = nil,
+                      knows: (String) -> Bool = { _ in false }) -> [Conversation] {
         var order: [String] = []
         var groups: [String: Conversation] = [:]
         for thread in threads {
@@ -142,7 +146,20 @@ public enum Conversations {
             }
             groups[key] = group
         }
-        return order.compactMap { groups[$0] }.sorted { $0.last.date > $1.last.date }
+        return order.compactMap { key in
+            guard var group = groups[key] else { return nil }
+            group.isService = whole == nil && isService(group, mine: mine, view: view, knows: knows)
+            return group
+        }.sorted { $0.last.date > $1.last.date }
+    }
+
+    /// La même question que pour le tri : ce qui va dans Inbox vient toujours de quelqu'un. Ailleurs, une personne
+    /// que je connais le reste, même quand c'est sa messagerie qui répond à sa place.
+    private static func isService(_ group: Conversation, mine: Set<String>, view: String, knows: (String) -> Bool) -> Bool {
+        guard group.kind == .channel || group.kind == .person, let email = group.people.first?.email, !knows(email) else { return false }
+        return group.kind == .channel || group.threads.allSatisfy { thread in
+            thread.messages.allSatisfy { !isShown($0, in: view) || (!mine.contains($0.from.email) && Shelf.isAutomatic($0)) }
+        }
     }
 
     /// Cette personne a écrit ou reçu un message de ce fil, seule ou avec d'autres.
