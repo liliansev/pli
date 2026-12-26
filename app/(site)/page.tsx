@@ -5,6 +5,7 @@ import { Lining } from "@/components/mail/lining"
 import { Actions } from "@/components/site/actions"
 import { Answers } from "@/components/site/answers"
 import { Exchange, glued } from "@/components/site/exchange"
+import { Film, type Shot } from "@/components/site/film"
 import { Fold } from "@/components/site/fold"
 import { SiteHeader } from "@/components/site/frame"
 import { Gestures, TodoAndLater } from "@/components/site/gestures"
@@ -18,19 +19,25 @@ import { REPO_URL, SITE_NAME } from "@/lib/site"
 import { cn } from "@/lib/utils"
 import contacts from "@/public/mac/contacts.webp"
 import contactsSmall from "@/public/mac/contacts-petit.webp"
+import sortingStart from "@/public/mac/film/tri-debut.webp"
+import sortingEnd from "@/public/mac/film/tri-fin.webp"
+import sortingSmallStart from "@/public/mac/film/tri-petit-debut.webp"
+import sortingSmallEnd from "@/public/mac/film/tri-petit-fin.webp"
 import fresh from "@/public/mac/neuf.webp"
 import batch from "@/public/mac/newsletters.webp"
 import news from "@/public/mac/notifications.webp"
 import opening from "@/public/mac/ouverture.webp"
 import records from "@/public/mac/records.webp"
-import sortingEnd from "@/public/mac/tri-fini.webp"
-import sortingSmall from "@/public/mac/tri-petit.webp"
-import sorting from "@/public/mac/tri.webp"
 
 export const metadata: Metadata = {
   title: `${SITE_NAME} · Traite tes e-mails Gmail plus vite, et avec plaisir`,
   description: "Une app Mac pour Gmail : chaque personne a sa discussion, en bulles. Un geste, et tu passes à la suivante. Un seul paiement, sans abonnement. Démo sans compte.",
   alternates: { canonical: "/" },
+}
+
+const SORTING: { large: Shot; small: Shot } = {
+  large: { video: "/mac/film/tri.mp4", start: sortingStart, end: sortingEnd },
+  small: { video: "/mac/film/tri-petit.mp4", start: sortingSmallStart, end: sortingSmallEnd },
 }
 
 const ROUTE: [string, string][] = [
@@ -103,15 +110,10 @@ export default function Home() {
             « Faire le tri » ouvre tes discussions en grand, l&apos;une après l&apos;autre. Réponds, note ce qu&apos;il y a à faire, remets à plus tard ou archive. Tout s&apos;annule.
           </Exchange>
 
-          <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 md:mt-14 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <Capture small={sortingSmall} large={sorting} alt="L'app Mac de Pli pendant le tri : la discussion avec Karim, « Encore 6 » discussions, le compteur de deux minutes à 1:46, et les boutons Répondre, À faire, Plus tard et Archiver." />
-            <div className="grid items-center gap-8 md:grid-cols-2 lg:flex lg:flex-col lg:items-stretch lg:justify-between">
-              <div>
-                <h3 className="font-display text-2xl font-extrabold tracking-tight">Jusqu&apos;à la dernière</h3>
-                <p className="mt-3 max-w-[46ch] text-[1.0625rem] text-pretty">Le nombre qui reste baisse à chaque geste. Au bout de 25, Pli te laisse souffler, et tu continues si tu veux. À la fin, l&apos;enveloppe se ferme et Pli te dit ce que tu as fait.</p>
-              </div>
-              <Card src={sortingEnd} radius={50} sizes="(min-width: 1024px) 24rem, (min-width: 768px) 45vw, 100vw" alt="L'app Mac de Pli à la fin du tri : une enveloppe fermée, « Tout est traité », sept discussions en six minutes, et « Nouveau record : jamais aussi vite »." />
-            </div>
+          <div className="mt-10 md:mt-14">
+            <Film {...SORTING} title="la scène du tri" alt="L'app Mac de Pli pendant le tri : trois discussions passent en grand, l'une après l'autre. À la fin, l'enveloppe se ferme sur « Tout est traité », avec une réponse, un rappel et cinq discussions archivées.">
+              Le nombre qui reste baisse à chaque geste. Au bout de 25, Pli te laisse souffler, et tu continues si tu veux. <span className="text-muted-foreground">Scène montée à partir de l&apos;app, avec une boîte inventée.</span>
+            </Film>
           </div>
 
           <h3 className="mt-[var(--spacing-section)] font-display text-[length:var(--text-heading)] leading-[1.05] font-extrabold tracking-[-0.02em] text-balance">Et tu y prends goût</h3>

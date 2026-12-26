@@ -395,7 +395,7 @@ Sur le site, les bulles ont quatre coins égaux : pas de pointe. Aucun titre ne 
 
 - **Ouverture** : titre sur deux lignes, une phrase, les deux boutons (`Actions`), puis la fenêtre de l'app Mac en pleine largeur. Elle dépasse sur la section blanche, comme une lettre qui sort de son enveloppe.
 - **Pli** (`Fold`) : l'échange en morceaux se replie en une seule discussion. Il s'adapte à sa boîte, pas à l'écran.
-- **Faire le tri** : la capture du tri en grand, et à côté ce qui se passe, puis la carte de fin. C'est le premier argument de la page après « Une personne, pas un fil ». Au téléphone, `tri-petit.webp` montre la même app dans une petite fenêtre.
+- **Faire le tri** (`Film`) : une scène de l'app, en pleine largeur : trois discussions passent, l'enveloppe se ferme. C'est le premier argument de la page après « Une personne, pas un fil ». Elle se joue une fois, à l'arrivée à l'écran, et s'arrête sur sa dernière image. Un bouton la met en pause ou la relance. Sans animation, on voit la fin. Au téléphone, un cadrage en 4:5 la remplace. La légende dit que la scène est montée, avec une boîte inventée.
 - **Et tu y prends goût** : la moitié « avec plaisir » de la promesse. `Sprint` joue le compteur de deux minutes une fois, quand on le regarde, et s'arrête sur « Réglé en 1 min 12 » ; « Revoir » le relance. Sans animation, on voit la fin. À côté, la vraie carte « Tes records ». Jamais de classement entre personnes.
 - **Qui attend ma réponse** (`Waiting`) : l'accueil de l'app Mac, à vider soi-même, dans sa propre section. L'horloge remet à plus tard, la coche retire la ligne, et la fin est une vraie fin. Mêmes phrases que dans l'app.
 - **À faire et Pas maintenant** (`TodoAndLater`) : une demande devient une ligne à cocher, ou revient plus tard.
