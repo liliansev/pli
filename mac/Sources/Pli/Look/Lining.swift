@@ -2,32 +2,66 @@ import AppKit
 import PliKit
 import SwiftUI
 
-/// Doublures d'enveloppes de sécurité : chaque correspondant garde la sienne.
+/// Doublures d'enveloppes de sécurité, dessinées au trait sur un carreau qui se répète.
 @MainActor private enum Linings {
-    static let all: [Image] = [
-        tile(18, 1.1) { p in // Croisillons
+    static let all: [Motif: Image] = [
+        .cross: tile(18, 1.1) { p in
             p.lines([(0, 0), (18, 18)]); p.lines([(18, 0), (0, 18)])
         },
-        tile(28, 1.3) { p in // Vagues
+        .waves: tile(28, 1.3) { p in
             for y in [7.0, 21] {
                 p.move(to: CGPoint(x: 0, y: y))
                 p.addQuadCurve(to: CGPoint(x: 14, y: y), control: CGPoint(x: 7, y: y - 7))
                 p.addQuadCurve(to: CGPoint(x: 28, y: y), control: CGPoint(x: 21, y: y + 7))
             }
         },
-        tile(24, 1.2) { p in // Anneaux
+        .rings: tile(24, 1.2) { p in
             for (x, y) in [(12.0, 12.0), (0, 0), (24, 0), (0, 24), (24, 24)] { p.addEllipse(in: CGRect(x: x - 7, y: y - 7, width: 14, height: 14)) }
         },
-        tile(24, 1.3) { p in // Chevrons
+        .chevrons: tile(24, 1.3) { p in
             for y in [6.0, 18] { p.lines([(0, y), (6, y + 6), (12, y), (18, y + 6), (24, y)]) }
         },
-        tile(20, 1.5) { p in // Tirets tissés
+        .dashes: tile(20, 1.5) { p in
             p.lines([(2, 5), (10, 5)]); p.lines([(15, 11), (15, 19)])
         },
-        tile(24, 1.2) { p in // Écailles
+        .scales: tile(24, 1.2) { p in
             for (x, y) in [(0.0, 0.0), (-12, 12), (12, 12)] {
                 p.move(to: CGPoint(x: x, y: y))
                 p.addArc(center: CGPoint(x: x + 12, y: y), radius: 12, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: true)
+            }
+        },
+        .dots: tile(22, 1.7) { p in
+            for (x, y) in [(5.5, 5.5), (16.5, 16.5)] { p.addEllipse(in: CGRect(x: x - 0.9, y: y - 0.9, width: 1.8, height: 1.8)) }
+        },
+        .mail: tile(120, 1.5) { p in
+            p.place(30, 28, -12) { p in // Enveloppe
+                p.addRoundedRect(in: CGRect(x: -17, y: -11.5, width: 34, height: 23), cornerSize: CGSize(width: 4, height: 4))
+                p.lines([(-15.5, -9.5), (0, 3), (15.5, -9.5)])
+            }
+            p.place(90, 30, 6) { p in // Avion en papier
+                p.lines([(-16, 1), (16, -13), (5, 14), (-2.5, 5), (-16, 1)]); p.lines([(-2.5, 5), (16, -13)])
+            }
+            p.place(92, 90, -8) { p in // Timbre
+                p.addRoundedRect(in: CGRect(x: -12, y: -15, width: 24, height: 30), cornerSize: CGSize(width: 3, height: 3))
+                p.addRoundedRect(in: CGRect(x: -8, y: -11, width: 16, height: 22), cornerSize: CGSize(width: 1.5, height: 1.5))
+                p.addEllipse(in: CGRect(x: -3.5, y: -5.5, width: 7, height: 7)); p.lines([(-4.5, 6), (4.5, 6)])
+            }
+            p.place(28, 90, 8) { p in // Cachet de la poste
+                p.addEllipse(in: CGRect(x: -17, y: -11, width: 22, height: 22)); p.addEllipse(in: CGRect(x: -12, y: -6, width: 12, height: 12))
+                for y in [-6.0, 0, 6] {
+                    p.move(to: CGPoint(x: 8, y: y))
+                    p.addQuadCurve(to: CGPoint(x: 14, y: y), control: CGPoint(x: 11, y: y - 3.5)); p.addQuadCurve(to: CGPoint(x: 20, y: y), control: CGPoint(x: 17, y: y + 3.5))
+                }
+            }
+            for (x, y) in [(60.0, 8.0), (60, 62), (4, 60), (116, 60)] { p.addEllipse(in: CGRect(x: x - 1, y: y - 1, width: 2, height: 2)) }
+        },
+        .leaves: tile(76, 1.4) { p in
+            for (x, y, angle) in [(20.0, 20.0, 35.0), (57, 57, -145), (57, 18, -40), (19, 58, 140)] {
+                p.place(x, y, angle) { p in
+                    p.move(to: CGPoint(x: 0, y: -14))
+                    p.addQuadCurve(to: CGPoint(x: 0, y: 9), control: CGPoint(x: 12, y: -4)); p.addQuadCurve(to: CGPoint(x: 0, y: -14), control: CGPoint(x: -12, y: -4))
+                    p.lines([(0, -7), (0, 15)])
+                }
             }
         },
     ]
@@ -50,13 +84,19 @@ import SwiftUI
 
 private extension Path {
     mutating func lines(_ points: [(Double, Double)]) { addLines(points.map { CGPoint(x: $0.0, y: $0.1) }) }
+    /// Un dessin tracé autour de zéro, posé et tourné à sa place sur le carreau.
+    mutating func place(_ x: Double, _ y: Double, _ angle: Double, _ draw: (inout Path) -> Void) {
+        var part = Path()
+        draw(&part)
+        addPath(part, transform: CGAffineTransform(translationX: x, y: y).rotated(by: angle * .pi / 180))
+    }
 }
 
 struct Lining: View {
-    var seed: String
+    var motif: Motif
     var color = Theme.lining
     var body: some View {
-        Linings.all[Int(stableHash(seed) % 6)].resizable(resizingMode: .tile).foregroundStyle(color)
+        Linings.all[motif]?.resizable(resizingMode: .tile).foregroundStyle(color)
             .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
@@ -78,7 +118,7 @@ struct OpenEnvelope: View {
     var body: some View {
         let height = width * 0.8
         ZStack(alignment: .top) {
-            ZStack { Theme.primary.opacity(0.16); Lining(seed: seed, color: Theme.primary.opacity(0.45)) }
+            ZStack { Theme.primary.opacity(0.16); Lining(motif: .of(seed), color: Theme.primary.opacity(0.45)) }
                 .frame(height: height * 0.62)
                 .clipShape(Polygon(points: [(0.5, 0), (1, 0.78), (1, 1), (0, 1), (0, 0.78)]))
             RoundedRectangle(cornerRadius: 7).fill(Theme.mine).bubbleShadow()

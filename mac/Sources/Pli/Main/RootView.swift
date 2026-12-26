@@ -170,8 +170,7 @@ struct MailboxView: View {
             ChatView(box: box, conversationKey: key).id(key).environment(mailPages)
         } else {
             ZStack {
-                Theme.chat
-                if Look.shared.density != .zen { Lining(seed: "pli") }
+                Backdrop(seed: "pli")
                 Group {
                     if box.selection.count > 1 {
                         SelectionCard(box: box)

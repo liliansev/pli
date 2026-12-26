@@ -69,6 +69,10 @@ import PliKit
             switch pair[0] {
             case "theme": ThemeChoice(rawValue: pair[1]).map { Look.shared.theme = $0 }; return "ok"
             case "density": Density(rawValue: pair[1]).map { Look.shared.density = $0 }; return "ok"
+            case "motif": Motif(rawValue: pair[1]).map { Look.shared.motif = $0 }; return "ok"
+            case "paper": Paper(rawValue: pair[1]).map { Look.shared.paper = $0 }; return "ok"
+            // Un chemin dans l'app d'essai : le bac à sable n'ouvre rien d'autre sans la fenêtre de choix.
+            case "photo": return await Look.shared.usePhoto(Bundle.main.bundleURL.appending(path: pair[1])) ? "ok" : "refusée"
             case "textSize": Look.shared.textSize = Double(pair[1]) ?? 14; return "ok"
             default: break
             }
@@ -94,6 +98,9 @@ import PliKit
             NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroller)
             return "ok"
         case "touche": return key(rest)
+        case "annule":  // la fenêtre de fichiers de macOS n'écoute pas les touches du pilote
+            guard let panel = NSApp.windows.lazy.compactMap({ $0 as? NSSavePanel }).first(where: \.isVisible) else { return "aucune fenêtre de fichiers" }
+            panel.cancel(nil); return "ok"
         case "tape": rest.forEach { _ = key(String($0)) }; try? await Task.sleep(for: .milliseconds(150)); return "ok"
         case "texte":
             guard let client = window?.firstResponder as? NSTextInputClient else { return "aucun champ actif : \(String(describing: window?.firstResponder))" }

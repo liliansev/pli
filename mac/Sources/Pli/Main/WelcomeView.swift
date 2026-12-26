@@ -11,7 +11,7 @@ struct WelcomeView: View {
         let session = app.session
         ZStack {
             Theme.Side.of(scheme).background
-            Lining(seed: "pli", color: Theme.Side.of(scheme).lining)
+            Lining(motif: .of("pli"), color: Theme.Side.of(scheme).lining)
             VStack(spacing: 0) {
                 OpenEnvelope(width: 150)
                 Text("Pli").font(.pliDisplay(34)).tracking(-1).padding(.top, 22)

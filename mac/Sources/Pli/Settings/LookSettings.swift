@@ -20,6 +20,8 @@ struct LookSettings: View {
                 SettingsChoice(title: "Luminosité", selection: $appearance, choices: Appearance.allCases.map { ($0.title, $0) })
             }
 
+            BackdropSettings()
+
             SettingsGroup(title: "Liste des discussions") {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(Density.allCases) { density in

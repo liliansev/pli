@@ -27,7 +27,7 @@ struct ChatView: View {
             messages
             bottom.background { Theme.background.ignoresSafeArea() }.overlay(alignment: .top) { Theme.border.frame(height: 1) }
         }
-        .background { ZStack { Theme.chat; if Look.shared.density != .zen { Lining(seed: conversationKey) } }.ignoresSafeArea() }
+        .background { Backdrop(seed: conversationKey).ignoresSafeArea() }
         .overlay { if dropping { dropHint } }
         .overlay(alignment: .top) {
             GeometryReader { area in

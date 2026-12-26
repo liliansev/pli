@@ -1,17 +1,52 @@
+import AppKit
 import Observation
 import SwiftUI
 
-/// Ce que chacun règle à son goût : le thème, la liste des discussions et la taille du texte.
+/// Ce que chacun règle à son goût : le thème, le fond, la liste des discussions et la taille du texte.
 /// Une vue qui lit une de ces valeurs, même à travers `Theme`, se redessine quand elle change.
 @MainActor @Observable final class Look {
     static let shared = Look()
 
-    var theme: ThemeChoice { didSet { save(theme.rawValue, "theme"); palette = theme.palette } }
+    var theme: ThemeChoice { didSet { save(theme.rawValue, "theme"); palette = theme.palette; paint() } }
+    var motif: Motif { didSet { if motif == .photo { loadPhoto() }; save(motif.rawValue, "motif"); paint() } }
+    var paper: Paper { didSet { save(paper.rawValue, "paper"); paint() } }
+    /// Une photo contrastée se calme sous un voile : les bulles restent devant.
+    var softensPhoto: Bool { didSet { save(softensPhoto, "softensPhoto"); paint() } }
+    /// `nil` tant qu'elle n'a pas servi, ou s'il n'y en a pas.
+    private(set) var photo: NSImage?
+    @ObservationIgnored private var photoColor: [Double]
     var density: Density { didSet { save(density.rawValue, "density") } }
     var textSize: Double { didSet { save(textSize, "textSize") } }
     /// En sombre, les e-mails mis en page prennent les couleurs de la discussion.
     var darkensMail: Bool { didSet { save(darkensMail, "darkensMail") } }
     private(set) var palette: Palette
+    /// Le fond des discussions et son motif.
+    private(set) var ground: Ground
+    private func paint() { ground = Self.ground(palette, paper, motif == .photo ? photoColor : nil, softensPhoto) }
+    /// Sous une photo, sa couleur moyenne : on ne la voit que là où la photo ne passe pas.
+    private static func ground(_ palette: Palette, _ paper: Paper, _ photo: [Double]?, _ soft: Bool) -> Ground {
+        let plain = paper.ground(palette)
+        guard let photo, photo.count == 3 else { return plain }
+        func mix(_ to: Double, _ part: Double) -> NSColor { let c = photo.map { $0 + (to - $0) * (soft ? part : 0) }; return NSColor(srgbRed: c[0], green: c[1], blue: c[2], alpha: 1) }
+        let (day, night) = (mix(1, 0.35), mix(0, 0.5))
+        return Ground(chat: Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? night : day }), lining: plain.lining)
+    }
+
+    /// Relue au premier besoin : au lancement si elle sert, sinon à l'ouverture des réglages.
+    func loadPhoto() { if photo == nil { photo = BackdropPhoto.load() } }
+    /// `false` : ce fichier n'est pas une image.
+    func usePhoto(_ url: URL) async -> Bool {
+        guard let kept = await BackdropPhoto.keep(url) else { return false }
+        (photo, photoColor) = (kept.image, kept.average)
+        save(photoColor, "photoColor")
+        motif = .photo
+        return true
+    }
+    func removePhoto() {
+        motif = .varied
+        photo = nil
+        BackdropPhoto.remove()
+    }
 
     /// Les lignes de la liste suivent la taille du texte, sans jamais devenir énormes.
     var scale: Double { min(max(textSize / 14, 0.9), 1.16) }
@@ -29,7 +64,15 @@ import SwiftUI
     private init() {
         let theme = ThemeChoice(rawValue: defaults.string(forKey: "theme") ?? "") ?? .postal
         let size = defaults.double(forKey: "textSize")
+        let paper = Paper(rawValue: defaults.string(forKey: "paper") ?? "") ?? .theme
+        let soft = defaults.object(forKey: "softensPhoto") as? Bool ?? true
+        let color = defaults.array(forKey: "photoColor") as? [Double] ?? []
+        var motif = Motif(rawValue: defaults.string(forKey: "motif") ?? "") ?? .varied
+        let photo = motif == .photo ? BackdropPhoto.load() : nil
+        if motif == .photo, photo == nil { motif = .varied }
         (self.theme, palette) = (theme, theme.palette)
+        (self.motif, self.paper, self.photo, softensPhoto, photoColor) = (motif, paper, photo, soft, color)
+        ground = Self.ground(theme.palette, paper, motif == .photo ? color : nil, soft)
         darkensMail = defaults.object(forKey: "darkensMail") as? Bool ?? true
         density = Density(rawValue: defaults.string(forKey: "density") ?? "") ?? .comfort
         textSize = Self.sizes.map(\.value).min { abs($0 - size) < abs($1 - size) }.flatMap { size > 0 ? $0 : nil } ?? 14
@@ -76,6 +119,7 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
         case .figue: "Figue"
         }
     }
+    var hue: Double { switch self { case .postal: 264; case .sapin: 168; case .figue: 332 } }
     @MainActor var palette: Palette {
         switch self {
         case .postal: Self.all.postal
@@ -84,9 +128,9 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
         }
     }
     @MainActor private static let all = (
-        postal: Palette(hue: 264, ink: 0.12, side: 0.085, night: 0.002, mine: (.init(0.91, 0.125, 95), .init(0.875, 0.12, 92)), signal: (.init(0.86, 0.17, 92), .init(0.86, 0.15, 92)), warm: 80),
-        sapin: Palette(hue: 168, ink: 0.075, side: 0.05, night: 0.006, mine: (.init(0.91, 0.105, 122), .init(0.86, 0.1, 124)), signal: (.init(0.87, 0.175, 122), .init(0.86, 0.16, 122)), warm: 128),
-        figue: Palette(hue: 332, ink: 0.115, side: 0.075, night: 0.006, mine: (.init(0.895, 0.075, 62), .init(0.84, 0.085, 60)), signal: (.init(0.83, 0.125, 62), .init(0.83, 0.12, 62)), warm: 50))
+        postal: Palette(hue: Self.postal.hue, ink: 0.12, side: 0.085, night: 0.002, mine: (.init(0.91, 0.125, 95), .init(0.875, 0.12, 92)), signal: (.init(0.86, 0.17, 92), .init(0.86, 0.15, 92)), warm: 80),
+        sapin: Palette(hue: Self.sapin.hue, ink: 0.075, side: 0.05, night: 0.006, mine: (.init(0.91, 0.105, 122), .init(0.86, 0.1, 124)), signal: (.init(0.87, 0.175, 122), .init(0.86, 0.16, 122)), warm: 128),
+        figue: Palette(hue: Self.figue.hue, ink: 0.115, side: 0.075, night: 0.006, mine: (.init(0.895, 0.075, 62), .init(0.84, 0.085, 60)), signal: (.init(0.83, 0.125, 62), .init(0.83, 0.12, 62)), warm: 50))
 }
 
 /// Toutes les couleurs d'un thème, en clair et en sombre, à partir d'une teinte de fond et de la couleur de mes messages.

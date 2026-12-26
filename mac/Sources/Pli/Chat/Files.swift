@@ -30,6 +30,12 @@ extension LocalFile {
         (panel.allowsMultipleSelection, panel.canChooseDirectories, panel.prompt) = (true, false, "Joindre")
         return await panel.ask() ? read(panel.urls) : []
     }
+    @MainActor static func choosePhoto() async -> URL? {
+        let panel = NSOpenPanel()
+        (panel.allowedContentTypes, panel.canChooseDirectories, panel.prompt) = ([.image], false, "Choisir")
+        panel.directoryURL = .picturesDirectory
+        return await panel.ask() ? panel.url : nil
+    }
 }
 
 private extension NSSavePanel {

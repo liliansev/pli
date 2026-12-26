@@ -181,7 +181,7 @@ struct Bubble: View {
                         Text(reaction.emoji).font(.system(size: 13))
                         if reaction.names.count > 1 { Text(reaction.names.count, format: .number).font(.pli(11, 600)).foregroundStyle(Theme.foreground) }
                     }
-                    .padding(.horizontal, 6).frame(height: 23).background(Theme.background, in: .capsule).overlay { Capsule(style: .circular).stroke(Theme.chat, lineWidth: 2) }
+                    .padding(.horizontal, 6).frame(height: 23).background(Theme.bubble, in: .capsule).bubbleShadow()
                     .opacity(reaction.pending ? 0.6 : 1).help(reaction.names.joined(separator: ", ")).accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(reaction.emoji) de \(reaction.names.joined(separator: ", "))")
                 }

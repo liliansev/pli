@@ -123,10 +123,12 @@ struct Chapter: ViewModifier {
         content.padding(.bottom, closes ? 14 : 0).background {
             if let hue {
                 let (top, bottom) = (opens ? Self.radius : 0, closes ? Self.radius : 0)
+                // Un fond choisi se devine au travers.
+                let clear = Look.shared.motif.isPicked
                 UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
-                    .fill(Theme.sheet(hue))
-                    // Un point de recouvrement : aucun trait entre deux morceaux.
-                    .padding(.bottom, closes ? 0 : -1).padding(.horizontal, -Self.overhang)
+                    .fill(Theme.sheet(hue).opacity(clear ? 0.78 : 1))
+                    // Un point de recouvrement : aucun trait entre deux morceaux. Transparents, c'est lui qui se verrait.
+                    .padding(.bottom, closes || clear ? 0 : -1).padding(.horizontal, -Self.overhang)
             }
         }
     }

@@ -41,6 +41,8 @@ L'interface repose sur Observation, arrivé avec macOS 14. Remonter plus haut é
 
 Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`. En sombre, l'app Mac a sa propre palette : un anthracite neutre, et mes messages sur un papier clair. Elle s'écarte là de la « nuit bleue » de `DESIGN.md`, qui reste celle du web.
 
+Le fond des discussions se choisit dans **Réglages > Apparence** : un motif différent par discussion (« Varié », comme au départ), un seul motif partout, un fond uni ou une photo. Un motif prend la couleur du thème ou l'une des huit autres. `Look/Backdrop.swift` liste les fonds et `Look/Lining.swift` dessine les motifs. La photo est réduite, débarrassée du lieu et de la date, puis copiée dans le dossier de l'app (`Fond.jpg`) : elle ne quitte pas le Mac, et l'originale n'est pas touchée. En Zen, « Varié » reste uni.
+
 ## Inbox, Contacts et notifications
 
 **Inbox** montre les personnes qui t'écrivent, avec le compteur des non-lus. **Contacts** (⌘9) est un carnet : on y choisit quelqu'un pour lire tous ses échanges avec toi, reçus, envoyés, archivés ou à plusieurs. Il se range par date ou de A à Z, et son champ de recherche cherche aussi le nom dans Gmail.
