@@ -48,6 +48,7 @@ import UserNotifications
         box.onReopen = { [weak self] id in self?.app.open(id) }
         box.onGo = { [weak self] thread, message in self?.app.go(to: thread, message: message) }
         box.onIncoming = { [weak self] message, key in self?.announce(message, key) }
+        app.resumeCopy(box)
         // La boîte s'affiche juste après cet appel.
         Task { app.openWaitingKey() }
     }

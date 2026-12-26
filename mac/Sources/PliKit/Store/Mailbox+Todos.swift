@@ -4,7 +4,7 @@ import Foundation
 extension Mailbox {
     public internal(set) var todos: [Todo] {
         get { preferences.todos[me.email] ?? [] }
-        set { preferences.todos[me.email] = newValue.isEmpty ? nil : newValue }
+        set { preferences.todos[me.email] = newValue.isEmpty ? nil : newValue; matchSoon() }
     }
     /// Ce qui reste, dans l'ordre où s'y mettre : ce qui presse, puis ce qui n'a pas de date, du plus récent au plus ancien.
     public var openTodos: [Todo] {
@@ -95,7 +95,10 @@ extension Mailbox {
         rebuild()
         show((known == nil ? "Ajouté à ta liste" : "Tâche modifiée") + (threads.isEmpty ? "" : ", e-mail archivé")) { [weak self] in
             guard let self else { return }
-            todos = todos.filter { $0.id != todo.id } + (known.map { [$0] } ?? [])
+            // Sa copie a pu naître ou changer entre-temps : on repart de ce qu'elle dit maintenant.
+            let now = todos.first { $0.id == todo.id }
+            if known == nil, let now { tear(now) }
+            todos = todos.filter { $0.id != todo.id } + (known.map { var back = $0; back.copy = now?.copy; return [back] } ?? [])
             if !wasSettled { mark(draft.message.id, settled: false) }
             unshelve?()
             rebuild()
@@ -121,11 +124,13 @@ extension Mailbox {
     }
     public func remove(_ todo: Todo) {
         guard let at = todos.firstIndex(where: { $0.id == todo.id }) else { return }
-        let gone = todos.remove(at: at)
+        let gone = todos[at]
+        tear(gone)
+        todos.remove(at: at)
         rebuild()
         show("Tâche retirée") { [weak self] in
             guard let self, !todos.contains(where: { $0.id == gone.id }) else { return }
-            todos.insert(gone, at: min(at, todos.count))
+            todos.insert(untorn(gone), at: min(at, todos.count))
             rebuild()
         }
     }

@@ -15,9 +15,16 @@ public struct Todo: Codable, Hashable, Sendable, Identifiable {
     public internal(set) var done: Date?
     /// J'ai répondu, mais ce n'était pas fini : la question ne se repose qu'à la réponse suivante.
     var heard: Date?
-    /// Sa copie dans Rappels, et ce qu'elle disait la dernière fois qu'on l'a comparée.
+    /// Sa copie dans Rappels, l'app d'Apple, et ce qu'elle disait la dernière fois qu'on l'a comparée.
     var copy: Copy?
-    struct Copy: Codable, Hashable, Sendable { var id: String; var title: String; var due: Date?; var isDone: Bool }
+    struct Copy: Codable, Hashable, Sendable {
+        var id: String
+        var title: String
+        var due: Date?
+        var isDone: Bool
+        /// Effacée là-bas : on ne la refait pas.
+        var isGone = false
+    }
 }
 
 /// Une demande reçue, dite du côté de celui qui va la faire.

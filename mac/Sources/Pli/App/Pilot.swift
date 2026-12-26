@@ -114,6 +114,7 @@ import PliKit
             scroller.reflectScrolledClipView(clip)
             NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroller)
             return "ok"
+        case "rappels": return DemoReminders.shared.run(rest)
         case "touche": return key(rest)
         case "annule":  // la fenêtre de fichiers de macOS n'écoute pas les touches du pilote
             guard let panel = NSApp.windows.lazy.compactMap({ $0 as? NSSavePanel }).first(where: \.isVisible) else { return "aucune fenêtre de fichiers" }

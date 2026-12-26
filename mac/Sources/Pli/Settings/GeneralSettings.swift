@@ -6,6 +6,7 @@ struct GeneralSettings: View {
     @Bindable var preferences: Preferences
     @State private var refused = false
     @State private var asking = false
+    @State private var trouble: MirrorTrouble?
     @AppStorage(Sounds.key) private var sounds = true
 
     var body: some View {
@@ -38,6 +39,13 @@ struct GeneralSettings: View {
                 SettingsToggle(title: "Sons", detail: "Un petit son à chaque discussion réglée, un autre quand tout est traité.", isOn: $sounds)
             }
 
+            SettingsGroup(title: "À faire") {
+                SettingsToggle(title: "Copier mes tâches dans Rappels", detail: copyDetail,
+                               isOn: Binding { preferences.copiesTodos && app.canCopyTodos } set: { copyTodos($0) })
+                    .disabled(asking || !app.canCopyTodos)
+                if let trouble = trouble ?? app.box?.mirrorTrouble { copyTrouble(trouble).padding(.bottom, 10) }
+            }
+
             SettingsGroup(title: "Confidentialité et alertes") {
                 SettingsToggle(title: "Bloquer les images distantes", detail: "Limite le suivi des ouvertures par les expéditeurs.", isOn: $preferences.blockImages)
                 Divider()
@@ -49,6 +57,21 @@ struct GeneralSettings: View {
                 }
             }
         }.task { await check() }
+    }
+
+    private var copyDetail: String {
+        app.canCopyTodos || app.box == nil ? "Dans une liste « Pli » de l’app Rappels d’Apple, donc aussi sur ton iPhone avec iCloud. Cocher d’un côté coche de l’autre." : "Disponible avec ta boîte Gmail."
+    }
+    private func copyTodos(_ on: Bool) {
+        (asking, trouble) = (true, nil)
+        Task { trouble = await app.copyTodos(on); asking = false }
+    }
+    @ViewBuilder private func copyTrouble(_ trouble: MirrorTrouble) -> some View {
+        switch trouble {
+        case .noAccess: AccessRefused(text: "Ce Mac refuse à Pli l’accès à Rappels : rien n’y est copié.", page: "com.apple.settings.PrivacySecurity.extension?Privacy_Reminders")
+        case .noList: Text("La liste « Pli » a été effacée dans Rappels. Tes tâches sont toujours ici.").settingsHint()
+        case .unwritable: Text("Rappels ne répond pas bien. Pli réessaiera au prochain changement.").font(.pli(12.5)).foregroundStyle(Theme.destructive).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// Refusées par le Mac : ni les nouveaux messages ni les rappels ne s'annonceront.
@@ -82,11 +105,18 @@ struct GeneralSettings: View {
 
 /// Sans l'accord du Mac, rien ne s'annonce. On le dit là où ça compte, avec de quoi y remédier.
 struct NotificationsRefused: View {
+    var body: some View { AccessRefused(text: "Ce Mac refuse les notifications de Pli : rien ne s’annoncera.", page: "com.apple.Notifications-Settings.extension") }
+}
+
+/// Un accès refusé par le Mac, et la page de ses réglages où le rendre.
+struct AccessRefused: View {
+    var text: String
+    var page: String
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("Ce Mac refuse les notifications de Pli : rien ne s’annoncera.").font(.pli(12.5)).foregroundStyle(Theme.destructive).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.pli(12.5)).foregroundStyle(Theme.destructive).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Button("Autoriser…") { if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) } }
+            Button("Autoriser…") { if let url = URL(string: "x-apple.systempreferences:\(page)") { NSWorkspace.shared.open(url) } }
                 .buttonStyle(.plain).font(.pli(12.5, 600)).foregroundStyle(Theme.primary).fixedSize()
         }
     }

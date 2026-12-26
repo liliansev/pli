@@ -106,7 +106,7 @@ struct ClutterCard: View {
     private func line(_ group: Clutter.Group, _ row: Conversation) -> some View {
         let key = id(group, row)
         return ClutterLine(row: row, on: !kept.contains(key), note: notes[key], isAsking: asking == key, now: box.clock(),
-                           leave: row.last.mailingList ?? row.last.bulk ? { ask(key, row) } : nil) {
+                           leave: row.last.mailingList ?? row.last.bulk ? { @MainActor in ask(key, row) } : nil) {
             if kept.remove(key) == nil { kept.insert(key) }
         }.frame(height: Self.rowHeight)
     }

@@ -112,6 +112,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     @ObservationIgnored private var web: ASWebAuthenticationSession?
     @ObservationIgnored private let anchor = Anchor()
     @ObservationIgnored private var waitingMail: [URL] = []
+    @ObservationIgnored private var waitingTodo: UUID?
     /// Une notification a ouvert Pli : sa discussion attend que la boîte soit là.
     @ObservationIgnored private var waitingKey: String?
 
@@ -210,14 +211,63 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     }
     func openWaitingKey() { if let waitingKey { reveal(waitingKey) } }
 
-    /* --- Adresses « mailto: » cliquées ailleurs --- */
+    /* --- Les tâches, recopiées dans Rappels --- */
+
+    @ObservationIgnored private lazy var reminders = AppleReminders(session.preferences) { [weak self] in self?.box?.matchSoon() }
+    /// La démo n'écrit pas ses tâches inventées dans les vrais Rappels.
+    var canCopyTodos: Bool {
+        #if DEBUG
+        box != nil
+        #else
+        box?.me.demo == false
+        #endif
+    }
+    private func mirror(for box: Mailbox) -> (any TodoMirror)? {
+        guard box.me.demo else { return reminders }
+        #if DEBUG
+        DemoReminders.shared.onChange = { [weak self] in self?.box?.matchSoon() }
+        return DemoReminders.shared
+        #else
+        return nil
+        #endif
+    }
+    func resumeCopy(_ box: Mailbox) { if session.preferences.copiesTodos, let mirror = mirror(for: box) { box.mirror(in: mirror) } }
+    /// Rend ce qui a empêché de commencer. Le Mac demande l'accès la première fois.
+    func copyTodos(_ on: Bool) async -> MirrorTrouble? {
+        guard let box, on, let mirror = mirror(for: box) else {
+            session.preferences.copiesTodos = false
+            box?.mirror(in: nil)
+            return nil
+        }
+        do {
+            if let apple = mirror as? AppleReminders { try await apple.start() }
+            #if DEBUG
+            if let demo = mirror as? DemoReminders { try demo.start() }
+            #endif
+        } catch { return error as? MirrorError == .noAccess ? .noAccess : .unwritable }
+        // La boîte a pu se fermer pendant que le Mac posait sa question.
+        guard self.box === box else { return nil }
+        session.preferences.copiesTodos = true
+        box.mirror(in: mirror, afresh: true)
+        return nil
+    }
+
+    /* --- Adresses « mailto: » et « pli: » cliquées ailleurs --- */
 
     func open(_ urls: [URL]) {
         waitingMail += urls.filter { $0.scheme?.lowercased() == "mailto" }
+        // N'importe quelle page peut appeler cette adresse : elle ne sait qu'ouvrir une tâche que j'ai déjà.
+        if let id = urls.last(where: { $0.scheme?.lowercased() == "pli" }).flatMap({ TodoLink.find($0.absoluteString) }) { waitingTodo = id }
         openWaitingMail()
     }
     func openWaitingMail() {
-        guard box != nil, openWindow != nil else { return }
+        guard let box, openWindow != nil else { return }
+        if let id = waitingTodo {
+            waitingTodo = nil
+            showMain()
+            if box.sorting != nil { box.stopSorting() }
+            if let todo = box.todos.first(where: { $0.id == id }) { box.open(todo) } else { box.say("Cette tâche n’est plus dans Pli.") }
+        }
         for url in waitingMail {
             guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { continue }
             func field(_ name: String) -> String { parts.queryItems?.first { $0.name.lowercased() == name }?.value ?? "" }

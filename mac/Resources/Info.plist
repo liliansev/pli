@@ -18,6 +18,7 @@
 	<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>NSHighResolutionCapable</key><true/>
+	<key>NSRemindersFullAccessUsageDescription</key><string>Pli recopie tes tâches dans une liste « Pli » de Rappels, et suit ce que tu y coches. Il ne touche à aucune autre liste.</string>
 	<key>NSHumanReadableCopyright</key><string>Pli</string>
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -26,6 +27,11 @@
 			<key>CFBundleTypeRole</key><string>Editor</string>
 			<key>CFBundleURLSchemes</key><array><string>mailto</string></array>
 			<key>LSHandlerRank</key><string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleURLName</key><string>Tâche de Pli</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>CFBundleURLSchemes</key><array><string>pli</string></array>
 		</dict>
 	</array>
 </dict>

@@ -39,6 +39,11 @@ import Observation
     public var reminderIDs: Set<String> { Set(reminders.values.joined().map(\.id.uuidString)) }
     /// Les choses à faire, par compte. `Mailbox.todos` donne celles du compte ouvert.
     var todos: [String: [Todo]] { didSet { defaults.set(try? JSONEncoder().encode(todos), forKey: "todos") } }
+    /// Les tâches sont recopiées dans l'app Rappels, dans la liste de ce nom.
+    public var copiesTodos: Bool { didSet { defaults.set(copiesTodos, forKey: "copiesTodos") } }
+    public var todoList: String? { didSet { defaults.set(todoList, forKey: "todoList") } }
+    /// Les copies de tâches retirées, à effacer là-bas.
+    var tornCopies: [String] { didSet { if tornCopies != oldValue { defaults.set(tornCopies, forKey: "tornCopies") } } }
     /// Les messages écartés de l'accueil, et quand : « C'est bon » vaut jusqu'au prochain message.
     var settled: [String: [String: Date]] { didSet { defaults.set(settled, forKey: "settled") } }
 
@@ -76,6 +81,9 @@ import Observation
         views = defaults.data(forKey: "views").flatMap { try? JSONDecoder().decode([String: [SavedView]].self, from: $0) } ?? [:]
         reminders = defaults.data(forKey: "reminders").flatMap { try? JSONDecoder().decode([String: [Reminder]].self, from: $0) } ?? [:]
         todos = defaults.data(forKey: "todos").flatMap { try? JSONDecoder().decode([String: [Todo]].self, from: $0) } ?? [:]
+        copiesTodos = defaults.bool(forKey: "copiesTodos")
+        todoList = defaults.string(forKey: "todoList")
+        tornCopies = defaults.stringArray(forKey: "tornCopies") ?? []
         settled = defaults.dictionary(forKey: "settled") as? [String: [String: Date]] ?? [:]
         foldedLabels = defaults.dictionary(forKey: "foldedLabels") as? [String: [String]] ?? [:]
         unsent = defaults.dictionary(forKey: "unsent") as? [String: String] ?? [:]

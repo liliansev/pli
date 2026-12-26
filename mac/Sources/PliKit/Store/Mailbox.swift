@@ -271,6 +271,10 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var homeTask: Task<Void, Never>?
     @ObservationIgnored var askTask: Task<Void, Never>?
     @ObservationIgnored var todoTask: Task<Void, Never>?
+    /// L'app où mes tâches sont recopiées, si on l'a demandé.
+    @ObservationIgnored var mirror: (any TodoMirror)?
+    @ObservationIgnored var mirrorTask: Task<Void, Never>?
+    public internal(set) var mirrorTrouble: MirrorTrouble?
 
     /// Compte les écritures : une lecture commencée avant l'une d'elles ne doit pas défaire ce qu'on vient de faire.
     @ObservationIgnored var epoch = 0
@@ -1525,7 +1529,7 @@ public struct Notice: Identifiable, Sendable {
         downloads.stop()
         preparing?.task.cancel()
         prepared = nil
-        [todoTask, historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask, homeTask, askTask].forEach { $0?.cancel() }
+        [todoTask, mirrorTask, historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask, homeTask, askTask].forEach { $0?.cancel() }
         pulling?.cancel()
         bodyTasks.values.forEach { $0.cancel() }
     }
