@@ -59,6 +59,14 @@ import Testing
         #expect(box.undoTitle?.contains("rchiv") == true)
     }
 
+    /// Bloquées au départ, et un choix déjà fait reste.
+    @Test func imagesAreBlockedAtFirst() {
+        let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
+        #expect(Preferences(defaults).blockImages)
+        Preferences(defaults).blockImages = false
+        #expect(!Preferences(defaults).blockImages)
+    }
+
     /// Un autre compte arrive sur ce Mac : ce que le premier tapait ne s'y retrouve pas.
     @Test func textsStayWithTheirAccount() async throws {
         let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!

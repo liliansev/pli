@@ -53,7 +53,7 @@ import Observation
 
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5])
+        defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5, "blockImages": true])
         grouping = Grouping(rawValue: defaults.string(forKey: "grouping") ?? "") ?? .person
         splitsInbox = defaults.bool(forKey: "splitsInbox")
         extraShelves = Set((defaults.stringArray(forKey: "extraShelves") ?? []).compactMap(Shelf.init(rawValue:))).intersection(Shelf.optional)

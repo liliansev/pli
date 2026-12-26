@@ -87,7 +87,7 @@ Un message dont la fenêtre se ferme est d'abord écrit sur ce Mac, puis rangé 
 
 Un e-mail s'affiche sans script, sans formulaire et sans redirection. `HTML/Safety.swift` s'occupe du reste :
 
-- Les images d'un point, qui servent à savoir quand un e-mail est ouvert, ne se chargent pas. Un pixel qui n'annonce pas sa taille passe encore : **Réglages > Général > Bloquer les images distantes** les arrête tous.
+- Les images d'un point, qui servent à savoir quand un e-mail est ouvert, ne se chargent pas. Celles qui n'annoncent pas leur taille sont arrêtées par **Réglages > Général > Bloquer les images distantes**, activé au départ : un bandeau propose d'afficher les images d'un e-mail, ou toujours celles de son expéditeur.
 - Un lien qui affiche une adresse et en ouvre une autre demande confirmation. Au survol, on voit l'adresse réelle.
 - Si la réponse doit partir ailleurs qu'à l'expéditeur affiché, le champ de réponse le dit.
 - Un message qui porte mon adresse sans être parti de mon compte se range à gauche, avec une mention.
