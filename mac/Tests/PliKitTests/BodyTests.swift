@@ -39,6 +39,17 @@ private func text(_ message: Message) -> MessageBody.Plain? {
         #expect(text(message(html: html, subject: "Nouveau contact"))?.plain.contains("Premier message.") == true)
     }
 
+    /// Certains logiciels citent la page d'origine entière, avec ses propres <html> et <body>.
+    @Test func reponseQuiCiteUnePageEntiere() {
+        let page = "<html><head><title>Vieux</title><style>p{color:red}</style></head><body><div class=\"WordSection1\"><p class=\"MsoNormal\">Votre déclaration sera prête mardi.</p></div></body></html>"
+        let cited = "<div dir=\"ltr\">Merci. Et la date du prélèvement ?</div><br><div class=\"gmail_quote\"><div class=\"gmail_attr\">Le lun. 1 déc. 2025 à 10:00, Cabinet a écrit :</div><blockquote class=\"gmail_quote\">\(page)</blockquote></div>"
+        for html in [cited, "<!doctype html><html><head><title>Neuf</title></head><body>\(cited)</body></html>"] {
+            let answer = message(html: html, subject: "Re: TVA")
+            #expect(text(answer)?.plain == "Merci. Et la date du prélèvement ?" && text(answer)?.hasMore == true)
+            #expect(Reader.letter(answer)?.history.first?.segments.first?.text == "Votre déclaration sera prête mardi.")
+        }
+    }
+
     @Test func auteurRetrouveParSonNom() {
         let known = [Address(name: "Léa Marchand", email: "lea@x.fr")]
         #expect(Reader.author(Quoted(who: "MARCHAND, Lea"), known: known).email == "lea@x.fr")

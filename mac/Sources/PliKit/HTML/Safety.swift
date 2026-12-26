@@ -87,6 +87,9 @@ extension Reader {
         return page
     }
 
+    /// Ce qu'une page porte avant son corps, et qui ne se lit pas.
+    private static let pageHead = Pattern(#"<!doctype[^>]*>|<html\b[^>]*>|<head\b[\s\S]*?</head>|<head\b[\s\S]*$|<title\b[^<]*</title>|<style\b[\s\S]*?</style>"#, .caseInsensitive)
+
     /// Un e-mail écrit autour d'une pièce jointe arrive en plusieurs pages entières, l'une derrière l'autre. WebKit les réunit ; pour lire le texte ou le transférer, on le fait ici.
     static func oneBody(_ html: String) -> String {
         guard let first = html.range(of: "</html>", options: .caseInsensitive), html[first.upperBound...].contains(where: { !$0.isWhitespace }) else { return html }
@@ -98,7 +101,8 @@ extension Reader {
             var styles = "", head = part[..<open.lowerBound]
             while let from = head.range(of: "<style", options: .caseInsensitive), let to = head[from.upperBound...].range(of: "</style>", options: .caseInsensitive) { styles += head[from.lowerBound..<to.upperBound]; head = head[to.upperBound...] }
             let inner = part[part.index(after: start)...]
-            return styles + (inner.range(of: "</body>", options: [.caseInsensitive, .backwards]).map { String(inner[..<$0.lowerBound]) } ?? String(inner))
+            // Une réponse qui cite une page entière commence avant cette page : son texte passe devant.
+            return styles + pageHead.replace(String(part[..<open.lowerBound])) + (inner.range(of: "</body>", options: [.caseInsensitive, .backwards]).map { String(inner[..<$0.lowerBound]) } ?? String(inner))
         }
         return "<html><body>" + bodies.joined(separator: "\n") + "</body></html>"
     }
