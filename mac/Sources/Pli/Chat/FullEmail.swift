@@ -46,7 +46,7 @@ struct FullEmail: View {
                 tool(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d'origine", "circle.lefthalf.filled") { app.toggleColors(message.id) }
             }
             if !box.mine.contains(message.from.email), !box.isElsewhere { tool("Créer une règle", "wand.and.stars") { close(); app.rule(for: message.from) } }
-            CloseButton(close: close).padding(.leading, 6)
+            CloseButton(keys: "Espace ou Échap", close: close).padding(.leading, 6)
         }
     }
     private func tool(_ title: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {

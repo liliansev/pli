@@ -11,7 +11,7 @@ case $1 in
     "$0" stop; rm -f "$dir/in" "$dir/out" "$dir/fin"; mkfifo "$dir/in"; : > "$dir/out"
     # Un écrivain garde le tuyau ouvert tant que l'app tourne.
     (exec 3<>"$dir/in"; while [ ! -f "$dir/fin" ]; do sleep 1; done) >/dev/null 2>&1 & echo $! > "$dir/tuyau"
-    open -g -n -a "$PWD/build/debug/Pli.app" --stdin "$dir/in" --stdout "$dir/out" --stderr "$dir/err" --args -pilote YES "$@"
+    open -g -n -a "$PWD/build/debug/Pli.app" --stdin "$dir/in" --stdout "$dir/out" --stderr "$dir/err" --args -pilote YES -NSAppSleepDisabled YES "$@"
     sleep 2; pgrep -f "$PWD/build/debug/Pli.app/Contents/MacOS/Pli" > "$dir/pid"; echo "lancé $(cat "$dir/pid")" ;;
   dis) shift
     for line in "$@"; do

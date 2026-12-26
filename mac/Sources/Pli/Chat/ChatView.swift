@@ -12,6 +12,7 @@ struct ChatView: View {
     @State private var focus = 0
     @State private var dropping = false
     @State private var flash: String?
+    @State private var peek: Any?
 
     private var kind: ConversationKind { box.identity?.kind ?? .person }
     private var canWrite: Bool { !box.isElsewhere && (kind != .channel || writing) }
@@ -39,7 +40,9 @@ struct ChatView: View {
         .onAppear {
             scroll.start(at: box.aim)
             scroll.firstNew = box.firstUnread
+            peek = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in MainActor.assumeIsolated { opens(event) } ? nil : event }
         }
+        .onDisappear { peek.map(NSEvent.removeMonitor); peek = nil }
         .onChange(of: box.firstUnread) { _, id in scroll.firstNew = id; scroll.settle() }
         .onChange(of: app.focusReply) { write() }
         .onChange(of: app.topicShown.count) {
@@ -72,6 +75,14 @@ struct ChatView: View {
         }
     }
 
+    /// Espace ouvre en grand le message sous la souris, comme Coup d'œil. Dans un texte commencé, c'est une espace ; la carte ouverte se referme de la même touche.
+    private func opens(_ event: NSEvent) -> Bool {
+        guard event.isBareSpace, app.isFront, !app.isCovered, !app.showsFilters, app.question == nil, box.openKey == conversationKey else { return false }
+        if let field = event.window?.firstResponder as? NSTextView, field.isEditable, !field.string.isEmpty || field.hasMarkedText() { return false }
+        guard let id = scroll.pointed(besides: app.showsInfo ? InfoPanel.width : 0), let message = box.displayTimeline.first(where: { $0.id == id })?.message else { return false }
+        if !event.isARepeat { app.view(message) }
+        return true
+    }
     private func write() {
         guard !box.isElsewhere else { return }
         writing = true

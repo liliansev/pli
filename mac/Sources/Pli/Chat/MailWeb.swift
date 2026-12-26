@@ -441,14 +441,14 @@ struct MailWeb: View {
                     tool(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d'origine", "circle.lefthalf.filled") { app.toggleColors(message.id) }
                 }
             }
-            tool("Afficher en entier", "arrow.up.left.and.arrow.down.right") { app.view(message) }
+            tool("Afficher en entier", "arrow.up.left.and.arrow.down.right", keys: " (Espace)") { app.view(message) }
         }
         .background(Theme.background.opacity(0.94), in: .capsule).overlay { Capsule(style: .circular).stroke(Theme.border, lineWidth: 1) }
         .shadow(color: .black.opacity(0.14), radius: 5, y: 1).opacity(over ? 1 : 0).padding(8)
     }
-    private func tool(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+    private func tool(_ title: String, _ symbol: String, keys: String = "", action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 30, height: 28).contentShape(.rect) }
-            .buttonStyle(.plain).help(title).accessibilityLabel(title)
+            .buttonStyle(.plain).help(title + keys).accessibilityLabel(title)
     }
 
     private var blocked: some View {

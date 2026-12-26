@@ -80,6 +80,7 @@ Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sél
 | U | Marquer comme non lu |
 | L | Gérer les libellés de la sélection |
 | ⌫ | Mettre à la corbeille |
+| Espace | Voir en grand l'e-mail sous la souris, puis revenir |
 | R ou Entrée | Répondre à la discussion ouverte |
 | Échap | Quitter le champ de réponse ou désélectionner |
 | ? ou ⌘/ | Afficher les raccourcis |
@@ -88,7 +89,7 @@ Un clic dans le champ de réponse permet aussi d'écrire. Les lettres saisies da
 
 ## E-mails et règles
 
-Dans la discussion, un e-mail mis en page n'est qu'un aperçu. L'icône en haut à droite l'ouvre en grand dans une carte posée sur la fenêtre (`Sources/Pli/Main/Modal.swift`) : un clic à côté ou Échap la referme. Libellés, raccourcis et règles utilisent la même carte.
+Dans la discussion, un e-mail mis en page n'est qu'un aperçu. Espace ouvre en grand celui qui est sous la souris, dans une carte posée sur la fenêtre (`Sources/Pli/Main/Modal.swift`), et Espace la referme, comme Coup d'œil. L'icône en haut à droite de l'e-mail fait pareil, un clic à côté ou Échap referme aussi. Libellés, raccourcis et règles utilisent la même carte.
 
 « Créer une règle… » (clic droit, bouton Règle ou e-mail ouvert) range tout seul les prochains e-mails d'un expéditeur. C'est un filtre du compte Gmail : il agit aussi quand Pli est fermé, et « Annuler » le supprime.
 

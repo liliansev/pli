@@ -8,6 +8,8 @@ import PliKit
     static let shared = Pilot()
     var newPages = 0
     var reusedPages = 0
+    /// Où est la souris, pour les essais : la vraie reste libre.
+    var mouse: CGPoint?
     /// Moments où un e-mail mis en page a trouvé sa hauteur, et où le contenu est apparu.
     var shownAt: [(what: String, at: Double)] = []
     func note(_ what: String) { shownAt.append((what, ProcessInfo.processInfo.systemUptime)) }
@@ -134,7 +136,7 @@ import PliKit
 
     private func state() -> String {
         var lines = windows.map { "fenêtre \($0.windowNumber) « \($0.title) » \(Int($0.frame.width))×\(Int($0.frame.height)) \($0.isKeyWindow ? "clé" : "")\($0.isMainWindow ? " principale" : "")" }
-        lines.append("infos \(app?.showsInfo ?? false), active \(NSApp.isActive), pastille \(NSApp.dockTile.badgeLabel ?? "aucune"), focus \(window?.firstResponder.map { String(reflecting: type(of: $0)).replacingOccurrences(of: "Pli.", with: "") } ?? "aucun")")
+        lines.append("infos \(app?.showsInfo ?? false), en grand « \(app?.reading?.subject ?? "") », active \(NSApp.isActive), pastille \(NSApp.dockTile.badgeLabel ?? "aucune"), focus \(window?.firstResponder.map { String(reflecting: type(of: $0)).replacingOccurrences(of: "Pli.", with: "") } ?? "aucun")")
         if let box = app?.box {
             lines.append("vue \(box.view), ouverte \(box.openKey ?? "aucune"), sélection \(box.selection.count), \(box.conversations.count) discussions, envois \(box.outbox.count), composeurs \(box.composers.count), avis \(box.notice.map { String(describing: $0) } ?? "aucun")")
             lines.append("hors ligne \(box.isOffline), confirmée \(box.isConfirmed), en attente \(box.waitingCount), recherche « \(box.search) », \(box.shown.count) lignes, état \(box.status)")
@@ -188,6 +190,7 @@ import PliKit
     }
     /// La vraie souris reste libre : on prévient nous-mêmes les zones de survol.
     private func hover(_ spot: CGPoint) -> String {
+        mouse = spot
         guard let window, let root = window.contentView?.superview, let event = NSEvent.mouseEvent(with: .mouseMoved, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return "?" }
         var told = 0
         func tell(_ view: NSView) {
@@ -259,7 +262,9 @@ import PliKit
     ]
     private func key(_ text: String) -> String {
         var flags: NSEvent.ModifierFlags = []
-        var name = text
+        // Une touche restée enfoncée se répète.
+        let held = text.hasPrefix("tenue+")
+        var name = held ? String(text.dropFirst(6)) : text
         for (prefix, flag) in [("cmd+", NSEvent.ModifierFlags.command), ("maj+", .shift), ("alt+", .option), ("ctrl+", .control)] where name.contains(prefix) {
             flags.insert(flag); name = name.replacingOccurrences(of: prefix, with: "")
         }
@@ -267,7 +272,7 @@ import PliKit
         // Comme un vrai clavier : Maj change aussi le caractère envoyé.
         if flags.contains(.shift) { characters = name == "tab" ? "\u{19}" : characters.uppercased() }
         guard let window, let event = letter(name, flags) ?? NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-            context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { return "?" }
+            context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: held, keyCode: code) else { return "?" }
         if flags.contains(.command) || flags.contains(.control) {
             NSApp.mainMenu?.items.compactMap(\.submenu).forEach(refresh)
             if window.performKeyEquivalent(with: event) { return "fenêtre" }

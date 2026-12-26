@@ -88,6 +88,19 @@ import SwiftUI
         guard let view, let document = scroller?.documentView, view.isDescendant(of: document) else { return nil }
         return view.convert(view.bounds, to: document)
     }
+    /// Le message sous la souris, cherché au moment où on le demande : un défilement ou une carte qui se ferme n'annoncent aucun survol.
+    func pointed(besides panel: CGFloat = 0) -> String? {
+        guard let scroller, let window = scroller.window, let document = scroller.documentView else { return nil }
+        var mouse = window.mouseLocationOutsideOfEventStream
+        #if DEBUG
+        mouse = Pilot.shared.mouse ?? mouse
+        #endif
+        let spot = document.convert(mouse, from: nil)
+        guard mouse.x < window.frame.width - panel, scroller.documentVisibleRect.contains(spot) else { return nil }
+        // Le bandeau d'un sujet a ses propres actions, à sa place comme collé en haut.
+        if let stuck, let band = frame(bands[stuck.id]?.view), spot.y < y + band.height + stuck.push { return nil }
+        return marks.keys.first { frame($0)?.contains(spot) == true && frame(bands[$0]?.view)?.contains(spot) != true }
+    }
     private func center(_ frame: CGRect) -> CGFloat { frame.minY - max(60, (sizes.height - frame.height) / 2) }
 
     func settle() {

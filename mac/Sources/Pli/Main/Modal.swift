@@ -4,6 +4,8 @@ import SwiftUI
 /// Une carte posée sur la fenêtre. Un clic à côté ou Échap la referme.
 struct Modal<Content: View>: View {
     var title: String
+    /// Ouverte d'un coup d'Espace, elle se referme de même.
+    var peeks = false
     var close: () -> Void
     @ViewBuilder var content: Content
     @State private var guardian = ModalGuard()
@@ -19,7 +21,7 @@ struct Modal<Content: View>: View {
         }
         .transition(.opacity)
         .accessibilityElement(children: .contain).accessibilityLabel(title).accessibilityAddTraits(.isModal).accessibilityAction(.escape, close)
-        .onAppear { guardian.start(close) }
+        .onAppear { guardian.start(peeks: peeks, close) }
         .onDisappear { guardian.stop() }
     }
 }
@@ -30,11 +32,12 @@ struct Modal<Content: View>: View {
     private var monitor: Any?
     private weak var previous: NSResponder?
 
-    func start(_ close: @escaping () -> Void) {
+    func start(peeks: Bool = false, _ close: @escaping () -> Void) {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
-            guard MainActor.assumeIsolated({ self?.closes(event) == true }) else { return event }
-            close()
+            guard MainActor.assumeIsolated({ self?.closes(event, peeks) == true }) else { return event }
+            // Une touche restée enfoncée ne fait pas clignoter la carte.
+            if event.type != .keyDown || !event.isARepeat { close() }
             return nil
         }
     }
@@ -50,14 +53,19 @@ struct Modal<Content: View>: View {
         previous = window.firstResponder as? NSView
         window.makeFirstResponder(nil)
     }
-    private func closes(_ event: NSEvent) -> Bool {
+    private func closes(_ event: NSEvent, _ peeks: Bool) -> Bool {
         guard let card, let window = card.window, event.window === window else { return false }
-        if event.type == .keyDown { return event.keyCode == 53 }
+        if event.type == .keyDown { return event.keyCode == 53 || (peeks && event.isBareSpace) }
         let holds = { (view: NSView) in view.bounds.contains(view.convert(event.locationInWindow, from: nil)) }
         // Les trois boutons de la fenêtre gardent leur rôle.
         let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap(window.standardWindowButton)
         return !holds(card) && !buttons.contains(where: holds)
     }
+}
+
+extension NSEvent {
+    /// Espace seul, sans aucune touche de commande.
+    var isBareSpace: Bool { keyCode == 49 && modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]) }
 }
 
 /// La place de la carte dans la fenêtre.
@@ -75,10 +83,11 @@ struct ModalFrame: NSViewRepresentable {
 /// La croix en haut à droite d'une carte.
 struct CloseButton: View {
     var title = "Fermer"
+    var keys = "Échap"
     var close: () -> Void
     @State private var over = false
     var body: some View {
         Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(over ? Theme.foreground : Theme.muted).frame(width: 28, height: 28).background(over ? Theme.selection : Theme.accent, in: .circle).contentShape(.circle) }
-            .buttonStyle(.plain).onHover { over = $0 }.help("\(title) (Échap)").accessibilityLabel(title)
+            .buttonStyle(.plain).onHover { over = $0 }.help("\(title) (\(keys))").accessibilityLabel(title)
     }
 }
