@@ -170,7 +170,7 @@ private struct BoastPreview: View {
                 }.padding(.horizontal, 46).padding(.bottom, 34)
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
                     Text("Pli").font(.pliDisplay(20)).tracking(-0.5).foregroundStyle(.white)
-                    Text("Gmail comme une messagerie, sur Mac").font(.pli(12.5, 500)).foregroundStyle(.white.opacity(0.62))
+                    Text("Tes e-mails Gmail plus vite, et avec plaisir").font(.pli(12.5, 500)).foregroundStyle(.white.opacity(0.62))
                 }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.horizontal, 46).padding(.bottom, 30)
             }.frame(width: 600, height: 337.5).clipped()
         }
