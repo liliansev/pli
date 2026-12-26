@@ -97,7 +97,7 @@ extension Mailbox {
         func item(_ row: Conversation, mineLast: Bool) -> Home.Item? {
             let all = (wholes[row.key] ?? row).threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }
             // « C'est bon » vaut pour ce message et ce qui le précède, pas pour la suite.
-            let run = all.prefix { mine.wrote($0) == mineLast && settled[$0.id] == nil }.prefix(5)
+            let run = all.prefix { mine.wrote($0) == mineLast && settled[$0.id] == nil }.prefix(Ask.reach)
             for message in run {
                 guard let text = asks[message.id] else { unread.append(message.id); continue }
                 // Mise de côté : elle reviendra en rappel.

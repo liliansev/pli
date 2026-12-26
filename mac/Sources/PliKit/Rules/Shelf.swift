@@ -29,7 +29,7 @@ private let sorted: Set<String> = ["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CA
 private let newsletter = Pattern(#"(^|[._+-])(newsletters?|lettre|gazette|digest)([._+-]|$)"#, .caseInsensitive)
 
 /// Des boîtes personnelles : même quand Gmail hésite, il y a quelqu'un derrière.
-private let personal: Set<String> = [
+let personalDomains: Set<String> = [
     "gmail.com", "googlemail.com", "outlook.com", "outlook.fr", "hotmail.com", "hotmail.fr", "live.com", "live.fr", "msn.com", "yahoo.com", "yahoo.fr", "icloud.com", "me.com", "mac.com",
     "orange.fr", "wanadoo.fr", "free.fr", "sfr.fr", "neuf.fr", "laposte.net", "bbox.fr", "proton.me", "protonmail.com", "gmx.fr", "gmx.com",
 ]
@@ -58,12 +58,12 @@ extension Shelf {
     static func isAutomatic(_ message: MessageMeta) -> Bool {
         if message.bulk { return true }
         let parts = message.from.email.split(separator: "@").map(String.init)
-        if personal.contains(parts.last?.lowercased() ?? "") { return false }
+        if personalDomains.contains(parts.last?.lowercased() ?? "") { return false }
         return message.labelIds.contains(where: sorted.contains) || machine.test(parts.first ?? "")
     }
     /// Le domaine d'une adresse d'entreprise. Rien pour une messagerie grand public : tout le monde y a son adresse.
     public static func company(_ email: String) -> String? {
-        guard let domain = email.split(separator: "@").last?.lowercased(), email.contains("@"), !personal.contains(domain) else { return nil }
+        guard let domain = email.split(separator: "@").last?.lowercased(), email.contains("@"), !personalDomains.contains(domain) else { return nil }
         return domain
     }
     /// Un choix vaut pour l'expéditeur, ou pour le groupe entier.

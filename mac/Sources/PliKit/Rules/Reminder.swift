@@ -49,6 +49,8 @@ public enum ReminderTime {
 
 /// Ce qu'un message demande, s'il demande quelque chose.
 public enum Ask {
+    /// Une demande peut être suivie de quelques messages sans question : « voici le fichier », « bonne journée ».
+    static let reach = 5
     private static let request = Pattern(#"\b(re)?(dis|dites|envoie|envoyez|donne|donnez|tiens|tenez|confirme|confirmez|rappelle|rappelez|appelle|appelez|transmets|transmettez|reponds|repondez|fais|faites|explique|expliquez|montre|montrez|previens|prevenez|indique|indiquez|precise|precisez|passe|passez|laisse|laissez)[- ](moi|nous)\b|\b(peux|pourrais|veux|voudrais|sais)[- ]tu\b|\b(pouvez|pourriez|voulez|voudriez|savez|auriez|avez)[- ]vous\b|\b(peut|pourrait)[- ]on\b|\bmerci de (bien vouloir|m[e' ]|nous |confirmer|valider|signer|envoyer|repondre|completer|verifier|transmettre|proceder|regler)|\b(j'attends|nous attendons|on attend) (ta|ton|tes|votre|vos)\b|\bil (me|nous) (faut|faudrait|manque)\b|\b(j'ai|j'aurais|nous avons|on a) besoin\b|\bqu'en (penses|pensez|dis|dites)\b|\bn'oublie[zs]? pas\b|\btu me (dis|diras|redis|confirmes)\b|\bvous me (dites|direz|confirmez)\b|\b(let me know|can you|could you|would you|will you|please (send|confirm|review|sign|reply|let|share|check))\b"#)
     /// Une politesse ouvre le message ou le ferme : elle ne demande rien.
     private static let courtesy = Pattern(#"n'hesite|si besoin|si (tu as|vous avez) (des|une|la moindre) question|^(des|une) questions? ?\?|\bcomment (vas|allez|va|ca)\b|\bca va\b|\b(tu vas|vous allez) bien\b|\bquoi de neuf\b|\bhow are you\b"#)

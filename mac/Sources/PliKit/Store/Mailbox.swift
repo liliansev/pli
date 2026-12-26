@@ -276,6 +276,8 @@ public struct Notice: Identifiable, Sendable {
     /// L'app où mes tâches sont recopiées, si on l'a demandé.
     @ObservationIgnored var mirror: (any TodoMirror)?
     @ObservationIgnored var mirrorTask: Task<Void, Never>?
+    /// On vient de redemander la copie : ce qui manque là-bas est à refaire, pas effacé.
+    @ObservationIgnored var mirrorsAfresh = false
     public internal(set) var mirrorTrouble: MirrorTrouble?
 
     /// Compte les écritures : une lecture commencée avant l'une d'elles ne doit pas défaire ce qu'on vient de faire.

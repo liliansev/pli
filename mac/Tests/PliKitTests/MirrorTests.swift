@@ -162,6 +162,31 @@ private func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, 
         #expect(pad.writes == 1)
     }
 
+    /// Liste effacée, ou copies effacées pendant l'arrêt : redemander la copie remet tout ce qui reste à faire, une seule fois.
+    @Test func askingAgainAfterALossCopiesEverythingBack() async throws {
+        let (box, pad, _) = try await ready()
+        pad.failure = .noList
+        await box.matchTodos()
+        (pad.failure, pad.slips) = (nil, [:])
+        box.mirror(in: pad, afresh: true)
+        for _ in 0..<2 { await box.matchTodos() }
+        #expect(pad.all.map(\.title) == ["Envoyer le devis"])
+
+        box.mirror(in: nil)
+        pad.slips = [:]
+        // Le premier passage échoue : la demande tient toujours.
+        pad.failure = .unreadable
+        box.mirror(in: pad, afresh: true)
+        await box.matchTodos()
+        pad.failure = nil
+        for _ in 0..<2 { await box.matchTodos() }
+        #expect(pad.all.map(\.title) == ["Envoyer le devis"])
+        // Et ce qu'on efface ensuite reste effacé.
+        pad.slips = [:]
+        for _ in 0..<2 { await box.matchTodos() }
+        #expect(pad.slips.isEmpty && box.openTodos.count == 1)
+    }
+
     /// Accès retiré ou lecture ratée : rien n'est pris pour effacé.
     @Test func aFailedReadLosesNothing() async throws {
         let (box, pad, todo) = try await ready()

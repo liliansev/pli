@@ -46,6 +46,33 @@ private let list = ["List-Unsubscribe": "<https://lettre.example/stop>, <mailto:
         #expect(week.topics == 4 && season.topics == 1 && season.messages == ["past"])
     }
 
+    /// Les cas où la première recherche ne suffit pas à voir qu'il y a quelqu'un, ou que ça compte.
+    @Test func doesNotMissTheLessObvious() async throws {
+        let transport = Flaky(), aside = ["INBOX", "CATEGORY_UPDATES"]
+        let box = try await old(transport) { s in
+            // L'étoile est sur ma réponse, ou sur un message déjà archivé du même sujet.
+            await s.put("s1", "a", from: "ana@amis.example", to: me, days: 50, ["INBOX"], "Voilà.")
+            await s.put("s2", "a", from: me, to: "ana@amis.example", days: 49, ["SENT", "STARRED"], "Noté.")
+            await s.put("s3", "b", from: "bob@amis.example", to: me, days: 60, ["STARRED"], "Le code.")
+            await s.put("s4", "b", from: "bob@amis.example", to: me, days: 50, ["INBOX"], "Voilà.")
+            // Gmail les prend pour des envois automatiques.
+            await s.put("q1", "c", from: "personne.fictive@laposte.net", to: me, days: 45, aside, "Tu peux me confirmer ?")
+            await s.put("q2", "d", from: "aide@outil.example", to: me, days: 70, aside, "Bonjour.")
+            await s.put("q3", "d", from: me, to: "aide@outil.example", days: 60, ["SENT"], "Ça ne marche pas.")
+            await s.put("q4", "d", from: "aide@outil.example", to: me, days: 50, aside, "Pouvez-vous m'envoyer une capture ?")
+            await s.put("q5", "e", from: "elsa@club.example", to: me, days: 45, aside, "Tu viens samedi ?")
+            await s.put("auto", "f", from: "service@outil.example", to: me, days: 45, aside, "Pouvez-vous confirmer votre adresse ?")
+            // La question, puis quatre messages qui n'en posent pas.
+            await s.put("r0", "g", from: "gus@amis.example", to: me, days: 45, ["INBOX"], "Peux-tu relire le contrat ?")
+            for i in 1...4 { await s.put("r\(i)", "g", from: "gus@amis.example", to: me, days: 45 - Double(i) / 10, ["INBOX"], "Voici la page \(i).") }
+        }
+        try await quiet(box)
+        box.preferences.shelves["elsa@club.example"] = Shelf.people.rawValue
+        let plan = try await box.measure(.month)
+        #expect(plan.messages == ["auto"], "\(plan.messages)")
+        #expect((plan.starred, plan.questions, plan.unread) == (2, 4, 0))
+    }
+
     @Test func leavesAtOnceAndComesBack() async throws {
         let transport = Flaky()
         let box = try await old(transport) { s in
@@ -141,7 +168,7 @@ private let list = ["List-Unsubscribe": "<https://lettre.example/stop>, <mailto:
             await s.put("p1", "p1", from: "bonjour@boutique.example", to: me, days: 2, ["INBOX", "CATEGORY_PROMOTIONS"], "Moins 20 %", headers: list)
             await s.put("p2", "p2", from: "bonjour@boutique.example", to: me, days: 3, ["INBOX", "CATEGORY_UPDATES"], "Ta commande est partie", headers: ["Precedence": "bulk"])
             await s.put("p3", "p3", from: "bonjour@boutique.example", to: me, days: 4, ["INBOX", "CATEGORY_PROMOTIONS", "STARRED"], "Bon à garder", headers: list)
-            await s.put("h", "h", from: "ana@gmail.com", to: me, days: 1, ["INBOX"], "Coucou")
+            await s.put("h", "h", from: "hana@amis.example", to: me, days: 1, ["INBOX"], "Coucou")
         }
         try await quiet(box)
         box.lookClutter(true)

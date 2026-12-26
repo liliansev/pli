@@ -6,7 +6,7 @@ extension Mailbox {
     public func mirror(in next: (any TodoMirror)?, afresh: Bool = false) {
         mirrorTask?.cancel()
         (mirror, mirrorTrouble) = (next, nil)
-        if afresh, todos.contains(where: { $0.copy?.isGone == true }) { todos = todos.map { var one = $0; if one.copy?.isGone == true { one.copy = nil }; return one } }
+        mirrorsAfresh = afresh
         matchSoon()
     }
     /// Quelque chose a changé d'un côté ou de l'autre. Plusieurs changements de suite n'en font qu'un.
@@ -47,9 +47,10 @@ extension Mailbox {
         let next = todos.map { todo in
             var next = todo
             guard let there = todo.copy.flatMap({ named[$0.id] }) ?? linked[todo.id] else {
-                if todo.copy != nil { next.copy?.isGone = true; return next }
+                if todo.copy != nil, !mirrorsAfresh { next.copy?.isGone = true; return next }
+                next.copy = nil
                 // Ce qui est déjà fait n'a rien à y faire.
-                guard todo.done == nil else { return todo }
+                guard todo.done == nil else { return next }
                 let new = Slip(id: "", todo: todo.id, title: todo.title, due: todo.due, isDone: false)
                 if let id = write(new, todo) { next.copy = Todo.Copy(id: id, title: todo.title, due: todo.due, isDone: false) }
                 return next
@@ -62,6 +63,7 @@ extension Mailbox {
             next.copy = Todo.Copy(id: told.id, title: told.title, due: told.due, isDone: told.isDone)
             return next
         }
+        mirrorsAfresh = false
         let trouble: MirrorTrouble? = isRefused ? .unwritable : nil
         if trouble != mirrorTrouble { mirrorTrouble = trouble }
         guard next != todos else { return }

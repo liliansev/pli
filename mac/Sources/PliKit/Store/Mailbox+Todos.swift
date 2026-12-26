@@ -68,7 +68,7 @@ extension Mailbox {
     private func ask(_ message: Message) -> String { message.reaction == nil ? Ask.find(Reader.plain(message)) ?? "" : "" }
     private func wanted(in conversation: Conversation) -> MessageMeta {
         let all = conversation.threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }
-        let run = all.prefix { !mine.wrote($0) }.prefix(5)
+        let run = all.prefix { !mine.wrote($0) }.prefix(Ask.reach)
         return run.first { asks[$0.id].map { !$0.isEmpty } ?? bodies[$0.id].map { !ask($0).isEmpty } ?? (Ask.find($0.snippet) != nil) } ?? run.first ?? conversation.last
     }
 

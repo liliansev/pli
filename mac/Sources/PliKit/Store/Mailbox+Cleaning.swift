@@ -51,7 +51,8 @@ extension Mailbox {
         async let old = api.index("in:inbox before:\(edge)", priority: .reading)
         async let lately = api.index("in:inbox after:\(edge)", priority: .reading)
         async let sent = api.index("in:sent after:\(edge)", priority: .reading)
-        async let stars = api.index("in:inbox is:starred", priority: .reading)
+        // L'étoile compte sur n'importe quel message du sujet, même ma réponse, même archivé.
+        async let stars = api.index("is:starred", priority: .reading)
         // Un sujet où l'on vient d'écrire est vivant, même si son dernier message reçu est ancien.
         let alive = Set(try await (lately + sent).map(\.thread)), starred = Set(try await stars.map(\.thread))
         let candidates = try await old.filter { !alive.contains($0.thread) }
@@ -71,17 +72,24 @@ extension Mailbox {
     /// Les sujets où quelqu'un m'a demandé quelque chose sans que je réponde. `unread` : ceux qu'on n'a pas pu lire.
     private func questions(before edge: Int) async throws -> (asking: Set<String>, unread: Set<String>) {
         let start = edge - Int(FreshStart.memory)
-        let query = "in:inbox before:\(edge) after:\(start) -from:me -category:promotions -category:social -category:updates -category:forums"
-        let list = try await api.threads(q: query, max: FreshStart.most, priority: .reading)
-        // La liste s'arrête là, pas Inbox : dans le doute, la suite reste.
-        var unread = list.next == nil ? [] : Set(try await api.index(query, priority: .reading).map(\.thread)).subtracting(list.threads.map(\.id))
+        let base = "in:inbox before:\(edge) after:\(start) -from:me", sides = ["promotions", "social", "updates", "forums"].map { "category:\($0)" }
+        let sorted = "\(base) {\(sides.joined(separator: " "))}"
+        // Gmail range parfois quelqu'un parmi les envois automatiques : une adresse personnelle, quelqu'un que j'ai remis à sa place, un sujet où j'ai déjà écrit.
+        let people = personalDomains.sorted() + preferences.shelves.filter { $0.value == Shelf.people.rawValue && isEmail($0.key) }.map(\.key).sorted()
+        async let plain = refs(base + sides.map { " -\($0)" }.joined()), hidden = refs("\(sorted) {\(people.map { "from:\($0)" }.joined(separator: " "))}")
+        async let automatic = api.index(sorted, priority: .reading), sent = api.index("in:sent after:\(start - 365 * 86_400)", priority: .reading)
+        var (list, unread) = try await plain
+        let more = try await hidden, talks = Set(try await sent.map(\.thread)).intersection(try await automatic.map(\.thread)).subtracting(more.list.map(\.id)).sorted()
+        list += more.list + talks.prefix(FreshStart.most).map { ThreadRef(id: $0) }
+        unread.formUnion(more.rest + talks.dropFirst(FreshStart.most))
+        unread.subtract(list.map(\.id))
         let settled = preferences.settled[me.email] ?? [:]
         var runs: [String: [MessageMeta]] = [:]
-        for thread in try await loader.read(list.threads, .reading) {
+        for thread in try await loader.read(list, .reading) {
             let messages = thread.messages.filter { isShown($0, in: "ALL") }
             let who = Conversations.identify(messages, mine: mine)
             guard who.kind != .me, who.kind != .channel, Shelf.of(messages, who: who, mine: mine, choices: preferences.shelves) == .people else { continue }
-            let run = messages.reversed().prefix { !mine.wrote($0) && settled[$0.id] == nil }.prefix(3)
+            let run = messages.reversed().prefix { !mine.wrote($0) && settled[$0.id] == nil }.prefix(Ask.reach)
             if !run.isEmpty { runs[thread.id] = Array(run) }
         }
         // L'extrait suffit souvent, et ne coûte rien.
@@ -98,6 +106,13 @@ extension Mailbox {
             else if run.contains(where: { asks[$0.id] == nil }) { unread.insert(thread) }
         }
         return (asking, unread)
+    }
+
+    /// `rest` : la liste s'arrête là, pas Inbox. Dans le doute, la suite reste.
+    private func refs(_ query: String) async throws -> (list: [ThreadRef], rest: Set<String>) {
+        let page = try await api.threads(q: query, max: FreshStart.most, priority: .reading)
+        guard page.next != nil else { return (page.threads, []) }
+        return (page.threads, Set(try await api.index(query, priority: .reading).map(\.thread)).subtracting(page.threads.map(\.id)))
     }
 
     /// Tout part dans Archives. S'annule sur le moment, et encore pendant quatre semaines.

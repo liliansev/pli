@@ -264,9 +264,12 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         guard let box, openWindow != nil else { return }
         if let id = waitingTodo {
             waitingTodo = nil
-            showMain()
-            if box.sorting != nil { box.stopSorting() }
-            if let todo = box.todos.first(where: { $0.id == id }) { box.open(todo) } else { box.say("Cette tâche n’est plus dans Pli.") }
+            // Une adresse inventée ne doit rien fermer de ce qui est en cours.
+            if let todo = box.todos.first(where: { $0.id == id }) {
+                showMain()
+                if box.sorting != nil { box.stopSorting() }
+                box.open(todo)
+            } else { box.say("Cette tâche n’est plus dans Pli.") }
         }
         for url in waitingMail {
             guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { continue }
