@@ -49,7 +49,7 @@ Un contact est une personne qui t'a écrit elle-même, ou à qui tu as écrit. �
 
 L'avatar est **rond** pour une personne, **carré** pour un service, et fait de deux pastilles pour un groupe. Tout ce qui arrive dans Inbox est rond. Ailleurs, un envoi automatique est carré, sauf s'il vient de quelqu'un que tu connais : une réponse d'absence garde l'avatar rond de la personne. Les adresses d'accueil (`contact@`, `support@`…) restent des services. La règle est dans `Conversations.isService`.
 
-Dans une discussion, chaque sujet est un chapitre : un bandeau et une feuille à sa couleur, et son titre reste en haut pendant qu'on le lit. `Topics.swift` choisit les couleurs : deux sujets voisins n'ont jamais la même, et un sujet garde la sienne.
+Dans une discussion, chaque sujet a sa couleur : une étiquette à la taille de son titre, et le papier peint qui change de teinte d'un bord à l'autre. L'étiquette flotte en haut pendant qu'on lit la suite. S'il n'y a qu'un sujet, l'étiquette suffit. `Topics.swift` choisit les couleurs : deux sujets voisins n'ont jamais la même, et un sujet garde la sienne.
 
 Dans **Réglages > Général**, coche **Réseaux sociaux**, **Publicités** ou **Newsletters** pour les afficher à part. Les catégories décochées restent dans **Notifications**. Désactive « Séparer Inbox et Notifications » pour retrouver une seule liste. La pastille du Dock et les alertes du Mac suivent Inbox quand le tri est activé.
 

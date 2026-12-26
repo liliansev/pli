@@ -86,7 +86,7 @@ struct InfoPanel: View {
                 Text(subjectOf(thread)).font(.pli(13, 600))
                 Text([plural(thread.messages.count, "message"), thread.messages.last.map { Dates.list($0.date) }, inbox || box.isElsewhere ? nil : "archivé"].compactMap { $0 }.joined(separator: " · ")).font(.pli(11.5)).foregroundStyle(Theme.muted)
             }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain).help("Aller à ce sujet dans la discussion")
-            Menu { EntryList(groups: TopicBand.entries(app, box, thread)) } label: { Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(.rect) }
+            Menu { EntryList(groups: TopicTag.entries(app, box, thread)) } label: { Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(.rect) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted).accessibilityLabel("Actions du sujet \(subjectOf(thread))")
         }
     }

@@ -82,11 +82,11 @@ extension NSColor {
     /// Chaque personne garde sa teinte : fond de pastille et nom dans les groupes.
     static func tint(_ hue: Double) -> Color { color(.init(0.87, 0.075, hue), .init(0.78, 0.085, hue)) }
     static func onTint(_ hue: Double) -> Color { color(.init(0.36, 0.1, hue), .init(0.27, 0.07, hue)) }
-    /// Le bandeau d'un sujet : en sombre, une encre teintée plutôt qu'un aplat clair.
-    static func band(_ hue: Double) -> Color { color(.init(0.87, 0.075, hue), .init(0.33, 0.04, hue)) }
+    /// L'étiquette d'un sujet : en sombre, une encre teintée plutôt qu'un aplat clair.
+    static func band(_ hue: Double) -> Color { color(.init(0.87, 0.075, hue), .init(0.37, 0.055, hue)) }
     static func onBand(_ hue: Double) -> Color { color(.init(0.36, 0.1, hue), .init(0.88, 0.08, hue)) }
-    /// La feuille d'un sujet : la même teinte, à peine posée derrière ses messages. En sombre elle deviendrait boueuse : la couleur reste au bandeau.
-    static func sheet(_ hue: Double) -> Color { color(.init(0.962, 0.022, hue), .init(0.235, 0.002, hue)) }
+    /// Le papier peint d'un sujet : sa teinte en voile, le motif se voit au travers. En sombre, un reflet sur l'anthracite.
+    static func wash(_ hue: Double) -> Color { color(.init(0.94, 0.065, hue), .init(0.29, 0.032, hue)).opacity(0.6) }
     static func name(_ hue: Double) -> Color { color(.init(0.46, 0.12, hue), .init(0.82, 0.09, hue)) }
 }
 

@@ -144,7 +144,7 @@ struct ChatView: View {
             }
         }
         .overlay(alignment: .top) {
-            StuckTopic(box: box, scroll: scroll, isAlone: isAlone, onReply: answer).frame(maxWidth: 980 + 2 * Chapter.overhang).padding(.horizontal, 18 - Chapter.overhang)
+            FloatingTopic(box: box, scroll: scroll, onReply: answer).padding(.horizontal, 18)
         }
         .overlay(alignment: .bottomTrailing) {
             Button { scroll.toBottom() } label: { Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36).background(Theme.background, in: .circle).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
@@ -173,7 +173,7 @@ struct ChatView: View {
                 let alone = isAlone
                 let openers = items.reduce(into: [String]()) { $0.append($1.opens ? $1.id : $0.last ?? $1.id) }
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                    row(item, room: room, isAlone: alone, isFirst: i == 0, isLast: item.id == last, closes: item.closes && !(i == items.count - 1 && next == item.thread.id), height: height)
+                    row(item, room: room, isAlone: alone, isFirst: i == 0, isLast: item.id == last, end: !item.closes ? .none : i < items.count - 1 ? .fades : leaving.isEmpty ? .runs : next == item.thread.id ? .none : .fades, height: height)
                         .background { if item.closes { ScrollMark(scroll: scroll, id: openers[i], role: .end) } }
                 }
                 if loading, items.last?.id != box.timeline.last?.id { ChatLoading().frame(height: 32) }
@@ -185,10 +185,10 @@ struct ChatView: View {
         }
     }
 
-    private func row(_ item: TimelineItem, room: CGFloat, isAlone: Bool, isFirst: Bool, isLast: Bool, closes: Bool, height: CGFloat) -> some View {
+    private func row(_ item: TimelineItem, room: CGFloat, isAlone: Bool, isFirst: Bool, isLast: Bool, end: Chapter.Edge, height: CGFloat) -> some View {
         let parsed = item.message.map(Reader.body)
         // Le jour, le sujet et l'heure se lisent avec le début de l'e-mail, sans défiler.
-        let above: CGFloat = (item.day == nil ? 0 : 42) + (item.id == box.firstUnread ? 42 : 0) + (item.opens ? TopicBand.height(resumes: item.resumes) + (isFirst ? 0 : Self.gap) : 0) + 10
+        let above: CGFloat = (item.day == nil ? 0 : 42) + (item.id == box.firstUnread ? 42 : 0) + (item.opens ? TopicTag.height(resumes: item.resumes) + (isFirst ? 0 : Self.gap) : 0) + 10
         return VStack(spacing: 0) {
             if item.opens {
                 if !isFirst { Color.clear.frame(height: Self.gap) }
@@ -196,7 +196,7 @@ struct ChatView: View {
             }
             VStack(spacing: 0) {
                 if item.opens {
-                    TopicBand(box: box, thread: item.thread, resumes: item.resumes, isAlone: isAlone, onReply: answer(item.thread)).background(ScrollMark(scroll: scroll, id: item.id, role: .band)).padding(.horizontal, -Chapter.overhang)
+                    PlacedTopic(box: box, item: item, scroll: scroll, onReply: answer(item.thread))
                 } else { marks(item) }
                 Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
                     var reply = box.reply(conversationKey)
@@ -206,14 +206,14 @@ struct ChatView: View {
                 } jump: { id in scroll.show(id); Task { await blink(id) } }
                     .padding(.top, item.head || item.opens ? 10 : 2)
             }
-            .modifier(Chapter(hue: isAlone ? nil : box.hues[item.thread.id], opens: item.opens, closes: closes))
+            .modifier(Chapter(hue: isAlone ? nil : box.hues[item.thread.id], opens: item.opens, end: end))
         }
         .modifier(ShowMessage(scroll: scroll, id: item.id, rich: parsed == .rich))
     }
     /// Le blanc entre deux sujets.
     private static let gap: CGFloat = 26
 
-    /// Le jour et le début des nouveautés. Ils passent devant le bandeau d'un sujet qui commence avec eux.
+    /// Le jour et le début des nouveautés. Ils passent devant l'étiquette d'un sujet qui commence avec eux.
     @ViewBuilder private func marks(_ item: TimelineItem) -> some View {
         if let day = item.day { Text(day.prefix(1).uppercased() + day.dropFirst()).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).chip().padding(.vertical, 10).accessibilityAddTraits(.isHeader) }
         if item.id == box.firstUnread {
@@ -235,7 +235,7 @@ struct ChatView: View {
         }
     }
 
-    /// Un message en partance s'écrit déjà sur la feuille de son sujet.
+    /// Un message en partance s'écrit déjà dans la zone de son sujet.
     private func departing(_ list: [Pending], after: String?, room: CGFloat, isAlone: Bool) -> some View {
         let topics = list.map(topic)
         return ForEach(Array(list.enumerated()), id: \.element.id) { i, pending in
@@ -243,10 +243,10 @@ struct ChatView: View {
             let opens = i == 0 ? thread?.id != after || thread == nil : thread?.id != topics[i - 1]?.id
             let closes = i == list.count - 1 || topics[i + 1]?.id != thread?.id
             VStack(spacing: 0) {
-                if opens, let thread { TopicBand(box: box, thread: thread, resumes: true, onReply: answer(thread)).padding(.horizontal, -Chapter.overhang) }
+                if opens, let thread { TopicTag(box: box, thread: thread, resumes: true, onReply: answer(thread)) }
                 PendingBubble(box: box, pending: pending, room: room, size: textSize) { box.recallToReply(pending.id); write() }.padding(.top, 10)
             }
-            .modifier(Chapter(hue: isAlone ? nil : thread.flatMap { box.hues[$0.id] }, opens: opens, closes: closes))
+            .modifier(Chapter(hue: isAlone ? nil : thread.flatMap { box.hues[$0.id] }, opens: opens, end: i == list.count - 1 ? .runs : closes ? .fades : .none))
             .padding(.top, opens && (i > 0 || after != nil) ? Self.gap : 0)
         }
     }
