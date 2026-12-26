@@ -76,6 +76,9 @@ struct PliCommands: Commands {
         CommandMenu("Discussion") { Live {
             let rows = list
             let canSort = !rows.isEmpty && box?.isElsewhere == false
+            Button(box?.sorting == nil ? "Faire le tri" : "Quitter le tri") { if box?.sorting == nil { app.showMain(); app.sort() } else { box?.stopSorting() } }
+                .keyboardShortcut("t", modifiers: [.command, .shift]).disabled(box == nil)
+            Divider()
             Button("Répondre") { app.focusReply += 1 }.keyboardShortcut("r").disabled(!canSort || rows.count > 1)
             Button("Transférer le dernier message") {
                 if let last = box?.timeline.last(where: { $0.message != nil })?.message { app.compose(forward: last) }

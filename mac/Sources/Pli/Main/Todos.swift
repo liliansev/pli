@@ -36,7 +36,7 @@ struct TodoCard: View {
     private var now: Date { box.clock() }
     private var today: Date { Calendar.current.startOfDay(for: now) }
     private var canSave: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var leaves: Bool { request.current == nil && draft?.threads.contains(where: \.inInbox) == true }
+    private var leaves: Bool { draft?.threads.contains(where: \.inInbox) == true }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -56,7 +56,7 @@ struct TodoCard: View {
                 }
                 HStack(spacing: 10) {
                     if let todo = request.current { Button("Retirer") { close(); box.remove(todo) }.buttonStyle(.pliQuiet).padding(.leading, -10) }
-                    else if leaves { Text("L’e-mail sera archivé.").font(.pli(12.5)).foregroundStyle(Theme.muted) }
+                    if leaves { Text("L’e-mail sera archivé.").font(.pli(12.5)).foregroundStyle(Theme.muted) }
                     Spacer(minLength: 0)
                     Button(request.current == nil ? "Ajouter" : "Enregistrer", action: save).buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(!canSave)
                 }.padding(.top, 2)
@@ -108,7 +108,7 @@ struct TodoCard: View {
     private func save() {
         guard canSave else { return }
         close()
-        if let todo = request.current { box.change(todo, title: title, due: due) } else if let draft { box.addTodo(draft, title: title, due: due) }
+        if let draft, request.current == nil || leaves { box.addTodo(draft, title: title, due: due) } else if let todo = request.current { box.change(todo, title: title, due: due) }
     }
 }
 

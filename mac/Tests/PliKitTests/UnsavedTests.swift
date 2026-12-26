@@ -114,7 +114,7 @@ import Testing
         box.preferences.undoSeconds = 30
         let model = written(box, "Ça part")
         async let sent = model.send()
-        await Task.yield()
+        try await wait { model.isBusy || model.isDone }
         await model.close()
         #expect(await sent)
         #expect(model.isDone && box.outbox.map(\.input.text) == ["Ça part"] && box.unsaved.isEmpty)

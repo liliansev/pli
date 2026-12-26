@@ -43,6 +43,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// Une seule colonne : la discussion passe sous les boutons de la fenêtre.
     var isSingle = false
     var showsDrawer = false
+    /// La hauteur de ce qui borde la discussion en bas : le message bref se pose au-dessus.
+    var footing: CGFloat = 0
     func toggleSidebar() {
         if isNarrow { showsFilters = false; return showsDrawer.toggle() }
         UserDefaults.standard.set(UserDefaults.standard.object(forKey: "showsSidebar") as? Bool == false, forKey: "showsSidebar")
@@ -130,6 +132,15 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         guard let safe = safeHref(url.absoluteString), let target = URL(string: safe) else { return }
         guard let lie = LinkCheck.lie(text, target) else { NSWorkspace.shared.open(target); return }
         ask("Ce lien mène ailleurs", "Il affiche « \(lie.shown) », mais il ouvre « \(lie.real) ». Si tu attends un mot de passe ou un paiement, passe plutôt par le site que tu connais.", "Ouvrir \(lie.real)", destructive: false) { NSWorkspace.shared.open(target) }
+    }
+
+    /// Inbox, une discussion à la fois.
+    func sort() {
+        guard let box else { return }
+        uncover()
+        closePanel(remember: false)
+        box.startSorting()
+        if box.sorting == nil { box.say(box.status == .loading ? "Inbox se charge encore. Réessaie dans un instant." : "Inbox est vide : il n’y a rien à trier.") }
     }
 
     /* --- Fenêtres --- */

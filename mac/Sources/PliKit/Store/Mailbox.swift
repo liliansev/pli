@@ -143,6 +143,10 @@ public struct Notice: Identifiable, Sendable {
     public internal(set) var pickedTodo: UUID?
     /// Les tâches dont le sujet a reçu une réponse de moi depuis.
     var answeredTodos: Set<UUID> = []
+    /// Le tri en cours.
+    public internal(set) var sorting: Sorting?
+    /// Ce que le tri trouverait dans Inbox. Ne se compte que pour l'accueil.
+    public private(set) var toSort = Found(count: 0, more: false)
     /// Le message que la discussion doit montrer en s'ouvrant.
     @ObservationIgnored var wished: String?
     /// Le rappel de chaque sujet mis de côté ou revenu.
@@ -394,6 +398,7 @@ public struct Notice: Identifiable, Sendable {
     public func setView(_ next: String, _ requested: Shelf = .people) {
         let side = preferences.splitsInbox && next == "INBOX" ? requested.displayed(in: preferences.extraShelves) : .people
         guard next != view || side != shelf || isSearching || !searchText.isEmpty else { return }
+        sorting = nil
         searchTask?.cancel()
         shelf = side
         (view, searchText, search, selection, contactText, pickedTodo) = (next, "", "", [], "", nil)
@@ -705,6 +710,8 @@ public struct Notice: Identifiable, Sendable {
     }
 
     private func selectionChanged(from old: Set<String>) {
+        // Ouvrir autre chose, c'est quitter le tri.
+        if let sorting, openKey != sorting.at || selection.count > 1 { self.sorting = nil }
         // Une ligne maintenue à l'écran par la sélection peut sortir du filtre quand on la quitte.
         // Sinon les listes, les vues et leurs compteurs sont déjà à jour.
         let releasesRows = !old.isSubset(of: selection) && (!criteria.isEmpty ||
@@ -807,6 +814,7 @@ public struct Notice: Identifiable, Sendable {
 
     /// Passe à la discussion voisine dans la liste.
     public func step(_ offset: Int, extending: Bool = false) {
+        if sorting != nil { return offset > 0 ? passSorting() : backSorting() }
         if isTodoList { return stepTodo(offset) }
         let rows = isDirectory ? listedContacts.map(\.id) : shown.map(\.key)
         let at = selection.isEmpty ? nil : offset < 0
@@ -1157,6 +1165,9 @@ public struct Notice: Identifiable, Sendable {
         if showsHome {
             func rows(_ key: ListKey) -> [Conversation] { arrange(key).filter { fits($0, key.criteria, trusts: isOffline) } }
             arrangeHome(rows(Self.answerKey), rows(Self.chaseKey), known)
+            let inbox = ListKey(view: Folder.inbox.rawValue)
+            let left = Found(count: arrange(inbox).count { row in !preferences.splitsInbox || row.threads.contains { matches($0, .people) } }, more: lists[inbox]?.isOpen ?? false)
+            if left != toSort { toSort = left }
         }
         if loaded != listing.steps { loaded = listing.steps }
         if inbox.counts != waiting { waiting = inbox.counts }
@@ -1460,6 +1471,7 @@ public struct Notice: Identifiable, Sendable {
         notice = nil
         step?.run()
         refreshUndo()
+        if step?.isUndo == true { sortingUndone() }
     }
     /// ⌘Z : revient sur la dernière action, même si son message a disparu.
     public func undoLast() {
@@ -1467,6 +1479,7 @@ public struct Notice: Identifiable, Sendable {
         if notice?.id == step.notice { notice = nil }
         step.run()
         refreshUndo()
+        sortingUndone()
     }
     func refreshUndo() {
         undoSteps.removeAll { !$0.isOpen }

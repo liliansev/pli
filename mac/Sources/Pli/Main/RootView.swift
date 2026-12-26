@@ -71,7 +71,7 @@ struct MailboxView: View {
     }
 
     var body: some View {
-        Group { if room == .one { single } else { split } }
+        Group { if let sorting = box.sorting { sort(sorting) } else if room == .one { single } else { split } }
             .toolbarBackground(.hidden, for: .windowToolbar)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = Room($0) }
             .onChange(of: room, initial: true) {
@@ -83,6 +83,10 @@ struct MailboxView: View {
             .onChange(of: columns) { if room == .three { showsSidebar = columns != .doubleColumn } }
             .onChange(of: [box.view, box.shelf.rawValue, box.search]) { (app.showsDrawer, app.showsFilters) = (false, false) }
             .onChange(of: box.openKey) { app.filesTopic = nil; if box.openKey != nil { app.showsFilters = false } }
+            .onChange(of: box.sorting) { old, now in
+                guard let now, let old, now.steps.count > old.steps.count else { return }
+                Sounds.play(isEnd: now.at == nil)
+            }
             .overlay(alignment: .leading) { drawer }
             .overlay(alignment: .bottom) { NoticeBar(box: box) }
             // La fenêtre d'abord, puis de quoi afficher sans délai le premier e-mail mis en page.
@@ -115,19 +119,37 @@ struct MailboxView: View {
                     }
                     .overlay(alignment: .top) { filters(area.size.height) }
             }.toolbar { ToolbarItem(placement: .navigation) { sidebarButton } }
-        } else {
-            chat.focusable().focusEffectDisabled().focused($reading)
-                .modifier(DiscussionKeys(box: box, detail: true))
-                .task {
-                    // J ou K peuvent avoir ouvert la discussion pendant le traitement d'une
-                    // touche par le tableau. Attendre qu'il ait rendu le clavier.
-                    await Task.yield()
-                    if !Task.isCancelled, !app.isCovered, !(NSApp.keyWindow?.firstResponder is NSText) { reading = true }
+        } else { alone(leave: "Revenir à la liste", "chevron.left") { box.close() } }
+    }
+
+    /// La discussion occupe toute la fenêtre, avec les touches de la liste et de quoi en sortir.
+    private func alone(leave title: String, _ symbol: String, _ leave: @escaping @MainActor () -> Void) -> some View {
+        chat.focusable().focusEffectDisabled().focused($reading)
+            .modifier(DiscussionKeys(box: box, detail: true))
+            // Une carte refermée rend le clavier à la discussion.
+            .task(id: app.isCovered) {
+                // J ou K peuvent avoir ouvert la discussion pendant le traitement d'une
+                // touche par le tableau. Attendre qu'il ait rendu le clavier, comme une carte qui s'efface.
+                await Task.yield()
+                for _ in 0..<12 where !Task.isCancelled && !app.isCovered {
+                    if !(NSApp.keyWindow?.firstResponder is NSText) { return reading = true }
+                    try? await Task.sleep(for: .milliseconds(30))
                 }
-                .onChange(of: app.focusList) { reading = true }
-                .navigationTitle("").toolbar { ToolbarItem(placement: .navigation) {
-                Button { box.close() } label: { Image(systemName: "chevron.left") }.help("Revenir à la liste").accessibilityLabel("Revenir à la liste").disabled(app.isCovered)
+            }
+            .onChange(of: app.focusList) { reading = true }
+            .navigationTitle("").toolbar { ToolbarItem(placement: .navigation) {
+                Button(action: leave) { Image(systemName: symbol) }.help(title).accessibilityLabel(title).disabled(app.isCovered)
             } }
+    }
+
+    /// « Faire le tri » : ni liste ni dossiers, seulement celle dont on s'occupe.
+    @ViewBuilder private func sort(_ sorting: Sorting) -> some View {
+        if sorting.at == nil { SortEnd(box: box, sorting: sorting) }
+        else {
+            VStack(spacing: 0) {
+                alone(leave: "Quitter le tri (Échap)", "xmark") { box.stopSorting() }
+                SortBar(box: box, sorting: sorting).disabled(app.isCovered)
+            }
         }
     }
 
@@ -144,7 +166,7 @@ struct MailboxView: View {
                             .background { Theme.background.shadow(color: .black.opacity(beside ? 0 : 0.22), radius: 16).ignoresSafeArea() }
                     }
                 }
-                .overlay(alignment: .topLeading) { if room != .one { filters(area.size.height) } }
+                .overlay(alignment: .topLeading) { if room != .one, box.sorting == nil { filters(area.size.height) } }
         }
     }
 
@@ -294,6 +316,7 @@ private struct SelectionAction: View {
 
 /// Message bref en bas de la fenêtre, avec de quoi revenir en arrière.
 private struct NoticeBar: View {
+    @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
     var body: some View {
@@ -315,6 +338,6 @@ private struct NoticeBar: View {
                 .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
             }
         }
-        .font(.pli(13, 500)).padding(.bottom, 84).animation(.snappy(duration: 0.2), value: box.notice?.id)
+        .font(.pli(13, 500)).padding(.bottom, box.openKey == nil ? 84 : app.footing + (box.sorting == nil ? 0 : SortBar.height) + 14).animation(.snappy(duration: 0.2), value: box.notice?.id)
     }
 }

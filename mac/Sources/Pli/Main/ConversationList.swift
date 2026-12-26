@@ -135,6 +135,7 @@ struct ConversationList: View {
     private var folderEntries: [[Entry]] {
         let unread = box.shown.filter { $0.unread > 0 }.flatMap(box.scope)
         return [
+            box.view == Folder.inbox.rawValue && !box.shown.isEmpty ? [Entry("Faire le tri", "rectangle.stack") { app.sort() }] : [],
             [Entry("Actualiser", "arrow.clockwise") { Task { await box.refresh() } }]
                 + (unread.isEmpty || showsDrafts ? [] : [Entry("Tout marquer comme lu", "envelope.open") { box.markRead(unread) }])
                 + (box.canCreateViewFromList ? [Entry("Créer une vue…", "plus.rectangle.on.rectangle") { app.newView(box.draftView) }] : [])
@@ -286,6 +287,15 @@ struct DiscussionKeys: ViewModifier {
         if detail, press.key == .downArrow || press.key == .upArrow {
             box.step(press.key == .downArrow ? 1 : -1, extending: press.modifiers.contains(.shift))
             return .handled
+        }
+        if box.sorting != nil {
+            switch press.key {
+            case .rightArrow: box.passSorting(); return .handled
+            case .leftArrow: box.backSorting(); return .handled
+            case .escape: box.stopSorting(); return .handled
+            default: break
+            }
+            if ["m", "u"].contains(press.characters.lowercased()) { box.leaveUnread(); return .handled }
         }
         switch press.characters.lowercased() {
         case "j": box.step(1)

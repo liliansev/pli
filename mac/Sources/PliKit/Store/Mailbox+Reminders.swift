@@ -49,7 +49,7 @@ extension Mailbox {
         let taken = Set(next.flatMap(\.threads))
         let old = reminders.filter { !taken.isDisjoint(with: $0.threads) }
         // Dans le carnet, la personne reste ouverte : c'est tout l'échange qu'on regarde.
-        if !isDirectory { leave(Set(list.map(\.key))) }
+        if !isDirectory { leave(Set(list.map(\.key)), as: .later) }
         reminders = reminders.filter { taken.isDisjoint(with: $0.threads) } + next
         rebuild()
         let when = Dates.moment(due, now: made)

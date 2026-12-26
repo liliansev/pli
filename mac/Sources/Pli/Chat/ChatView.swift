@@ -18,7 +18,8 @@ struct ChatView: View {
     private var reminder: Reminder? { box.current.flatMap(box.reminder) }
 
     private var kind: ConversationKind { box.identity?.kind ?? .person }
-    private var canWrite: Bool { !box.isElsewhere && (kind != .channel || writing || !box.replyText(conversationKey).isEmpty || !box.reply(conversationKey).files.isEmpty) }
+    /// Pendant le tri, le champ ne s'ouvre qu'une fois « Répondre » choisi.
+    private var canWrite: Bool { !box.isElsewhere && (kind != .channel && box.sorting == nil || writing || !box.replyText(conversationKey).isEmpty || !box.reply(conversationKey).files.isEmpty) }
     /// Un seul sujet : rien à séparer.
     private var isAlone: Bool { Set(box.displayTimeline.map(\.thread.id) + outgoing.compactMap { topic($0)?.id }).count < 2 }
     private var outgoing: [Pending] { box.outbox.filter { $0.key == conversationKey && $0.input.reaction == nil } }
@@ -28,14 +29,14 @@ struct ChatView: View {
             // La bande du titre reste pleine : les messages passent dessous sans la brouiller.
             Theme.border.frame(height: 1)
             messages
-            bottom.background { Theme.background.ignoresSafeArea() }.overlay(alignment: .top) { Theme.border.frame(height: 1) }
+            bottom.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { app.footing = $0 }.background { Theme.background.ignoresSafeArea() }.overlay(alignment: .top) { Theme.border.frame(height: 1) }
         }
         .background { Backdrop(seed: conversationKey).ignoresSafeArea() }
         .overlay { if dropping { dropHint } }
         .overlay(alignment: .top) {
             GeometryReader { area in
                 let band = area.safeAreaInsets.top
-                heading.padding(.leading, app.isSingle ? 128 : 16).padding(.trailing, (isTight ? 218 : 290) - (canArchive ? 0 : 36)).frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
+                heading.padding(.leading, app.isSingle || box.sorting != nil ? 128 : 16).padding(.trailing, headingEnd).frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
             }
         }
         .onDrop(of: canWrite ? [.fileURL] : [], isTargeted: $dropping, perform: drop)
@@ -51,6 +52,7 @@ struct ChatView: View {
         .onChange(of: isAlone, initial: true) { _, alone in scroll.rest = alone ? 8 : 0; scroll.settle() }
         .onChange(of: box.firstUnread) { _, id in scroll.firstNew = id; scroll.settle() }
         .onChange(of: app.focusReply) { write() }
+        .onChange(of: app.focusList) { if box.sorting != nil { writing = false } }
         .onChange(of: app.placeShown.count) {
             let place = app.placeShown
             guard let goal = place.message.map({ box.reach(message: $0, in: place.thread) }) ?? box.reach(place.thread) else { return }
@@ -120,6 +122,11 @@ struct ChatView: View {
 
     /* --- Barre d'outils --- */
 
+    /// La place des boutons à droite du nom. Le tri en montre deux ou trois de moins : ses gestes sont en bas.
+    private var headingEnd: CGFloat {
+        let all: CGFloat = isTight ? 218 : 290
+        return all - (canArchive && box.sorting == nil ? 0 : 36) - (box.sorting == nil ? 0 : isTight ? 36 : 72)
+    }
     private var canArchive: Bool { box.current.map { !box.isElsewhere && box.scope($0).contains(where: \.inInbox) } == true }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -127,14 +134,14 @@ struct ChatView: View {
         if #available(macOS 26, *) { ToolbarSpacer(.flexible, placement: .primaryAction) }
         ToolbarItemGroup(placement: .primaryAction) {
             // Barre du haut : elle passe au-dessus du voile d'une carte ouverte, on l'éteint donc avec le reste.
-            let covered = app.isCovered
+            let covered = app.isCovered, isSorting = box.sorting != nil
             if let conversation = box.current {
                 let threads = box.scope(conversation)
-                if canArchive { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver (E)").disabled(covered) }
-                if !box.isElsewhere {
+                if canArchive, !isSorting { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver (E)").disabled(covered) }
+                if !box.isElsewhere, !isSorting {
                     Button("Me le rappeler", systemImage: reminder == nil ? "clock" : "clock.fill") { app.remind([conversation]) }.help(reminder == nil ? "Me le rappeler plus tard (B)" : "Modifier le rappel (B)").disabled(covered)
                 }
-                if !box.isElsewhere, !isTight { Button("À faire", systemImage: "checklist") { app.plan(conversation) }.help("À faire (T)").disabled(covered) }
+                if !box.isElsewhere, !isTight, !isSorting { Button("À faire", systemImage: "checklist") { app.plan(conversation) }.help("À faire (T)").disabled(covered) }
                 if !threads.isEmpty, !box.isElsewhere, !isTight { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.help("Libellés (L)").disabled(covered) }
                 Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).help("Autres actions").disabled(covered)
             }
@@ -259,7 +266,7 @@ struct ChatView: View {
     }
 
     private func answer(_ thread: ThreadSummary) -> (() -> Void)? {
-        guard canWrite else { return nil }
+        guard canWrite || box.sorting != nil else { return nil }
         return {
             var reply = box.reply(conversationKey)
             (reply.topic, reply.target) = (.thread(thread.id), nil)
@@ -311,11 +318,13 @@ struct ChatView: View {
                 if let conversation = box.current, let draft = box.draft(for: conversation) ?? box.draft(key: conversationKey) { DraftBar(draft: draft) }
                 ReplyBar(box: box, key: conversationKey, focus: focus, size: textSize) { scroll.toBottom() }.frame(maxWidth: .infinity)
             }
-        } else { VStack(spacing: 0) { reminding; planning; channelBar } }
+        } else if box.sorting != nil { VStack(spacing: 0) { reminding; planning }.padding(.bottom, reminder == nil && !isPlanned ? 0 : 8).frame(maxWidth: .infinity) }
+        else { VStack(spacing: 0) { reminding; planning; channelBar } }
     }
     @ViewBuilder private var reminding: some View {
         if let conversation = box.current, let reminder { ReminderBar(box: box, conversation: conversation, reminder: reminder) }
     }
+    private var isPlanned: Bool { box.current.map { !box.todos(of: $0).isEmpty } == true }
     @ViewBuilder private var planning: some View {
         if let conversation = box.current, !box.isElsewhere { let list = box.todos(of: conversation); if !list.isEmpty { TodoBar(box: box, list: list) } }
     }

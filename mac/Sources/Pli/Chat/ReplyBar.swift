@@ -27,7 +27,7 @@ struct ReplyBar: View {
                         if $0.isEmpty { box.say(LocalFile.refused) } else { box.addFiles($0, key) }
                     } onSend: { send() } onEscape: {
                         if reply.target != nil { update { $0.target = nil } }
-                        else if app.isSingle { box.close() }
+                        else if app.isSingle, box.sorting == nil { box.close() }
                         else { app.focusList += 1 }
                     } onReady: { ready in Task { field = ready } }
                     .help("Répondre (R ou Entrée)")

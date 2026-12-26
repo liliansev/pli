@@ -6,6 +6,7 @@ struct GeneralSettings: View {
     @Bindable var preferences: Preferences
     @State private var refused = false
     @State private var asking = false
+    @AppStorage(Sounds.key) private var sounds = true
 
     var body: some View {
         SettingsPage {
@@ -31,6 +32,10 @@ struct GeneralSettings: View {
                 SettingsToggle(title: "Envoyer avec Entrée",
                                detail: preferences.enterSends ? "Maj + Entrée passe à la ligne." : "Entrée passe à la ligne. ⌘ + Entrée envoie le message.",
                                isOn: $preferences.enterSends)
+            }
+
+            SettingsGroup(title: "Faire le tri") {
+                SettingsToggle(title: "Sons", detail: "Un petit son à chaque discussion réglée, un autre quand tout est traité.", isOn: $sounds)
             }
 
             SettingsGroup(title: "Confidentialité et alertes") {

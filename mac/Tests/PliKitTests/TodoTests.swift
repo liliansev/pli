@@ -90,6 +90,23 @@ private let ana = "ana@exemple.example", A = "p:ana@exemple.example"
         #expect(todo.done == nil)
     }
 
+    @Test func addingItTwiceOnlyUpdatesIt() async throws {
+        let (box, server) = try await mailbox { server, me in await server.put("a1", "a", from: ana, to: me, days: 2, ["INBOX"], "Peux-tu appeler la mairie ?") }
+        box.open(A)
+        try await quiet(box)
+        let row = try #require(box.current)
+        let first = try #require(box.addTodo(box.draftTodo(row), title: "Appeler", due: nil))
+        box.change(threads: row.threads, add: ["INBOX"])
+        box.addTodo(box.draftTodo(row), title: "Appeler la mairie", due: at(3))
+        try await quiet(box)
+        #expect(box.todos.map(\.id) == [first.id] && box.todos[0].title == "Appeler la mairie")
+        #expect(await !has(server, "a1", "INBOX"))
+        box.undoLast()
+        #expect(box.todos.map(\.title) == ["Appeler"])
+        try await quiet(box)
+        #expect(await has(server, "a1", "INBOX"))
+    }
+
     @Test func aBubbleOnlyTakesItsOwnSubject() async throws {
         let (box, server) = try await mailbox { server, me in
             await server.put("a1", "a", from: ana, to: me, days: 5, ["INBOX"], "Peux-tu relire le contrat ?")

@@ -214,7 +214,7 @@ extension Mailbox {
         let keys = Set(list.map(\.key))
         let threads = list.flatMap { scope($0) }
         guard !threads.isEmpty, how != .archive || threads.contains(where: \.inInbox) else { return }
-        leave(keys)
+        leave(keys, as: how == .archive ? .archive : .trash)
         switch how {
         case .archive: archive(threads)
         case .trash: trash(threads)
@@ -223,8 +223,9 @@ extension Mailbox {
     }
 
     /// Ces lignes s'en vont : on passe à la suivante.
-    func leave(_ keys: Set<String>) {
+    func leave(_ keys: Set<String>, as move: Sorting.Move = .archive) {
         guard !selection.isDisjoint(with: keys) else { return }
+        if let at = sorting?.at, keys.contains(at) { return sorted(at, move) }
         // Ne pas ouvrir (et donc marquer lue) une discussion hors de la sélection.
         if keys.count > 1 { return close() }
         let last = shown.lastIndex { keys.contains($0.key) } ?? -1

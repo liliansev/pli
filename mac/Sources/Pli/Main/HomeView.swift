@@ -37,6 +37,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(hello).font(.pli(22, 700)).accessibilityAddTraits(.isHeader)
                 Text(summary(home, todos)).font(.pli(13.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                if box.toSort.count > 0 { sort.padding(.top, 13) }
             }.padding(.horizontal, 10)
             if isEmpty {
                 if home.isReady || isCut(home) { calm } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 80).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend") }
@@ -47,6 +48,17 @@ struct HomeView: View {
             section("À relancer", home.chases)
             if !box.pendingReminders.isEmpty { planned }
         }.padding(.horizontal, 14).padding(.vertical, 22)
+    }
+
+    private var sort: some View {
+        Button { app.sort() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "rectangle.stack").font(.system(size: 13, weight: .medium))
+                Text("Faire le tri")
+                Text("\(box.toSort.count)\(box.toSort.more ? "+" : "")").monospacedDigit().opacity(0.7)
+            }
+        }.buttonStyle(.pliPrimary).help("Traiter Inbox une discussion à la fois (⇧⌘T)")
+            .accessibilityLabel("Faire le tri, \(plural(box.toSort.count, "discussion"))\(box.toSort.more ? " ou plus" : "")")
     }
 
     private var hello: String {

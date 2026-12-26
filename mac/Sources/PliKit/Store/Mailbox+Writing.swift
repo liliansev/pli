@@ -122,11 +122,14 @@ extension Mailbox {
     private func hold(_ id: UUID, _ status: Pending.Status) async {
         guard let at = outbox.firstIndex(where: { $0.id == id }) else { return }
         outbox[at].status = status
-        let isHidden = outbox[at].key == "none"
+        let key = outbox[at].key, isHidden = key == "none"
         rebuild()
         // Destinataires cachés : aucune discussion ne montre où il en est.
         if isHidden {
             if case .failed(let text) = status { offerAgain(id, text) } else { show("Ton message partira au retour du réseau.") }
+        } else if case .failed = status, openKey != key {
+            // La discussion est déjà loin, parfois archivée : elle seule dit qu'il n'est pas parti.
+            show("Un message n’est pas parti.", isError: true, seconds: 30, action: "Voir", isUndo: false) { [weak self] in self?.open(key) }
         }
         await save { await $0.mark(id, status) }.value
     }
@@ -268,7 +271,7 @@ extension Mailbox {
         guard replyText(key) == text else { return }
         replies[key] = nil
         setReplyText("", key)
-        enqueue(key, input, reply.files, reply: reply)
+        sortedReply(enqueue(key, input, reply.files, reply: reply), key)
     }
 
     public func react(_ message: Message, _ emoji: String) {
