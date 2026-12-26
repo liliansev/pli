@@ -51,8 +51,7 @@ extension Mailbox {
     /// Le même, une fois le message lu. `nil` : Gmail ne répond pas, ou il n'y a rien de mieux à dire.
     public func rereadTodo(_ draft: TodoDraft, _ conversation: Conversation, only: [ThreadSummary]? = nil) async -> TodoDraft? {
         guard draft.isGuess, let message = try? await loader.messages([draft.message.id], .action).first, !isClosed else { return nil }
-        asks[message.id] = ask(message)
-        guessed.remove(message.id)
+        learn(message)
         var next = draftTodo(conversation, message: draft.message, only: only)
         next.threads = draft.threads
         return next

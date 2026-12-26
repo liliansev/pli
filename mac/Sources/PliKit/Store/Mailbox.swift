@@ -144,9 +144,11 @@ public struct Notice: Identifiable, Sendable {
     /// Les tâches dont le sujet a reçu une réponse de moi depuis.
     var answeredTodos: Set<UUID> = []
     /// Le tri en cours.
-    public internal(set) var sorting: Sorting?
+    public internal(set) var sorting: Sorting? { didSet { sortingChanged(from: oldValue) } }
     /// Ce que le tri trouverait dans Inbox. Ne se compte que pour l'accueil.
     public private(set) var toSort = Found(count: 0, more: false)
+    /// Parmi elles, celles où l'on me pose une question courte, dans l'ordre de l'accueil.
+    public private(set) var quickKeys: [String] = []
     /// Inbox a pris du retard : « Repartir à neuf » se propose.
     public private(set) var isBehind = false
     /// Les envois automatiques d'Inbox, par expéditeur. Pour l'accueil et leur carte.
@@ -270,6 +272,12 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var asks: [String: String] = [:]
     /// Ceux qu'on n'a pu juger que sur leur extrait : à relire.
     @ObservationIgnored var guessed: Set<String> = []
+    /// Ceux qui se règlent en deux minutes.
+    @ObservationIgnored var brisk: Set<String> = []
+    @ObservationIgnored var sprintTask: Task<Void, Never>?
+    /// Le tri qu'on vient de quitter, et celui dont on a effacé les chiffres.
+    @ObservationIgnored var lastSorting: Sorting?
+    @ObservationIgnored var forgottenSorting: UUID?
     @ObservationIgnored var homeTask: Task<Void, Never>?
     @ObservationIgnored var askTask: Task<Void, Never>?
     @ObservationIgnored var todoTask: Task<Void, Never>?
@@ -440,6 +448,8 @@ public struct Notice: Identifiable, Sendable {
         // Une vue « Newsletters » fonctionne même quand sa catégorie est masquée.
         return target == .news ? detected.displayed(in: preferences.extraShelves) == .news : detected == target
     }
+    /// Se montre dans Inbox plutôt que dans Notifications.
+    func isAmongPeople(_ thread: ThreadSummary) -> Bool { !preferences.splitsInbox || matches(thread, .people) }
 
     /// Si le même expéditeur est présent dans deux catégories, chaque ligne ne donne
     /// accès qu'aux sujets de sa catégorie, y compris pour un archivage groupé.
@@ -586,6 +596,9 @@ public struct Notice: Identifiable, Sendable {
         let used = Set(views.flatMap { [ListKey(view: $0.scope, criteria: $0.criteria.tidy), unreadKey($0)] } + [listKey] + found.keys + Self.homeKeys)
         lists = lists.filter { $0.key.criteria.isEmpty || used.contains($0.key) }
     }
+
+    /// Gmail a montré cette liste jusqu'au bout depuis l'ouverture. Ce que ce Mac avait gardé ne suffit pas à le dire.
+    var isReadThrough: Bool { !hasMore && (lists[listKey]?.pages ?? 0) > 0 }
 
     private var listKey: ListKey { ListKey(view: folder, search: search, criteria: criteria.tidy) }
 
@@ -1202,6 +1215,9 @@ public struct Notice: Identifiable, Sendable {
             if mess != clutter { clutter = mess }
             let left = Found(count: all.count { row in !preferences.splitsInbox || row.threads.contains { matches($0, .people) } }, more: lists[inbox]?.isOpen ?? false)
             if left != toSort { toSort = left }
+            let near = Set(all.filter { $0.threads.contains(where: isAmongPeople) }.map(\.key))
+            let quick = (home.reminders + home.answers).filter { $0.isQuick && near.contains($0.id) }.map(\.id).unique
+            if quick != quickKeys { quickKeys = quick }
             // Une seule page suffit à l'Inbox de tous les jours.
             let old = clock().addingTimeInterval(-Double(FreshStart.Age.month.rawValue) * 86_400)
             let behind = left.more || all.reduce(0) { $0 + $1.threads.count { ($0.messages.last?.date ?? .now) < old } } >= FreshStart.behind
@@ -1217,6 +1233,8 @@ public struct Notice: Identifiable, Sendable {
         countWaiting()
         rebuildConversation(groups)
         if isDirectory { refreshDirectory() }
+        // Gmail vient de confirmer qu'il n'y a rien de plus ancien.
+        if sorting != nil, sorting?.at == nil { noteSitting() }
     }
 
     /// L'adresse de la personne ouverte dans le carnet. On y voit tous nos échanges, même à plusieurs.
@@ -1507,17 +1525,15 @@ public struct Notice: Identifiable, Sendable {
     public func runNoticeAction() {
         let step = undoSteps.last { $0.notice == notice?.id }
         notice = nil
-        step?.run()
+        if step?.isUndo == true { undoing { step?.run() } } else { step?.run() }
         refreshUndo()
-        if step?.isUndo == true { sortingUndone() }
     }
     /// ⌘Z : revient sur la dernière action, même si son message a disparu.
     public func undoLast() {
         guard let step = undoSteps.last(where: { $0.isOpen && $0.isUndo }) else { return }
         if notice?.id == step.notice { notice = nil }
-        step.run()
+        undoing { step.run() }
         refreshUndo()
-        sortingUndone()
     }
     func refreshUndo() {
         undoSteps.removeAll { !$0.isOpen }
@@ -1537,7 +1553,7 @@ public struct Notice: Identifiable, Sendable {
         downloads.stop()
         preparing?.task.cancel()
         prepared = nil
-        [todoTask, mirrorTask, historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask, homeTask, askTask].forEach { $0?.cancel() }
+        [todoTask, mirrorTask, historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask, homeTask, askTask, sprintTask].forEach { $0?.cancel() }
         pulling?.cancel()
         bodyTasks.values.forEach { $0.cancel() }
     }

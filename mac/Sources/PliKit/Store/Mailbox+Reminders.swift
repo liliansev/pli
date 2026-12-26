@@ -43,7 +43,10 @@ extension Mailbox {
         let next = list.compactMap { row -> Reminder? in
             let threads = only ?? remindable(row)
             guard !threads.isEmpty else { return nil }
-            return Reminder(threads: threads.map(\.id), known: Set(threads.flatMap(\.messages).map(\.id)), made: made, due: due, unlessAnswered: unlessAnswered && isWaiting(row))
+            let ids = Set(threads.map(\.id))
+            // Changer la date d'un rappel qui dort n'est pas repousser une fois de plus.
+            let times = reminders.filter { !ids.isDisjoint(with: $0.threads) }.map { $0.postponed + ($0.landed ? 1 : 0) }.max()
+            return Reminder(threads: threads.map(\.id), known: Set(threads.flatMap(\.messages).map(\.id)), made: made, due: due, unlessAnswered: unlessAnswered && isWaiting(row), times: times ?? 1)
         }
         guard !next.isEmpty else { return }
         let taken = Set(next.flatMap(\.threads))

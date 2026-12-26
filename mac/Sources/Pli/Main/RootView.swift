@@ -52,9 +52,10 @@ extension RootView {
                 }
                 if let request = app.ruling { Modal(title: "Nouvelle règle", holds: true) { app.ruling = nil } content: { RuleCard(box: box, request: request) { app.ruling = nil } }.id(request.id) }
                 if let request = app.viewing { Modal(title: request.isNew ? "Nouvelle vue" : "Modifier la vue", holds: true) { app.viewing = nil } content: { ViewCard(box: box, request: request) { app.viewing = nil } }.id(request.id) }
+                if let request = app.recording { Modal(title: "Tes records") { app.recording = nil } content: { RecordsCard(box: box, request: request) { app.recording = nil } }.id(request.id) }
                 if app.showsShortcuts { Modal(title: "Raccourcis clavier") { app.showsShortcuts = false } content: { ShortcutsView { app.showsShortcuts = false } } }
             }
-        }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.reminding?.id.uuidString, app.planning?.id.uuidString, app.cleaning.map { "\($0)" }, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.showsShortcuts ? "?" : nil])
+        }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.reminding?.id.uuidString, app.planning?.id.uuidString, app.cleaning.map { "\($0)" }, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.recording?.id.uuidString, app.showsShortcuts ? "?" : nil])
     }
 }
 
@@ -131,8 +132,8 @@ struct MailboxView: View {
     private func alone(leave title: String, _ symbol: String, _ leave: @escaping @MainActor () -> Void) -> some View {
         chat.focusable().focusEffectDisabled().focused($reading)
             .modifier(DiscussionKeys(box: box, detail: true))
-            // Une carte refermée rend le clavier à la discussion.
-            .task(id: app.isCovered) {
+            // Une carte refermée rend le clavier à la discussion. Une réponse partie aussi : son champ s'en va avec elle.
+            .task(id: "\(app.isCovered) \(box.openKey ?? "")") {
                 // J ou K peuvent avoir ouvert la discussion pendant le traitement d'une
                 // touche par le tableau. Attendre qu'il ait rendu le clavier, comme une carte qui s'efface.
                 await Task.yield()
@@ -153,6 +154,7 @@ struct MailboxView: View {
         else {
             VStack(spacing: 0) {
                 alone(leave: "Quitter le tri (Échap)", "xmark") { box.stopSorting() }
+                if sorting.sprint?.isOver == true { SprintOver(box: box).disabled(app.isCovered) }
                 SortBar(box: box, sorting: sorting).disabled(app.isCovered)
             }
         }
@@ -343,6 +345,6 @@ private struct NoticeBar: View {
                 .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
             }
         }
-        .font(.pli(13, 500)).padding(.bottom, box.openKey == nil ? 84 : app.footing + (box.sorting == nil ? 0 : SortBar.height) + 14).animation(.snappy(duration: 0.2), value: box.notice?.id)
+        .font(.pli(13, 500)).padding(.bottom, box.openKey == nil ? 84 : app.footing + (box.sorting == nil ? 0 : SortBar.height) + (box.sorting?.sprint?.isOver == true ? SprintOver.height : 0) + 14).animation(.snappy(duration: 0.2), value: box.notice?.id)
     }
 }

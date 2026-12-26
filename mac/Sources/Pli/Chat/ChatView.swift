@@ -69,6 +69,7 @@ struct ChatView: View {
     private var heading: some View {
         HStack(spacing: 10) {
             Avatar(kind: kind, people: box.identity?.people ?? [], isService: box.identity?.isService ?? false, size: 32)
+                .overlay { if let sprint = box.sorting?.sprint, sprint.key == conversationKey { SprintRing(box: box, sprint: sprint).padding(-4.5).transition(.opacity) } }
             VStack(alignment: .leading, spacing: 0) {
                 Text(box.identity?.title ?? "").font(.pli(14, 700))
                 Text(subtitle).font(.pli(11.5)).foregroundStyle(Theme.muted)

@@ -41,7 +41,10 @@ struct ReminderCard: View {
                 Spacer(minLength: 0)
                 CloseButton(close: close)
             }.padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
-            if picking { ReminderDate(now: now, start: request.current.flatMap { $0.landed ? nil : $0.due }, choose: choose) } else { list }
+            if picking { ReminderDate(now: now, start: request.current.flatMap { $0.landed ? nil : $0.due }, choose: choose) } else {
+                if let nudge { self.nudge(nudge) }
+                list
+            }
             if request.waits {
                 Theme.border.frame(height: 1)
                 Toggle(isOn: $onlySilence) { Text("Seulement si personne ne répond").font(.pli(13, 550)).frame(maxWidth: .infinity, alignment: .leading) }
@@ -60,6 +63,29 @@ struct ReminderCard: View {
     private var about: String {
         guard request.list.count == 1, let one = request.list.first else { return "\(request.list.count) discussions" }
         return "\(one.title) · \(one.subject)"
+    }
+
+    /// Revenue, et déjà repoussée : la reporter encore reste possible, mais on propose d'en finir.
+    private var nudge: Conversation? {
+        guard let current = request.current, current.landed, current.postponed > 1, !request.waits, request.list.count == 1 else { return nil }
+        return request.list[0]
+    }
+    private func nudge(_ one: Conversation) -> some View {
+        // Depuis l'accueil, la carte porte sur ces sujets-là, pas sur toute la discussion.
+        let threads = (request.only ?? box.scope(one)).filter(\.inInbox)
+        return VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Déjà repoussée \(request.current?.postponed ?? 2) fois").font(.pli(13.5, 650))
+                Text("Et si tu en finissais maintenant ?").font(.pli(12.5)).foregroundStyle(Theme.muted)
+            }.accessibilityElement(children: .combine)
+            HStack(spacing: 6) {
+                if box.isSortable(one) { Button { close(); app.sprint(one, starts: true) } label: { Label("2 minutes", systemImage: "timer") }.buttonStyle(.pliPrimary) }
+                Button("À faire") { close(); app.plan(one, only: request.only) }.buttonStyle(.pli)
+                if !threads.isEmpty { Button("Archiver") { close(); if request.only == nil { box.dismiss([one], .archive) } else { box.archive(threads) } }.buttonStyle(.pli) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(14).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 16).padding(.bottom, 10)
     }
 
     private var list: some View {
@@ -210,7 +236,7 @@ struct ReminderBar: View {
     /// À l'étroit, l'essentiel plutôt qu'une phrase coupée.
     private var short: String { reminder.landed ? "Rappel" : Dates.brief(reminder.due, now: box.clock()) }
     private var text: String {
-        if reminder.landed { return reminder.unlessAnswered ? "Toujours pas de réponse" : "C’est le moment d’y revenir" }
+        if reminder.landed { return reminder.unlessAnswered ? "Toujours pas de réponse" : reminder.postponed > 1 ? "De retour, après \(reminder.postponed) reports" : "C’est le moment d’y revenir" }
         return "Reviendra \(Dates.moment(reminder.due, now: box.clock()))" + (reminder.unlessAnswered ? ", sauf réponse" : "")
     }
 }

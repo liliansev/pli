@@ -306,6 +306,8 @@ struct DiscussionKeys: ViewModifier {
         case "b" where !box.isElsewhere: app.remind(box.selected)
         case "t" where !box.isElsewhere: if box.selection.count == 1, let one = box.current ?? box.selected.first { app.plan(one) } else { return .ignored }
         case "l" where !box.isElsewhere: app.label(box.selected)
+        // Sur un clavier français, la touche 2 donne « é ».
+        case "2", "é": if box.sorting != nil || box.selection.count == 1 && !box.isElsewhere { app.sprint(box.current ?? box.selected.first) } else { return .ignored }
         case "m" where !box.isElsewhere: box.toggleRead(box.selected)
         case "u" where !box.isElsewhere: box.markUnread(box.selected)
         case "r", "\r": if box.openKey == nil || box.isElsewhere { return .ignored }; app.focusReply += 1

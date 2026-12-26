@@ -47,6 +47,11 @@ import Observation
     /// Les messages écartés de l'accueil, et quand : « C'est bon » vaut jusqu'au prochain message.
     var settled: [String: [String: Date]] { didSet { defaults.set(settled, forKey: "settled") } }
 
+    /// Ce que j'ai réglé, par compte. `Mailbox.journal` donne celui du compte ouvert.
+    var journals: [String: Journal] { didSet { defaults.set(try? JSONEncoder().encode(journals), forKey: "journals") } }
+    /// Éteint, rien ne se note plus et rien ne se montre. Ce qui était noté attend.
+    public var keepsRecords: Bool { didSet { defaults.set(keepsRecords, forKey: "keepsRecords") } }
+
     /// À la déconnexion, rien de ce qu'on écrivait ni aucune adresse ne reste sur ce Mac.
     func forgetTexts(_ account: String?) {
         (unsent, imageSenders, shelves, pieceMarks) = ([:], [], [:], [:])
@@ -57,6 +62,7 @@ import Observation
             reminders[account] = nil
             todos[account] = nil
             settled[account] = nil
+            journals[account] = nil
         }
     }
 
@@ -64,7 +70,7 @@ import Observation
 
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5, "blocksImages": true])
+        defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5, "blocksImages": true, "keepsRecords": true])
         grouping = Grouping(rawValue: defaults.string(forKey: "grouping") ?? "") ?? .person
         splitsInbox = defaults.bool(forKey: "splitsInbox")
         extraShelves = Set((defaults.stringArray(forKey: "extraShelves") ?? []).compactMap(Shelf.init(rawValue:))).intersection(Shelf.optional)
@@ -81,6 +87,8 @@ import Observation
         views = defaults.data(forKey: "views").flatMap { try? JSONDecoder().decode([String: [SavedView]].self, from: $0) } ?? [:]
         reminders = defaults.data(forKey: "reminders").flatMap { try? JSONDecoder().decode([String: [Reminder]].self, from: $0) } ?? [:]
         todos = defaults.data(forKey: "todos").flatMap { try? JSONDecoder().decode([String: [Todo]].self, from: $0) } ?? [:]
+        journals = defaults.data(forKey: "journals").flatMap { try? JSONDecoder().decode([String: Journal].self, from: $0) } ?? [:]
+        keepsRecords = defaults.bool(forKey: "keepsRecords")
         copiesTodos = defaults.bool(forKey: "copiesTodos")
         todoList = defaults.string(forKey: "todoList")
         tornCopies = defaults.stringArray(forKey: "tornCopies") ?? []

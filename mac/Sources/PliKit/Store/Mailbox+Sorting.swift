@@ -3,17 +3,57 @@ import Foundation
 /// Traiter Inbox jusqu'au bout, une discussion après l'autre. Les gestes sont ceux de tous les jours, et s'annulent pareil.
 extension Mailbox {
     /// Ouvre le tri sur ce qu'Inbox montre : les échanges avec des gens, du plus récent au plus ancien.
-    public func startSorting() {
+    /// `only` : seulement celles-ci. `paced` : chacune a ses deux minutes.
+    public func startSorting(only: [String]? = nil, paced: Bool = false) {
         setView(Folder.inbox.rawValue)
         if !criteria.isEmpty { filter(Criteria()) }
         selection = []
-        var next = Sorting(nextBatch(leaving: []), now: clock())
+        let here = Set(shown.map(\.key))
+        var next = Sorting(only?.filter(here.contains) ?? nextBatch(leaving: []), now: clock())
         guard let first = next.queue.first else { return }
-        next.at = first
+        (next.at, next.isPaced) = (first, paced)
         sorting = next
         selection = [first]
+        if paced { startSprint() }
         warmNext()
     }
+    /// Cette discussion se traite dans Inbox : on peut la prendre seule, en plein écran.
+    public func isSortable(_ conversation: Conversation) -> Bool {
+        !isElsewhere && conversation.threads.contains { thread in
+            let thread = summaries[thread.id] ?? thread
+            return thread.inInbox && !asleep.contains(thread.id) && isAmongPeople(thread)
+        }
+    }
+
+    /* --- Deux minutes --- */
+
+    /// Donne deux minutes à celle qu'on regarde. Un second appui arrête le compteur ; s'il est fini, il en redonne deux.
+    public func sprint() {
+        guard let now = sorting, now.at != nil else { return }
+        if now.sprint?.isOver == false { dropSprint() } else { startSprint() }
+    }
+    public func dropSprint() {
+        sprintTask?.cancel()
+        sorting?.sprint = nil
+        sorting?.isPaced = false
+    }
+    private func startSprint() {
+        guard var next = sorting, next.at != nil else { return }
+        next.start(clock())
+        sorting = next
+        sprintTask?.cancel()
+        sprintTask = Task {
+            try? await Task.sleep(for: .seconds(Sorting.sprint))
+            if !Task.isCancelled { lapseSprint() }
+        }
+    }
+    /// Le temps est passé. Rien ne s'arrête et rien ne sonne : la discussion reste là, avec de quoi en décider.
+    func lapseSprint() { sorting?.sprint?.isOver = true }
+    #if DEBUG
+    /// Pour les essais, qui font avancer l'heure.
+    public func lapse() { lapseSprint() }
+    #endif
+
     /// Ce qu'il reste à voir, celle qu'on regarde comprise. Archivée ailleurs entre-temps, une discussion n'est plus à traiter.
     public var sortingRest: [String] {
         guard let sorting else { return [] }
@@ -57,7 +97,7 @@ extension Mailbox {
     func sorted(_ key: String, _ move: Sorting.Move) {
         guard sorting?.at == key else { return }
         sorting?.passed.remove(key)
-        sorting?.steps.append(.init(key: key, move: move))
+        sorting?.close(key, move, clock())
         advance(from: key)
     }
     private func advance(from key: String) {
@@ -71,7 +111,11 @@ extension Mailbox {
         sorting?.tick(clock())
         if let key { sorting?.passed.remove(key) }
         sorting?.at = key
+        sprintTask?.cancel()
+        sorting?.sprint = nil
         selection = key.map { [$0] } ?? []
+        if sorting?.isPaced == true { startSprint() }
+        noteSitting()
         if key == nil, hasMore { Task { await loadMore() } } else { warmNext() }
     }
     /// La suivante se lit pendant qu'on regarde celle-ci.
@@ -83,6 +127,17 @@ extension Mailbox {
 
     /// Quitte le tri. La discussion reste ouverte, avec tout le reste autour.
     public func stopSorting() { sorting = nil }
+    /// Quitté de n'importe quelle façon : on le garde de côté, une annulation peut encore corriger mes records.
+    func sortingChanged(from old: Sorting?) {
+        guard sorting == nil, let old else { return }
+        sprintTask?.cancel()
+        lastSorting = old
+    }
+    /// Tout est réglé, et Gmail n'a rien de plus ancien à montrer.
+    public var isSortingClear: Bool {
+        guard let sorting, sorting.at == nil, status == .ready, isReadThrough, !moreFailed else { return false }
+        return sortingLeft == 0 && !shown.contains { sorting.passed.contains($0.key) }
+    }
     /// La fournée suivante, ou ce qui est arrivé pendant le tri. `again` : aussi ce qu'on avait laissé.
     public func continueSorting(again: Bool = false) {
         guard let now = sorting else { return }
@@ -90,6 +145,8 @@ extension Mailbox {
         guard let first = keys.first else { return }
         var next = now
         next.tick(clock())
+        // La fournée suivante mêle tout : le compteur redevient un choix.
+        (next.sprint, next.isPaced) = (nil, false)
         next.passed.subtract(keys)
         // Un message de plus dans une discussion déjà réglée : elle se compte de nouveau à traiter.
         next.steps.removeAll { keys.contains($0.key) }
@@ -115,11 +172,21 @@ extension Mailbox {
             if !isBack { show("Ta réponse était déjà partie. La discussion est revenue dans Inbox.") }
         }
     }
-    /// Une annulation a pu ramener la dernière discussion réglée : on y revient.
-    func sortingUndone() {
-        guard let now = sorting, let i = now.steps.lastIndex(where: { step in shown.contains { $0.key == step.key } }) else { return }
-        let key = now.steps[i].key
-        sorting?.steps.remove(at: i)
-        go(to: key)
+    /// Annule, puis regarde si la dernière discussion réglée est revenue. Pendant le tri, on y retourne ;
+    /// après, elle ne compte simplement plus comme réglée.
+    func undoing(_ work: () -> Void) {
+        let before = inboxKeys
+        work()
+        let back = inboxKeys.subtracting(before)
+        guard var now = sorting ?? lastSorting, let i = now.steps.lastIndex(where: { back.contains($0.key) }) else { return }
+        let key = now.steps.remove(at: i).key
+        if sorting == nil { lastSorting = now; note(now) } else { sorting = now; go(to: key) }
+    }
+    /// Les discussions d'Inbox. Hors du tri, un autre dossier est peut-être à l'écran.
+    private var inboxKeys: Set<String> {
+        if sorting != nil { return Set(shown.map(\.key)) }
+        guard lastSorting != nil else { return [] }
+        let threads = summaries.values.filter { $0.inInbox && !asleep.contains($0.id) && isAmongPeople($0) }
+        return Set(Conversations.group(Array(threads), mine: mine, grouping: preferences.grouping, view: Folder.inbox.rawValue, knows: knows).map(\.key))
     }
 }

@@ -14,6 +14,9 @@ public struct Reminder: Codable, Hashable, Sendable, Identifiable {
     public internal(set) var landed = false
     /// On l'a rouverte depuis son retour.
     var seen = false
+    /// Combien de fois on a repoussé cette discussion. Absent des rappels posés par une ancienne version.
+    var times: Int?
+    public var postponed: Int { times ?? 1 }
     /// Revenue, et pas encore rouverte.
     public var isNew: Bool { landed && !seen }
 }
@@ -60,15 +63,21 @@ public enum Ask {
         let all = sentences(String(text.prefix(6000)))
         var polite: String?
         for i in all.indices.reversed() {
-            let flat = all[i].folded.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "\u{a0}", with: " ")
-            let asks = flat.last { !$0.isWhitespace && !"»\")".contains($0) } == "?" && flat.contains(where: \.isLetter)
-            guard asks || request.test(flat) else { continue }
+            let flat = flat(all[i])
+            guard demands(flat) else { continue }
             if courtesy.test(flat) { polite = polite ?? all[i]; continue }
             // « Et toi ? » ne se comprend qu'avec ce qui précède.
             return all[i].count < 14 && i > 0 && all[i - 1].count < 90 ? all[i - 1] + " " + all[i] : all[i]
         }
         // « Ça va ? » tout seul attend bien quelque chose.
         return all.count <= 2 && polite?.hasSuffix("?") == true ? polite : nil
+    }
+
+    /// Combien de phrases demandent quelque chose, politesses à part.
+    static func count(_ text: String) -> Int { sentences(text).count { demands(flat($0)) && !courtesy.test(flat($0)) } }
+    private static func flat(_ text: String) -> String { text.folded.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "\u{a0}", with: " ") }
+    private static func demands(_ flat: String) -> Bool {
+        flat.last { !$0.isWhitespace && !"»\")".contains($0) } == "?" && flat.contains(where: \.isLetter) || request.test(flat)
     }
 
     /// Une adresse web ou une abréviation ne coupe pas une phrase : il faut une espace après le point.

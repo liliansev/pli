@@ -78,8 +78,12 @@ struct PliCommands: Commands {
             let canSort = !rows.isEmpty && box?.isElsewhere == false
             Button(box?.sorting == nil ? "Faire le tri" : "Quitter le tri") { if box?.sorting == nil { app.showMain(); app.sort() } else { box?.stopSorting() } }
                 .keyboardShortcut("t", modifiers: [.command, .shift]).disabled(box == nil)
+            let one = rows.count == 1 ? rows.first : nil, runs = box?.sorting?.sprint?.isOver == false
+            Button(runs ? "Arrêter le compteur" : "Régler en 2 minutes") { app.showMain(); app.sprint(one) }
+                .keyboardShortcut("2", modifiers: [.command, .control]).disabled(app.isCovered || (box?.sorting == nil ? one.map { box?.isSortable($0) != true } ?? true : box?.sorting?.at == nil))
             Button("Newsletters et notifications…") { app.showMain(); app.clean(.clutter) }.disabled(box == nil)
             Button("Repartir à neuf…") { app.showMain(); app.clean(.fresh) }.disabled(box == nil)
+            Button("Tes records…") { app.showMain(); app.showRecords() }.disabled(box == nil || !app.session.preferences.keepsRecords)
             Divider()
             Button("Répondre") { app.focusReply += 1 }.keyboardShortcut("r").disabled(!canSort || rows.count > 1)
             Button("Transférer le dernier message") {

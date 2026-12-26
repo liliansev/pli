@@ -48,11 +48,12 @@ struct HomeView: View {
             if isEmpty {
                 if home.isReady || isCut(home) { calm } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 80).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend") }
             }
-            section("Rappels", home.reminders)
+            // Le bouton des mails rapides ne se montre qu'une fois.
+            section("Rappels", home.reminders, quick: home.answers.isEmpty)
             tasks(todos)
-            section("À répondre", home.answers)
+            section("À répondre", home.answers, quick: true)
             section("À relancer", home.chases)
-            if !box.pendingReminders.isEmpty { planned }
+            footer
         }.padding(.horizontal, 14).padding(.vertical, 22)
     }
 
@@ -98,13 +99,14 @@ struct HomeView: View {
         ].compactMap { $0 }.joined(separator: " ")
     }
 
-    @ViewBuilder private func section(_ title: String, _ items: [Home.Item]) -> some View {
+    @ViewBuilder private func section(_ title: String, _ items: [Home.Item], quick: Bool = false) -> some View {
         if !items.isEmpty {
             let all = opened.contains(title) || items.count <= Self.few + 1
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(title).font(.pli(12.5, 700)).accessibilityAddTraits(.isHeader)
                     if items.count > 1 { Text("\(items.count)").font(.pli(12, 600)).monospacedDigit().foregroundStyle(Theme.muted) }
+                    if quick, box.quickKeys.count > 1 { Spacer(minLength: 8); runQuick }
                 }.padding(.horizontal, 10).padding(.bottom, 3)
                 ForEach(all ? items : Array(items.prefix(Self.few))) { HomeRow(box: box, item: $0) }
                 if !all { Button("Voir les \(items.count - Self.few) autres") { opened.insert(title) }.buttonStyle(.pliQuiet) }
@@ -127,10 +129,30 @@ struct HomeView: View {
         }
     }
 
-    private var planned: some View {
-        let count = box.pendingReminders.count
-        return Button { box.setView(Folder.reminders.rawValue) } label: { Label(plural(count, "rappel prévu", "rappels prévus"), systemImage: "clock") }
-            .buttonStyle(.pliQuiet).help("Voir les discussions mises de côté")
+    /// Les questions courtes, enchaînées à deux minutes chacune.
+    private var runQuick: some View {
+        let count = box.quickKeys.count
+        return Button { app.sort(only: box.quickKeys, paced: true) } label: {
+            Label("\(count) rapides, environ \(Quick.minutes(count)) min", systemImage: "timer").font(.pli(12.5, 650)).foregroundStyle(Theme.primary)
+                .padding(.horizontal, 10).frame(height: 26).background(Theme.primary.opacity(0.12), in: .capsule).contentShape(.capsule)
+        }.buttonStyle(.plain).contentShape(.focusEffect, .capsule).fixedSize().help("Les régler d’affilée, 2 minutes chacune")
+            .accessibilityLabel("Régler les \(count) mails rapides, environ \(Quick.minutes(count)) minutes")
+    }
+
+    @ViewBuilder private var footer: some View {
+        let count = box.pendingReminders.count, keeps = box.preferences.keepsRecords && !box.journal.isEmpty
+        if count > 0 || keeps {
+            HStack(spacing: 4) {
+                if count > 0 {
+                    Button { box.setView(Folder.reminders.rawValue) } label: { Label(plural(count, "rappel prévu", "rappels prévus"), systemImage: "clock") }.help("Voir les discussions mises de côté")
+                }
+                if keeps { Button { app.showRecords() } label: { Label(week, systemImage: "trophy") }.help("Tes records") }
+            }.buttonStyle(.pliQuiet)
+        }
+    }
+    private var week: String {
+        let replies = box.journal.week(box.clock()).replies
+        return replies > 1 ? "\(replies) réponses cette semaine" : "Tes records"
     }
 
     private var calm: some View {
@@ -160,6 +182,11 @@ private struct HomeRow: View {
         if let reminder = item.reminder { return Dates.list(reminder.due, now: box.clock()) }
         return isChase ? "il y a \(Dates.span(item.message.date, now: box.clock()))" : Dates.list(item.message.date)
     }
+    private var spoken: String { "\(item.conversation.title), \(date)" + (item.isQuick ? ", rapide" : "") }
+    private var quickMark: some View {
+        Text("2 min").font(.pli(11, 650)).foregroundStyle(Theme.primary)
+            .padding(.horizontal, 6).frame(height: 16).background(Theme.primary.opacity(0.12), in: .capsule).fixedSize()
+    }
     private var done: String { item.reminder == nil ? "C’est bon, retirer d’ici" : "C’est fait" }
 
     var body: some View {
@@ -170,6 +197,7 @@ private struct HomeRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(conversation.title).font(.pli(13.5, 650)).lineLimit(1)
+                        if item.isQuick { quickMark }
                         Spacer(minLength: 0)
                         Text(date).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1).fixedSize().opacity(over ? 0 : 1)
                     }
@@ -198,7 +226,7 @@ private struct HomeRow: View {
             Button(done, systemImage: "checkmark") { box.settle(item) }
         }
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
-        .accessibilityLabel("\(conversation.title), \(date)").accessibilityValue(text)
+        .accessibilityLabel(spoken).accessibilityValue(text)
         .accessibilityAction(.default, open)
         .accessibilityAction(named: "À faire") { plan() }
         .accessibilityAction(named: "Me le rappeler plus tard") { remind() }

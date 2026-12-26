@@ -8,6 +8,8 @@ public struct Home: Equatable, Sendable {
         public var message: MessageMeta
         public var text: String
         public var reminder: Reminder?
+        /// Une question courte, sans rien à lire à côté : deux minutes suffisent.
+        public var isQuick = false
         public var id: String { conversation.key }
         /// Ce qu'un rappel posé d'ici emporte : la question, et ce que la discussion a dans Inbox. Pas ses vieux sujets archivés.
         public var threads: [ThreadSummary] {
@@ -98,10 +100,12 @@ extension Mailbox {
             let all = (wholes[row.key] ?? row).threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }
             // « C'est bon » vaut pour ce message et ce qui le précède, pas pour la suite.
             let run = all.prefix { mine.wrote($0) == mineLast && settled[$0.id] == nil }.prefix(Ask.reach)
+            var light = !mineLast
             for message in run {
+                light = light && brisk.contains(message.id)
                 guard let text = asks[message.id] else { unread.append(message.id); continue }
                 // Mise de côté : elle reviendra en rappel.
-                if !text.isEmpty { return asleep.contains(message.threadId) ? nil : Home.Item(conversation: row, message: message, text: text) }
+                if !text.isEmpty { return asleep.contains(message.threadId) ? nil : Home.Item(conversation: row, message: message, text: text, isQuick: light) }
             }
             return nil
         }
@@ -110,7 +114,8 @@ extension Mailbox {
         next.reminders = reminders.filter(\.landed).compactMap { one in
             guard let row = Conversations.group(back[one.id] ?? [], mine: mine, grouping: preferences.grouping, view: "INBOX", knows: knows).first else { return nil }
             // Ce qu'il y avait à faire se dit mieux avec la question qu'avec l'objet.
-            return Home.Item(conversation: row, message: row.last, text: item(row, mineLast: isWaiting(row))?.text ?? row.subject, reminder: one)
+            let asked = item(row, mineLast: isWaiting(row))
+            return Home.Item(conversation: row, message: row.last, text: asked?.text ?? row.subject, reminder: one, isQuick: asked?.isQuick ?? false)
         }.sorted { ($0.reminder?.due ?? now) > ($1.reminder?.due ?? now) }
         let taken = Set(next.reminders.map(\.id))
         next.answers = answers.filter { !taken.contains($0.key) }.compactMap { item($0, mineLast: false) }
@@ -121,6 +126,22 @@ extension Mailbox {
         if !unread.isEmpty { readAsks(unread.unique) }
     }
 
+    /// Ce message est lu : ce qu'il demande, et si ça se règle vite.
+    func learn(_ message: Message) {
+        asks[message.id] = message.reaction == nil ? Ask.find(Reader.plain(message)) ?? "" : ""
+        if Quick.fits(message) { brisk.insert(message.id) } else { brisk.remove(message.id) }
+        guessed.remove(message.id)
+    }
+    /// On me demande quelque chose ici, et deux minutes suffisent. Un message pas encore lu ne permet pas de le dire.
+    public func isQuick(_ conversation: Conversation) -> Bool {
+        let all = conversation.threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }
+        for message in all.prefix(while: { !mine.wrote($0) }).prefix(Ask.reach) {
+            guard brisk.contains(message.id) || bodies[message.id].map(Quick.fits) == true else { return false }
+            if (asks[message.id] ?? bodies[message.id].map { Ask.find(Reader.plain($0)) ?? "" })?.isEmpty == false { return true }
+        }
+        return false
+    }
+
     /// Lit ces messages, sur ce Mac d'abord, pour savoir ce qu'ils demandent.
     private func readAsks(_ ids: [String]) {
         guard askTask == nil else { return }
@@ -129,8 +150,7 @@ extension Mailbox {
             var read = try? await loader.messages(batch, .background)
             let isCut = read == nil
             if isCut { read = Array(await library.take(Message.self, from: .messages, batch).values) }
-            for message in read ?? [] { asks[message.id] = message.reaction == nil ? Ask.find(Reader.plain(message)) ?? "" : "" }
-            guessed.subtract(read?.map(\.id) ?? [])
+            read?.forEach(learn)
             // Gmail ne répond pas : l'extrait suffit pour l'instant, et le message se relira.
             let left = Set(batch).subtracting(read?.map(\.id) ?? [])
             if isCut { guessed.formUnion(left) } else { guessed.subtract(left) }

@@ -77,8 +77,13 @@ import PliKit
         case "avance":
             let days = numbers.first ?? 1
             app?.box?.clock = { Date().addingTimeInterval(days * 86_400) }
+            if let one = app?.box?.sorting?.sprint, let now = app?.box?.clock(), one.ends < now { app?.box?.lapse() }
             await app?.box?.landReminders()
             return "\(app?.box?.reminders.count ?? 0) rappels, \(app?.box?.pendingReminders.count ?? 0) à venir"
+        // L'image à partager, telle qu'elle part.
+        case "carte":
+            guard let one = app?.box?.journal.fastest, let made = Boast.make(one) else { return "" }
+            return made.png.base64EncodedString()
         case "reseau": CutTransport.isCut = rest == "coupe"; return CutTransport.isCut ? "coupé" : "rétabli"
         case "apparence": UserDefaults.standard.set(rest, forKey: "appearance"); return "ok"
         case "reglage":
@@ -172,6 +177,8 @@ import PliKit
         lines.append("volet \(app?.panel.map { "\($0)" } ?? "aucun"), pièces \(app?.box?.pieces.shown.count ?? 0) et \(app?.box?.pieces.aside.count ?? 0) de côté, en grand « \(app?.reading?.subject ?? "") », active \(NSApp.isActive), devant \(app?.isFront ?? false), couverte \(app?.isCovered ?? false), question « \(app?.question?.title ?? "") », pastille \(NSApp.dockTile.badgeLabel ?? "aucune"), focus \(window?.firstResponder.map { String(reflecting: type(of: $0)).replacingOccurrences(of: "Pli.", with: "") } ?? "aucun")")
         if let box = app?.box {
             lines.append("vue \(box.view), ouverte \(box.openKey ?? "aucune"), sélection \(box.selection.count), \(box.conversations.count) discussions, envois \(box.outbox.count), composeurs \(box.composers.count), avis \(box.notice.map { String(describing: $0) } ?? "aucun")")
+            if let sort = box.sorting { lines.append("tri : \(sort.steps.count) réglées sur \(sort.queue.count), à \(sort.at ?? "la fin"), compteur \(sort.sprint.map { $0.isOver ? "fini" : Sorting.countdown($0.ends.timeIntervalSince(box.clock())) } ?? "aucun")\(sort.isPaced ? " d’office" : ""), dernière \(sort.steps.last?.sprinted.map(Sorting.brief) ?? "sans compteur")") }
+            lines.append("rapides \(box.quickKeys), semaine \(box.journal.week(box.clock())), records \(box.journal.fastest.map { "\($0.count) en \($0.seconds) s" } ?? "aucun")")
             lines.append("hors ligne \(box.isOffline), confirmée \(box.isConfirmed), en attente \(box.waitingCount), recherche « \(box.search) », \(box.shown.count) lignes, état \(box.status)")
         } else { lines.append("séance \(String(describing: app?.session.phase))") }
         return lines.joined(separator: "\n")

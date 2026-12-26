@@ -21,29 +21,43 @@ struct SortBar: View {
     var box: Mailbox
     var sorting: Sorting
     @State private var cheers = false
+    /// « Réglé en 1 min 12 », le temps de le lire.
+    @State private var verdict: String?
     static let height: CGFloat = 62
 
-    private enum Room { case full, titles, icons }
+    private enum Room { case full, titles, icons, tight }
 
     var body: some View {
-        let rest = box.sortingRest.count
-        HStack(spacing: 12) {
-            count(rest)
+        ViewThatFits(in: .horizontal) { row(.full); row(.titles); row(.icons); row(.tight) }
+        .padding(.horizontal, 16).frame(height: Self.height).frame(maxWidth: 1000).frame(maxWidth: .infinity).background { Theme.background.ignoresSafeArea() }
+        .overlay(alignment: .top) { Theme.border.frame(height: 1) }
+        .onChange(of: sorting.steps.count) { old, now in
+            if now > old { cheer(); verdict = sorting.steps.last?.sprinted.map { "Réglé en \(Sorting.brief($0))" } } else { verdict = nil }
+        }
+        .task(id: verdict.map { _ in sorting.steps.count }) {
+            guard let verdict else { return }
+            AccessibilityNotification.Announcement(verdict).post()
+            try? await Task.sleep(for: .milliseconds(2200))
+            if !Task.isCancelled { self.verdict = nil }
+        }
+        .accessibilityElement(children: .contain).accessibilityLabel("Tri")
+    }
+
+    private func row(_ room: Room) -> some View {
+        HStack(spacing: room == .tight ? 8 : 12) {
+            count(box.sortingRest.count, hasText: room != .tight)
+            SprintButton(box: box, sprint: sorting.sprint, verdict: verdict)
             Spacer(minLength: 0)
-            ViewThatFits(in: .horizontal) { actions(.full).fixedSize(); actions(.titles).fixedSize(); actions(.icons).fixedSize() }
+            actions(room).fixedSize()
             Spacer(minLength: 0)
             HStack(spacing: 2) {
                 IconButton(title: "Revenir à la précédente (K)", symbol: "chevron.left", size: 30) { box.backSorting() }.disabled(sorting.queue.first == sorting.at)
                 IconButton(title: "Laisser dans Inbox et passer à la suivante (J)", symbol: "chevron.right", size: 30) { box.passSorting() }
             }
         }
-        .padding(.horizontal, 16).frame(height: Self.height).frame(maxWidth: 1000).frame(maxWidth: .infinity).background { Theme.background.ignoresSafeArea() }
-        .overlay(alignment: .top) { Theme.border.frame(height: 1) }
-        .onChange(of: sorting.steps.count) { old, now in if now > old { cheer() } }
-        .accessibilityElement(children: .contain).accessibilityLabel("Tri")
     }
 
-    private func count(_ rest: Int) -> some View {
+    private func count(_ rest: Int, hasText: Bool) -> some View {
         let total = max(1, sorting.queue.count), part = CGFloat(total - rest) / CGFloat(total)
         return HStack(spacing: 9) {
             ZStack {
@@ -53,11 +67,11 @@ struct SortBar: View {
                     .scaleEffect(cheers || still ? 1 : 0.4).opacity(cheers ? 1 : 0)
             }
             .frame(width: 24, height: 24).animation(still ? nil : .snappy(duration: 0.22), value: part)
-            Text(rest == 1 ? "La dernière" : "Encore \(rest)").font(.pli(14, 700)).monospacedDigit()
+            if hasText { Text(rest == 1 ? "La dernière" : "Encore \(rest)").font(.pli(14, 700)).monospacedDigit()
                 .contentTransition(still ? .identity : .numericText(countsDown: true)).animation(still ? nil : .snappy(duration: 0.22), value: rest)
-                .fixedSize()
+                .fixedSize() }
         }
-        .frame(minWidth: 104, alignment: .leading).help("\(plural(sorting.steps.count, "discussion traitée", "discussions traitées")) sur \(sorting.queue.count)")
+        .help("\(plural(sorting.steps.count, "discussion traitée", "discussions traitées")) sur \(sorting.queue.count)")
         .accessibilityElement(children: .ignore).accessibilityLabel(rest == 1 ? "La dernière discussion" : "Encore \(rest) discussions")
     }
     private func cheer() {
@@ -68,25 +82,28 @@ struct SortBar: View {
         }
     }
 
-    /// Le geste le plus probable est mis en avant : répondre si on me demande quelque chose, archiver sinon.
+    /// Le geste le plus probable est mis en avant : répondre si on me demande quelque chose, archiver sinon. Les deux minutes passées, planifier.
     private func actions(_ room: Room) -> some View {
         let row = box.current, asks = row.map { box.question(in: $0) != nil } == true
+        let late = sorting.sprint?.isOver == true && !SprintOver.isWriting(box)
         return HStack(spacing: 6) {
-            action("Répondre", "arrowshape.turn.up.left", "R", room, leads: asks) { app.focusReply += 1 }
-            action("À faire", "checklist", "T", room) { if let row { app.plan(row) } }
-            action("Plus tard", "clock", "B", room) { app.remind(box.selected) }
-            action("Archiver", "archivebox", "E", room, leads: !asks) { box.dismiss(box.selected, .archive) }
+            action("Répondre", "arrowshape.turn.up.left", "R", room, leads: asks && !late) { app.focusReply += 1 }
+            action("À faire", "checklist", "T", room, hints: late) { if let row { app.plan(row) } }
+            action("Plus tard", "clock", "B", room, hints: late) { app.remind(box.selected) }
+            action("Archiver", "archivebox", "E", room, leads: !asks && !late) { box.dismiss(box.selected, .archive) }
         }
     }
-    private func action(_ title: String, _ symbol: String, _ key: String, _ room: Room, leads: Bool = false, _ run: @escaping @MainActor () -> Void) -> some View {
+    private func action(_ title: String, _ symbol: String, _ key: String, _ room: Room, leads: Bool = false, hints: Bool = false, _ run: @escaping @MainActor () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: 7) {
                 Image(systemName: symbol).font(.system(size: 13, weight: .medium))
-                if room != .icons { Text(title) }
+                if room == .full || room == .titles { Text(title) }
                 if room == .full { Text(key).font(.pli(11.5, 600)).opacity(0.62) }
             }
         }
-        .buttonStyle(PliButton(kind: leads ? .primary : .secondary)).help("\(title) (\(key))").accessibilityLabel(title)
+        .buttonStyle(PliButton(kind: leads ? .primary : .secondary))
+        .overlay { if hints { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.primary.opacity(0.75), lineWidth: 1.5).allowsHitTesting(false) } }
+        .help("\(title) (\(key))").accessibilityLabel(title)
     }
 }
 
@@ -103,7 +120,19 @@ struct SortEnd: View {
     private var passed: Int { sorting.passed.count { key in box.shown.contains { $0.key == key } } }
     /// Gmail a peut-être des discussions plus anciennes : on regarde avant de dire que c'est fini.
     private var isLooking: Bool { left == 0 && box.hasMore && !box.moreFailed && !box.isOffline && looks < 6 }
-    private var isClear: Bool { left == 0 && passed == 0 && !box.hasMore }
+    private var isClear: Bool { box.isSortingClear }
+    /// Plus rien ici, mais Gmail n'a pas encore pu le confirmer.
+    private var isUnsure: Bool { !isClear && left == 0 && passed == 0 && box.isOffline }
+    /// Ce passage dans mes records, une fois la boîte vraiment vide.
+    private var sitting: Journal.Sitting? { box.preferences.keepsRecords ? box.journal.sitting(sorting.id) : nil }
+    private var feat: String? {
+        guard !isLooking, let sitting else { return nil }
+        return switch box.journal.feat(sitting.id) {
+        case .fastest: "Nouveau record : jamais aussi vite"
+        case .biggest: "Nouveau record : jamais autant d’un coup"
+        case nil: nil
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -112,6 +141,10 @@ struct SortEnd: View {
                 ClosingEnvelope(closes: isClear).padding(.bottom, 22)
                 Text(title).font(.pli(22, 700)).accessibilityAddTraits(.isHeader)
                 Text(text).font(.pli(13.5)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 5)
+                if let feat {
+                    Label(feat, systemImage: "trophy.fill").font(.pli(12.5, 650)).foregroundStyle(Theme.primary)
+                        .padding(.horizontal, 12).frame(height: 28).background(Theme.primary.opacity(0.12), in: .capsule).padding(.top, 14)
+                }
                 if kinds.count > 1 { tally.padding(.top, 20) }
                 buttons.padding(.top, 24)
                 more
@@ -147,8 +180,9 @@ struct SortEnd: View {
         let done = count == 0 ? nil : "\(plural(count, "discussion traitée", "discussions traitées")) en \(Sorting.duration(sorting.spent))."
         let rest: String? = if isLooking { nil }
             else if left > 0 { "Il en reste \(left)\(box.hasMore ? " au moins" : "") dans Inbox." }
-            else if box.hasMore { "Les plus anciennes sont encore à lire." }
+            else if box.hasMore, !isUnsure { "Les plus anciennes sont encore à lire." }
             else if passed > 0 { "\(passed == 1 ? "Une seule reste" : "\(passed) restent") dans Inbox, comme tu l’as voulu." }
+            else if isUnsure { "Hors ligne : la suite d’Inbox se lira au retour du réseau." }
             else { count == 0 ? "Inbox est vide." : nil }
         return [done, rest].compactMap { $0 }.joined(separator: " ")
     }
@@ -176,6 +210,8 @@ struct SortEnd: View {
                 Button("Continuer") { box.continueSorting() }.buttonStyle(.pliPrimary)
             } else {
                 if passed > 0 { Button(passed == 1 ? "Revoir celle qui reste" : "Revoir celles qui restent") { box.continueSorting(again: true) }.buttonStyle(.pli) }
+                // Une Inbox vidée se montre, si on en a envie.
+                if passed == 0, let sitting, sitting.isShareable { Button("Partager…") { app.showRecords(sitting) }.buttonStyle(.pli) }
                 Button("Terminer", action: finish).buttonStyle(.pliPrimary)
             }
         }
@@ -184,11 +220,14 @@ struct SortEnd: View {
     @ViewBuilder private var more: some View {
         let topics = box.clutter.topics
         if !isLooking, topics > 0 || left > 0 {
-            HStack(spacing: 4) {
-                if topics > 0 { Button("Newsletters et notifications (\(topics)\(box.clutter.more ? "+" : ""))") { app.clean(.clutter) } }
-                if left > 0 { Button("Repartir à neuf…") { app.clean(.fresh) } }
-            }.buttonStyle(.pliQuiet).padding(.top, 8).padding(.bottom, -8)
+            // L'un sous l'autre plutôt que coupés.
+            ViewThatFits(in: .horizontal) { HStack(spacing: 4) { others(topics) }; VStack(spacing: 0) { others(topics) } }
+                .buttonStyle(.pliQuiet).padding(.top, 8).padding(.bottom, -8)
         }
+    }
+    @ViewBuilder private func others(_ topics: Int) -> some View {
+        if topics > 0 { Button("Newsletters et notifications (\(topics)\(box.clutter.more ? "+" : ""))") { app.clean(.clutter) }.fixedSize() }
+        if left > 0 { Button("Repartir à neuf…") { app.clean(.fresh) }.fixedSize() }
     }
     private func finish() { box.stopSorting() }
 }
@@ -204,7 +243,8 @@ struct ClosingEnvelope: View {
     var body: some View {
         Drawing(letter: letter, flap: flap, seal: seal).frame(width: 128, height: 103).accessibilityHidden(true)
             .task(id: closes) {
-                guard closes else { return }
+                // Gmail en a trouvé d'autres : elle se rouvre.
+                guard closes else { return (letter, flap, seal) = (0, 0, 0) }
                 if still { return (letter, flap, seal) = (1, 1, 1) }
                 try? await Task.sleep(for: .milliseconds(180))
                 withAnimation(.easeInOut(duration: 0.24)) { letter = 1 }
@@ -214,6 +254,8 @@ struct ClosingEnvelope: View {
                 withAnimation(.spring(duration: 0.26, bounce: 0.35)) { seal = 1 }
             }
     }
+
+    static var closed: some View { Drawing(letter: 1, flap: 1, seal: 1) }
 
     /// Redessinée à chaque image : le rabat passe devant la lettre au milieu de sa course.
     private struct Drawing: View, @MainActor Animatable {

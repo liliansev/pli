@@ -40,6 +40,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// La carte de ménage ouverte.
     var cleaning: Cleaning?
     var ruling: RuleRequest?
+    /// Mes records, ou la carte à partager.
+    var recording: RecordRequest?
     /// La vue en cours de réglage.
     var viewing: ViewRequest?
     var showsFilters = false
@@ -83,8 +85,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     }
     var showsShortcuts = false
     /// Une carte est posée sur la fenêtre : rien derrière elle ne doit réagir.
-    var isCovered: Bool { reading != nil || labelling != nil || reminding != nil || planning != nil || cleaning != nil || ruling != nil || viewing != nil || showsShortcuts || showsDrawer }
-    func uncover() { (reading, labelling, reminding, planning, cleaning, ruling, viewing) = (nil, nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
+    var isCovered: Bool { reading != nil || labelling != nil || reminding != nil || planning != nil || cleaning != nil || ruling != nil || viewing != nil || recording != nil || showsShortcuts || showsDrawer }
+    func uncover() { (reading, labelling, reminding, planning, cleaning, ruling, viewing, recording) = (nil, nil, nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
     var settingsTab = SettingsTab.general
     var ruleAsked: RuleAsked?
     /// E-mails dont on a demandé les couleurs d'origine.
@@ -142,13 +144,22 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         ask("Ce lien mène ailleurs", "Il affiche « \(lie.shown) », mais il ouvre « \(lie.real) ». Si tu attends un mot de passe ou un paiement, passe plutôt par le site que tu connais.", "Ouvrir \(lie.real)", destructive: false) { NSWorkspace.shared.open(target) }
     }
 
-    /// Inbox, une discussion à la fois.
-    func sort() {
+    /// Inbox, une discussion à la fois. `only` : seulement celles-ci. `paced` : deux minutes chacune.
+    func sort(only: [String]? = nil, paced: Bool = false) {
         guard let box else { return }
         uncover()
         closePanel(remember: false)
-        box.startSorting()
-        if box.sorting == nil { box.say(box.status == .loading ? "Inbox se charge encore. Réessaie dans un instant." : "Inbox est vide : il n’y a rien à trier.") }
+        box.startSorting(only: only, paced: paced)
+        guard box.sorting == nil else { return }
+        box.say(box.status == .loading ? "Inbox se charge encore. Réessaie dans un instant." : only == nil ? "Inbox est vide : il n’y a rien à trier." : "Cette discussion n’est plus dans Inbox.")
+    }
+    /// Deux minutes pour cette discussion : pendant le tri, le compteur part tout de suite ; ailleurs, elle prend toute la fenêtre.
+    /// `starts` : un compteur déjà parti continue, au lieu de s'arrêter.
+    func sprint(_ conversation: Conversation?, starts: Bool = false) {
+        guard let box else { return }
+        if let sorting = box.sorting { return starts && sorting.sprint?.isOver == false ? () : box.sprint() }
+        guard let conversation else { return }
+        if box.isSortable(conversation) { sort(only: [conversation.key], paced: true) } else { box.say("Les 2 minutes servent à régler ce qui est dans Inbox.") }
     }
 
     /// Les envois automatiques d'Inbox, ou tout ce qui y dort depuis longtemps.
@@ -156,6 +167,11 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         guard box != nil else { return }
         uncover()
         cleaning = what
+    }
+    func showRecords(_ sitting: Journal.Sitting? = nil) {
+        guard box != nil else { return }
+        uncover()
+        recording = RecordRequest(sitting: sitting)
     }
     /// Rien ne part et rien ne s'ouvre avant d'avoir dit à qui et où. `done` : la personne a accepté.
     func askLeave(_ leave: Unsubscribe, _ name: String, done: @escaping @MainActor () -> Void = {}) {
@@ -336,7 +352,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         return [
             !sorts ? tasks(list) + reminders(list) : [
                 threads.contains(where: \.inInbox) ? Entry("Archiver", "archivebox", shortcut: "E") { box.dismiss(list, .archive) } : Entry("Remettre dans Inbox", "tray.and.arrow.down") { box.unarchive(threads) },
-            ] + tasks(list) + reminders(list) + [
+            ] + (list.count == 1 && box.sorting == nil && box.isSortable(first) ? [Entry("Régler en 2 minutes", "timer", shortcut: "2") { [weak self] in self?.sprint(first) }] : []) + tasks(list) + reminders(list) + [
                 unread ? Entry("Marquer comme lu", "envelope.open", shortcut: "M") { box.markRead(threads) } : Entry("Marquer comme non lu", "envelope.badge", shortcut: "M") { box.markUnread(list) },
                 Entry("Libellés…", "tag", shortcut: "L") { [weak self] in self?.label(list) },
             ],

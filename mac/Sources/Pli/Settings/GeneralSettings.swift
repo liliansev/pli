@@ -37,6 +37,8 @@ struct GeneralSettings: View {
 
             SettingsGroup(title: "Faire le tri") {
                 SettingsToggle(title: "Sons", detail: "Un petit son à chaque discussion réglée, un autre quand tout est traité.", isOn: $sounds)
+                Divider()
+                SettingsToggle(title: "Tenir mes records", detail: "Tes chiffres, comparés à toi seul. Ils restent sur ce Mac.", isOn: $preferences.keepsRecords)
             }
 
             SettingsGroup(title: "À faire") {

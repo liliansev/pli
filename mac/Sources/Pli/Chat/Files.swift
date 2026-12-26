@@ -41,7 +41,7 @@ extension LocalFile {
     }
 }
 
-private extension NSSavePanel {
+extension NSSavePanel {
     /// Attaché à la fenêtre, sans bloquer le reste de l'app : le courrier continue d'arriver derrière.
     func ask() async -> Bool {
         if let window = NSApp.keyWindow, window.attachedSheet == nil { return await beginSheetModal(for: window) == .OK }

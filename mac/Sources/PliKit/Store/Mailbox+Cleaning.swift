@@ -97,10 +97,7 @@ extension Mailbox {
         let left = runs.filter { !asking.contains($0.key) }
         let ids = left.values.joined().map(\.id).filter { asks[$0] == nil || guessed.contains($0) }
         let read = Dictionary(try await loader.messages(ids, .reading).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for (id, message) in read {
-            asks[id] = message.reaction == nil ? Ask.find(Reader.plain(message)) ?? "" : ""
-            guessed.remove(id)
-        }
+        read.values.forEach(learn)
         for (thread, run) in left {
             if run.contains(where: { asks[$0.id]?.isEmpty == false }) { asking.insert(thread) }
             else if run.contains(where: { asks[$0.id] == nil }) { unread.insert(thread) }

@@ -71,6 +71,20 @@ Gmail n'a pas de rappels accessibles aux autres apps. Ils sont donc gardés sur 
 
 ⇧⌘T, ou le bouton de l'accueil, montre les discussions d'Inbox **une par une**, en plein écran, avec un compteur de ce qui reste. E archive, B rappelle plus tard, T en fait une tâche, → passe, ← revient, M laisse non lu, Échap quitte. Répondre fait avancer. À la fin, l'enveloppe se ferme et Pli dit ce qui a été fait. Au-delà de 25 discussions, il s'arrête et propose de continuer. Le petit son se coupe dans Réglages > Général. Le code est dans `Rules/Sorting.swift`, `Mailbox+Sorting.swift` et `Main/SortView.swift`.
 
+### Deux minutes
+
+Ce qui prend moins de deux minutes se règle tout de suite. **2** (ou le bouton « 2 min » du tri, ou « Régler en 2 minutes » dans le menu d'une discussion, ⌃⌘2) lance le compteur : un anneau se vide autour de l'avatar. Hors du tri, la discussion s'ouvre seule, en plein écran. Réglée à temps, Pli dit « Réglé en 1 min 12 ». Sinon rien ne sonne et rien ne se ferme : « Encore 2 min », « Sans compteur », ou À faire et Plus tard, mis en avant. Un second appui sur 2 arrête le compteur.
+
+Les **mails rapides** portent l'étiquette « 2 min » sur l'accueil : une question courte, sans pièce jointe à lire, sans devis ni document à préparer (`Rules/Quick.swift`, sur ce Mac). À partir de deux, un bouton « 6 rapides, environ 9 min » les enchaîne, deux minutes chacun. Dans le doute, Pli ne dit rien.
+
+Un rappel déjà repoussé deux fois propose d'en finir quand on veut le repousser encore : « 2 minutes », « À faire » ou « Archiver ». Les autres dates restent possibles.
+
+### Tes records
+
+**Discussion > Tes records…**, ou le trophée en bas de l'accueil : réponses et discussions réglées cette semaine, Inbox vidée le plus vite, plus grand tri, meilleure semaine. On ne s'y compare qu'à soi, et Pli ne signale que les progrès, contre la semaine d'avant arrêtée au même jour. Il ne garde que des nombres et des dates, compte par compte, sur ce Mac. « Effacer… » repart de zéro, et **Réglages > Général > Tenir mes records** arrête tout.
+
+Une Inbox vidée d'au moins cinq discussions donne une image à partager, « Tout est traité en 6 minutes », faite sur ce Mac, sans nom ni adresse. Rien ne part sans un clic sur « Partager… » ou « Enregistrer… ». Le code est dans `Rules/Journal.swift`, `Mailbox+Journal.swift`, `Main/Sprint.swift` et `Main/Records.swift`.
+
 ## À faire
 
 **T** transforme un e-mail en tâche. Pli écrit le titre à partir de la demande (« Tu peux m'envoyer la facture ? » devient « Envoyer la facture »), lit la date s'il y en a une, et archive l'e-mail. Ce qu'il ne sait pas tourner sans se tromper reste dans les mots de l'expéditeur. Tout se passe sur ce Mac, avec des règles simples (`Rules/Todo.swift`). La liste **À faire** et l'accueil gardent les tâches, un clic ramène à l'e-mail, et une réponse envoyée fait demander « c'est fait ? ». Les tâches cochées restent un mois.
@@ -130,6 +144,7 @@ Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sél
 | L | Gérer les libellés de la sélection |
 | B | Se faire rappeler la sélection plus tard |
 | T | Transformer la discussion en tâche |
+| 2 | Régler la discussion en 2 minutes |
 | ⌫ | Mettre à la corbeille |
 | Espace | Voir en grand l'e-mail sous la souris, puis revenir |
 | R ou Entrée | Répondre à la discussion ouverte |

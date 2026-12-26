@@ -92,6 +92,7 @@ extension Mailbox {
             await save { await $0.forget(id) }.value
             // Gmail supprime le brouillon en l'envoyant.
             if let draft = pending.input.draftId { drafts.removeAll { $0.id == draft } }
+            if pending.input.replyToId != nil, pending.input.reaction == nil { noteReply() }
             // L'e-mail est parti : un raté d'affichage ne doit jamais proposer de le renvoyer.
             let started = epoch
             if let threads = try? await loader.summaries([sent.threadId], .action) {

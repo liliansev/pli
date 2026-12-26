@@ -102,6 +102,29 @@ private extension DemoServer {
     }
 
     /// Elle reste trouvable ailleurs, et la vue Rappels la montre avec les autres, la plus proche d'abord.
+    /// Seul un rappel revenu puis repoussé compte. Changer la date d'un rappel qui dort, non.
+    @Test func countsPostponements() async throws {
+        let (box, _) = try await plain()
+        func row() throws -> Conversation { try #require(box.shown.first { $0.key == Z }) }
+        let start = Date()
+        box.remind([try row()], at: start.addingTimeInterval(day))
+        #expect(box.reminders.map(\.postponed) == [1])
+        // Au réveil, deux jours de suite.
+        await later(box, 1.1)
+        #expect(box.reminders.first?.landed == true && box.reminders.first?.postponed == 1)
+        box.remind([try row()], at: start.addingTimeInterval(2 * day))
+        #expect(box.reminders.map(\.postponed) == [2])
+        box.setView(Folder.reminders.rawValue)
+        box.remind([try row()], at: start.addingTimeInterval(3 * day))
+        #expect(box.reminders.map(\.postponed) == [2])
+        box.setView(Folder.inbox.rawValue)
+        await later(box, 3.1)
+        #expect(box.reminders.first?.landed == true && box.reminders.first?.postponed == 2)
+        // Un rappel posé par une ancienne version ne le disait pas.
+        let old = Data(#"{"id":"6F1B7C1E-3C1C-4B0A-9B49-0D3C5C0E9A11","threads":["z"],"known":[],"made":0,"due":0,"unlessAnswered":false,"landed":true,"seen":false}"#.utf8)
+        #expect(try JSONDecoder().decode(Reminder.self, from: old).postponed == 1)
+    }
+
     @Test func staysFindable() async throws {
         let (box, _) = try await plain()
         box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(5 * day))
