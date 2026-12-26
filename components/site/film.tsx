@@ -19,7 +19,7 @@ const LABELS = { ready: [PlayIcon, "Voir"], playing: [PauseIcon, "Pause"], pause
  * Une scène de l'app Mac, jouée une fois quand on la regarde. Elle s'arrête sur sa dernière image.
  * Si les animations sont coupées, on voit directement la fin. Au téléphone, un cadrage plus serré la remplace.
  */
-export function Film({ large, small, alt, title, lead, children }: { large: Shot; small: Shot; alt: string; /** Dit à voix haute ce que le bouton relance. */ title: string; /** En haut de page : l'image arrive en premier, et la légende se pose sous la fenêtre sans la pousser. */ lead?: boolean; children: React.ReactNode }) {
+export function Film({ large, small, alt, title, lead, brief, children }: { large: Shot; small: Shot; alt: string; /** Dit à voix haute ce que le bouton relance. */ title: string; /** En haut de page : l'image arrive en premier, et la légende se pose sous la fenêtre sans la pousser. */ lead?: boolean; /** Légende courte : elle tient à côté du bouton, même au téléphone. */ brief?: boolean; children: React.ReactNode }) {
   const [status, setStatus] = useState<keyof typeof LABELS>("ready")
   const video = useRef<HTMLVideoElement>(null)
 
@@ -74,7 +74,7 @@ export function Film({ large, small, alt, title, lead, children }: { large: Shot
           <source src={large.video} type="video/mp4" />
         </video>
       </div>
-      <figcaption className={cn("mt-4 flex gap-x-10 gap-y-4 sm:mt-5 sm:flex-row sm:items-start sm:justify-between", lead ? "absolute inset-x-0 top-full items-center justify-between gap-x-5" : "flex-col items-start")}>
+      <figcaption className={cn("mt-4 flex gap-x-10 gap-y-4 sm:mt-5 sm:flex-row sm:items-start sm:justify-between", brief ? "items-center justify-between gap-x-5" : "flex-col items-start", lead && "absolute inset-x-0 top-full")}>
         <div className="max-w-[60ch] text-[1.0625rem] text-pretty">{children}</div>
         <Button variant="outline" onClick={toggle} className="h-11 min-w-32 shrink-0 rounded-full bg-background px-5 text-base">
           <Icon aria-hidden className="size-4.5" /> {label}<span className="sr-only"> {title}</span>

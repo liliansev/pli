@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import Image, { getImageProps, type StaticImageData } from "next/image"
+import Image, { type StaticImageData } from "next/image"
 import Link from "next/link"
 import { Lining } from "@/components/mail/lining"
 import { Actions } from "@/components/site/actions"
@@ -17,8 +17,10 @@ import { Waiting } from "@/components/site/waiting"
 import { BUY_URL, FIXES, PRICE, REFUND } from "@/lib/offer"
 import { REPO_URL, SITE_NAME } from "@/lib/site"
 import { cn } from "@/lib/utils"
-import contacts from "@/public/mac/contacts.webp"
-import contactsSmall from "@/public/mac/contacts-petit.webp"
+import peopleStart from "@/public/mac/film/contacts-debut.webp"
+import peopleEnd from "@/public/mac/film/contacts-fin.webp"
+import peopleSmallStart from "@/public/mac/film/contacts-petit-debut.webp"
+import peopleSmallEnd from "@/public/mac/film/contacts-petit-fin.webp"
 import openingStart from "@/public/mac/film/ouverture-debut.webp"
 import openingEnd from "@/public/mac/film/ouverture-fin.webp"
 import openingSmallStart from "@/public/mac/film/ouverture-petit-debut.webp"
@@ -46,6 +48,11 @@ const OPENING: { large: Shot; small: Shot } = {
 const SORTING: { large: Shot; small: Shot } = {
   large: { video: "/mac/film/tri.mp4", start: sortingStart, end: sortingEnd },
   small: { video: "/mac/film/tri-petit.mp4", start: sortingSmallStart, end: sortingSmallEnd },
+}
+
+const PEOPLE: { large: Shot; small: Shot } = {
+  large: { video: "/mac/film/contacts.mp4", start: peopleStart, end: peopleEnd },
+  small: { video: "/mac/film/contacts-petit.mp4", start: peopleSmallStart, end: peopleSmallEnd },
 }
 
 const ROUTE: [string, string][] = [
@@ -97,7 +104,7 @@ export default function Home() {
           </div>
           {/* La fenêtre dépasse sur la section suivante, comme une lettre qui sort de son enveloppe. */}
           <div className="relative mt-9 -mb-[var(--spacing-section)] md:mt-12">
-            <Film {...OPENING} lead title="la scène d'ouverture" alt="L'app Mac de Pli avec la boîte de démonstration. On ouvre Karim : ses deux sujets s'affichent en bulles, chacun dans son cadre de couleur. La réponse « Oui, lundi c'est parfait ! » s'écrit et part.">
+            <Film {...OPENING} lead brief title="la scène d'ouverture" alt="L'app Mac de Pli avec la boîte de démonstration. On ouvre Karim : ses deux sujets s'affichent en bulles, chacun dans son cadre de couleur. La réponse « Oui, lundi c'est parfait ! » s'écrit et part.">
               <span className="text-muted-foreground">Scène montée à partir de l&apos;app, boîte inventée.</span>
             </Film>
           </div>
@@ -163,7 +170,9 @@ export default function Home() {
             <dl className="grid gap-x-10 gap-y-7 max-lg:order-last md:max-lg:grid-cols-3">
               {CONTACTS.map(([name, text]) => <div key={name}><dt className="font-display text-2xl leading-tight font-extrabold tracking-tight">{name}</dt><dd className="mt-1.5 max-w-[44ch] text-[1.0625rem] text-pretty">{glued(text)}</dd></div>)}
             </dl>
-            <Capture small={contactsSmall} large={contacts} alt="L'app Mac de Pli : le carnet de contacts, la discussion avec Karim et ses sujets en couleur, puis le volet avec une photo et une facture." />
+            <Film {...PEOPLE} brief title="la scène des contacts" alt="L'app Mac de Pli : dans Contacts, on choisit Karim. Tous ses sujets s'affichent, chacun dans sa couleur, puis le volet de ses pièces jointes, une photo et trois documents.">
+              <span className="text-muted-foreground">Scène montée à partir de l&apos;app, avec une boîte inventée.</span>
+            </Film>
           </div>
         </div>
       </section>
@@ -249,19 +258,6 @@ export default function Home() {
 
       <TryDemo />
     </main>
-  )
-}
-
-/** Une grande capture de l'app. Au téléphone, une image plus étroite la remplace, pour rester lisible. */
-function Capture({ small, large, alt }: { small: StaticImageData; large: StaticImageData; alt: string }) {
-  const { props: narrow } = getImageProps({ src: small, alt, sizes: "100vw" })
-  const { props: wide } = getImageProps({ src: large, alt, sizes: "(min-width: 1280px) 790px, (min-width: 1024px) 62vw, 100vw" })
-  return (
-    <picture className="min-w-0 self-start overflow-hidden rounded-xl shadow-2xl shadow-[oklch(0.2_0_0/0.25)] md:rounded-2xl">
-      <source media="(max-width: 639px)" srcSet={narrow.srcSet} sizes={narrow.sizes} width={narrow.width} height={narrow.height} />
-      {/* eslint-disable-next-line @next/next/no-img-element -- `next/image` ne sait pas changer d'image selon la largeur */}
-      <img {...wide} alt={alt} className="h-auto w-full" />
-    </picture>
   )
 }
 
