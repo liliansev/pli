@@ -61,6 +61,8 @@ struct Bubble: View {
     @Environment(\.colorScheme) private var scheme
 
     private var fromMe: Bool { box.mine.contains(item.meta.from.email) }
+    /// En sombre, un e-mail mis en page n'a pas de cadre à ma couleur : il est à droite, avec sa coche.
+    private var inked: Bool { fromMe && !(scheme == .dark && parsed == .rich) }
     private var trashed: Bool { box.view == "TRASH" && !box.isSearching }
     /// À qui d'autre que moi ce message est parti.
     private var others: [Address] { (item.meta.to + item.meta.cc).filter { !box.mine.contains($0.email) && $0.email != item.meta.from.email } }
@@ -106,8 +108,8 @@ struct Bubble: View {
             footer(parsed, bare != nil).trailingInBubble()
         }
         .fixedSize(horizontal: false, vertical: true)
-        .foregroundStyle(fromMe && bare == nil ? Theme.onMine : Theme.foreground)
-        .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: item.tail).fill(fromMe ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
+        .foregroundStyle(inked && bare == nil ? Theme.onMine : Theme.foreground).onPaper(inked && bare == nil)
+        .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: item.tail).fill(inked ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
         .onPreferenceChange(MailPaper.self) { sheet = $0 }
         .overlay(alignment: fromMe ? .bottomTrailing : .bottomLeading) { reactions }
         .brightness(isFlashing ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isFlashing)
@@ -168,7 +170,7 @@ struct Bubble: View {
             Text(Dates.timeOf(item.meta.date)).font(.pli(11)).monospacedDigit().help(Dates.full(item.meta.date))
             if fromMe { Image(systemName: "checkmark").font(.system(size: 8.5, weight: .bold)).accessibilityLabel("Envoyé") }
         }
-        .foregroundStyle(bare ? Theme.foreground : fromMe ? Theme.mineMuted : Theme.muted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6)
+        .foregroundStyle(bare ? Theme.foreground : inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6)
     }
 
     @ViewBuilder private var reactions: some View {
@@ -251,7 +253,7 @@ struct PendingBubble: View {
                     Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 9.5))
                 }.foregroundStyle(Theme.mineMuted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6).trailingInBubble()
             }
-            .fixedSize(horizontal: false, vertical: true).foregroundStyle(Theme.onMine)
+            .fixedSize(horizontal: false, vertical: true).foregroundStyle(Theme.onMine).onPaper()
             .background { BubbleShape(fromMe: true, tail: true).fill(Theme.mine).bubbleShadow() }
 
             HStack(spacing: 12) {

@@ -39,7 +39,7 @@ L'interface repose sur Observation, arrivé avec macOS 14. Remonter plus haut é
 | `Tests/PliKitTests` | Les essais du moteur. |
 | `Resources` | Icône, droits du bac à sable, Info.plist. |
 
-Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`.
+Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`. En sombre, l'app Mac a sa propre palette : un anthracite neutre, et mes messages sur un papier clair. Elle s'écarte là de la « nuit bleue » de `DESIGN.md`, qui reste celle du web.
 
 ## Inbox, Contacts et notifications
 

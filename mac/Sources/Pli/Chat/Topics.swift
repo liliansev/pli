@@ -30,9 +30,9 @@ struct TopicBand: View {
                     else { Text(resumes ? "suite" : plural(shown, "message")).font(.pli(11.5, 500)).monospacedDigit().opacity(0.85) }
                 }.fixedSize()
             }
-            .lineLimit(1).foregroundStyle(Theme.onTint(hue)).padding(.horizontal, 14)
+            .lineLimit(1).foregroundStyle(Theme.onBand(hue)).padding(.horizontal, 14)
             .frame(maxWidth: .infinity).frame(height: Self.height(resumes: resumes))
-            .background(Theme.tint(hue), in: .rect(topLeadingRadius: Chapter.radius, bottomLeadingRadius: isAlone ? Chapter.radius : 0, bottomTrailingRadius: isAlone ? Chapter.radius : 0, topTrailingRadius: Chapter.radius, style: .continuous)).contentShape(.rect)
+            .background(Theme.band(hue), in: .rect(topLeadingRadius: Chapter.radius, bottomLeadingRadius: isAlone ? Chapter.radius : 0, bottomTrailingRadius: isAlone ? Chapter.radius : 0, topTrailingRadius: Chapter.radius, style: .continuous)).contentShape(.rect)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).onHover { over = $0 }
         .help("Actions sur ce sujet")

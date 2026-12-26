@@ -80,10 +80,13 @@ extension NSColor {
     }
 
     /// Chaque personne garde sa teinte : fond de pastille et nom dans les groupes.
-    static func tint(_ hue: Double) -> Color { color(.init(0.87, 0.075, hue), .init(0.4, 0.075, hue)) }
-    static func onTint(_ hue: Double) -> Color { color(.init(0.36, 0.1, hue), .init(0.92, 0.05, hue)) }
-    /// La feuille d'un sujet : la même teinte, à peine posée derrière ses messages.
-    static func sheet(_ hue: Double) -> Color { color(.init(0.962, 0.022, hue), .init(0.232, 0.034, hue)) }
+    static func tint(_ hue: Double) -> Color { color(.init(0.87, 0.075, hue), .init(0.78, 0.085, hue)) }
+    static func onTint(_ hue: Double) -> Color { color(.init(0.36, 0.1, hue), .init(0.27, 0.07, hue)) }
+    /// Le bandeau d'un sujet : en sombre, une encre teintée plutôt qu'un aplat clair.
+    static func band(_ hue: Double) -> Color { color(.init(0.87, 0.075, hue), .init(0.33, 0.04, hue)) }
+    static func onBand(_ hue: Double) -> Color { color(.init(0.36, 0.1, hue), .init(0.88, 0.08, hue)) }
+    /// La feuille d'un sujet : la même teinte, à peine posée derrière ses messages. En sombre elle deviendrait boueuse : la couleur reste au bandeau.
+    static func sheet(_ hue: Double) -> Color { color(.init(0.962, 0.022, hue), .init(0.235, 0.002, hue)) }
     static func name(_ hue: Double) -> Color { color(.init(0.46, 0.12, hue), .init(0.82, 0.09, hue)) }
 }
 
@@ -112,6 +115,8 @@ extension Font {
 
 extension View {
     func bubbleShadow() -> some View { shadow(color: Theme.shadow, radius: 1.5, y: 1) }
+    /// Mes messages sont écrits sur un papier clair, même de nuit : ce qu'ils contiennent prend les couleurs du jour.
+    func onPaper(_ mine: Bool = true) -> some View { transformEnvironment(\.colorScheme) { if mine { $0 = .light } } }
     /// Une pastille d'information posée sur la discussion.
     func chip() -> some View {
         padding(.horizontal, 10).padding(.vertical, 4).background(Theme.bubble, in: .capsule).bubbleShadow()

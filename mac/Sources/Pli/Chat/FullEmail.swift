@@ -130,7 +130,7 @@ struct FullEmail: View {
                     }
                     BubbleText(text: BubbleText.render(quoted.segments, size: textSize, color: fromMe ? Theme.Ink.mine : Theme.Ink.bubble, link: fromMe ? nil : Theme.Ink.link))
                 }
-                .padding(.horizontal, 14).padding(.vertical, 11)
+                .padding(.horizontal, 14).padding(.vertical, 11).onPaper(fromMe)
                 .background { BubbleShape(fromMe: fromMe, tail: true).fill(fromMe ? Theme.mine : Theme.bubble).bubbleShadow() }
                 .frame(maxWidth: 560, alignment: fromMe ? .trailing : .leading).frame(maxWidth: .infinity, alignment: fromMe ? .trailing : .leading)
             }
