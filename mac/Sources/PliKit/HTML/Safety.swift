@@ -26,13 +26,18 @@ extension Attachment {
     private static let limit = 200
 }
 
-private let imageTags = Pattern(#"<img\b[^>]*>"#, .caseInsensitive)
-private let remoteSource = Pattern(#"(?<=[\s"'])src\s*=\s*("\s*(https?:)?//[^"]*"|'\s*(https?:)?//[^']*'|(https?:)?//[^\s>]*)"#, .caseInsensitive)
+// Rien ne traverse un « < » et rien ne revient en arrière : un e-mail fait de milliers de balises ouvertes ne doit pas figer l'app.
+private let imageTags = Pattern(#"<img\b(?:[^<>"']++|"[^"<]*+"|'[^'<]*+')*+>"#, .caseInsensitive)
+/// Tout ce qui n'est pas déjà dans l'e-mail, même écrit avec des codes à la place des signes.
+private let remoteSource = Pattern(#"(?<=[\s"'])src\s*=\s*(?!["']?\s*(?:data|cid):)("[^"]*"|'[^']*'|[^\s>]+)"#, .caseInsensitive)
 private let sourceSet = Pattern(#"(?<=[\s"'])srcset\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)"#, .caseInsensitive)
 private let named = Pattern(#"(?<=[\s"'])(class|id)\s*="#, .caseInsensitive)
 private let sides = ["width", "height"].map { side in
     [Pattern(#"[\s"';]"# + side + #"\s*:\s*([\d.]+)(px)?\s*(!important)?\s*[;"']"#, .caseInsensitive), Pattern(#"[\s"']"# + side + #"\s*=\s*["']?\s*([\d.]+)(px)?\s*["'\s/>]"#, .caseInsensitive)]
 }
+private let distant = Pattern(#"\b(?:src|srcset|background|poster)\s*=\s*["']?\s*(?:https?:|//)|url\(\s*(?:["']|&quot;|&#39;)?\s*(?:https?:|//)|<(?:image|use)\b[^<>]*href"#, .caseInsensitive)
+/// Un champ de l'e-mail qui réclame le clavier dès l'ouverture.
+private let grabsKeys = Pattern(#"(?<=[\s"'/])autofocus(?=[\s=/>])"#, .caseInsensitive)
 
 extension Reader {
     /// Une image vide, à la place de celle qu'on ne charge pas.
@@ -49,7 +54,7 @@ extension Reader {
         return at == html.startIndex ? html : out + html[at...]
     }
     private static func isTracker(_ tag: String) -> Bool {
-        guard remoteSource.test(tag) || sourceSet.test(tag) else { return false }
+        guard tag.utf8.count < 6000, remoteSource.test(tag) || sourceSet.test(tag) else { return false }
         // Le style l'emporte sur l'attribut, comme dans un navigateur.
         let sizes = sides.map { side in side.lazy.compactMap { $0.first(tag).flatMap { Double($0[1]) } }.first }
         guard let width = sizes[0], let height = sizes[1], width <= 2, height <= 2 else { return false }
@@ -57,17 +62,84 @@ extension Reader {
         return (width > 0 && height > 0) || !named.test(tag)
     }
 
-    nonisolated(unsafe) private static let pages: NSCache<NSString, NSString> = {
-        let cache = NSCache<NSString, NSString>()
+    /// Ce que la page affiche, et si l'e-mail va chercher des images ailleurs.
+    public struct Page: Sendable { public var html: String; public var hasRemote: Bool }
+    private final class Kept { let page: Page; init(_ page: Page) { self.page = page } }
+    nonisolated(unsafe) private static let pages: NSCache<NSString, Kept> = {
+        let cache = NSCache<NSString, Kept>()
         cache.countLimit = 40
         return cache
     }()
-    /// Le HTML à afficher.
-    public static func page(_ message: Message) -> String {
-        let key = "\(message.id)/\(message.html.utf8.count)" as NSString
-        if let known = pages.object(forKey: key) { return known as String }
-        let html = withoutTrackers(message.html)
-        pages.setObject(html as NSString, forKey: key)
-        return html
+    /// `images` : faux quand on les bloque. Même une simple prise de contact avec un serveur dirait alors qu'on lit.
+    public static func page(_ message: Message, images: Bool) -> Page {
+        let key = "\(message.id)/\(message.html.utf8.count)/\(images)" as NSString
+        if let known = pages.object(forKey: key) { return known.page }
+        var html = grabsKeys.replace(withoutTrackers(oneBody(message.html)), "data-calme")
+        let hasRemote = distant.test(html)
+        if !images { html = html.replacingOccurrences(of: "<link", with: "<x-link", options: .caseInsensitive) }
+        let page = Page(html: html, hasRemote: hasRemote)
+        pages.setObject(Kept(page), forKey: key)
+        return page
+    }
+
+    /// Un e-mail écrit autour d'une pièce jointe arrive en plusieurs pages entières, l'une derrière l'autre. On n'en lirait que la première.
+    static func oneBody(_ html: String) -> String {
+        guard let first = html.range(of: "</html>", options: .caseInsensitive), html[first.upperBound...].contains(where: { !$0.isWhitespace }) else { return html }
+        var rest = html[...], parts: [String] = []
+        while let end = rest.range(of: "</html>", options: .caseInsensitive) { parts.append(String(rest[..<end.lowerBound])); rest = rest[end.upperBound...] }
+        parts.append(String(rest))
+        let bodies = parts.filter { !$0.trimmed.isEmpty }.map { part -> String in
+            guard let open = part.range(of: "<body", options: .caseInsensitive), let start = part[open.upperBound...].firstIndex(of: ">") else { return part }
+            let styles = headStyles.matches(String(part[..<open.lowerBound])).map { $0[0] }.joined()
+            let inner = part[part.index(after: start)...]
+            return styles + (inner.range(of: "</body>", options: [.caseInsensitive, .backwards]).map { String(inner[..<$0.lowerBound]) } ?? String(inner))
+        }
+        return "<html><body>" + bodies.joined(separator: "\n") + "</body></html>"
+    }
+    private static let headStyles = Pattern(#"<style\b[^<>]*>[^<]*</style>"#, .caseInsensitive)
+}
+
+extension Attachment {
+    /// Un programme, ou un raccourci qui en ouvre un : il s'enregistre, il ne s'ouvre pas d'un clic.
+    public var isRisky: Bool { Self.risky.contains((title as NSString).pathExtension.lowercased()) }
+    private static let risky: Set = [
+        "app", "command", "tool", "terminal", "sh", "bash", "zsh", "csh", "ksh", "fish", "scpt", "scptd", "applescript", "jxa", "workflow", "action", "shortcut", "webloc", "inetloc", "fileloc", "url", "desktop",
+        "pkg", "mpkg", "dmg", "iso", "jar", "jnlp", "py", "rb", "pl", "php", "js", "mobileconfig", "prefpane", "osax", "service", "plugin", "kext", "exe", "msi", "bat", "cmd", "com", "scr", "ps1", "vbs", "hta", "lnk", "reg",
+    ]
+}
+
+public enum LinkCheck {
+    private static let address = Pattern(#"^(https?://)?((?:[\p{L}\p{N}_-]+\.)+[\p{L}\p{N}-]{2,})(?::\d+)?(?:[/?#]\S*)?$"#, .caseInsensitive)
+    /// Sans « https:// » ni « www. », un point ne fait pas une adresse : « facture.pdf » n'en est pas une.
+    private static let endings: Set = ["com", "fr", "net", "org", "eu", "io", "co", "be", "ch", "ca", "lu", "de", "es", "it", "uk", "nl", "pt", "us", "info", "biz", "app", "dev", "shop", "bank"]
+    private static let shared: Set = ["co", "com", "org", "net", "gov", "gouv", "ac", "asso", "edu"]
+
+    /// Le nom de domaine, sous sa forme sans déguisement : une lettre cyrillique y devient « xn-- ».
+    public static func host(_ url: URL) -> String { (url.host(percentEncoded: true) ?? "").lowercased() }
+    private static func company(_ host: String) -> String {
+        let parts = host.split(separator: ".")
+        return parts.suffix(parts.count > 2 && parts[parts.count - 1].count == 2 && shared.contains(String(parts[parts.count - 2])) ? 3 : 2).joined(separator: ".")
+    }
+    /// Le texte affiche l'adresse d'un site, et le lien en ouvre un autre.
+    public static func lie(_ text: String, _ url: URL) -> (shown: String, real: String)? {
+        guard url.scheme?.lowercased().hasPrefix("http") == true, let match = address.first(text.trimmed) else { return nil }
+        let bare = match[2].lowercased()
+        guard !match[1].isEmpty || bare.hasPrefix("www.") || endings.contains(bare.split(separator: ".").last.map(String.init) ?? ""), let shown = URL(string: "https://\(bare)").map(host), !shown.isEmpty else { return nil }
+        let real = host(url)
+        return company(shown) == company(real) ? nil : (bare, real)
+    }
+    /// L'adresse telle qu'on la montre au survol.
+    public static func shown(_ url: URL) -> String {
+        let text = url.absoluteString
+        return text.count > 180 ? text.prefix(179) + "…" : text
+    }
+}
+
+extension Set where Element == String {
+    /// Vraiment envoyé par moi. N'importe qui peut écrire mon adresse dans « De » : Gmail ne pose « Envoyé » que sur ce qui est parti de mon compte.
+    /// Un vieux message importé d'une autre boîte n'a ni l'un ni l'autre : on le croit.
+    public func wrote(_ meta: MessageMeta) -> Bool { contains(meta.from.email) && !usurped(meta) }
+    public func usurped(_ meta: MessageMeta) -> Bool {
+        contains(meta.from.email) && !meta.has("SENT") && !meta.has("DRAFT") && meta.labelIds.contains { $0 == "INBOX" || $0 == "UNREAD" || $0 == "SPAM" || $0.hasPrefix("CATEGORY_") }
     }
 }

@@ -386,7 +386,7 @@ struct ConversationRow: View {
     /// « Tu as réagi avec 🙏 », quand le dernier message n'est qu'une réaction : son texte répète le nom de la personne.
     private var reaction: String? {
         guard conversation.hit == nil, let start = last.snippet.range(of: " a réagi avec "), last.snippet[start.upperBound...].count <= 3 else { return nil }
-        return (box.mine.contains(last.from.email) ? "Tu as" : "\(firstName(last.from)) a") + " réagi avec \(last.snippet[start.upperBound...])"
+        return (box.mine.wrote(last) ? "Tu as" : "\(firstName(last.from)) a") + " réagi avec \(last.snippet[start.upperBound...])"
     }
     private var excerpt: String {
         guard let hit = conversation.hit else { return reaction ?? Excerpt.after(conversation.subject, in: last.snippet) }
@@ -396,7 +396,7 @@ struct ConversationRow: View {
 
     private var preview: Text {
         if let unfinished { return Text("Brouillon : ").fontWeight(.medium).foregroundStyle(Theme.destructive) + Text(unfinished) }
-        let fromMe = box.mine.contains(last.from.email)
+        let fromMe = box.mine.wrote(last)
         let text = excerpt.isEmpty ? "Message sans texte" : excerpt
         if let reaction { return Text(reaction) }
         if fromMe { return Text("Toi : ") + Text(marked(text, words)) }

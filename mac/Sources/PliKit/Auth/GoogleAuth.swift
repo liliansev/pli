@@ -118,10 +118,12 @@ actor GoogleAuth: TokenSource {
     }
 
     /// Retire l'accès de ce Mac, et le retire aussi chez Google quand le réseau le permet.
-    func signOut() async {
+    /// Faux : Google ne l'a pas su.
+    func signOut() async -> Bool {
         let refresh = keychain.read()
         keychain.erase()
         access = nil
-        if let refresh { _ = try? await ask("revoke", ["token": refresh]) }
+        guard let refresh else { return true }
+        do { _ = try await ask("revoke", ["token": refresh]); return true } catch { return (error as? GmailError) == .signedOut }
     }
 }

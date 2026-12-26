@@ -25,8 +25,13 @@ import UserNotifications
             self?.app.closeAll()
             self?.badge(0)
             // Après une déconnexion, plus rien de cette boîte ne doit s'annoncer.
+            self?.center?.removeAllDeliveredNotifications()
             Task { self?.schedule() }
         }
+        #if DEBUG
+        // « -notification clé » : comme un clic sur une notification quand Pli est fermé.
+        if let key = UserDefaults.standard.string(forKey: "notification") { app.reveal(key) }
+        #endif
         Task { await session.start(); app.openWaitingMail() }
         watchBadge()
         watchReminders()
@@ -39,6 +44,8 @@ import UserNotifications
         box.isActive = app.isFront
         box.onReopen = { [weak self] id in self?.app.open(id) }
         box.onIncoming = { [weak self] message, key in self?.announce(message, key) }
+        // La boîte s'affiche juste après cet appel.
+        Task { app.openWaitingKey() }
     }
 
     /* --- Pastille du Dock --- */
@@ -118,15 +125,8 @@ import UserNotifications
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
         let key = response.notification.request.content.userInfo["key"] as? String
-        Task { @MainActor in if let key { openFromNotification(key) } }
+        Task { @MainActor in if let key { app.reveal(key) } }
         done()
-    }
-    private func openFromNotification(_ key: String) {
-        guard let box = app.box else { return }
-        app.showMain()
-        box.reveal(key)
-        // Un rappel qu'on vient d'annoncer n'attend pas le prochain relevé.
-        Task { await box.landReminders() }
     }
 
     /* --- Vie de l'app --- */

@@ -149,7 +149,11 @@ public struct CutTransport: GmailTransport {
                 old.stop()
                 await old.saved()
             }
-            if await library.claim(me.email) { opened.erase() }
+            if await library.claim(me.email) {
+                opened.erase()
+                // Ce qu'on tapait et ce qu'on avait réglé pour les correspondants du compte d'avant ne passe pas au suivant.
+                if !me.demo { preferences.forgetTexts(nil) }
+            }
             await library.setState(me, "me")
             guard asked == visit else { return }
             if isSame, let box = mailbox { await box.start(me) }
@@ -233,7 +237,9 @@ public struct CutTransport: GmailTransport {
         phase = .welcome(expired: false)
         if wasGoogle {
             await Library(url: Library.standard).erase()
-            await auth?.signOut()
+            if await auth?.signOut() == false {
+                error = "Ce Mac a tout effacé, mais Google n'a pas répondu. Pour lui retirer l'accès de Pli, va sur myaccount.google.com/permissions."
+            }
         }
         return true
     }

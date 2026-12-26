@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Le texte d'un message : on le sélectionne à la souris, et le clic droit garde les actions du message.
 struct BubbleText: NSViewRepresentable {
+    @Environment(AppModel.self) private var app
     var text: NSAttributedString
     var entries: [[Entry]] = []
     var react: ((String) -> Void)?
@@ -11,6 +12,13 @@ struct BubbleText: NSViewRepresentable {
     final class Field: NSTextView {
         var entries: () -> [[Entry]] = { [] }
         var react: ((String) -> Void)?
+        var follow: (URL, String) -> Void = { _, _ in }
+        override func clicked(onLink link: Any, at index: Int) {
+            guard let url = link as? URL, let storage = textStorage, index < storage.length else { return }
+            var range = NSRange()
+            _ = storage.attribute(.link, at: index, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length))
+            follow(url, (storage.string as NSString).substring(with: range))
+        }
         private var measured: [CGFloat: CGSize] = [:]
 
         convenience init() {
@@ -82,6 +90,7 @@ struct BubbleText: NSViewRepresentable {
         field.set(text)
         field.entries = { entries }
         field.react = react
+        field.follow = app.follow
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: Field, context: Context) -> CGSize? {
         nsView.set(text)
@@ -104,6 +113,7 @@ struct BubbleText: NSViewRepresentable {
             if segment.strike { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if let href = segment.href, let url = URL(string: href) {
                 attributes[.link] = url
+                attributes[.toolTip] = LinkCheck.shown(url)
                 attributes[.foregroundColor] = link ?? color
             }
             out.append(NSAttributedString(string: segment.text, attributes: attributes))

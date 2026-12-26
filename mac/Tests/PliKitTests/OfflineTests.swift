@@ -25,17 +25,20 @@ private let lea = "p:lea.marchand@courriel.example"
         box.stop()
     }
 
-    /// Une image glissée dans un e-mail revient avec lui après une relance, et disparaît à la déconnexion.
+    /// Une image glissée dans un e-mail revient avec lui après une relance, et part avec lui.
     @Test func picturesStayOnThisMac() async throws {
         let url = temporary()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        await Library(url: url).keepPicture(Data([1, 2, 3]), "m1/logo.png/3")
+        let meta = MessageMeta(id: "m1", threadId: "t1", labelIds: ["INBOX"], date: Date(), from: Address(email: "a@b.fr"), to: [], cc: [], subject: "Logo", snippet: "", bulk: false)
+        let first = Library(url: url)
+        await first.keep([Message(meta: meta, html: "<img src=cid:logo>")])
+        await first.keepPicture(Data([1, 2, 3]), "m1/logo.png/3")
         let again = Library(url: url)
         #expect(await again.picture("m1/logo.png/3") == Data([1, 2, 3]))
         #expect(await again.picture("m1/autre.png/3") == nil)
         await again.trim(before: .distantFuture)
         #expect(await again.picture("m1/logo.png/3") != nil)
-        await again.erase()
+        await again.remove(messages: ["m1"], mine: [])
         #expect(await again.picture("m1/logo.png/3") == nil)
     }
 

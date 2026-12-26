@@ -56,7 +56,7 @@ extension Mailbox {
         guard let turn = c.turn else { return true }
         // On ne répond ni à une newsletter ni à soi-même, et une réaction clôt l'échange.
         if whole.kind == .me || whole.kind == .channel || isNews || reactions[whole.last.id] == true { return false }
-        return mine.contains(whole.last.from.email) == (turn == .waiting)
+        return mine.wrote(whole.last) == (turn == .waiting)
     }
 
     private func since(_ whole: Conversation, _ c: Criteria) -> Date { c.turn == nil ? c.period?.cutoff ?? .distantPast : whole.last.date }

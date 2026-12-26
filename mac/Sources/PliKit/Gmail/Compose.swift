@@ -1,13 +1,13 @@
 import Foundation
 
-private let bodyEdges = Pattern(#"^[\s\S]*<body[^>]*>|</body>[\s\S]*$"#, .caseInsensitive)
+private let bodyEdges = Pattern(#"^[\s\S]*?<body[^>]*>|</body>[\s\S]*$"#, .caseInsensitive)
 
 /// Transforme la saisie en e-mail complet.
 enum Compose {
     struct Carried: Sendable { var file: LocalFile; var cid: String? }
 
     private static func html(of message: Message) -> String {
-        let inner = bodyEdges.replace(message.html)
+        let inner = bodyEdges.replace(Reader.oneBody(message.html))
         return inner.isEmpty ? escapeHtml(message.text).replacingOccurrences(of: "\n", with: "<br>") : inner
     }
 

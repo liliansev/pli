@@ -32,11 +32,76 @@ import Testing
         #"<img src="cid:logo" width="1" height="1">"#, #"<p>width="1" height="1"</p>"#,
     ]) func keepsPictures(_ html: String) { #expect(Reader.withoutTrackers(html) == html) }
 
-    /// Un e-mail énorme ne bloque pas l'affichage.
-    @Test func staysQuick() {
-        let html = String(repeating: #"<img src="https://a.example/x" width="1" height="1"><td style="width:1px">"#, count: 20_000) + "<img " + String(repeating: "src= ", count: 50_000)
+    /// Écrits pour figer l'app : chacun prenait de deux à vingt secondes.
+    @Test(arguments: [
+        "pixels": String(repeating: #"<img src="https://a.example/x" width="1" height="1"><td style="width:1px">"#, count: 8000), "ouvertes": String(repeating: "<img ", count: 20_000),
+        "guillemets": String(repeating: #"<img src=""#, count: 20_000), "liste": "<ol>" + String(repeating: "<li>a", count: 20_000), "citations": String(repeating: "<blockquote type=cite>a</blockquote>", count: 20_000),
+        "voisines": String(repeating: "<blockquote>a</blockquote>", count: 20_000), "annonce": "<p>Bonjour</p><div class=gmail_quote>&gt; On " + String(repeating: "1:11 ", count: 4000) + "</div>",
+        "paragraphes": String(repeating: "<p>De: a</p>", count: 8000), "fonds": String(repeating: "url( ", count: 30_000), "pages": String(repeating: "<html><body>a</body></html>", count: 4000),
+    ]) func staysQuick(_ name: String, _ html: String) {
+        let message = letter(html)
         let start = ContinuousClock.now
-        #expect(!Reader.withoutTrackers(html).contains("a.example"))
-        #expect(ContinuousClock.now - start < .seconds(4))
+        _ = Reader.page(message, images: false)
+        _ = Reader.parse(message)
+        _ = Reader.letter(message)
+        #expect(ContinuousClock.now - start < .seconds(2), "\(name)")
+    }
+    private func letter(_ html: String, from: Address = Address(name: "Paul", email: "paul@client.example"), labels: [String] = ["INBOX"], replyTo: [Address] = []) -> Message {
+        let meta = MessageMeta(id: UUID().uuidString, threadId: "t", labelIds: labels, date: Date(), from: from, to: [Address(email: "camille@atelier-roche.example")], cc: [], subject: "Re: Test", snippet: "", bulk: false)
+        return Message(meta: meta, replyTo: replyTo, html: html)
+    }
+
+    /// Images bloquées, même une simple prise de contact avec un serveur est retirée ; et le bandeau se montre quelle que soit la façon d'appeler l'image.
+    @Test func blockedMeansSilent() {
+        let page = Reader.page(letter(#"<LINK rel=preconnect href="https://t.example"><p>Bonjour</p>"#), images: false)
+        #expect(!page.html.lowercased().contains("<link") && !page.hasRemote)
+        #expect(Reader.page(letter(#"<link rel=stylesheet href="https://t.example/a.css">"#), images: true).html.contains("<link"))
+        for html in [#"<img src="https://t.example/a">"#, #"<img srcset='https://t.example/a 2x'>"#, #"<td background=https://t.example/a>"#, #"<div style="background:url(&quot;https://t.example/a&quot;)">"#, #"<video poster="//t.example/a">"#, #"<svg><image href="https://t.example/a"/></svg>"#] {
+            #expect(Reader.page(letter(html), images: false).hasRemote, "\(html)")
+        }
+        #expect(!Reader.page(letter(#"<a href="https://t.example">lien</a><img src="cid:logo">"#), images: false).hasRemote)
+        #expect(!Reader.page(letter(#"<input name=a autofocus><input/autofocus/><p>autofocus</p>"#), images: true).html.replacingOccurrences(of: "<p>autofocus</p>", with: "").contains("autofocus"))
+    }
+
+    /// Le texte dit une adresse, le lien en ouvre une autre.
+    @Test(arguments: [
+        ("https://mabanque.fr", "https://pirate.example/x", "pirate.example"), ("www.mabanque.fr/connexion", "https://mabanque.fr.pirate.example", "mabanque.fr.pirate.example"),
+        ("mabanque.fr", "https://xn--mabnque-fra.fr/", "xn--mabnque-fra.fr"), ("https://impots.gouv.fr", "https://faux.gouv.fr", "faux.gouv.fr"),
+    ]) func linksThatLie(_ text: String, _ href: String, _ real: String) throws { #expect(LinkCheck.lie(text, try #require(URL(string: href)))?.real == real) }
+    @Test(arguments: [
+        ("https://mabanque.fr", "https://www.mabanque.fr/espace"), ("Voir ma facture", "https://pirate.example"), ("facture.pdf", "https://stockage.example/1"), ("suivi.mabanque.fr", "https://clients.mabanque.fr"),
+        ("paul@client.example", "mailto:paul@client.example"), ("www.site.co.uk", "https://boutique.site.co.uk"),
+    ]) func honestLinks(_ text: String, _ href: String) throws { #expect(LinkCheck.lie(text, try #require(URL(string: href))) == nil) }
+
+    /// « Répondre à » désigne quelqu'un d'autre : on le montre. Une adresse que n'importe qui peut écrire ne fait pas de moi l'auteur.
+    @Test func whoGetsTheAnswer() {
+        let mine: Set = ["camille@atelier-roche.example"], me = Address(email: "camille@atelier-roche.example")
+        let trap = letter("", replyTo: [Address(email: "paul@client-example.test")])
+        #expect(Replying.detour(trap, mine: mine).map(\.email) == ["paul@client-example.test"])
+        #expect(Replying.detour(letter(""), mine: mine).isEmpty && Replying.detour(letter("", replyTo: [Address(email: "paul@client.example")]), mine: mine).isEmpty)
+        let forged = letter("", from: me, labels: ["INBOX", "UNREAD"], replyTo: [Address(email: "visiteur@client.example")])
+        #expect(mine.usurped(forged.meta) && !mine.wrote(forged.meta))
+        #expect(Replying.recipients(forged, mine: mine).to.map(\.email) == ["visiteur@client.example"])
+        for labels in [["SENT"], ["SENT", "INBOX"], ["DRAFT"], []] { #expect(mine.wrote(letter("", from: me, labels: labels).meta), "\(labels)") }
+    }
+
+    @Test func programsDoNotOpen() {
+        func file(_ name: String) -> PliKit.Attachment { PliKit.Attachment(id: "1", messageId: "m", name: name, mime: "", size: 1, cid: nil, inline: false) }
+        #expect(file("a.command").isRisky && file("facture\u{202E}fdp.sh").isRisky && file("Lien.WEBLOC").isRisky && !file("facture.pdf").isRisky && !file("photo").isRisky)
+    }
+
+    /// Texte, pièce jointe, texte : Apple Mail envoie deux pages entières.
+    @Test func mailAroundAFile() {
+        let two = "<html><head><style>p{color:red}</style></head><body dir=auto><p>Début</p></body></html>\n<html><head></head><body><p>Fin</p></body></html>"
+        guard case .text(let body) = Reader.parse(letter(two)) else { Issue.record("lu comme une mise en page"); return }
+        #expect(body.plain == "Début\nFin" || body.plain == "Début\n\nFin")
+        #expect(Reader.page(letter(two), images: true).html.contains("Début") && Reader.page(letter(two), images: true).html.contains("color:red"))
+        var forward = Outgoing()
+        (forward.to, forward.text) = ([Address(email: "a@b.fr")], "Regarde")
+        let sent = Compose.build(forward, files: [], sender: nil, fallbackName: "", origin: nil, forward: letter(two), carried: [])
+        let raw = String(decoding: sent.raw, as: UTF8.self)
+        let html = raw.components(separatedBy: "text/html").last?.components(separatedBy: "\r\n\r\n").dropFirst().first.flatMap { Data(base64Encoded: $0.components(separatedBy: "\r\n--")[0], options: .ignoreUnknownCharacters) }.map { String(decoding: $0, as: UTF8.self) } ?? ""
+        #expect(html.contains("Début") && html.contains("Fin") && !html.contains("</html>"))
+        #expect(Reader.oneBody("<html><body>Seul</body></html>\n") == "<html><body>Seul</body></html>\n")
     }
 }

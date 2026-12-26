@@ -217,6 +217,12 @@ extension Mailbox {
         }
     }
 
+    /// Où partira la réponse, si ce n'est pas à l'adresse qu'on voit.
+    public func detour(_ key: String) -> [Address] {
+        guard let origin = reply(key).target ?? topic(key).flatMap({ $0.messages.last { !$0.has("DRAFT") } }).flatMap({ bodies[$0.id] }) else { return [] }
+        return Replying.detour(origin, mine: mine)
+    }
+
     public func canSend(_ key: String) -> Bool {
         guard !replyText(key).trimmed.isEmpty || !reply(key).files.isEmpty else { return false }
         return topic(key) != nil || !Conversations.fromKey(key).people.isEmpty || key == "self"
@@ -264,12 +270,17 @@ extension Mailbox {
     }
 
     /// Se désabonner par e-mail, quand la newsletter ne propose que ça.
-    public func unsubscribe(mailto: String) async {
-        guard let parts = URLComponents(string: mailto) else { return }
+    public nonisolated static func unsubscribing(_ mailto: String) -> Outgoing? {
+        guard let parts = URLComponents(string: mailto) else { return nil }
         var input = Outgoing()
         input.to = [Address(email: parts.path.lowercased())]
-        input.subject = parts.queryItems?.first { $0.name.lowercased() == "subject" }?.value ?? "unsubscribe"
-        input.text = parts.queryItems?.first { $0.name.lowercased() == "body" }?.value ?? "unsubscribe"
+        input.subject = String((parts.queryItems?.first { $0.name.lowercased() == "subject" }?.value ?? "unsubscribe").prefix(200))
+        // Rien ne part qu'on n'ait pu lire en entier dans la question.
+        input.text = String((parts.queryItems?.first { $0.name.lowercased() == "body" }?.value ?? "unsubscribe").prefix(300))
+        return input
+    }
+    public func unsubscribe(mailto: String) async {
+        guard let input = Self.unsubscribing(mailto) else { return }
         do {
             _ = try await api.send(input, files: [])
             show("Demande de désabonnement envoyée")

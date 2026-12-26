@@ -2,6 +2,8 @@ import Foundation
 
 private let named = Pattern(#"^\s*(.*?)\s*<([^<>]+)>\s*$"#, .dotMatchesLineSeparators)
 private let outerQuotes = Pattern(#"^"|"$"#)
+private let comment = Pattern(#"\s*\(([^()]*)\)"#)
+private let groupEdges = Pattern(#"^[^@":]*:|\s*;\s*$"#)
 private let escaped = Pattern(#"\\(.)"#)
 
 private let entity = Pattern(#"&#(\d+);"#)
@@ -39,9 +41,11 @@ enum Parse {
         chunks.append(current)
         return chunks.compactMap { chunk in
             let match = named.first(chunk)
-            let email = (match?[2] ?? chunk).trimmed.lowercased()
+            // Sans « <…> », le nom peut suivre entre parenthèses, et l'adresse faire partie d'un groupe : « Équipe: a@b.fr, c@d.fr; ».
+            let bare = match == nil ? groupEdges.replace(comment.replace(chunk)) : ""
+            let email = (match?[2] ?? bare).trimmed.lowercased()
             guard email.contains("@") else { return nil }
-            let name = escaped.replace(outerQuotes.replace(match?[1] ?? ""), "$1").trimmed
+            let name = escaped.replace(outerQuotes.replace(match?[1] ?? comment.first(chunk)?[1] ?? ""), "$1").trimmed
             return Address(name: name.lowercased() == email ? "" : name, email: email)
         }
     }

@@ -181,11 +181,18 @@ public enum Conversations {
 
     /// Une discussion sortie du dossier affiché : sa clé suffit pour savoir de qui il s'agit.
     public static func fromKey(_ key: String) -> (kind: ConversationKind, people: [Address]) {
-        let people = key.dropFirst(2).split(separator: "+").map { Address(email: String($0)) }
+        let rest = String(key.dropFirst(2))
         switch key.prefix(2) {
-        case "p:": return (.person, people)
-        case "g:": return (.group, people)
-        case "c:": return (.channel, people)
+        case "p:": return (.person, [Address(email: rest)])
+        case "c:": return (.channel, [Address(email: rest)])
+        case "g:":
+            // « jean+pro@x.fr » contient lui aussi un « + » : ce qui n'a pas d'arobase est le début de l'adresse suivante.
+            var people: [Address] = [], start = ""
+            for part in rest.split(separator: "+") {
+                start += start.isEmpty ? part : "+" + part
+                if part.contains("@") { people.append(Address(email: start)); start = "" }
+            }
+            return (.group, people)
         default: return (.me, [])
         }
     }

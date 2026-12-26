@@ -13,7 +13,7 @@ struct FullEmail: View {
     @State private var unfolded = false
     @State private var original = false
 
-    private var rows: [(String, [Address])] { [("De", [message.from]), ("À", message.to), ("Cc", message.cc), ("Cci", message.bcc)].filter { !$0.1.isEmpty } }
+    private var rows: [(String, [Address])] { [("De", [message.from]), ("Répondre à", Replying.detour(message, mine: box.mine)), ("À", message.to), ("Cc", message.cc), ("Cci", message.bcc)].filter { !$0.1.isEmpty } }
 
     var body: some View {
         let letter = Reader.letter(message)

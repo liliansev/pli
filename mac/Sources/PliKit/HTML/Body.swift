@@ -116,19 +116,8 @@ private func styled(_ node: HTMLNode, _ style: Segment) -> Segment {
     return next
 }
 
-/// Le numéro d'un élément de liste numérotée, comme l'afficherait un navigateur.
-private func number(_ item: HTMLNode) -> Int? {
-    guard let list = item.parent, list.tag == "ol" else { return nil }
-    // Un numéro démesuré ferait déborder le compte : l'e-mail d'un inconnu ne doit pas arrêter l'app.
-    func read(_ value: String?) -> Int? { value.flatMap { Int($0.trimmed) }.flatMap { (-1_000_000...1_000_000).contains($0) ? $0 : nil } }
-    var next = read(list.attributes["start"]) ?? 1
-    for other in list.children where other.tag == "li" {
-        let own = read(other.attributes["value"]) ?? next
-        if other === item { return own }
-        next = own + 1
-    }
-    return nil
-}
+/// Un numéro démesuré ferait déborder le compte : l'e-mail d'un inconnu ne doit pas arrêter l'app.
+private func listNumber(_ value: String?) -> Int? { value.flatMap { Int($0.trimmed) }.flatMap { (-1_000_000...1_000_000).contains($0) ? $0 : nil } }
 
 /// Met à plat un morceau d'e-mail : du texte, ses liens et ses emphases.
 private func flatten(_ root: HTMLNode) -> [Segment] {
@@ -150,6 +139,14 @@ private func flatten(_ root: HTMLNode) -> [Segment] {
         let shown = atStart && !raw ? text.trimmedStart : text
         if !shown.isEmpty { bulleted = false }
         push(shown, style)
+    }
+    /// Où en est chaque liste numérotée, comme l'afficherait un navigateur.
+    var counts: [ObjectIdentifier: Int] = [:]
+    func number(_ item: HTMLNode) -> Int? {
+        guard let list = item.parent, list.tag == "ol" else { return nil }
+        let own = listNumber(item.attributes["value"]) ?? counts[ObjectIdentifier(list)] ?? listNumber(list.attributes["start"]) ?? 1
+        counts[ObjectIdentifier(list)] = own + 1
+        return own
     }
     func bullet(_ item: HTMLNode, _ depth: Int) {
         bulleted = false
@@ -185,12 +182,18 @@ private func takeHistory(_ body: HTMLNode, _ subject: String) -> (forwarded: Boo
     var history: [String] = []
     var start = body.all { $0.id.hasSuffix("appendonsend") || $0.id.hasSuffix("divRplyFwdMsg") }.first
     if start == nil, answer.test(subject) {
-        start = body.all { ["p", "div", "td"].contains($0.tag) }.first { block in
+        // Le voisin de chacun, une fois pour toutes.
+        var following: [ObjectIdentifier: HTMLNode] = [:]
+        for parent in [body] + body.descendants {
+            let elements = parent.children.filter { !$0.isText }
+            for (node, next) in zip(elements, elements.dropFirst()) { following[ObjectIdentifier(node)] = next }
+        }
+        start = body.all { ["p", "div", "td"].contains($0.tag) }.prefix(4000).first { block in
             var text = block.textContent
             guard fromLine.test(text) else { return false }
             // L'en-tête tient dans un bloc, ou sur une ligne par paragraphe.
-            var next = block.nextElement
-            for _ in 0..<5 { if let node = next { text += "\n" + node.textContent; next = node.nextElement } }
+            var next = following[ObjectIdentifier(block)]
+            for _ in 0..<5 { if let node = next { text += "\n" + node.textContent; next = following[ObjectIdentifier(node)] } }
             return isHeader(text)
         }
     }
@@ -198,14 +201,19 @@ private func takeHistory(_ body: HTMLNode, _ subject: String) -> (forwarded: Boo
     let quotes = body.all(isQuote)
     let forwarded = (start != nil && transfer.test(subject)) || quotes.contains { forwardedMark.test($0.textContent) }
     for quote in quotes where !quote.hasAncestor(isQuote) { history.append(textOf(quote)) }
-    quotes.forEach { $0.remove() }
+    HTMLNode.remove(quotes)
     // « Le … a écrit : » suivi d'une citation sans marque particulière.
-    for quote in body.all({ $0.tag == "blockquote" }) {
-        guard let intro = quote.previousElement, attribution.test(intro.textContent) else { continue }
-        history.append(textOf(intro) + "\n" + textOf(quote))
-        intro.remove()
-        quote.remove()
+    var taken: [HTMLNode] = []
+    for parent in [body] + body.all({ $0.children.contains { $0.tag == "blockquote" } }) where !parent.hasAncestor({ node in taken.contains { $0 === node } }) {
+        var before: [HTMLNode] = []
+        for node in parent.children where !node.isText {
+            if node.tag == "blockquote", let intro = before.last, attribution.test(intro.textContent) {
+                history.append(textOf(intro) + "\n" + textOf(node))
+                taken += [before.removeLast(), node]
+            } else { before.append(node) }
+        }
     }
+    HTMLNode.remove(taken)
     return (forwarded, history.joined(separator: "\n"))
 }
 
@@ -213,10 +221,10 @@ private struct Source { var segments: [Segment]; var forwarded: Bool; var hasMor
 
 private func fromHtml(_ message: Message, signed: Bool) -> Source {
     let body = HTMLNode.parse(message.html)
-    body.all { ["style", "script", "title", "head", "template"].contains($0.tag) }.forEach { $0.remove() }
+    HTMLNode.remove(body.all { ["style", "script", "title", "head", "template"].contains($0.tag) })
     let (forwarded, history) = takeHistory(body, message.subject)
     let signatures = body.all(isSignature)
-    if !signed { signatures.forEach { $0.remove() } }
+    if !signed { HTMLNode.remove(signatures) }
     return Source(segments: flatten(body), forwarded: forwarded, hasMore: !history.trimmed.isEmpty || !signatures.isEmpty, history: history)
 }
 
@@ -300,7 +308,9 @@ private func splitHistory(_ text: String) -> [Quoted] {
         if introStart.test(lines[i]) {
             var found: (match: Pattern.Match, span: Int)?
             for span in 1...3 where found == nil && i + span <= lines.count {
-                if let match = intro.first(lines[i..<(i + span)].joined(separator: " ").trimmed) { found = (match, span) }
+                let line = lines[i..<(i + span)].joined(separator: " ").trimmed
+                // Une annonce tient en une phrase.
+                if line.utf8.count < 500, let match = intro.first(line) { found = (match, span) }
             }
             if let found {
                 open(found.match[2], found.match[1])
@@ -328,9 +338,11 @@ private let quoteOpening = #"<(div|blockquote)\b[^>]*\b(class\s*=\s*["'][^"'>]*\
 /// Mise en page (newsletter, billet, facture) ou simple message écrit à la main ?
 private func isRich(_ message: Message) -> Bool {
     guard !message.html.isEmpty else { return false }
+    // Aucune personne n'écrit autant : autant laisser WebKit s'en charger.
+    if message.html.utf8.count > 1_500_000 { return true }
     let body = HTMLNode.parse(message.html)
     _ = takeHistory(body, message.subject)
-    body.all(isSignature).forEach { $0.remove() }
+    HTMLNode.remove(body.all(isSignature))
     let tables = body.all { $0.tag == "table" }.count
     let images = body.all { $0.tag == "img" }.count
     // Les signatures d'entreprise ont souvent un tableau et un logo : on est plus tolérant avec une personne.
@@ -365,6 +377,8 @@ private func isEmojiOnly(_ text: String) -> Bool {
 
 public enum Reader {
     private final class Box { let body: MessageBody; init(_ body: MessageBody) { self.body = body } }
+    private final class Sheet { let letter: Letter?; init(_ letter: Letter?) { self.letter = letter } }
+    nonisolated(unsafe) private static let letters = NSCache<NSString, Sheet>()
     // NSCache se protège lui-même des accès simultanés.
     nonisolated(unsafe) private static let cache = NSCache<NSString, Box>()
 
@@ -390,6 +404,13 @@ public enum Reader {
 
     /// Le message, sa signature, puis les messages cités. Une newsletter se lit dans sa mise en page : `nil`.
     public static func letter(_ message: Message) -> Letter? {
+        let key = "\(message.id)/\(message.html.utf8.count)/\(message.text.utf8.count)" as NSString
+        if let known = letters.object(forKey: key) { return known.letter }
+        let letter = compose(message)
+        letters.setObject(Sheet(letter), forKey: key)
+        return letter
+    }
+    private static func compose(_ message: Message) -> Letter? {
         if isRich(message) { return nil }
         let source = read(message, signed: true)
         return source.forwarded ? nil : Letter(segments: tidy(source.segments).flatMap(linkify), history: splitHistory(source.history))

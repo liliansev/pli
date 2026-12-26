@@ -30,7 +30,7 @@ extension Mailbox {
     /// Le dernier mot est de moi : c'est une réponse que j'attends. Un emoji posé sur un message n'en demande pas.
     public func isWaiting(_ conversation: Conversation) -> Bool {
         let last = conversation.last
-        guard conversation.kind != .me, mine.contains(last.from.email) else { return false }
+        guard conversation.kind != .me, mine.wrote(last) else { return false }
         return !(reactions[last.id] ?? (bodies[last.id]?.reaction != nil))
     }
 
@@ -96,13 +96,13 @@ extension Mailbox {
         var (asleep, raised): (Set<String>, Set<String>) = ([], [])
         for one in reminders {
             if one.landed { raised.formUnion(one.threads); continue }
-            for id in one.threads where summaries[id].map({ fresh(one, in: $0).contains { !mine.contains($0.from.email) } }) != true { asleep.insert(id) }
+            for id in one.threads where summaries[id].map({ fresh(one, in: $0).contains { !mine.wrote($0) } }) != true { asleep.insert(id) }
         }
         return (asleep, raised)
     }
     /// Quelqu'un m'a répondu, dans ce sujet ou dans un autre. Un message d'absence n'est pas une réponse.
     private func isAnswered(_ reminder: Reminder) -> Bool {
-        written(since: reminder) { !self.mine.contains($0.from.email) && !$0.bulk }
+        written(since: reminder) { !self.mine.wrote($0) && !$0.bulk }
     }
     private func written(since reminder: Reminder, _ test: (MessageMeta) -> Bool) -> Bool {
         let own = reminder.threads.compactMap { summaries[$0] }

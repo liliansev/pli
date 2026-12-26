@@ -316,7 +316,9 @@ struct ChatView: View {
         if let url = leave.url.flatMap(URL.init(string:)) {
             app.ask("Se désabonner de \(name) ?", "La page de désabonnement de l'expéditeur va s'ouvrir dans ton navigateur (\(url.host() ?? "")).", "Ouvrir la page", destructive: false) { NSWorkspace.shared.open(url) }
         } else if let mailto = leave.mailto {
-            app.ask("Se désabonner de \(name) ?", "Un e-mail de désabonnement partira à \(URLComponents(string: mailto)?.path ?? "l'expéditeur").", "Envoyer la demande", destructive: false) { Task { await box.unsubscribe(mailto: mailto) } }
+            // L'expéditeur choisit ce texte, et il part à mon nom : il se lit avant.
+            let mail = Mailbox.unsubscribing(mailto)
+            app.ask("Se désabonner de \(name) ?", "Cet e-mail partira de ton adresse à \(mail?.to.first?.email ?? "l'expéditeur").\n\nObjet : \(mail?.subject ?? "")\nTexte : \((mail?.text ?? "").prefix(300))", "Envoyer la demande", destructive: false) { Task { await box.unsubscribe(mailto: mailto) } }
         }
     }
 }

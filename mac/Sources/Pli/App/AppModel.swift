@@ -83,12 +83,21 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     @ObservationIgnored private var web: ASWebAuthenticationSession?
     @ObservationIgnored private let anchor = Anchor()
     @ObservationIgnored private var waitingMail: [URL] = []
+    /// Une notification a ouvert Pli : sa discussion attend que la boîte soit là.
+    @ObservationIgnored private var waitingKey: String?
 
     init(_ session: Session) { self.session = session }
     var box: Mailbox? { session.mailbox }
 
     func ask(_ title: String, _ text: String, _ action: String, destructive: Bool = true, _ run: @escaping @MainActor () -> Void) {
         question = Question(title: title, text: text, action: action, destructive: destructive, run: run)
+    }
+
+    /// Ouvre un lien d'e-mail. S'il affiche une adresse et en ouvre une autre, on le dit avant.
+    func follow(_ url: URL, shown text: String) {
+        guard let safe = safeHref(url.absoluteString), let target = URL(string: safe) else { return }
+        guard let lie = LinkCheck.lie(text, target) else { NSWorkspace.shared.open(target); return }
+        ask("Ce lien mène ailleurs", "Il affiche « \(lie.shown) », mais il ouvre « \(lie.real) ». Si tu attends un mot de passe ou un paiement, passe plutôt par le site que tu connais.", "Ouvrir \(lie.real)", destructive: false) { NSWorkspace.shared.open(target) }
     }
 
     /* --- Fenêtres --- */
@@ -126,6 +135,17 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         (question, showsInfo) = (nil, false)
         uncover()
     }
+
+    /// La discussion d'une notification, tout de suite ou dès que la boîte est ouverte.
+    func reveal(_ key: String) {
+        guard let box else { waitingKey = key; return }
+        waitingKey = nil
+        showMain()
+        box.reveal(key)
+        // Un rappel qu'on vient d'annoncer n'attend pas le prochain relevé.
+        Task { await box.landReminders() }
+    }
+    func openWaitingKey() { if let waitingKey { reveal(waitingKey) } }
 
     /* --- Adresses « mailto: » cliquées ailleurs --- */
 

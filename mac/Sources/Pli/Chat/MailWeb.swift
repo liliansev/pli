@@ -96,21 +96,13 @@ private struct WebPage: NSViewRepresentable {
     var paint: MailPaint?
     var hidesBlanks: Bool
     @Binding var size: MailSize
+    /// Un lien cliqué, et le texte qu'il affichait.
+    var follow: (URL, String) -> Void
     private var content: Coordinator.Page { .init(id: id, html: html, paint: paint) }
 
     /// Le défilement traverse l'e-mail : c'est la discussion qui bouge.
     final class Page: WKWebView {
         override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
-        /// Un champ de l'e-mail peut réclamer le clavier à l'ouverture : il ne l'a que si on clique dedans, ou si on y vient avec Tab.
-        override func becomeFirstResponder() -> Bool {
-            guard let event = NSApp.currentEvent else { return false }
-            let asked = switch event.type {
-            case .leftMouseDown, .rightMouseDown: event.window === window && bounds.contains(convert(event.locationInWindow, from: nil))
-            case .keyDown: event.keyCode == 48
-            default: false
-            }
-            return asked && super.becomeFirstResponder()
-        }
         var onWidth: () -> Void = {}
         var onReady: () -> Void = {}
 
@@ -228,7 +220,11 @@ private struct WebPage: NSViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             if action.navigationType == .linkActivated {
-                if let url = action.request.url, let safe = safeHref(url.absoluteString), let target = URL(string: safe) { NSWorkspace.shared.open(target) }
+                if let url = action.request.url {
+                    let script = "return [...document.links].filter(link => link.href === url).slice(0, 20).map(link => link.innerText)"
+                    let texts = try? await webView.callAsyncJavaScript(script, arguments: ["url": url.absoluteString], contentWorld: .defaultClient) as? [String]
+                    parent.follow(url, texts?.first { LinkCheck.lie($0, url) != nil } ?? "")
+                }
                 return .cancel
             }
             // Seul le texte qu'on a donné se charge : ni redirection, ni formulaire.
@@ -287,6 +283,8 @@ private struct WebPage: NSViewRepresentable {
                     if (document.readyState !== 'complete' && !late && !(document.readyState === 'interactive' && styled)) return 0;
                     root.dataset.pli = 1;
                     { \(MailPaint.margins) }
+                    // Au survol, l'adresse où mène vraiment le lien.
+                    for (const link of [...document.links].slice(0, 2000)) link.title = link.href.slice(0, 180);
                     \(paint == nil ? "" : "{ \(MailPaint.script) }")
                 }
                 \(paint == nil ? "" : MailPaint.halo)
@@ -307,7 +305,7 @@ private struct WebPage: NSViewRepresentable {
                 guard let found = try? await page.callAsyncJavaScript(script, arguments: values, contentWorld: .defaultClient) as? [Double],
                       found.count >= 6, found[0] > 0, loaded == current, abs(page.frame.width - width) < 1 else { return }
                 // On garde une marge : le texte ne touche pas le bord de la bulle.
-                let size = MailSize(height: found[0], top: max(0, found[1] - 18).rounded(), bottom: max(0, found[2] - 18).rounded(), paper: Array(found[3..<6]), lines: Array(found[6...]))
+                let size = MailSize(height: min(found[0], 60_000), top: max(0, found[1] - 18).rounded(), bottom: max(0, found[2] - 18).rounded(), paper: Array(found[3..<6]), lines: Array(found[6...]))
                 #if DEBUG
                 if measured.height == 0 { Pilot.shared.note("e-mail visible") }
                 #endif
@@ -360,7 +358,7 @@ struct MailWeb: View {
 
     private var sender: String { message.from.email }
     private var images: Bool { !box.preferences.blockImages || showsImages || box.preferences.imageSenders.contains(sender) }
-    private var hasRemote: Bool { Reader.page(message).range(of: #"<img[^>]+src\s*=\s*["']?(https?:)?//"#, options: [.regularExpression, .caseInsensitive]) != nil }
+    private var hasRemote: Bool { Reader.page(message, images: images).hasRemote }
     private var paint: MailPaint? {
         guard scheme == .dark, Look.shared.darkensMail, !app.plainMails.contains(message.id) else { return nil }
         return MailPaint(paper: NSColor(full ? Theme.background : Theme.bubble), ink: Theme.Ink.bubble)
@@ -374,7 +372,7 @@ struct MailWeb: View {
         }.sorted { ($0.file.cid?.count ?? 0) > ($1.file.cid?.count ?? 0) } // « image1 » est aussi le début de « image10 ».
     }
     private var page: String {
-        var html = Reader.page(message)
+        var html = Reader.page(message, images: images).html
         for (place, file) in embedded { html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "\(Reader.blank)#pli-\(place)-", options: .caseInsensitive) }
         let policy = "default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:\(images ? " https: http:" : ""); style-src 'unsafe-inline'\(images ? " https:" : ""); font-src data:\(images ? " https:" : "")"
         return """
@@ -407,7 +405,7 @@ struct MailWeb: View {
                 ZStack(alignment: .top) {
                     paper
                     // Ni la lecture en grand ni une autorisation d'images ponctuelle ne survivent à la fermeture.
-                    WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, size: $size)
+                    WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, size: $size, follow: app.follow)
                         .frame(height: max(size.height, 60)).offset(y: -top).opacity(size.height > 0 ? 1 : 0)
                     if size.height == 0 { ProgressView().controlSize(.small).environment(\.colorScheme, paint == nil ? .light : .dark).frame(height: shown) }
                 }

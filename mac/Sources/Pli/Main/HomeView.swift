@@ -102,7 +102,7 @@ private struct HomeRow: View {
     var item: Home.Item
     @State private var over = false
 
-    private var isChase: Bool { item.reminder == nil && box.mine.contains(item.message.from.email) }
+    private var isChase: Bool { item.reminder == nil && box.mine.wrote(item.message) }
     private var text: String {
         if let reminder = item.reminder { return reminder.unlessAnswered ? "Toujours pas de réponse : \(item.text)" : item.text }
         return item.conversation.kind == .group && !isChase ? "\(firstName(item.message.from)) : \(item.text)" : item.text

@@ -245,7 +245,10 @@ public actor Library {
         let gone = known.filter { !ids.contains($0) }
         write("DELETE FROM messages WHERE id = ?", gone.map { [.text($0)] })
         unindex(gone)
+        dropPictures()
     }
+    /// Les images partent avec leur message.
+    func dropPictures() { write("DELETE FROM pictures WHERE substr(id, 1, instr(id, '/') - 1) NOT IN (SELECT id FROM messages)", [[]]) }
 
     /// Retire ce qui est sorti de la période, sauf les derniers messages ouverts à la main.
     func trim(before start: Date) {
@@ -255,6 +258,7 @@ public actor Library {
             write("DELETE FROM \(shelf.rawValue) WHERE (date IS NULL OR date < ?1) AND id NOT IN (SELECT id FROM \(shelf.rawValue) WHERE date IS NULL OR date < ?1 ORDER BY at DESC LIMIT \(shelf.most))", [[limit]])
         }
         trimIndex()
+        dropPictures()
         write("DELETE FROM pictures WHERE id NOT IN (SELECT id FROM pictures ORDER BY at DESC LIMIT 400)", [[]])
         // La place libérée revient au Mac quand elle en vaut la peine.
         let free = Self.number(db, "PRAGMA freelist_count")

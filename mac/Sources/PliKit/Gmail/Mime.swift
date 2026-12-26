@@ -42,7 +42,8 @@ enum Mime {
 
     /// Un retour à la ligne dans un objet ou un nom permettrait d'ajouter des en-têtes en douce.
     static func clean(_ value: String) -> String {
-        String(value.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) ? " " : Character($0) })
+        // Seulement ces signes-là : les liants invisibles tiennent les emojis composés et l'écriture persane.
+        String(String.UnicodeScalarView(value.unicodeScalars.map { $0.properties.generalCategory == .control || CharacterSet.newlines.contains($0) ? " " : $0 }))
     }
 
     /// Mot encodé (RFC 2047), par morceaux de 45 octets sans couper un caractère.

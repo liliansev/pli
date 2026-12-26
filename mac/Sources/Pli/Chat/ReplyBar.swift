@@ -16,6 +16,7 @@ struct ReplyBar: View {
         let text = Binding { box.replyText(key) } set: { box.setReplyText($0, key) }
         VStack(alignment: .leading, spacing: 7) {
             if let target = reply.target { quoted(target, all: reply.toAll) } else { topic(reply) }
+            detour
             if !reply.files.isEmpty {
                 FileChips(names: reply.files.map { ($0.id.uuidString, $0.name, $0.mime, $0.data.count) }) { id in update { $0.files.removeAll { $0.id.uuidString == id } } }
             }
@@ -39,6 +40,15 @@ struct ReplyBar: View {
         .padding(.horizontal, 14).padding(.top, 8).padding(.bottom, 12).frame(maxWidth: 1000)
     }
 
+    /// L'expéditeur demande qu'on lui réponde ailleurs. C'est courant, et c'est aussi comme ça qu'on détourne une réponse : autant le voir.
+    @ViewBuilder private var detour: some View {
+        let list = box.detour(key).map(\.email)
+        if !list.isEmpty {
+            (Text("La réponse ira à ") + Text(list.joined(separator: ", ")).fontWeight(.semibold).foregroundStyle(Theme.foreground) + Text(", pas à l'adresse de l'expéditeur."))
+                .font(.pli(12)).foregroundStyle(Theme.muted).lineLimit(2).padding(.leading, 4).textSelection(.enabled)
+        }
+    }
+
     private func update(_ change: (inout Reply) -> Void) {
         var next = box.reply(key)
         change(&next)
@@ -50,7 +60,7 @@ struct ReplyBar: View {
         let readers = box.readers(of: message, all: all).map(firstName)
         return HStack {
             VStack(alignment: .leading, spacing: 1) {
-                Text("Réponse à \(box.mine.contains(message.from.email) ? "ton message" : displayName(message.from))\(all ? "" : ", en privé")\(readers.isEmpty ? "" : ", avec \(readers.joined(separator: ", "))")").font(.pli(12.5, 600))
+                Text("Réponse à \(box.mine.wrote(message.meta) ? "ton message" : displayName(message.from))\(all ? "" : ", en privé")\(readers.isEmpty ? "" : ", avec \(readers.joined(separator: ", "))")").font(.pli(12.5, 600))
                 Text(message.snippet).font(.pli(12.5)).foregroundStyle(Theme.muted)
             }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 11).padding(.vertical, 6).background(Theme.fill, in: .rect(cornerRadius: 10))
             IconButton(title: "Annuler la réponse", symbol: "xmark") { update { $0.target = nil } }

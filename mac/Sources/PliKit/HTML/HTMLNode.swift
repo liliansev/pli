@@ -20,7 +20,7 @@ final class HTMLNode {
     /// Renvoie le corps du document. Un HTML bancal est réparé, comme dans un navigateur.
     static func parse(_ html: String) -> HTMLNode {
         let body = HTMLNode(tag: "body")
-        var bytes = Array(office.replace(html.replacingOccurrences(of: "\0", with: "")).utf8)
+        var bytes = Array(office.replace(Reader.oneBody(html).replacingOccurrences(of: "\0", with: "")).utf8)
         guard !bytes.isEmpty else { return body }
         let options = HTML_PARSE_RECOVER.rawValue | HTML_PARSE_NOERROR.rawValue | HTML_PARSE_NOWARNING.rawValue | HTML_PARSE_NONET.rawValue
         let count = Int32(bytes.count)
@@ -95,6 +95,15 @@ final class HTMLNode {
         parent = nil
     }
 
+    /// D'un coup : un par un, chacun relirait tous ses voisins.
+    static func remove(_ nodes: [HTMLNode]) {
+        for (_, group) in Dictionary(grouping: nodes.filter { $0.parent != nil }, by: { ObjectIdentifier($0.parent!) }) {
+            let gone = Set(group.map { ObjectIdentifier($0) })
+            group[0].parent?.children.removeAll { gone.contains(ObjectIdentifier($0)) }
+            group.forEach { $0.parent = nil }
+        }
+    }
+
     /* --- Chercher --- */
 
     var isText: Bool { tag.isEmpty }
@@ -123,8 +132,6 @@ final class HTMLNode {
         guard let siblings = parent?.children, let at = siblings.firstIndex(where: { $0 === self }) else { return nil }
         return (siblings, at)
     }
-    var nextElement: HTMLNode? { place.flatMap { $0.siblings[($0.at + 1)...].first { !$0.isText } } }
-    var previousElement: HTMLNode? { place.flatMap { $0.siblings[..<$0.at].last { !$0.isText } } }
 
     /// Détache ce nœud et tout ce qui le suit dans le document, jusqu'à la fin de `root`.
     func cutToEnd(of root: HTMLNode) -> HTMLNode {

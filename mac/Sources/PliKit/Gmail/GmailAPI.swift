@@ -205,7 +205,8 @@ struct GmailAPI: Sendable {
         if !threads.isEmpty { try await paced(10 * threads.count) {
             _ = try await pool(threads, 8) {
                 try Self.check(limit)
-                return try await transport.send(GmailRequest(.post, "threads", $0, "modify").with(Relabel(addLabelIds: add, removeLabelIds: remove)))
+                do { _ = try await transport.send(GmailRequest(.post, "threads", $0, "modify").with(Relabel(addLabelIds: add, removeLabelIds: remove))) }
+                catch let error as GmailError where error.status == 404 {}
             }
         } }
         // Mille messages au plus par demande.
@@ -241,8 +242,8 @@ struct GmailAPI: Sendable {
                 _ = try await pool(batch, 8) { id in
                     try Self.check(limit)
                     do { _ = try await transport.send(GmailRequest(.post, root, id, move.rawValue)) }
-                    // Un message effacé ailleurs entre-temps n'a plus à bouger.
-                    catch let error as GmailError where error.status == 404 && messages {}
+                    // Effacé ailleurs entre-temps, il n'a plus à bouger, et ne retient pas les autres.
+                    catch let error as GmailError where error.status == 404 {}
                 }
             }
         }

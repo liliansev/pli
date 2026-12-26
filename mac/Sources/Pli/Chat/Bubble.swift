@@ -60,7 +60,7 @@ struct Bubble: View {
     @State private var sheet: Color?
     @Environment(\.colorScheme) private var scheme
 
-    private var fromMe: Bool { box.mine.contains(item.meta.from.email) }
+    private var fromMe: Bool { box.mine.wrote(item.meta) }
     /// En sombre, un e-mail mis en page n'a pas de cadre à ma couleur : il est à droite, avec sa coche.
     private var inked: Bool { fromMe && !(scheme == .dark && parsed == .rich) }
     private var trashed: Bool { box.view == "TRASH" && !box.isSearching }
@@ -99,6 +99,10 @@ struct Bubble: View {
         BubbleLayout(most: most) {
             if isGroup, !fromMe, item.head {
                 Text(displayName(item.meta.from)).font(.pli(12.5, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 7)
+            }
+            if box.mine.usurped(item.meta) {
+                Label("Porte ton adresse, mais ne vient pas de ton compte", systemImage: "exclamationmark.shield").font(.pli(12, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 12).padding(.top, 8)
+                    .help("N'importe qui peut écrire ton adresse dans « De ». Un formulaire de ton site le fait aussi.")
             }
             if let quoted = item.quoted { quote(quoted) }
             if let message = item.message, let parsed { content(message, parsed, bare, most) } else {

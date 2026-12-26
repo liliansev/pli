@@ -57,8 +57,10 @@ private extension NSSavePanel {
         catch { box.say(explain(error)) }
     }
     static func entries(_ file: Attachment, _ box: Mailbox) -> [[Entry]] {
-        [[
+        // Un programme ne se lance pas depuis un e-mail : on l'enregistre, et macOS prévient à l'ouverture.
+        [(file.isRisky ? [] : [
             Entry("Ouvrir", "arrow.up.forward.app") { Task { do { NSWorkspace.shared.open(try await box.open(file)) } catch { box.say(explain(error)) } } },
+        ]) + [
             Entry("Enregistrer sous…", "square.and.arrow.down") { Task { await save(file, box) } },
         ]]
     }

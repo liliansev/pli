@@ -693,7 +693,7 @@ public struct Notice: Identifiable, Sendable {
         (depth, firstUnread, knowsFirstUnread, conversationError, reading) = (Self.pageOfThreads, nil, false, nil, [])
         let row = openKey.flatMap { key in shown.first { $0.key == key } }
         endsLater = row.map(isFollowed) ?? false
-        aim = row?.hit?.id ?? (endsLater ? row.flatMap { row in row.threads.flatMap(\.messages).filter { $0.has("UNREAD") && !mine.contains($0.from.email) }.min { $0.date < $1.date } ?? row.last }?.id : nil)
+        aim = row?.hit?.id ?? (endsLater ? row.flatMap { row in row.threads.flatMap(\.messages).filter { $0.has("UNREAD") && !mine.wrote($0) }.min { $0.date < $1.date } ?? row.last }?.id : nil)
         historyTask?.cancel()
         // Un aller-retour partage la lecture en cours. Seul le sujet le plus récent de la
         // discussion précédente peut finir en arrière-plan, même si on parcourt toute la liste.
@@ -1179,7 +1179,7 @@ public struct Notice: Identifiable, Sendable {
             items[at].reactions = Timeline.adding([emoji], to: items[at].reactions)
         }
         if !knowsFirstUnread, !items.isEmpty {
-            firstUnread = items.first { $0.meta.has("UNREAD") && !mine.contains($0.meta.from.email) }?.id
+            firstUnread = items.first { $0.meta.has("UNREAD") && !mine.wrote($0.meta) }?.id
             knowsFirstUnread = true
         }
         // Les sujets plus anciens, pas encore affichés, ont déjà leur couleur dans le volet d'infos.
@@ -1344,6 +1344,9 @@ public struct Notice: Identifiable, Sendable {
                 (histories, recalledWhole) = ([:], [])
                 for key in lists.keys { lists[key]?.readAt = .distantPast }
                 await refresh()
+                // Lus ailleurs pendant l'absence : ceux que la première page ne montre pas compteraient toujours comme non lus.
+                await verify(summaries.values.filter { $0.isUnread && $0.inInbox }.sorted { ($0.messages.last?.date ?? .distantPast) > ($1.messages.last?.date ?? .distantPast) }.prefix(200).map(\.id))
+                await loadUnread()
                 if let key = openKey { await loadHistory(key) }
                 return true
             }

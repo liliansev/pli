@@ -46,7 +46,7 @@ public enum Timeline {
         var answers: [String: [String]] = [:]
         let visible = metas.filter { meta in
             guard let full = bodies[meta.id], let emoji = full.reaction, let target = byRfc[full.inReplyTo] else { return true }
-            let name = mine.contains(meta.from.email) ? "Toi" : displayName(meta.from)
+            let name = mine.wrote(meta) ? "Toi" : displayName(meta.from)
             var list = reactions[target.id] ?? []
             if let at = list.firstIndex(where: { $0.emoji == emoji }) { list[at].names.append(name) }
             else { list.append(ReactionGroup(emoji: emoji, names: [name])) }
