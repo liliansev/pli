@@ -1,6 +1,6 @@
 # Pli
 
-**Gmail comme une app de messagerie, sur Mac.** Tu ouvres une personne, pas un fil : tous les échanges avec quelqu'un s'enchaînent en bulles, et les objets des e-mails deviennent des repères dans la discussion. Son code est public.
+**Viens à bout de Gmail sur Mac, une conversation à la fois.** Tu ouvres une personne, pas un fil : tous les échanges avec quelqu'un s'enchaînent en bulles, et les objets des e-mails deviennent des repères dans la discussion. Son code est public.
 
 ![L'app Mac de Pli avec la boîte de démonstration : les dossiers, la liste des personnes et une discussion ouverte en bulles](public/mac/ouverture.webp)
 

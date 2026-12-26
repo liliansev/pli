@@ -14,6 +14,8 @@ import { TryDemo } from "@/components/site/try-demo"
 import { Waiting } from "@/components/site/waiting"
 import { BUY_URL, FIXES, PRICE, REFUND } from "@/lib/offer"
 import { REPO_URL, SITE_NAME } from "@/lib/site"
+import contacts from "@/public/mac/contacts.webp"
+import contactsSmall from "@/public/mac/contacts-petit.webp"
 import fresh from "@/public/mac/neuf.webp"
 import batch from "@/public/mac/newsletters.webp"
 import news from "@/public/mac/notifications.webp"
@@ -23,8 +25,8 @@ import sortingSmall from "@/public/mac/tri-petit.webp"
 import sorting from "@/public/mac/tri.webp"
 
 export const metadata: Metadata = {
-  title: `${SITE_NAME} · Gmail comme une app de messagerie, sur Mac`,
-  description: "Une app Mac pour gérer Gmail comme une messagerie : tu ouvres une personne, et tous vos échanges s'enchaînent en bulles. Un seul paiement, sans abonnement. Démo sans compte.",
+  title: `${SITE_NAME} · Viens à bout de Gmail sur Mac, une conversation à la fois`,
+  description: "Une app Mac pour Gmail : tu ouvres une personne, tous vos échanges s'enchaînent en bulles, et tu les règles un par un. Un seul paiement, sans abonnement. Démo sans compte.",
   alternates: { canonical: "/" },
 }
 
@@ -37,6 +39,12 @@ const GUARDS: [string, string][] = [
   ["Pas de mouchard", "Les images cachées qui préviennent l'expéditeur quand tu ouvres son e-mail ne se chargent pas."],
   ["Pas de faux lien", "Un lien qui affiche une adresse et en ouvre une autre te demande confirmation."],
   ["Pas de fausse réponse", "Si ta réponse doit partir ailleurs qu'à l'expéditeur affiché, Pli te le dit avant l'envoi."],
+]
+
+const CONTACTS: [string, string][] = [
+  ["Tous vos sujets", "Reçus, envoyés, archivés ou à plusieurs, dans une seule discussion. Chacun garde sa couleur."],
+  ["Le bon fichier", "Cherche par nom, sépare documents et photos, ou remonte au message d'où il vient."],
+  ["Sans les logos", "Une image de signature n'est pas une photo. Pli la met de côté."],
 ]
 
 const ANSWERS: [string, React.ReactNode][] = [
@@ -59,7 +67,7 @@ export default function Home() {
         <div className="absolute inset-0 overflow-hidden"><Lining seed="pli" className="bg-[oklch(0.74_0.16_84/0.5)]" /></div>
         <SiteHeader />
         <div className="relative mx-auto flow-root max-w-7xl edge-5 pt-7 md:edge-8 lg:pt-6">
-          <h1 className="font-display text-[length:var(--text-split)] leading-[0.96] font-extrabold tracking-[-0.04em]">Gère ta boîte <br className="sm:hidden" />Gmail <br className="max-sm:hidden" />comme <br className="sm:hidden" />une app de <br className="sm:hidden" />messagerie</h1>
+          <h1 className="font-display text-[length:var(--text-split)] leading-[0.96] font-extrabold tracking-[-0.04em]">Viens à bout <br className="sm:hidden" />de Gmail, <br className="max-sm:hidden" />une <br className="sm:hidden" />conversation <br className="sm:hidden" />à la fois</h1>
           <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-7 md:mt-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-14">
             <p className="max-w-[46ch] text-[length:var(--text-lead)] leading-normal font-medium text-pretty">
               Pli est une app Mac. Tu ouvres une personne, tous vos échanges s&apos;enchaînent en bulles, et tu réponds comme à un message. <strong className="font-bold">{PRICE} une seule fois, sans abonnement.</strong>
@@ -88,29 +96,22 @@ export default function Home() {
       <section aria-labelledby="finir" className="relative overflow-hidden bg-chat">
         <Lining seed="newsletters" />
         <div className="relative mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
-          <Exchange id="finir" question="Et je vais enfin en venir à bout ?" answer={<>Une discussion à la fois, <br className="max-sm:hidden" />jusqu&apos;à la dernière</>}>
-            « Faire le tri » ouvre tes discussions en grand, l&apos;une après l&apos;autre. Le compteur descend à chaque geste. Au bout de 25, Pli te laisse souffler, et tu continues si tu veux.
+          <Exchange id="finir" question="Concrètement, je fais comment ?" answer={<>Un geste, et tu passes <br className="max-sm:hidden" />à la suivante</>}>
+            « Faire le tri » ouvre tes discussions en grand, l&apos;une après l&apos;autre. Réponds, note ce qu&apos;il y a à faire, remets à plus tard ou archive. Tout s&apos;annule.
           </Exchange>
 
           <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 md:mt-14 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <Sorting />
+            <Capture small={sortingSmall} large={sorting} alt="L'app Mac de Pli pendant le tri : la discussion avec Karim, le compteur « Encore 6 », et les boutons Répondre, À faire, Plus tard et Archiver." />
             <div className="grid items-center gap-8 md:grid-cols-2 lg:flex lg:flex-col lg:items-stretch lg:justify-between">
               <div>
-                <h3 className="font-display text-2xl font-extrabold tracking-tight">Un geste, puis la suivante</h3>
-                <p className="mt-3 max-w-[46ch] text-[1.0625rem] text-pretty">Réponds, note ce qu&apos;il y a à faire, remets à plus tard ou archive. Chaque geste a sa touche, et tout s&apos;annule. À la fin, l&apos;enveloppe se ferme et Pli te dit ce que tu as fait.</p>
+                <h3 className="font-display text-2xl font-extrabold tracking-tight">Jusqu&apos;à la dernière</h3>
+                <p className="mt-3 max-w-[46ch] text-[1.0625rem] text-pretty">Le compteur descend à chaque geste. Au bout de 25, Pli te laisse souffler, et tu continues si tu veux. À la fin, l&apos;enveloppe se ferme et Pli te dit ce que tu as fait.</p>
               </div>
               <Card src={sortingEnd} radius={50} sizes="(min-width: 1024px) 24rem, (min-width: 768px) 45vw, 100vw" alt="L'app Mac de Pli à la fin du tri : une enveloppe fermée, « Tout est traité », et le compte de ce qui est à faire et archivé." />
             </div>
           </div>
 
-          <h3 className="mt-[var(--spacing-section)] font-display text-[length:var(--text-heading)] leading-[1.05] font-extrabold tracking-[-0.02em] text-balance">Ce qui t&apos;attend, dès l&apos;ouverture</h3>
-          <p className="mt-3 max-w-[56ch] text-[length:var(--text-lead)] leading-normal text-pretty">Pli relève les questions auxquelles tu n&apos;as pas répondu, et les tiennes restées sans réponse. Vide la liste ci-dessous, pour voir.</p>
-          <div className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-4 md:mt-9 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-5">
-            <Waiting />
-            <TodoAndLater />
-          </div>
-
-          <div className="mt-4 grid grid-cols-[minmax(0,1fr)] items-center gap-8 rounded-[1.75rem] bg-sidebar p-5 text-sidebar-foreground sm:p-7 md:grid-cols-2 lg:mt-5 lg:gap-14 lg:p-12">
+          <div className="mt-14 grid grid-cols-[minmax(0,1fr)] items-center gap-8 rounded-[1.75rem] bg-sidebar p-5 text-sidebar-foreground sm:p-7 md:mt-20 md:grid-cols-2 lg:gap-14 lg:p-12">
             <div>
               <h3 className="font-display text-[length:var(--text-heading)] leading-[1.05] font-extrabold tracking-[-0.02em] text-balance text-sidebar-accent-foreground">Trop de retard&nbsp;? <br />Repars à neuf</h3>
               <p className="mt-4 max-w-[46ch] text-[1.0625rem] text-pretty">Un bouton archive tout ce qui a plus d&apos;une semaine, d&apos;un mois ou de trois mois. Les questions sans réponse, les favoris et les rappels restent là.</p>
@@ -121,10 +122,37 @@ export default function Home() {
         </div>
       </section>
 
+      <section aria-labelledby="attente" className="bg-background">
+        <div className="mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
+          <Exchange id="attente" question="Qui attend ma réponse ?" answer={<>Pli te le dit <br className="max-sm:hidden" />dès l&apos;ouverture</>}>
+            Il relève les questions auxquelles tu n&apos;as pas répondu, et les tiennes restées sans réponse. Tout se passe sur ton Mac. Vide la liste, pour voir.
+          </Exchange>
+          <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-4 md:mt-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-5">
+            <Waiting />
+            <TodoAndLater />
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="fichiers" className="relative overflow-hidden bg-chat">
+        <Lining seed="pli" />
+        <div className="relative mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
+          <Exchange id="fichiers" question="Et le fichier qu'on m'a envoyé ?" answer={<>Au même endroit <br className="max-sm:hidden" />que vos échanges</>}>
+            Dans Contacts, choisis quelqu&apos;un. Tout ce que vous vous êtes dit est là, et le volet à côté réunit vos fichiers, mois par mois.
+          </Exchange>
+          <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 md:mt-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-center lg:gap-12">
+            <dl className="grid gap-x-10 gap-y-7 max-lg:order-last md:max-lg:grid-cols-3">
+              {CONTACTS.map(([name, text]) => <div key={name}><dt className="font-display text-2xl leading-tight font-extrabold tracking-tight">{name}</dt><dd className="mt-1.5 max-w-[44ch] text-[1.0625rem] text-pretty">{glued(text)}</dd></div>)}
+            </dl>
+            <Capture small={contactsSmall} large={contacts} alt="L'app Mac de Pli : le carnet de contacts, la discussion avec Karim et ses sujets en couleur, puis le volet avec une photo et une facture." />
+          </div>
+        </div>
+      </section>
+
       <section aria-labelledby="gestes" className="bg-background">
         <div className="mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
           <Exchange id="gestes" question="Je peux tout faire sans rouvrir Gmail ?" answer="Pour le quotidien, oui">
-            Tu écris, tu tries, tu cherches, tu retrouves un fichier. Pour programmer un envoi, tu repasses par Gmail : Google ne l&apos;ouvre pas aux autres apps.
+            Tu écris, tu tries, tu cherches. Pour programmer un envoi, tu repasses par Gmail : Google ne l&apos;ouvre pas aux autres apps.
           </Exchange>
           <div className="mt-10 md:mt-14"><Gestures /></div>
         </div>
@@ -152,7 +180,7 @@ export default function Home() {
 
       <section aria-labelledby="apparence" className="bg-background">
         <div className="mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
-          <Exchange id="apparence" question="Je peux le mettre à mon goût ?" answer={<>Choisis, <br className="max-sm:hidden" />l&apos;image suit</>}>Trois thèmes, trois listes, en clair ou en sombre. Chaque image est une vraie capture de l&apos;app Mac.</Exchange>
+          <Exchange id="apparence" question="Je peux le mettre à mon goût ?" answer={<>Clair, sombre, <br className="max-sm:hidden" />avec ton propre fond</>}>Trois thèmes, trois listes, et le fond que tu veux : un motif, une couleur unie ou une photo à toi. Choisis, l&apos;image change.</Exchange>
           <div className="mt-10 md:mt-12"><Taste /></div>
         </div>
       </section>
@@ -197,16 +225,15 @@ export default function Home() {
   )
 }
 
-/** Une discussion en plein tri. Au téléphone, la même app dans une petite fenêtre : la grande y serait illisible. */
-function Sorting() {
-  const alt = "L'app Mac de Pli pendant le tri : la discussion avec Karim, le compteur « Encore 6 », et les boutons Répondre, À faire, Plus tard et Archiver."
-  const { props: small } = getImageProps({ src: sortingSmall, alt, sizes: "100vw" })
-  const { props: large } = getImageProps({ src: sorting, alt, sizes: "(min-width: 1280px) 790px, (min-width: 1024px) 62vw, 100vw" })
+/** Une grande capture de l'app. Au téléphone, une image plus étroite la remplace, pour rester lisible. */
+function Capture({ small, large, alt }: { small: StaticImageData; large: StaticImageData; alt: string }) {
+  const { props: narrow } = getImageProps({ src: small, alt, sizes: "100vw" })
+  const { props: wide } = getImageProps({ src: large, alt, sizes: "(min-width: 1280px) 790px, (min-width: 1024px) 62vw, 100vw" })
   return (
     <picture className="min-w-0 self-start overflow-hidden rounded-xl shadow-2xl shadow-[oklch(0.2_0_0/0.25)] md:rounded-2xl">
-      <source media="(max-width: 639px)" srcSet={small.srcSet} sizes={small.sizes} width={small.width} height={small.height} />
+      <source media="(max-width: 639px)" srcSet={narrow.srcSet} sizes={narrow.sizes} width={narrow.width} height={narrow.height} />
       {/* eslint-disable-next-line @next/next/no-img-element -- `next/image` ne sait pas changer d'image selon la largeur */}
-      <img {...large} alt={alt} className="h-auto w-full" />
+      <img {...wide} alt={alt} className="h-auto w-full" />
     </picture>
   )
 }

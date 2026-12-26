@@ -23,6 +23,8 @@ Des personnes qui vivent dans leurs e-mails toute la journée, sur Mac, et qui n
 ## Product Purpose
 Gérer sa boîte Gmail comme une messagerie : on ouvre une personne, pas un fil. Réussi quand on ne rouvre plus Gmail.
 
+La promesse de l'accueil : « Viens à bout de Gmail, une conversation à la fois ». Elle dit ce qu'on y gagne, avant de dire comment. Dans l'ordre, on montre : une personne et tous ses échanges en bulles, « Faire le tri », l'accueil qui dit qui attend une réponse, les contacts et leurs fichiers, puis les newsletters à part.
+
 ## Positioning
 Une discussion = un correspondant. Tous ses échanges s'enchaînent en bulles, les sujets deviennent des repères dans le fil.
 

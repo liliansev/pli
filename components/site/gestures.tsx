@@ -1,17 +1,10 @@
-import { CircleIcon, ClockIcon, FileTextIcon, FolderDownIcon, ImageIcon, PaperclipIcon, SearchIcon, SendHorizontalIcon, SmileIcon, UndoIcon } from "lucide-react"
+import { CircleIcon, ClockIcon, ListFilterIcon, PaperclipIcon, SearchIcon, SendHorizontalIcon, SmileIcon, UndoIcon } from "lucide-react"
 import { Lining } from "@/components/mail/lining"
 import { glued } from "@/components/site/exchange"
 import { cn } from "@/lib/utils"
 
-const FILES = [["Devis vitrine.pdf", "Karim, le 14", FileTextIcon], ["Essais couleur.jpg", "Karim, le 12", ImageIcon]] as const
+const FILTERS = ["À répondre", "Pièce jointe", "7 derniers jours"]
 const LATER = ["Demain matin", "Dans trois jours", "Lundi prochain"]
-
-/** Ce qui se fait aussi dans Pli, sans qu'une image soit nécessaire. */
-const ALSO = [
-  ["Chercher et filtrer", "La recherche avancée de Gmail, et des filtres qui se cumulent. Garde ceux qui servent souvent dans une vue."],
-  ["Ranger tout seul", "Une règle classe les prochains e-mails d'un expéditeur, même quand Pli est fermé."],
-  ["Retrouver quelqu'un", "Un carnet de contacts, avec tous tes échanges, même archivés."],
-]
 
 /** Ce qu'on fait dans Pli, montré avec ses propres pièces : bulles, envoi, pièces jointes. */
 export function Gestures() {
@@ -32,22 +25,16 @@ export function Gestures() {
           <span className="flex items-center gap-2 self-end rounded-full bg-sidebar-accent-foreground px-4 py-2.5 text-[0.9375rem] font-semibold text-signal-foreground"><UndoIcon className="size-4" /> Annuler l&apos;envoi</span>
         </Gesture>
 
-        <Gesture name="Retrouver un fichier" className="bg-mine text-mine-foreground md:max-lg:col-span-2" text="Un volet réunit tout ce que vous vous êtes envoyé, mois par mois. « Tout enregistrer » range les fichiers d'un message d'un coup.">
+        <Gesture name="Chercher et filtrer" className="bg-mine text-mine-foreground md:max-lg:col-span-2" text="La recherche avancée de Gmail, et des filtres qui se cumulent. Garde ceux qui servent souvent dans une vue.">
           <div className="rounded-2xl bg-background p-4 text-foreground shadow-bubble">
-            <p className="flex items-center gap-2.5 rounded-full bg-secondary px-3.5 py-2 text-muted-foreground"><SearchIcon className="size-4.5" /> Rechercher</p>
-            <p className="mt-4 font-semibold">Décembre</p>
-            {FILES.map(([file, from, Icon]) => (
-              <p key={file} className="mt-2.5 flex items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary"><Icon className="size-5" /></span><span className="min-w-0 flex-1"><span className="block truncate font-medium">{file}</span><span className="block truncate text-sm text-muted-foreground">{from}</span></span></p>
-            ))}
+            <p className="flex items-center gap-2.5 rounded-full bg-secondary px-3.5 py-2"><SearchIcon className="size-4.5 text-muted-foreground" /> devis</p>
+            <p className="mt-3 flex flex-wrap gap-2 font-medium">{FILTERS.map((filter, i) => <span key={filter} className={cn("rounded-full px-3.5 py-1.5", i < 2 ? "bg-primary text-primary-foreground" : "bg-secondary")}>{filter}</span>)}</p>
           </div>
-          <span className="flex items-center gap-2 self-end rounded-full bg-mine-foreground px-4 py-2.5 text-[0.9375rem] font-semibold text-mine"><FolderDownIcon className="size-4" /> Tout enregistrer</span>
+          <span className="flex items-center gap-2 self-end rounded-full bg-mine-foreground px-4 py-2.5 text-[0.9375rem] font-semibold text-mine"><ListFilterIcon className="size-4" /> Créer une vue</span>
         </Gesture>
       </ul>
 
-      <dl className="mt-12 grid gap-x-10 gap-y-7 md:mt-16 md:grid-cols-3">
-        {ALSO.map(([name, text]) => <div key={name}><dt className="text-[1.1875rem] font-bold">{name}</dt><dd className="mt-1 max-w-[44ch] text-[1.0625rem] text-pretty text-muted-foreground">{glued(text)}</dd></div>)}
-      </dl>
-      <p className="mt-9 max-w-[64ch] text-[1.0625rem] text-pretty">Et aussi&nbsp;: le gras, les listes et les liens dans tes messages, les réactions emoji, ta signature, la réponse d&apos;absence, et une touche par geste si tu préfères le clavier.</p>
+      <p className="mt-10 max-w-[64ch] text-[1.0625rem] text-pretty">Et aussi&nbsp;: des règles qui classent les prochains messages d&apos;un expéditeur même quand Pli est fermé, le gras, les listes et les liens dans tes messages, les réactions emoji, ta signature, la réponse d&apos;absence, et une touche par geste si tu préfères le clavier.</p>
     </>
   )
 }
@@ -63,9 +50,9 @@ export function TodoAndLater() {
           <span className="min-w-0"><span className="block font-semibold">Envoyer la facture</span><span className="block text-sm text-sidebar-foreground">Karim Benali</span></span>
         </p>
       </Gesture>
-      <Gesture name="Pas maintenant" className="bg-background shadow-bubble" text="La discussion part et revient au bon moment. Ton Mac te prévient, même si Pli est fermé. Après un envoi, elle ne revient que si personne n'a répondu.">
-        <div className="rounded-2xl bg-secondary p-2 font-medium">
-          {LATER.map((moment, i) => <p key={moment} className={cn("flex items-center gap-3 rounded-xl px-3.5 py-2.5", !i && "bg-background shadow-bubble")}><ClockIcon className="size-4.5 text-muted-foreground" /> {moment}</p>)}
+      <Gesture name="Pas maintenant" className="bg-chat" seed="prix" text="La discussion part et revient au bon moment. Ton Mac te prévient, même si Pli est fermé. Après un envoi, elle ne revient que si personne n'a répondu.">
+        <div className="rounded-2xl bg-background p-2 font-medium shadow-bubble">
+          {LATER.map((moment, i) => <p key={moment} className={cn("flex items-center gap-3 rounded-xl px-3.5 py-2.5", !i && "bg-secondary")}><ClockIcon className="size-4.5 text-muted-foreground" /> {moment}</p>)}
           <p className="flex items-center justify-between gap-3 px-3.5 py-2.5">Seulement si personne ne répond <span className="flex h-6 w-10 shrink-0 justify-end rounded-full bg-primary p-0.5"><span className="size-5 rounded-full bg-background" /></span></p>
         </div>
       </Gesture>

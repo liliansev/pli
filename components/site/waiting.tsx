@@ -62,7 +62,7 @@ export function Waiting() {
   }, [gone])
 
   return (
-    <div ref={box} className="flex min-h-[40rem] flex-col rounded-[1.75rem] bg-background p-5 shadow-bubble sm:min-h-[36rem] sm:p-7">
+    <div ref={box} className="flex min-h-[40rem] flex-col rounded-[1.75rem] border bg-background p-5 shadow-xl shadow-[oklch(0.2_0_0/0.1)] sm:min-h-[36rem] sm:p-7">
       <p className="font-display text-2xl font-extrabold tracking-tight">Bonjour Camille</p>
       <p aria-live="polite" className="mt-1 text-[1.0625rem] text-muted-foreground">{summary(parts.map((part) => part.items.length))}</p>
       {empty ? (
