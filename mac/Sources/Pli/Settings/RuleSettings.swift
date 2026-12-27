@@ -48,7 +48,7 @@ struct RuleSettings: View {
         } accessibilityName: { "Modifier la règle, \($0.condition), \($0.action)" } content: { row in
             VStack(alignment: .leading, spacing: 4) {
                 Text(row.condition).font(.pli(13.5, 600))
-                Label(row.action, systemImage: "arrow.right").font(.pli(12.5)).foregroundStyle(Theme.muted)
+                Text(row.action).font(.pli(12.5)).foregroundStyle(Theme.muted)
             }
         }
         .sheet(item: $editing) { item in

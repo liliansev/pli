@@ -225,7 +225,7 @@ struct EnclosureCard<Foot: View>: View {
                     ForEach(folds ? Array(pieces.files.prefix(Self.few - 1)) : pieces.files, id: \.stableKey) { FileRow(box: box, file: $0) }
                     if pieces.files.count > Self.few {
                         Button(unfolded ? "Réduire" : "Voir les \(pieces.files.count - Self.few + 1) autres fichiers") { unfolded.toggle() }
-                            .buttonStyle(.plain).font(.pli(12, 600)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).frame(height: 32).contentShape(.rect)
+                            .buttonStyle(.pliWord).font(.pli(12, 600)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).frame(height: 32)
                     }
                 }.padding(4)
             }

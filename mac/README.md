@@ -41,6 +41,8 @@ L'interface repose sur Observation, arrivé avec macOS 14. Remonter plus haut é
 
 Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`. En sombre, l'app Mac a sa propre palette : un anthracite neutre, et mes messages sur un papier clair. Elle s'écarte là de la « nuit bleue » de `DESIGN.md`, qui reste celle du web.
 
+Tout ce qui se clique répond à la souris : `.pliTouch` (`Sources/Pli/Look/Choices.swift`) pose un voile sous une icône, une flèche ou une ligne sans fond, `.pliWord` sous un mot, et `IconButton` sous une icône ronde. Une icône qui ne se clique pas dit ce qu'elle signifie dans son infobulle. Une flèche qui ne changerait rien ne s'affiche pas.
+
 Le fond des discussions se choisit dans **Réglages > Apparence** : un motif différent par discussion (« Varié », comme au départ), un seul motif partout, un fond uni ou une photo. Un motif prend la couleur du thème ou l'une des huit autres. `Look/Backdrop.swift` liste les fonds et `Look/Lining.swift` dessine les motifs. La photo est réduite, débarrassée du lieu et de la date, puis copiée dans le dossier de l'app (`Fond.jpg`) : elle ne quitte pas le Mac, et l'originale n'est pas touchée. En Zen, « Varié » reste uni.
 
 ## Inbox, Contacts et notifications
@@ -57,7 +59,7 @@ Dans **Réglages > Général**, coche **Réseaux sociaux**, **Publicités** ou *
 
 Pli trie les sujets déjà chargés et les suivants, sans modifier Gmail. Il reprend les catégories sociales et promotionnelles de Gmail et repère les newsletters grâce aux en-têtes de diffusion et à l’adresse d’envoi. Un reçu et une publicité d’une même adresse peuvent donc se trouver dans deux listes distinctes. Un clic droit sur une discussion permet de choisir une catégorie pour cet expéditeur ou de revenir au tri automatique.
 
-Clique sur un libellé parent pour ouvrir ses messages et replier ou déplier ses sous-libellés. Le chevron seul garde la discussion ouverte. Pli mémorise les libellés repliés pour chaque compte.
+Clique sur un libellé parent pour ouvrir ses messages et replier ou déplier ses sous-libellés. Le chevron seul garde la discussion ouverte. Pli mémorise les libellés repliés pour chaque compte. La flèche d'un titre (Dossiers, Vues, Libellés) reste visible quand il cache des lignes ; déplié, elle vient avec la souris.
 
 ## Accueil, rappels et relances
 

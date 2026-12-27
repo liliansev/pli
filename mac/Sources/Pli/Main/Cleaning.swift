@@ -96,7 +96,7 @@ struct ClutterCard: View {
                 Text("\(group.rows.reduce(0) { $0 + $1.threads.count })").font(.pli(12, 600)).monospacedDigit().foregroundStyle(Theme.muted)
                 Spacer(minLength: 0)
             }.padding(.horizontal, 10).frame(height: Self.headHeight).contentShape(.rect)
-        }.buttonStyle(.plain).accessibilityLabel(group.shelf.title).accessibilityValue(out == 0 ? "tout coché" : out < ids.count ? "coché en partie" : "décoché")
+        }.buttonStyle(.pliTouch(9)).accessibilityLabel(group.shelf.title).accessibilityValue(out == 0 ? "tout coché" : out < ids.count ? "coché en partie" : "décoché")
     }
     private func line(_ group: Clutter.Group, _ row: Conversation) -> some View {
         let key = id(group, row)

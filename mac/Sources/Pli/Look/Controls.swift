@@ -54,7 +54,7 @@ struct Segments<Value: Hashable>: View {
                     Text(name).font(.pli(12.5, on ? 650 : 500)).foregroundStyle(on ? Theme.foreground : Theme.muted).lineLimit(1)
                         .frame(maxWidth: .infinity).frame(height: 26)
                         .background(on ? Theme.selection : .clear, in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect)
-                }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 8))
+                }.buttonStyle(.pliTouch(8))
             }
         }
         .padding(3).background(Theme.background, in: .rect(cornerRadius: 11, style: .continuous))

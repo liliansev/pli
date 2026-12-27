@@ -186,9 +186,7 @@ struct WeekCard: View {
                 }
                 Spacer(minLength: 12)
                 bars(days, now)
-                if let gain = box.journal.gain(now) {
-                    Label(gain.text, systemImage: "arrow.up.right").font(.pli(12.5, 600)).foregroundStyle(Theme.primary).lineLimit(1).minimumScaleFactor(0.85).padding(.horizontal, 10).padding(.top, 9).padding(.bottom, 3)
-                }
+                progress(now)
             }
             .overlay { if over { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.foreground.opacity(0.025)).allowsHitTesting(false) } }
             .contentShape(.rect(cornerRadius: 18))
@@ -207,6 +205,11 @@ struct WeekCard: View {
     }
 
     /// Le nombre sert de légende : son carré a la couleur des barres.
+    @ViewBuilder private func progress(_ now: Date) -> some View {
+        if let gain = box.journal.gain(now) {
+            Text(gain.text).font(.pli(12.5, 600)).foregroundStyle(Theme.primary).lineLimit(1).minimumScaleFactor(0.85).padding(.horizontal, 10).padding(.top, 9).padding(.bottom, 3)
+        }
+    }
     private func count(_ value: Int, _ name: String, _ color: Color) -> some View {
         HStack(spacing: 6) {
             RoundedRectangle(cornerRadius: 3, style: .continuous).fill(color).frame(width: 10, height: 10)
@@ -286,7 +289,7 @@ private struct FileTile: View {
                     Text(piece.file.title).font(.pli(12.5, 600)).truncationMode(.middle)
                     Text("\(firstName(piece.from)), \(Dates.list(piece.date, now: box.clock()))").font(.pli(12)).foregroundStyle(Theme.muted)
                 }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-            }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 6)).help("Aller au message").accessibilityLabel("\(piece.file.title), de \(displayName(piece.from)). Aller au message")
+            }.buttonStyle(.pliTouch(7, spread: 5)).help("Aller au message").accessibilityLabel("\(piece.file.title), de \(displayName(piece.from)). Aller au message")
         }.quickLookPreview($preview)
     }
 

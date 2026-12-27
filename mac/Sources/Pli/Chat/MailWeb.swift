@@ -448,7 +448,7 @@ struct MailWeb: View {
     }
     private func tool(_ title: String, _ symbol: String, keys: String = "", action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 30, height: 28).contentShape(.rect) }
-            .buttonStyle(.plain).help(title + keys).accessibilityLabel(title)
+            .buttonStyle(.pliTouch(14)).help(title + keys).accessibilityLabel(title)
     }
 
     /// À l'étroit, le nom de l'expéditeur attend dans l'infobulle.

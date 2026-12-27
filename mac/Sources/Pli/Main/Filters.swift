@@ -27,7 +27,7 @@ struct Pill<Mark: View>: View {
             .overlay { if outlined, !lit { Capsule(style: .circular).strokeBorder(Theme.border) } }
             .contentShape(.capsule)
         }
-        .buttonStyle(.plain).accessibilityLabel(removes ? "Retirer le filtre \(title)" : title).accessibilityAddTraits(on ? .isSelected : []).help(removes ? "Retirer ce filtre" : "")
+        .buttonStyle(.pliTouch(13)).accessibilityLabel(removes ? "Retirer le filtre \(title)" : title).accessibilityAddTraits(on ? .isSelected : []).help(removes ? "Retirer ce filtre" : "")
     }
 }
 extension Pill where Mark == EmptyView {
@@ -72,7 +72,7 @@ struct PillStrip<Content: View>: View {
                 .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
                 .frame(width: 22, height: 24).contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityLabel(title).help(title)
+        .buttonStyle(.pliTouch).accessibilityLabel(title).help(title)
         .background {
             LinearGradient(colors: [Theme.background.opacity(0), Theme.background, Theme.background],
                            startPoint: forward ? .leading : .trailing, endPoint: forward ? .trailing : .leading)
@@ -143,7 +143,7 @@ struct CriteriaForm: View {
             if !folds || unfolded || criteria.period != nil || !criteria.labels.isEmpty || !criteria.without.isEmpty { rare }
             else {
                 Button { unfolded = true } label: { Label("Plus de critères", systemImage: "chevron.down").font(.pli(13, 600)).foregroundStyle(Theme.primary).frame(height: 24).contentShape(.rect) }
-                    .buttonStyle(.plain).help("Date, libellés et mots à exclure")
+                    .buttonStyle(.pliTouch(7, spread: 7)).help("Date, libellés et mots à exclure")
             }
         }
     }
@@ -275,12 +275,12 @@ struct FilterBar: View {
                     if !parts.isEmpty { Text("\(parts.count)").font(.pli(11.5, 700)).monospacedDigit() }
                 }.padding(.horizontal, 9).frame(height: 24).foregroundStyle(parts.isEmpty && !app.showsFilters ? Theme.muted : Theme.foreground).background(app.showsFilters ? Theme.selection : Theme.fill, in: .capsule).contentShape(.capsule)
             }
-            .buttonStyle(.plain).help("Filtres (⌥⌘F)").accessibilityLabel(parts.isEmpty ? "Filtres" : "Filtres, \(parts.count) en cours").accessibilityAddTraits(app.showsFilters ? .isSelected : [])
+            .buttonStyle(.pliTouch(12)).help("Filtres (⌥⌘F)").accessibilityLabel(parts.isEmpty ? "Filtres" : "Filtres, \(parts.count) en cours").accessibilityAddTraits(app.showsFilters ? .isSelected : [])
             // La rangée défile au lieu d'élargir la colonne.
             PillStrip { HStack(spacing: 4) {
                 if box.isChanged {
                     Button { box.restoreView() } label: { Label("Rétablir", systemImage: "arrow.counterclockwise").font(.pli(12, 600)).padding(.horizontal, 9).frame(height: 24).overlay { Capsule(style: .circular).strokeBorder(Theme.border) }.contentShape(.capsule) }
-                        .buttonStyle(.plain).help("Revenir aux filtres de la vue")
+                        .buttonStyle(.pliTouch(12)).help("Revenir aux filtres de la vue")
                 }
                 ForEach(parts.filter { !usual($0.id) }) { part in Pill(part.text, removes: true) { box.filter(part.without) } }
                 if box.saved == nil { Pill("Tout", on: criteria.isEmpty) { box.filter(Criteria()) } }

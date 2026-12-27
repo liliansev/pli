@@ -48,7 +48,7 @@ struct VacationDates: View {
                 .accessibilityLabel(field == .start ? "Retirer la date de début" : "Retirer la date de fin")
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pliTouch(10))
         .background(active ? Theme.selection : hovered == field ? Theme.accent : Theme.background, in: .rect(cornerRadius: 10, style: .continuous))
         .onHover { hovered = $0 ? field : nil }
     }

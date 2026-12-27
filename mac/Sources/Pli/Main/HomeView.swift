@@ -180,7 +180,7 @@ struct HomeView: View {
         return Button { app.sort(only: box.quickKeys, paced: true) } label: {
             Label("\(count) rapides, environ \(Quick.minutes(count)) min", systemImage: "timer").font(.pli(12.5, 650)).foregroundStyle(Theme.primary)
                 .padding(.horizontal, 10).frame(height: 26).background(Theme.primary.opacity(0.12), in: .capsule).contentShape(.capsule)
-        }.buttonStyle(.plain).contentShape(.focusEffect, .capsule).fixedSize().help("Les régler d’affilée, 2 minutes chacune")
+        }.buttonStyle(.pliTouch(13)).fixedSize().help("Les régler d’affilée, 2 minutes chacune")
             .accessibilityLabel("Régler les \(count) mails rapides, environ \(Quick.minutes(count)) minutes")
     }
 
@@ -196,11 +196,11 @@ struct HomeView: View {
     private var calm: some View {
         VStack(spacing: 6) {
             OpenEnvelope(seed: "pli", width: 104).padding(.vertical, 14)
-            hint("Passer d’une discussion à l’autre", "↑ ↓")
+            hint("Passer d’une discussion à l’autre", "↑ ↓") { box.step(1) }
             hint("Transformer un e-mail en tâche", "T")
             hint("Me rappeler une discussion plus tard", "B")
-            hint("Écrire un message", "N")
-            hint("Voir tous les raccourcis", "?")
+            hint("Écrire un message", "N") { app.compose() }
+            hint("Voir tous les raccourcis", "?") { app.showsShortcuts = true }
         }.frame(maxWidth: 300).frame(maxWidth: .infinity)
     }
 }
@@ -225,7 +225,7 @@ private struct HomeRow: View {
     private var spoken: String { "\(item.conversation.title), \(date)" + (item.isQuick ? ", rapide" : "") }
     private var quickMark: some View {
         HStack(spacing: 3) { Image(systemName: "timer").font(.system(size: 9.5, weight: .semibold)); Text("Rapide") }.font(.pli(11, 650)).foregroundStyle(Theme.primary)
-            .padding(.horizontal, 6).frame(height: 17).background(Theme.primary.opacity(0.12), in: .capsule).fixedSize()
+            .padding(.horizontal, 6).frame(height: 17).background(Theme.primary.opacity(0.12), in: .capsule).fixedSize().help("Une question courte : 2 minutes devraient suffire")
     }
     private var done: String { item.reminder == nil ? "C’est bon, retirer d’ici" : isPlanned ? "Annuler ce rappel" : "C’est fait" }
     private var later: String { isPlanned ? "Changer la date" : "Me le rappeler" }
@@ -286,6 +286,8 @@ private struct HomeRow: View {
 }
 
 /// Un geste, et la touche qui le fait.
-@MainActor func hint(_ text: String, _ key: String) -> some View {
-    HStack { Text(text).font(.pli(13)); Spacer(minLength: 12); KeyHint(key) }.accessibilityElement(children: .combine)
+@MainActor @ViewBuilder func hint(_ text: String, _ key: String, _ run: (() -> Void)? = nil) -> some View {
+    let line = HStack { Text(text).font(.pli(13)); Spacer(minLength: 12); KeyHint(key) }.accessibilityElement(children: .combine)
+    // Ce qui peut se faire tout de suite se clique aussi.
+    if let run { Button(action: run) { line.padding(.vertical, 3).contentShape(.rect) }.buttonStyle(.pliTouch(8, spread: 8)).padding(.vertical, -3) } else { line }
 }

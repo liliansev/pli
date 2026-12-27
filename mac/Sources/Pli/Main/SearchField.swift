@@ -94,8 +94,8 @@ struct SearchBar: View {
         HStack(spacing: 2) {
             SearchField(text: $text, prompt: prompt, focus: focus, onFocus: { focused = $0; onFocus($0) }, onDown: onDown, onEscape: onEscape)
             if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 22, height: 24).contentShape(.rect) }
-                    .buttonStyle(.plain).help("Effacer la recherche").accessibilityLabel("Effacer la recherche")
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 24, height: 24).contentShape(.rect) }
+                    .buttonStyle(.pliTouch(12)).help("Effacer la recherche").accessibilityLabel("Effacer la recherche")
             }
         }
         .padding(.horizontal, 6).frame(height: 30).background(Theme.fill, in: .capsule(style: .circular))

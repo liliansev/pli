@@ -144,7 +144,7 @@ struct FormatBar: View {
                     }
                 }
             } label: { Image(systemName: "textformat").font(.system(size: 15)).frame(width: 32, height: 32).contentShape(.circle) }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted).help("Mise en forme").accessibilityLabel("Mise en forme")
+                .menuStyle(.button).buttonStyle(.pliTouch(16)).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted).help("Mise en forme").accessibilityLabel("Mise en forme")
         }
     }
 }

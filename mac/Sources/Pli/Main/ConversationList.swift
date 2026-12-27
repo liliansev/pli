@@ -113,8 +113,8 @@ struct ConversationList: View {
                     else { focusList() }
                 } onEscape: { if box.isSearching { box.filter(Criteria()) }; focused = true }
                 if !app.hasSidebar { IconButton(title: "Nouveau message (⌘N)", symbol: "square.and.pencil", size: 28) { app.compose() } }
-                Menu { EntryList(groups: folderEntries) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)).frame(width: 26, height: 28).contentShape(.rect) }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted)
+                Menu { EntryList(groups: folderEntries) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)).frame(width: 28, height: 28).contentShape(.rect) }
+                    .menuStyle(.button).buttonStyle(.pliTouch(14)).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted)
                     .help("Autres actions").accessibilityLabel("Autres actions")
             }
             if box.isDirectory { ContactOrderBar(box: box) }
@@ -457,11 +457,11 @@ struct ConversationRow: View {
         let topic = Text(marked(second, words))
         let ring = selected ? Theme.selection : over ? Theme.fill : Theme.background
         let archive = Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.primary).frame(width: 28, height: look.density == .compact ? 19 : 24).background(Theme.background, in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect) }
-            .buttonStyle(.plain).help("Archiver (E)").accessibilityHidden(true)
-        let star = Image(systemName: "star.fill").font(.system(size: 9.5 * scale)).foregroundStyle(Theme.star)
+            .buttonStyle(.pliTouch).help("Archiver (E)").accessibilityHidden(true)
+        let star = Image(systemName: "star.fill").font(.system(size: 9.5 * scale)).foregroundStyle(Theme.star).help("Favori")
         let badge = Text(unread, format: .number).font(.pli(10.5 * scale, 700)).monospacedDigit().foregroundStyle(Theme.onSignal).padding(.horizontal, 5).frame(minWidth: 17 * scale, minHeight: 17 * scale).background(Theme.signal, in: .capsule).overlay { Capsule().strokeBorder(Theme.signalEdge) }
         let marks = HStack(spacing: 5) {
-            ForEach(labels) { LabelDot(label: $0, size: look.density == .compact ? 7 : 8) }
+            ForEach(labels) { LabelDot(label: $0, size: look.density == .compact ? 7 : 8).help($0.name) }
             if conversation.starred { star }
             if let reminder, stamp == nil { Image(systemName: "clock").font(.system(size: 10.5 * scale)).foregroundStyle(Theme.muted).help("Reviendra \(Dates.moment(reminder.due, now: box.clock()))") }
             if unread > 0 { badge }

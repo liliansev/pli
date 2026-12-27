@@ -55,7 +55,7 @@ struct RecordsCard: View {
                 number(week.treated, week.treated > 1 ? "discussions réglées" : "discussion réglée")
                 number(week.quick, "en moins de 2 min")
             }.padding(.vertical, 13).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous))
-            if let gain = journal.gain(now) { Label("\(gain.text) au même jour", systemImage: "arrow.up.right").font(.pli(12.5, 550)).foregroundStyle(Theme.primary).padding(.top, 2) }
+            if let gain = journal.gain(now) { Text("\(gain.text) au même jour").font(.pli(12.5, 550)).foregroundStyle(Theme.primary).padding(.top, 2) }
         }.padding(.horizontal, 20)
         VStack(alignment: .leading, spacing: 2) {
             Text("Records").font(.pli(12.5, 700)).accessibilityAddTraits(.isHeader).padding(.horizontal, 10).padding(.bottom, 3)

@@ -15,14 +15,13 @@ struct PliCheck: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
     private struct Face: View {
         let configuration: Configuration
-        @Environment(\.isEnabled) private var enabled
         var body: some View {
             Button { configuration.isOn.toggle() } label: {
                 HStack(spacing: 7) {
                     Tick(on: configuration.isOn)
                     configuration.label
-                }.frame(minHeight: 26).opacity(enabled ? 1 : Theme.off).contentShape(.rect)
-            }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 7))
+                }.frame(minHeight: 26).contentShape(.rect)
+            }.buttonStyle(.pliTouch(7, spread: 4))
                 .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
         }
     }
@@ -70,11 +69,36 @@ struct PliRadios<Value: Hashable>: View {
                         Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 15)).foregroundStyle(on ? Theme.primary : Theme.muted).frame(width: 20)
                         Text(name).font(.pli(13, on ? 600 : 500)).lineLimit(1).truncationMode(.middle)
                     }.frame(minHeight: 26).contentShape(.rect)
-                }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 7))
+                }.buttonStyle(.pliTouch(7, spread: 4))
             }
         }
         .accessibilityRepresentation { Picker(title, selection: $selection) { ForEach(choices, id: \.value) { Text($0.name).tag($0.value) } }.pickerStyle(.radioGroup) }
     }
+}
+
+/// Un bouton sans fond : une icône, une ligne, une flèche. Un voile sous la souris dit qu'il se clique, un voile plus net que le clic est pris.
+struct PliTouch: ButtonStyle {
+    var radius: CGFloat = 7
+    /// Le voile déborde du contenu, qui garde sa place.
+    var spread: CGFloat = 0
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, style: self) }
+    private struct Face: View {
+        let configuration: Configuration
+        let style: PliTouch
+        @Environment(\.isEnabled) private var enabled
+        @State private var over = false
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: style.radius, style: .continuous)
+            configuration.label.opacity(enabled ? 1 : Theme.off).contentShape(.rect)
+                // Par-dessus, pour se voir aussi quand le contenu a déjà un fond.
+                .overlay { shape.fill(.primary).opacity(!enabled ? 0 : configuration.isPressed ? 0.2 : over ? 0.11 : 0).padding(.horizontal, -style.spread).allowsHitTesting(false) }
+                .contentShape(.focusEffect, shape).onHover { over = $0 }
+        }
+    }
+}
+extension ButtonStyle where Self == PliTouch {
+    static var pliTouch: PliTouch { PliTouch() }
+    static func pliTouch(_ radius: CGFloat, spread: CGFloat = 0) -> PliTouch { PliTouch(radius: radius, spread: spread) }
 }
 
 /// Un mot sur lequel on clique, dans une phrase ou une notification : une vraie cible, et un fond sous la souris.

@@ -184,7 +184,7 @@ struct TodoList: View {
                                 Spacer(minLength: 0)
                             }.foregroundStyle(Theme.muted).padding(.leading, 12).frame(height: 34).contentShape(.rect)
                         }
-                        .buttonStyle(.plain).listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden).selectionDisabled()
+                        .buttonStyle(.pliTouch(8)).listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden).selectionDisabled()
                         .accessibilityLabel("Tâches faites, \(done.count)").accessibilityValue(showsDone ? "Affichées" : "Masquées").help("Gardées un mois, puis effacées")
                         if showsDone { ForEach(done, content: row) }
                     }

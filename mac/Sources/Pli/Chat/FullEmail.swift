@@ -119,7 +119,7 @@ struct FullEmail: View {
                         Text(letter.history.count > 1 ? "\(letter.history.count) messages précédents" : "Message précédent")
                         Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .bold)).rotationEffect(.degrees(unfolded ? 180 : 0))
                     }.font(.pli(12.5, 600)).padding(.horizontal, 12).frame(height: 30).background(Theme.secondary, in: .rect(cornerRadius: 9)).contentShape(.rect)
-                }.buttonStyle(.plain).accessibilityValue(unfolded ? "ouvert" : "replié")
+                }.buttonStyle(.pliTouch(9)).accessibilityValue(unfolded ? "ouvert" : "replié")
                 if unfolded { history(letter.history) }
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 26).padding(.vertical, 20)

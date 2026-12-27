@@ -150,7 +150,7 @@ struct ChatView: View {
         }
         .overlay(alignment: .bottomTrailing) {
             Button { scroll.toBottom() } label: { Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36).background(Theme.background, in: .circle).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
-                .buttonStyle(.plain).help("Aller au dernier message").accessibilityLabel("Aller au dernier message").padding(16)
+                .buttonStyle(.pliTouch(18)).help("Aller au dernier message").accessibilityLabel("Aller au dernier message").padding(16)
                 .opacity(scroll.isAway ? 1 : 0).disabled(!scroll.isAway).animation(.easeOut(duration: 0.15), value: scroll.isAway)
         }
     }

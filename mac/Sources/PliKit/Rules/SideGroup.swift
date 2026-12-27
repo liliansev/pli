@@ -28,6 +28,8 @@ extension Mailbox {
     public func shown<Row>(_ rows: [Row], in group: SideGroup, isChosen: (Row) -> Bool) -> [Row] {
         isFolded(group) ? rows.filter(isChosen) : rows
     }
+    /// Replier ne changerait rien si la seule ligne du groupe est celle qu'on regarde, ou s'il n'y en a aucune : pas de flèche pour rien.
+    public func folds<Row>(_ rows: [Row], isChosen: (Row) -> Bool) -> Bool { !rows.allSatisfy(isChosen) }
     /// Repliées, les catégories ne perdent aucun non lu : leur ligne les compte toutes.
     public var foldedNews: Int { (isFolded(.news) ? sideShelves : [.news]).reduce(0) { $0 + unread(Folder.inbox.rawValue, $1) } }
 }

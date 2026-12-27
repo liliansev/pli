@@ -36,6 +36,7 @@ struct Sidebar: View {
     @Environment(AppModel.self) private var app
     @Environment(\.colorScheme) private var scheme
     var box: Mailbox
+    @State private var hovered: String?
     private var side: Theme.Side { .of(scheme) }
     private static let home = "HOME"
     private var selected: String? { box.isHome ? Self.home : box.isSearching ? nil : box.splits ? box.shelf.sidebarID : box.view }
@@ -60,7 +61,7 @@ struct Sidebar: View {
                 ForEach(box.shown(Folder.tidy, in: .folders) { $0.rawValue == selected }, id: \.rawValue) { folder in
                     row(folder.rawValue, folder.title, count: folder == .draft ? box.draftCount : folder == .trash || folder == .sent ? 0 : box.unread(folder.rawValue)) { icon(folder.symbol) }
                 }
-            } header: { heading(.folders, "Dossiers") }
+            } header: { heading(.folders, "Dossiers", folds: box.folds(Folder.tidy) { $0.rawValue == selected }) }
             if !box.views.isEmpty {
                 Section {
                     let views = box.shown(box.views, in: .views) { $0.id == selected }
@@ -68,11 +69,11 @@ struct Sidebar: View {
                         let count = box.viewCounts[view.id]
                         row(view.id, view.name, count: count?.count ?? 0, more: count?.more ?? false) { icon(view.symbol) }.help("\(view.name) : \(view.criteria.parts(box.labels).map(\.text).joined(separator: ", "))")
                     }.onMove { if !box.isFolded(.views) { box.moveViews($0, $1) } }
-                } header: { heading(.views, "Vues") { headingButton("Nouvelle vue…", "plus") { app.newView() } } }
+                } header: { heading(.views, "Vues", folds: box.folds(box.views) { $0.id == selected }) { headingButton("Nouvelle vue…", "plus") { app.newView() } } }
             }
             Section {
                 ForEach(box.shown(box.labelRows, in: .labels) { $0.id == selected }) { labelRow($0) }
-            } header: { heading(.labels, "Libellés") { headingButton("Gérer les libellés", "slider.horizontal.3") { app.settings(.labels) } } }
+            } header: { heading(.labels, "Libellés", folds: box.folds(box.labelRows) { $0.id == selected }) { headingButton("Gérer les libellés", "slider.horizontal.3") { app.settings(.labels) } } }
         }
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, ids.count == 1 { EntryList(groups: entries(id)) }
@@ -94,7 +95,7 @@ struct Sidebar: View {
         let shelves = box.sideShelves, folded = box.isFolded(.news)
         if shelves.count > 1 {
             let title = Shelf.news.title
-            foldable(row(Shelf.news.sidebarID, title, count: box.foldedNews, more: box.waitsForMore) { icon(Shelf.news.symbol) }, isFolded: folded,
+            foldable(row(Shelf.news.sidebarID, title, count: box.foldedNews, more: box.waitsForMore) { icon(Shelf.news.symbol) }, isFolded: folded, folds: box.folds(Array(shelves.dropFirst())) { $0.sidebarID == selected },
                      hint: "\(folded ? "Déplier" : "Replier") les autres catégories", open: { box.setView("INBOX", .news) }, toggle: { box.toggle(.news) })
             ForEach(box.shown(Array(shelves.dropFirst()), in: .news) { $0.sidebarID == selected }, id: \.self) { shelf in
                 row(shelf.sidebarID, shelf.title, count: box.unread(Folder.inbox.rawValue, shelf), more: box.waitsForMore) { icon(shelf.symbol) }.padding(.leading, 14)
@@ -115,30 +116,25 @@ struct Sidebar: View {
     }
 
     /// Un clic ouvre la ligne et montre ce qu'elle contient. Le chevron seul permet de regarder dedans sans quitter la discussion.
-    private func foldable(_ line: some View, isFolded: Bool, hint: String, open: @escaping () -> Void, toggle: @escaping () -> Void) -> some View {
-        line.padding(.trailing, 22).contentShape(.rect)
+    private func foldable(_ line: some View, isFolded: Bool, folds: Bool = true, hint: String, open: @escaping () -> Void, toggle: @escaping () -> Void) -> some View {
+        line.padding(.trailing, 25).contentShape(.rect)
             .onTapGesture { open(); toggle() }
             .accessibilityAction(named: Text(hint), toggle)
             .overlay(alignment: .trailing) {
                 Button(action: toggle) {
-                    chevron(isFolded).foregroundStyle(side.text).frame(width: 24, height: Look.shared.density.side).contentShape(.rect)
-                }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
+                    SideChevron(isFolded: isFolded).frame(width: 22, height: 22).contentShape(.rect)
+                }.buttonStyle(.pliTouch).foregroundStyle(side.text).help(hint).accessibilityLabel(hint).opacity(folds ? 1 : 0).disabled(!folds).accessibilityHidden(!folds)
             }
     }
-    private func chevron(_ isFolded: Bool) -> some View { Image(systemName: isFolded ? "chevron.right" : "chevron.down").font(.system(size: 10, weight: .semibold)) }
-
-    /// Le titre d'un groupe le replie et le déplie.
-    private func heading(_ group: SideGroup, _ title: String, @ViewBuilder _ action: () -> some View = { EmptyView() }) -> some View {
-        let folded = box.isFolded(group)
-        return HStack(spacing: 0) {
-            Button { box.toggle(group) } label: {
-                HStack(spacing: 5) { Text(title).font(.pli(11.5, 600)); chevron(folded).scaleEffect(0.85); Spacer(minLength: 0) }.frame(height: 24).contentShape(.rect)
-            }.help(folded ? "Déplier \(title)" : "Replier \(title)").accessibilityLabel(title).accessibilityValue(folded ? "replié" : "déplié").accessibilityAddTraits(.isHeader)
+    /// Le titre d'un groupe. Quand il cache ou montre quelque chose, il se clique ; sinon, c'est un simple titre.
+    private func heading(_ group: SideGroup, _ title: String, folds: Bool, @ViewBuilder _ action: () -> some View = { EmptyView() }) -> some View {
+        HStack(spacing: 0) {
+            SideTitle(title: title, isFolded: box.isFolded(group), folds: folds) { box.toggle(group) }
             action()
-        }.buttonStyle(.plain).foregroundStyle(side.text.opacity(0.75)).padding(.vertical, -3).padding(.trailing, 4)
+        }.foregroundStyle(side.text.opacity(0.75)).padding(.vertical, -3).padding(.trailing, 8)
     }
     private func headingButton(_ help: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Image(systemName: symbol).frame(width: 26, height: 24).contentShape(.rect) }.help(help).accessibilityLabel(help)
+        Button(action: run) { Image(systemName: symbol).frame(width: 26, height: 24).contentShape(.rect) }.buttonStyle(.pliTouch).help(help).accessibilityLabel(help)
     }
     private func entries(_ id: String) -> [[Entry]] {
         if let view = box.views.first(where: { $0.id == id }) {
@@ -157,7 +153,8 @@ struct Sidebar: View {
             if count > 0 { Text("\(count)\(more ? "+" : "")").font(.pli(11.5, loud ? 700 : 500)).monospacedDigit().foregroundStyle(loud ? Theme.signal : side.text.opacity(0.8)) }
         }
         .foregroundStyle(active ? .white : side.text).frame(height: Look.shared.density.side).background(NoSystemSelection()).tag(id)
-        .listRowBackground(RoundedRectangle(cornerRadius: 8).fill(active ? side.accent : .clear).padding(.horizontal, 10))
+        .onHover { inside in if inside { hovered = id } else if hovered == id { hovered = nil } }
+        .listRowBackground(SideHighlight(fill: active ? side.accent : nil, key: id, hovered: $hovered))
         .accessibilityElement(children: .ignore).accessibilityLabel(title)
         .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : id == "TODOS" ? plural(count, "tâche") : id == "REMINDERS" ? plural(count, "discussion") : (more ? "au moins " : "") + plural(count, "non lu", "non lus")) : "")
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
@@ -180,7 +177,7 @@ struct Sidebar: View {
                         Text("Quitter la démo").font(.pli(11.5)).foregroundStyle(side.text)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 8)
                         .background(side.accent.opacity(0.7), in: .rect(cornerRadius: 10)).contentShape(.rect)
-                }.buttonStyle(.plain)
+                }.buttonStyle(.pliTouch(10))
             }
             HStack(spacing: 9) {
                 Avatar(kind: .person, people: [Address(name: box.me.name, email: box.me.email)], size: 26)
@@ -189,8 +186,8 @@ struct Sidebar: View {
                     if !box.me.name.isEmpty { Text(box.me.email).font(.pli(11)).foregroundStyle(side.text.opacity(0.85)).lineLimit(1).truncationMode(.middle) }
                 }
                 Spacer(minLength: 0)
-                Button { app.settings(.general) } label: { Image(systemName: "gearshape").font(.system(size: 14)).frame(width: 26, height: 26).contentShape(.rect) }
-                    .buttonStyle(.plain).foregroundStyle(side.text).help("Réglages (⌘,)").accessibilityLabel("Réglages")
+                Button { app.settings(.general) } label: { Image(systemName: "gearshape").font(.system(size: 14)).frame(width: 28, height: 28).contentShape(.rect) }
+                    .buttonStyle(.pliTouch(8)).foregroundStyle(side.text).help("Réglages (⌘,)").accessibilityLabel("Réglages")
             }
         }.padding(.horizontal, 12).padding(.vertical, 10).background { side.background.ignoresSafeArea() }
             // Un libellé à moitié caché s'efface au lieu d'être tranché.
@@ -199,6 +196,43 @@ struct Sidebar: View {
                     .frame(height: 18).offset(y: -18).allowsHitTesting(false)
             }
     }
+}
+
+/// Le fond d'une ligne. Comparé ici, pas dans la barre : la souris ne redessine que des fonds.
+private struct SideHighlight: View {
+    var fill: Color?
+    var key: String
+    @Binding var hovered: String?
+    var body: some View { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fill ?? .white.opacity(hovered == key ? 0.08 : 0)).padding(.horizontal, 10) }
+}
+
+private struct SideChevron: View {
+    var isFolded: Bool
+    var body: some View { Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(isFolded ? 0 : 90)) }
+}
+
+/// Un titre qui replie son groupe. La flèche ne reste que s'il cache des lignes ; déplié, elle vient avec la souris, comme dans Mail et le Finder.
+private struct SideTitle: View {
+    var title: String
+    var isFolded: Bool
+    var folds: Bool
+    var toggle: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var over = false
+
+    var body: some View {
+        if folds {
+            Button(action: toggle) { face.overlay(alignment: .trailing) { SideChevron(isFolded: isFolded).opacity(isFolded || over ? 1 : 0).offset(x: 17).accessibilityHidden(true) }.padding(.leading, 4).row }
+                // Le voile a la largeur des lignes, le mot garde sa marge.
+                .buttonStyle(.pliTouch(8)).padding(.leading, -4).onHover { over = $0 }
+                .animation(still ? nil : .easeOut(duration: 0.14), value: over).animation(still ? nil : .snappy(duration: 0.18), value: isFolded)
+                .help(isFolded ? "Déplier \(title)" : "Replier \(title)").accessibilityLabel(title).accessibilityValue(isFolded ? "replié" : "déplié").accessibilityAddTraits(.isHeader)
+        } else { face.row.accessibilityAddTraits(.isHeader) }
+    }
+    private var face: some View { Text(title).font(.pli(11.5, 600)) }
+}
+private extension View {
+    var row: some View { frame(maxWidth: .infinity, alignment: .leading).frame(height: 24).contentShape(.rect) }
 }
 
 /// Un bouton posé sur l'encre de la barre latérale.

@@ -156,7 +156,7 @@ struct Bubble: View {
                 Text(displayName(quoted.from)).font(.pli(12, 600))
                 Text(quoted.snippet).font(.pli(12)).opacity(0.8).lineLimit(2).multilineTextAlignment(.leading)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 6).background(.primary.opacity(0.08), in: .rect(cornerRadius: 11)).contentShape(.rect)
-        }.buttonStyle(.plain).frame(minWidth: 170).padding([.horizontal, .top], 6).fillsBubble().accessibilityLabel("Répond à \(displayName(quoted.from)) : \(quoted.snippet)")
+        }.buttonStyle(.pliTouch(10)).frame(minWidth: 170).padding([.horizontal, .top], 6).fillsBubble().accessibilityLabel("Répond à \(displayName(quoted.from)) : \(quoted.snippet)")
     }
 
     private func words(_ parsed: MessageBody?) -> NSAttributedString? {
@@ -180,7 +180,7 @@ struct Bubble: View {
             if text.forwarded {
                 Button { app.view(message) } label: {
                     Label("Lire le message transféré", systemImage: "arrowshape.turn.up.right").font(.pli(12.5, 600)).padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 34).background(.primary.opacity(0.08), in: .rect(cornerRadius: 11)).contentShape(.rect)
-                }.buttonStyle(.plain).frame(minWidth: 210).padding([.horizontal, .top], 6).fillsBubble()
+                }.buttonStyle(.pliTouch(10)).frame(minWidth: 210).padding([.horizontal, .top], 6).fillsBubble()
             }
         }
     }
@@ -197,7 +197,7 @@ struct Bubble: View {
         HStack(spacing: 4) {
             if case .text(let text) = parsed, text.hasMore, !text.forwarded, !fromMe, let message = item.message {
                 Button { app.view(message) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 9.5, weight: .semibold)).frame(width: 24, height: 24).contentShape(.rect) }
-                    .buttonStyle(.plain).focused($reached).padding(.vertical, -5).opacity(over ? 1 : 0).help("Voir en grand, avec la signature").accessibilityLabel("Voir en grand")
+                    .buttonStyle(.pliTouch).focused($reached).padding(.vertical, -5).opacity(over ? 1 : 0).help("Voir en grand, avec la signature").accessibilityLabel("Voir en grand")
             }
             stamp
         }
@@ -211,9 +211,9 @@ struct Bubble: View {
     private var stamp: some View {
         HStack(spacing: 4) {
             if isPrivate { Label("en privé", systemImage: "lock.fill").labelStyle(.titleAndIcon).font(.pli(11, 600)).help(fromMe ? "Seulement à \(others.map(displayName).joined(separator: ", "))" : "Seulement à toi") }
-            if starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
+            if starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(Theme.star).help("Favori").accessibilityLabel("Favori") }
             Text(Dates.timeOf(item.meta.date)).font(.pli(11)).monospacedDigit().help(Dates.full(item.meta.date))
-            if fromMe { Image(systemName: "checkmark").font(.system(size: 8.5, weight: .bold)).accessibilityLabel("Envoyé") }
+            if fromMe { Image(systemName: "checkmark").font(.system(size: 8.5, weight: .bold)).help("Envoyé").accessibilityLabel("Envoyé") }
         }
     }
 
@@ -239,7 +239,7 @@ struct Bubble: View {
         Menu {
             if let message = item.message { reactMenu(message); EntryList(groups: entries(message)) }
         } label: { Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted).frame(width: 24, height: 24).background(Theme.background.opacity(0.85), in: .circle) }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).focused($reached).fixedSize().opacity(over && item.message != nil ? 1 : 0).padding(.bottom, 4)
+            .menuStyle(.button).buttonStyle(.pliTouch(12)).menuIndicator(.hidden).focused($reached).fixedSize().opacity(over && item.message != nil ? 1 : 0).padding(.bottom, 4)
             .accessibilityHidden(true)
     }
 
@@ -302,7 +302,7 @@ private struct FoldBar<Stamp: View>: View {
                         .help("Voir en grand (Espace)").accessibilityLabel("Voir en grand")
                 }
             }
-            .buttonStyle(.plain).foregroundStyle(ink).background(inked ? Theme.onMine.opacity(0.1) : Theme.accent, in: .rect(cornerRadius: 9, style: .continuous)).fixedSize()
+            .buttonStyle(.pliTouch(9)).foregroundStyle(ink).background(inked ? Theme.onMine.opacity(0.1) : Theme.accent, in: .rect(cornerRadius: 9, style: .continuous)).fixedSize()
             Spacer(minLength: 14)
             stamp.foregroundStyle(inked ? Theme.mineMuted : Theme.muted).fixedSize()
         }.padding(.leading, 12).padding(.trailing, 12).padding(.top, 6).padding(.bottom, 8)
@@ -379,7 +379,7 @@ struct PendingBubble: View {
     private var stamp: some View {
         HStack(spacing: 4) {
             Text(Dates.timeOf(pending.createdAt)).font(.pli(11)).monospacedDigit()
-            Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 9.5))
+            Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 9.5)).help(isFailed ? "Pas envoyé" : "Pas encore parti")
         }
     }
     private var isFailed: Bool { if case .failed = pending.status { true } else { false } }

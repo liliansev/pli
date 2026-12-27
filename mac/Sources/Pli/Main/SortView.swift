@@ -56,11 +56,14 @@ struct SortBar: View {
             actions(room).fixedSize()
             Spacer(minLength: 0)
             HStack(spacing: 2) {
-                IconButton(title: "Revenir à la précédente (K)", symbol: "chevron.left", size: 30) { box.backSorting() }.disabled(sorting.queue.first == sorting.at)
+                IconButton(title: "Revenir à la précédente (K)", symbol: "chevron.left", size: 30) { box.backSorting() }.disabled(isFirst).opacity(isFirst ? 0 : 1).accessibilityHidden(isFirst)
                 action("Laisser", "arrow.right", "J", room, help: "Laisser dans Inbox et passer à la suivante") { box.passSorting() }
             }
         }
     }
+
+    /// Rien derrière : la flèche de retour attend, sa place est gardée.
+    private var isFirst: Bool { sorting.queue.first == sorting.at }
 
     private func count(_ rest: Int, hasText: Bool) -> some View {
         let total = max(1, sorting.queue.count), part = CGFloat(total - rest) / CGFloat(total)

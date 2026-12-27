@@ -92,7 +92,7 @@ struct RuleCard: View {
                     Spacer(minLength: 8)
                     if isMissing { Text("Aucun libellé pour l’instant").font(.pli(12)).foregroundStyle(Theme.muted) } else if step != .label || !on { Tick(on: on) }
                 }.padding(.horizontal, 10).frame(height: 34).contentShape(.rect)
-            }.buttonStyle(.plain).accessibilityValue(isMissing ? "" : on ? "coché" : "décoché")
+            }.buttonStyle(.pliTouch(9)).accessibilityValue(isMissing ? "" : on ? "coché" : "décoché")
             if step == .label, on {
                 PliMenu("Libellé", selection: $label, [("Choisir…", "")] + own.map { ($0.name, $0.id) }).frame(maxWidth: 190, alignment: .trailing).padding(.trailing, 5)
             }

@@ -60,6 +60,9 @@ import Testing
         #expect(!box.expandCurrent(true))
         box.toggle(.folders)
         #expect(box.shown(Folder.tidy, in: .folders) { $0.rawValue == box.view } == Folder.tidy)
+        // Une flèche n'a de raison d'être que si elle change quelque chose.
+        #expect(box.folds(Folder.tidy) { $0.rawValue == box.view } && box.folds([Folder.trash]) { $0.rawValue == box.view })
+        #expect(!box.folds([Folder.sent]) { $0.rawValue == box.view } && !box.folds([Folder]()) { _ in false })
         let kept = Preferences(defaults)
         kept.foldedGroups = []
         #expect(Preferences(defaults).foldedGroups.isEmpty)

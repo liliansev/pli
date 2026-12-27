@@ -79,7 +79,7 @@ struct ReplyBar: View {
         HStack(spacing: 6) {
             if let hue = now.flatMap({ box.hues[$0.id] }) { Circle().fill(Theme.name(hue)).frame(width: 8, height: 8).accessibilityHidden(true) }
             Text("Sujet").font(.pli(12)).foregroundStyle(Theme.muted)
-            Menu {
+            if threads.isEmpty { Text("Nouveau sujet").font(.pli(12, 600)) } else { Menu {
                 Picker("Répondre dans le sujet", selection: Binding { now?.id ?? "" } set: { id in update { $0.topic = .thread(id) } }) {
                     ForEach(threads) { Text(title($0)).tag($0.id) }
                 }.pickerStyle(.inline)
@@ -88,10 +88,10 @@ struct ReplyBar: View {
             } label: {
                 HStack(spacing: 5) {
                     Text(now.map(title) ?? "Nouveau sujet").font(.pli(12, 600)).lineLimit(1)
-                    if !threads.isEmpty { Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted) }
-                }.contentShape(.rect).accessibilityElement(children: .combine)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
+                }.padding(.horizontal, 6).frame(height: 24).contentShape(.rect).accessibilityElement(children: .combine)
             }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true).disabled(threads.isEmpty).accessibilityLabel("Sujet de la réponse").accessibilityValue(now.map(title) ?? "Nouveau sujet")
+                .menuStyle(.button).buttonStyle(.pliTouch(7)).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true).padding(.leading, -4).help("Choisir le sujet de ta réponse").accessibilityLabel("Sujet de la réponse").accessibilityValue(now.map(title) ?? "Nouveau sujet") }
             if now == nil {
                 TextField("Objet", text: Binding { box.reply(key).subject } set: { subject in update { $0.subject = subject } }).textFieldStyle(.plain).font(.pli(12.5, 500))
                     .padding(.horizontal, 9).frame(height: 26).background(Theme.fill, in: .rect(cornerRadius: 8)).accessibilityLabel("Objet du nouveau sujet")

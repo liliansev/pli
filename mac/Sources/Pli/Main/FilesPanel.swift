@@ -186,7 +186,7 @@ struct FilesPanel: View {
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .bold)).rotationEffect(.degrees(showsAside ? 180 : 0))
                 }.font(.pli(12, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 16).frame(height: 38).contentShape(.rect)
-            }.buttonStyle(.plain).accessibilityValue(showsAside ? "ouvert" : "replié")
+            }.buttonStyle(.pliTouch(8, spread: -8)).accessibilityValue(showsAside ? "ouvert" : "replié")
             if showsAside {
                 if !logos.isEmpty {
                     grid(logos, aside: true).padding(.horizontal, 16)

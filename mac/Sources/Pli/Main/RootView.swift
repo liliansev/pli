@@ -125,7 +125,7 @@ struct MailboxView: View {
         NavigationSplitView(columnVisibility: $columns) {
             Sidebar(box: box)
                 .toolbar(removing: .sidebarToggle)
-                .toolbar { if showsSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.plain) } } }
+                .toolbar { if showsSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.pliTouch(7, spread: 5)) } } }
                 .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 300)
         } content: {
             Group { if box.isHome { Color.clear.navigationTitle(app.showsDrawer || box.openKey != nil ? "" : box.title) } else { ConversationList(box: box) } }
@@ -267,11 +267,10 @@ struct MailboxView: View {
                     } else {
                         EmptyState(title: "Ouvre une discussion", text: "Ou laisse les mains sur le clavier :", seed: "pli") {
                             VStack(spacing: 6) {
-                                hint("Passer d’une discussion à l’autre", "↑ ↓")
-                                // Un spam ou un message jeté ne se met pas de côté.
-                                if !box.isElsewhere { hint("Me rappeler une discussion plus tard", "B") }
-                                hint("Rechercher", "/")
-                                hint("Voir tous les raccourcis", "?")
+                                hint("Passer d’une discussion à l’autre", "↑ ↓") { box.step(1) }
+                                hint("Écrire un message", "N") { app.compose() }
+                                hint("Rechercher", "/") { app.search() }
+                                hint("Voir tous les raccourcis", "?") { app.showsShortcuts = true }
                             }.frame(width: 270).padding(.top, 14)
                         }
                     }
@@ -322,7 +321,7 @@ private struct SelectionBar: View {
                 }.buttonStyle(.pli).help("Archiver la sélection (E)")
             }
             Menu { EntryList(groups: app.entries(rows)) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 17)).frame(width: 28, height: 28).contentShape(.rect) }
-                .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.plain).fixedSize().help("Autres actions").accessibilityLabel("Autres actions")
+                .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.pliTouch(14)).fixedSize().help("Autres actions").accessibilityLabel("Autres actions")
         }
         .padding(.horizontal, 14).frame(height: 54).background(Theme.background)
         .overlay(alignment: .top) { Divider() }
