@@ -163,6 +163,8 @@ public struct Notice: Identifiable, Sendable {
     public private(set) var reminded: [String: Reminder] = [:]
     /// Ce qui m'attend, sur l'accueil.
     public internal(set) var home = Home()
+    /// Les derniers fichiers qu'on m'a envoyés, le plus récent d'abord.
+    public internal(set) var homeFiles: [Piece] = []
 
     /// Le filtre en cours. Dans une vue, il part de celui qu'elle a gardé.
     public private(set) var criteria = Criteria()
@@ -265,9 +267,14 @@ public struct Notice: Identifiable, Sendable {
     /// L'heure qu'il est pour les rappels et l'accueil. Les essais la font avancer.
     @ObservationIgnored public var clock: () -> Date = { Date() }
     @ObservationIgnored var showsHome = false
+    @ObservationIgnored var homeScreens = 0
     /// Combien d'écrans les montrent : l'écran de fin du tri reste sous la carte.
     @ObservationIgnored var showsClutter = 0
     @ObservationIgnored var isLoadingHome = false
+    /// Les fichiers des messages récents, et les messages dont on les a déjà demandés à ce Mac.
+    @ObservationIgnored var arrivals: [String: [Piece]] = [:]
+    @ObservationIgnored var askedFiles: Set<String> = []
+    @ObservationIgnored var filesReadAt = Date.distantPast
     /// La dernière lecture de l'accueil à laquelle Gmail n'a pas répondu.
     @ObservationIgnored var homeFailedAt: Date?
     /// Ce que demande chaque message, une fois lu. Vide : rien.
@@ -1229,6 +1236,7 @@ public struct Notice: Identifiable, Sendable {
         if showsHome {
             func rows(_ key: ListKey) -> [Conversation] { arrange(key).filter { fits($0, key.criteria, trusts: isOffline) } }
             arrangeHome(rows(Self.answerKey), rows(Self.chaseKey), known)
+            arrangeFiles()
         }
         if showsHome || showsClutter > 0 {
             let inbox = ListKey(view: Folder.inbox.rawValue)

@@ -20,12 +20,14 @@ public struct Home: Equatable, Sendable {
     public var reminders: [Item] = []
     public var answers: [Item] = []
     public var chases: [Item] = []
+    /// Les prochains rappels, qui dorment encore.
+    public var planned: [Item] = []
     /// Tout est lu : s'il n'y a rien, c'est qu'il n'y a rien.
     public var isReady = false
     /// Gmail n'a pas répondu : on ne peut rien affirmer.
     public var isCut = false
     /// Dans l'ordre de l'écran, pour passer de l'une à l'autre.
-    var keys: [String] { (reminders + answers + chases).map(\.id).unique }
+    var keys: [String] { (reminders + answers + chases + planned).map(\.id).unique }
     public var isEmpty: Bool { reminders.isEmpty && answers.isEmpty && chases.isEmpty }
     public init() {}
 }
@@ -34,19 +36,24 @@ extension Mailbox {
     static let answerKey = ListKey(view: "INBOX", criteria: Criteria { ($0.kind, $0.turn, $0.period) = (.people, .answer, .month) })
     static let chaseKey = ListKey(view: "ALL", criteria: Criteria { ($0.kind, $0.turn, $0.period) = (.people, .waiting, .month) })
     static let homeKeys = [answerKey, chaseKey]
+    static let plannedShown = 3
     /// Avant, on laisse aux gens le temps de répondre.
     static let patience: TimeInterval = 3 * 86_400
 
     /// L'accueil est à l'écran, ou ne l'est plus. Rien ne se calcule tant qu'on ne le regarde pas.
+    /// Quand la fenêtre change de forme, le nouvel écran arrive avant que l'ancien ne parte : on les compte.
     public func lookHome(_ on: Bool) {
-        guard on != showsHome else { return }
-        showsHome = on
-        guard on else { return }
+        homeScreens = max(0, homeScreens + (on ? 1 : -1))
+        guard showsHome != (homeScreens > 0) else { return }
+        showsHome.toggle()
+        guard showsHome else { return }
         rebuild()
         homeTask = Task { await loadHome() }
     }
     func loadHome() async {
         for key in Self.homeKeys where showsHome { await prefill(key) }
+        askedFiles = []
+        if showsHome { arrangeFiles() }
         // Tant que Google n'a pas confirmé à qui est cette boîte, ce Mac suffit : `start` y revient.
         guard showsHome, isConfirmed, !isClosed, !isLoadingHome else { return }
         isLoadingHome = true
@@ -60,6 +67,7 @@ extension Mailbox {
         }
         homeFailedAt = Self.homeKeys.allSatisfy(isRead) ? nil : Date()
         if !isClosed { rebuild() }
+        await readFiles()
     }
     private func rowsAtHome(_ key: ListKey) -> Int { key == Self.answerKey ? home.answers.count : home.chases.count }
     private func isRead(_ key: ListKey) -> Bool { lists[key].map { $0.status != .loading && $0.readAt > .distantPast } ?? false }
@@ -108,8 +116,9 @@ extension Mailbox {
         }
         var next = Home()
         let back = Dictionary(grouping: summaries.values.filter { raised.contains($0.id) }) { reminded[$0.id]?.id }
+        func row(_ threads: [ThreadSummary]?, _ view: String) -> Conversation? { Conversations.group(threads ?? [], mine: mine, grouping: preferences.grouping, view: view, knows: knows).first }
         next.reminders = reminders.filter(\.landed).compactMap { one in
-            guard let row = Conversations.group(back[one.id] ?? [], mine: mine, grouping: preferences.grouping, view: "INBOX", knows: knows).first else { return nil }
+            guard let row = row(back[one.id], "INBOX") else { return nil }
             // Ce qu'il y avait à faire se dit mieux avec la question qu'avec l'objet.
             let asked = item(row, mineLast: isWaiting(row))
             return Home.Item(conversation: row, message: row.last, text: asked?.text ?? row.subject, reminder: one, isQuick: asked?.isQuick ?? false)
@@ -117,6 +126,10 @@ extension Mailbox {
         let taken = Set(next.reminders.map(\.id))
         next.answers = answers.filter { !taken.contains($0.key) }.compactMap { item($0, mineLast: false) }
         next.chases = chases.filter { !taken.contains($0.key) }.compactMap { item($0, mineLast: true) }.filter { $0.message.date < now.addingTimeInterval(-Self.patience) }
+        // La question posée se relit au retour du rappel. D'ici là, l'objet suffit.
+        next.planned = pendingReminders.sorted { $0.due < $1.due }.prefix(Self.plannedShown).compactMap { one in
+            row(one.threads.compactMap { summaries[$0] }, "ALL").map { Home.Item(conversation: $0, message: $0.last, text: asks[$0.last.id].flatMap { $0.isEmpty ? nil : $0 } ?? $0.subject, reminder: one) }
+        }
         next.isReady = unread.isEmpty && Self.homeKeys.allSatisfy(isRead)
         next.isCut = !next.isReady && homeFailedAt != nil
         if next != home { home = next }

@@ -51,7 +51,7 @@ extension Mailbox {
     }
 
     /// Quelqu'un, pas un service : je l'ai rangé dans Inbox, ou on s'est déjà écrit.
-    func knows(_ email: String) -> Bool {
+    public func knows(_ email: String) -> Bool {
         preferences.shelves[email] == Shelf.people.rawValue || (acquaintances.contains(email) && !Contacts.isDesk(email))
     }
     func recallAcquaintances() async { acquaintances.formUnion(await library.acquaintances()) }

@@ -23,6 +23,20 @@ public struct Journal: Codable, Equatable, Sendable {
         public var isEmpty: Bool { replies == 0 && treated == 0 }
     }
 
+    /// Une journée de la semaine en cours.
+    public struct Day: Equatable, Sendable, Identifiable {
+        public var date: Date
+        public var replies = 0
+        public var treated = 0
+        public var id: Date { date }
+    }
+    /// Ce que cette semaine a de plus que la précédente, arrêtée au même jour.
+    public struct Gain: Equatable, Sendable {
+        public var count: Int
+        public var isReplies: Bool
+        public var text: String { (isReplies ? plural(count, "réponse") : plural(count, "discussion réglée", "discussions réglées")) + " de plus que la semaine dernière" }
+    }
+
     var sittings: [Sitting] = []
     /// Les réponses parties de Pli, jour par jour : « 2026-12-26 ».
     var replies: [String: Int] = [:]
@@ -76,10 +90,41 @@ public struct Journal: Codable, Equatable, Sendable {
         let mine = sittings.filter { (first...last).contains(Self.day($0.date, calendar)) }
         return Week(replies: replies.reduce(0) { (first...last).contains($1.key) ? $0 + $1.value : $0 }, treated: mine.reduce(0) { $0 + $1.count }, quick: mine.reduce(0) { $0 + $1.quick })
     }
+    /// Du lundi au dimanche, y compris les jours à venir.
+    public func days(_ now: Date, _ calendar: Calendar = .current) -> [Day] {
+        let own = Self.gregorian(calendar), monday = Self.monday(now, calendar)
+        let treated = Dictionary(sittings.map { (Self.day($0.date, calendar), $0.count) }, uniquingKeysWith: +)
+        return (0..<7).compactMap { own.date(byAdding: .day, value: $0, to: monday) }.map { date in
+            let name = Self.day(date, calendar)
+            return Day(date: date, replies: replies[name] ?? 0, treated: treated[name] ?? 0)
+        }
+    }
+    /// Seulement si c'est mieux. Sinon, on n'en dit rien.
+    public func gain(_ now: Date, _ calendar: Calendar = .current) -> Gain? {
+        let (now, before) = (week(now, calendar), week(now, ago: 1, calendar))
+        if before.replies > 0, now.replies > before.replies { return Gain(count: now.replies - before.replies, isReplies: true) }
+        if before.treated > 0, now.treated > before.treated { return Gain(count: now.treated - before.treated, isReplies: false) }
+        return nil
+    }
     /// La semaine où j'ai le plus répondu, et son lundi. Celle en cours compte aussi.
     public func bestWeek(_ calendar: Calendar = .current) -> (monday: Date, replies: Int)? {
         let weeks = Dictionary(grouping: replies.compactMap { day, count in Self.date(day, calendar).map { (Self.monday($0, calendar), count) } }, by: \.0)
         return weeks.map { (monday: $0.key, replies: $0.value.reduce(0) { $0 + $1.1 }) }.max { ($0.replies, $1.monday) < ($1.replies, $0.monday) }
+    }
+
+    /// Deux semaines ordinaires, pour la boîte de démonstration.
+    static func sample(_ now: Date, _ calendar: Calendar = .current) -> Journal {
+        var journal = Journal()
+        let own = gregorian(calendar), monday = monday(now, calendar)
+        let before = ([3, 5, 4, 6, 4, 0, 1], [11, 0, 14, 8, 9, 0, 0]), current = ([4, 6, 3, 7, 5, 1, 2], [14, 9, 0, 17, 11, 0, 6])
+        for (offset, (replies, treated)) in [(-7, before), (0, current)] {
+            for day in 0..<7 {
+                guard let morning = own.date(byAdding: .day, value: offset + day, to: monday).flatMap({ own.date(bySettingHour: 9, minute: 10, second: 0, of: $0) }), Self.day(morning, calendar) <= Self.day(now, calendar) else { continue }
+                if replies[day] > 0 { journal.replies[Self.day(morning, calendar)] = replies[day] }
+                journal.note(Sitting(id: UUID(), date: min(morning, now), count: treated[day], quick: treated[day] * 2 / 3, seconds: Double(treated[day]) * (day % 2 == 0 ? 24 : 31), isClear: day % 3 == 0))
+            }
+        }
+        return journal
     }
 
     /* --- Les jours --- */

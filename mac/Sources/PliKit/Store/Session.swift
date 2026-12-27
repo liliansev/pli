@@ -196,6 +196,8 @@ public struct CutTransport: GmailTransport {
     private func show(_ box: Mailbox) {
         box.readsOnly = readsOnly
         box.onSignedOut = { [weak self] in self?.expire() }
+        // Une boîte d'exemple sans aucun passé ne montrerait rien de l'accueil.
+        if box.me.demo, box.journal.week(Date()).isEmpty { box.journal = .sample(Date()) }
         box.goHome()
         onOpen?(box)
         phase = .ready(box)

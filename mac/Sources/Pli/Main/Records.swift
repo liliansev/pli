@@ -46,7 +46,7 @@ struct RecordsCard: View {
     }
 
     @ViewBuilder private var all: some View {
-        let journal = box.journal, now = box.clock(), week = journal.week(now), before = journal.week(now, ago: 1)
+        let journal = box.journal, now = box.clock(), week = journal.week(now)
         VStack(alignment: .leading, spacing: 8) {
             Text("Cette semaine").font(.pli(12.5, 700)).accessibilityAddTraits(.isHeader)
             HStack(spacing: 0) {
@@ -54,7 +54,7 @@ struct RecordsCard: View {
                 number(week.treated, week.treated > 1 ? "discussions réglées" : "discussion réglée")
                 number(week.quick, "en moins de 2 min")
             }.padding(.vertical, 13).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous))
-            if let gain = gain(week, before) { Label(gain, systemImage: "arrow.up.right").font(.pli(12.5, 550)).foregroundStyle(Theme.primary).padding(.top, 2) }
+            if let gain = journal.gain(now) { Label("\(gain.text) au même jour", systemImage: "arrow.up.right").font(.pli(12.5, 550)).foregroundStyle(Theme.primary).padding(.top, 2) }
         }.padding(.horizontal, 20)
         VStack(alignment: .leading, spacing: 2) {
             Text("Records").font(.pli(12.5, 700)).accessibilityAddTraits(.isHeader).padding(.horizontal, 10).padding(.bottom, 3)
@@ -74,12 +74,6 @@ struct RecordsCard: View {
             Text("\(count)").font(.pli(22, 700)).monospacedDigit()
             Text(name).font(.pli(11.5)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.85)
         }.padding(.horizontal, 4).frame(maxWidth: .infinity).accessibilityElement(children: .combine)
-    }
-    /// Seulement si c'est mieux. Sinon, on n'en dit rien.
-    private func gain(_ week: Journal.Week, _ before: Journal.Week) -> String? {
-        if before.replies > 0, week.replies > before.replies { return "\(plural(week.replies - before.replies, "réponse")) de plus que la semaine dernière au même jour" }
-        if before.treated > 0, week.treated > before.treated { return "\(plural(week.treated - before.treated, "discussion réglée", "discussions réglées")) de plus que la semaine dernière au même jour" }
-        return nil
     }
     private func line(_ symbol: String, _ title: String, _ best: (value: String, detail: String)?, _ hint: String) -> some View {
         HStack(spacing: 12) {

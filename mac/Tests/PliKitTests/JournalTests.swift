@@ -42,6 +42,29 @@ import Testing
         #expect(best?.replies == 9 && best?.monday == at(12, 14, 0))
     }
 
+    /// La semaine se dessine du lundi au dimanche, et ne se vante que de ce qui est mieux.
+    @Test func drawsTheWeek() {
+        var journal = Journal()
+        #expect(journal.days(at(12, 23), Self.paris).map(\.replies) == Array(repeating: 0, count: 7) && journal.gain(at(12, 23), Self.paris) == nil)
+        for (day, count) in [(14, 3), (18, 6), (21, 4), (23, 1)] { for _ in 0..<count { journal.noteReply(at(12, day), Self.paris) } }
+        // Deux tris le même jour s'ajoutent. Celui de dimanche soir reste à la semaine d'avant.
+        for (day, hour, count) in [(20, 23, 7), (21, 0, 9), (21, 18, 3)] { journal.note(sat(at(12, day, hour), count, 300)) }
+        let days = journal.days(at(12, 23, 18), Self.paris)
+        #expect(days.map(\.replies) == [4, 0, 1, 0, 0, 0, 0] && days.map(\.treated) == [12, 0, 0, 0, 0, 0, 0])
+        #expect(days.first?.date == at(12, 21, 0) && days.last?.date == at(12, 27, 0))
+        #expect(journal.gain(at(12, 23, 18), Self.paris) == .init(count: 2, isReplies: true))
+        // Vendredi, la semaine d'avant en avait neuf : on compare les tris, qui sont mieux.
+        #expect(journal.gain(at(12, 25, 18), Self.paris) == nil && journal.gain(at(12, 27, 23), Self.paris) == .init(count: 5, isReplies: false))
+    }
+
+    /// La boîte d'exemple a déjà deux semaines derrière elle, jamais un jour à venir.
+    @Test(arguments: [21, 23, 27]) func theSampleStopsToday(_ day: Int) {
+        let now = at(12, day, 8), journal = Journal.sample(now, Self.paris)
+        let days = journal.days(now, Self.paris)
+        #expect(days.filter { $0.date > now }.allSatisfy { $0.replies == 0 && $0.treated == 0 } && days[0].replies > 0)
+        #expect(journal.sittings.allSatisfy { $0.date <= now } && journal.fastest != nil && journal.gain(now, Self.paris) != nil)
+    }
+
     @Test func crossesTheYear() {
         var journal = Journal()
         journal.noteReply(at(12, 31, year: 2026), Self.paris)

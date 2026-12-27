@@ -162,7 +162,7 @@ private let ana = "ana@exemple.example", A = "p:ana@exemple.example"
         await box.sync()
         try await quiet(box)
         #expect(box.isAnswered(todo))
-        #expect(await box.place(of: todo) == A)
+        #expect(await box.place(of: todo.thread) == A)
     }
 
     @Test func sortsWhatPressesFirst() async throws {

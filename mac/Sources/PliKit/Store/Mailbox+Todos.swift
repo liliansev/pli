@@ -157,16 +157,29 @@ extension Mailbox {
         if isTodoList { pickedTodo = todo.id }
         todoTask?.cancel()
         todoTask = Task {
-            guard let key = await place(of: todo), !Task.isCancelled, !isTodoList || pickedTodo == todo.id else { return }
-            if openKey == key { onGo?(todo.thread, todo.message); return }
-            turn(to: todo.thread)
-            foresee(todo.thread, in: key)
-            wished = todo.message
-            open(key)
-            wished = nil
+            guard let key = await place(of: todo.thread), !Task.isCancelled, !isTodoList || pickedTodo == todo.id else { return }
+            guard aim(key, todo.thread, todo.message) else { return }
             // La réponse part dans ce sujet, sauf si on en a déjà commencé une.
             if replies[key] == nil, replyText(key).isEmpty, topic(key)?.id != todo.thread { replies[key, default: Reply()].topic = .thread(todo.thread) }
         }
+    }
+    /// La même chose pour un fichier de l'accueil : la discussion s'ouvre au message qui le porte.
+    public func open(_ piece: Piece) {
+        todoTask?.cancel()
+        todoTask = Task {
+            guard let key = await place(of: piece.thread), !Task.isCancelled else { return }
+            _ = aim(key, piece.thread, piece.file.messageId)
+        }
+    }
+    /// Faux si la discussion était déjà ouverte : il n'y avait qu'à s'y déplacer.
+    private func aim(_ key: String, _ thread: String, _ message: String) -> Bool {
+        if openKey == key { onGo?(thread, message); return false }
+        turn(to: thread)
+        foresee(thread, in: key)
+        wished = message
+        open(key)
+        wished = nil
+        return true
     }
     func stepTodo(_ offset: Int) {
         let all = openTodos + doneTodos
@@ -189,14 +202,14 @@ extension Mailbox {
         tidyTodos()
     }
     /// La discussion où se trouve son message. `nil` : il n'existe plus, ou Gmail ne répond pas.
-    public func place(of todo: Todo) async -> String? {
-        if summaries[todo.thread] == nil { meet(await library.take(ThreadSummary.self, from: .summaries, [todo.thread]).values) }
-        if summaries[todo.thread] == nil {
+    public func place(of thread: String) async -> String? {
+        if summaries[thread] == nil { meet(await library.take(ThreadSummary.self, from: .summaries, [thread]).values) }
+        if summaries[thread] == nil {
             let started = epoch
-            do { receive(try await loader.summaries([todo.thread], .action), since: started) } catch { showError(error); return nil }
+            do { receive(try await loader.summaries([thread], .action), since: started) } catch { showError(error); return nil }
         }
         guard !isClosed else { return nil }
-        guard let thread = summaries[todo.thread], belongs(thread, to: "ALL") else {
+        guard let thread = summaries[thread], belongs(thread, to: "ALL") else {
             show("Cet e-mail n’est plus dans ta boîte.", isError: true)
             return nil
         }

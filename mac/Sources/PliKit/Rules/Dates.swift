@@ -31,6 +31,10 @@ public enum Dates {
     }
     private static func sameYear(_ a: Date, _ b: Date) -> Bool { Calendar.current.isDate(a, equalTo: b, toGranularity: .year) }
 
+    /// « Dimanche 27 décembre ».
+    public static func today(_ now: Date = Date()) -> String { let name = day.string(from: now); return name.prefix(1).uppercased() + name.dropFirst() }
+    public static func weekdayName(_ date: Date) -> String { weekday.string(from: date) }
+
     public static func timeOf(_ date: Date) -> String { time.string(from: date) }
 
     public static func list(_ date: Date, now: Date = Date()) -> String {
