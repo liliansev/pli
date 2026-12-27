@@ -11,7 +11,7 @@ struct BubbleText: NSViewRepresentable {
     /// La hauteur à ne pas dépasser. Le reste du texte est là, mais ne se voit pas.
     var cut: CGFloat?
 
-    final class Field: NSTextView {
+    final class Field: CoverableText {
         var entries: () -> [[Entry]] = { [] }
         var react: ((String) -> Void)?
         var follow: (URL, String) -> Void = { _, _ in }
@@ -21,9 +21,6 @@ struct BubbleText: NSViewRepresentable {
             _ = storage.attribute(.link, at: index, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length))
             follow(url, (storage.string as NSString).substring(with: range))
         }
-        /// Recouvert, le texte ne change plus le curseur et ne montre plus l'adresse de ses liens.
-        var isBehind = false { didSet { if isBehind != oldValue { window?.invalidateCursorRects(for: self) } } }
-        override func resetCursorRects() { if !isBehind { super.resetCursorRects() } }
         private var measured: [CGFloat: CGSize] = [:]
 
         convenience init() {

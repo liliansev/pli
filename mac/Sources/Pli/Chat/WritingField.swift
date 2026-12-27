@@ -25,15 +25,13 @@ struct WritingField: NSViewRepresentable {
     /// Vrai dès que le début du texte est passé au-dessus du champ.
     var onScrolled: ((Bool) -> Void)?
 
-    final class Field: NSTextView {
+    final class Field: CoverableText {
         var placeholder = ""
         var size: CGFloat = 14
         var inset = NSSize.zero
         var onFiles: ([LocalFile]) -> Void = { _ in }
         var onSend: () -> Void = {}
-        /// Recouvert, le texte ne change plus le curseur.
-        var isBehind = false { didSet { if isBehind != oldValue { enclosingScrollView?.documentCursor = isBehind ? .arrow : .iBeam; window?.invalidateCursorRects(for: self) } } }
-        override func resetCursorRects() { if !isBehind { super.resetCursorRects() } }
+        override var isBehind: Bool { didSet { if isBehind != oldValue { enclosingScrollView?.documentCursor = isBehind ? .arrow : .iBeam } } }
         private let ownUndo = UndoManager()
         override var undoManager: UndoManager? { ownUndo }
 

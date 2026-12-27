@@ -70,12 +70,29 @@ private struct MindsSheets: ViewModifier {
     func body(content: Content) -> some View { content.behind(covered).background { SheetWatch { covered = $0 } } }
 }
 
+/// Un texte qui se tait une fois recouvert : ni curseur de texte, ni main sur ses liens. macOS a deux chemins pour les poser,
+/// les zones de curseur et le suivi de la souris : les deux se coupent ici.
+class CoverableText: NSTextView {
+    var isBehind = false { didSet { if isBehind != oldValue { window?.invalidateCursorRects(for: self) } } }
+    override func resetCursorRects() { if !isBehind { super.resetCursorRects() } }
+    override func mouseEntered(with event: NSEvent) { if !isBehind { super.mouseEntered(with: event) } }
+    override func mouseMoved(with event: NSEvent) { if !isBehind { super.mouseMoved(with: event) } }
+    // macOS demande à ce qu'il y a sous la souris de remettre le curseur, en sortant du champ d'une carte par exemple.
+    override func cursorUpdate(with event: NSEvent) { if isBehind { NSCursor.arrow.set() } else { super.cursorUpdate(with: event) } }
+}
+
 /// Le curseur « élargir » vient de macOS, qui ne sait pas la séparation recouverte. Cette vue passe après elle, et l'efface.
 private struct StillDividers: NSViewRepresentable {
     var covered: Bool
     final class Probe: NSView {
         /// Au tour suivant : les champs de texte apprennent d'abord qu'ils sont recouverts, et se taisent du même coup.
-        var covered = false { didSet { if covered != oldValue { DispatchQueue.main.async { [weak self] in self?.window?.resetCursorRects() } } } }
+        var covered = false { didSet { if covered != oldValue { DispatchQueue.main.async { [weak self] in self?.renew() } } } }
+        private func renew() {
+            guard let window else { return }
+            // La souris était peut-être sur un texte : la carte s'ouvre avec une flèche, puis choisit son curseur.
+            if covered, window.isKeyWindow { NSCursor.arrow.set() }
+            window.resetCursorRects()
+        }
         override func resetCursorRects() {
             guard covered else { return }
             hush()
