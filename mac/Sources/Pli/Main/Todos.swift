@@ -3,14 +3,14 @@ import SwiftUI
 
 struct TodoRequest: Identifiable {
     let id = UUID()
-    /// Ce que Pli propose. Absent quand on modifie une tâche déjà notée.
+    /// Ce que Pli propose, ou l'e-mail d'une tâche déjà notée. Absent s'il n'est plus sur ce Mac.
     var draft: Mailbox.TodoDraft?
     var conversation: Conversation?
     var only: [ThreadSummary]?
     var current: Todo?
 }
 
-/// Une demande devient une tâche : son titre est déjà écrit, sa date déjà lue. Entrée suffit.
+/// Une demande devient une tâche : son titre est déjà écrit, sa date déjà lue. Entrée suffit, et range l'e-mail ; ⌘ Entrée le laisse dans Inbox.
 struct TodoCard: View {
     var box: Mailbox
     var request: TodoRequest
@@ -37,7 +37,8 @@ struct TodoCard: View {
     private var now: Date { box.clock() }
     private var today: Date { Calendar.current.startOfDay(for: now) }
     private var canSave: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    private var leaves: Bool { draft?.threads.contains(where: \.inInbox) == true }
+    /// L'e-mail est encore dans Inbox : on choisit s'il y reste.
+    private var isHere: Bool { draft?.threads.contains(where: \.inInbox) == true }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -57,13 +58,20 @@ struct TodoCard: View {
                 }
                 HStack(spacing: 10) {
                     if let todo = request.current { Button("Retirer") { close(); box.remove(todo) }.buttonStyle(.pliQuiet).padding(.leading, -10) }
-                    if leaves { Text("L’e-mail sera archivé.").font(.pli(12.5)).foregroundStyle(Theme.muted) }
+                    if let draft, box.isArchived(draft) { Text("E-mail déjà archivé").font(.pli(12.5)).foregroundStyle(Theme.muted) }
                     Spacer(minLength: 0)
-                    Button(request.current == nil ? "Ajouter" : "Enregistrer", action: save).buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(!canSave)
-                }.padding(.top, 2)
+                    if isHere {
+                        action("Enregistrer", "⌘↩", "L’e-mail reste dans Inbox") { save(archives: false) }.buttonStyle(.pli).keyboardShortcut(.return, modifiers: .command)
+                        action("Enregistrer et archiver", "↩", "L’e-mail quitte Inbox") { save(archives: true) }.buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction)
+                    } else {
+                        action("Enregistrer", "↩") { save(archives: false) }.buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction)
+                            // La même touche partout : ⌘ Entrée enregistre aussi quand il n'y a rien à archiver.
+                            .background { Button("") { save(archives: false) }.keyboardShortcut(.return, modifiers: .command).opacity(0).disabled(!canSave).focusable(false).allowsHitTesting(false).accessibilityHidden(true) }
+                    }
+                }.padding(.top, 4)
             }.padding(.horizontal, 20).padding(.bottom, 18)
         }
-        .frame(width: 420)
+        .frame(width: 470)
         .animation(still ? nil : .easeOut(duration: 0.12), value: picking)
         .task {
             writing = true
@@ -82,7 +90,7 @@ struct TodoCard: View {
     private var field: some View {
         TextField("Ce qu’il y a à faire", text: Binding { title } set: { next in
             // Entrée valide la carte : une tâche tient en une phrase.
-            guard !next.contains("\n") else { return save() }
+            guard !next.contains("\n") else { return save(archives: isHere) }
             if next != title { isTouched = true }
             title = next
         }, axis: .vertical)
@@ -106,10 +114,15 @@ struct TodoCard: View {
     }
     private func pick(_ date: Date?) { (due, picking, isTouched) = (date, false, true) }
 
-    private func save() {
+    /// Un bouton, et la touche qui le fait.
+    private func action(_ title: String, _ key: String, _ help: String? = nil, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { HStack(spacing: 7) { Text(title); Text(key).font(.pli(11.5, 650)).opacity(0.75) } }
+            .disabled(!canSave).tip(help ?? "").accessibilityLabel(title).accessibilityHint(help ?? "")
+    }
+    private func save(archives: Bool) {
         guard canSave else { return }
         close()
-        if let draft, request.current == nil || leaves { box.addTodo(draft, title: title, due: due) } else if let todo = request.current { box.change(todo, title: title, due: due) }
+        if let draft { box.addTodo(draft, title: title, due: due, archives: archives) } else if let todo = request.current { box.change(todo, title: title, due: due) }
     }
 }
 
@@ -168,7 +181,7 @@ struct TodoList: View {
     var body: some View {
         let open = box.openTodos, done = box.doneTodos
         if open.isEmpty, done.isEmpty {
-            EmptyState(title: "Rien à faire", text: "Transforme un e-mail en tâche avec T : il quitte Inbox, et ce qu’il demande s’écrit ici.")
+            EmptyState(title: "Rien à faire", text: "Transforme un e-mail en tâche avec T : ce qu’il demande s’écrit ici, et tu choisis s’il quitte Inbox.")
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped()
         } else {
             ScrollViewReader { scroller in

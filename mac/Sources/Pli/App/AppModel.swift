@@ -391,7 +391,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         let known = box.todos(of: conversation).first { $0.message == draft.message.id }
         planning = TodoRequest(draft: draft, conversation: conversation, only: only, current: known)
     }
-    func edit(_ todo: Todo) { planning = TodoRequest(current: todo) }
+    func edit(_ todo: Todo) { planning = TodoRequest(draft: box?.savedTodo(todo), current: todo) }
     private func reminders(_ list: [Conversation]) -> [Entry] {
         guard let box, let first = list.first, list.contains(where: { !box.remindable($0).isEmpty }) else { return [] }
         let ask: @MainActor () -> Void = { [weak self] in self?.remind(list) }

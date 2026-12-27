@@ -34,6 +34,20 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(await !has(server, "m2", "INBOX"))
     }
 
+    /// Notée à faire sans être archivée : vue, laissée dans Inbox, et la suivante arrive. « Annuler » y ramène.
+    @Test func aTaskCanStayInTheInbox() async throws {
+        let (box, server) = try await three()
+        let all = box.toSort.count
+        box.startSorting()
+        box.addTodo(box.draftTodo(try #require(box.selected.first)), title: "Relire", due: nil, archives: false)
+        #expect(box.openKey == key(1) && box.openTodos.count == 1)
+        #expect(box.sorting?.steps.isEmpty == true && box.sorting?.passed == [key(0)] && box.toSort.count == all - 1)
+        try await quiet(box)
+        #expect(await has(server, "m0", "INBOX"))
+        box.undoLast()
+        #expect(box.openKey == key(0) && box.openTodos.isEmpty && box.sorting?.passed.isEmpty == true && box.toSort.count == all)
+    }
+
     /// Laissées exprès, elles ne se comptent plus à trier aujourd'hui. Un nouveau message, ou le lendemain, et la question se repose.
     @Test func keptOnPurpose() async throws {
         let (box, server) = try await three()

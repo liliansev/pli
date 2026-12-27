@@ -1,6 +1,6 @@
 import Foundation
 
-/// Ce que mes e-mails me demandent de faire. La liste vit sur ce Mac : dans Gmail, le message est seulement archivé.
+/// Ce que mes e-mails me demandent de faire. La liste vit sur ce Mac : dans Gmail, le message est archivé, ou rien ne change.
 extension Mailbox {
     public internal(set) var todos: [Todo] {
         get { preferences.todos[me.email] ?? [] }
@@ -56,6 +56,16 @@ extension Mailbox {
         next.threads = draft.threads
         return next
     }
+    /// Une tâche déjà notée, avec son e-mail et l'endroit où il se trouve. `nil` : il n'est plus sur ce Mac.
+    public func savedTodo(_ todo: Todo) -> TodoDraft? {
+        guard let thread = summaries[todo.thread], let message = thread.messages.first(where: { $0.id == todo.message }) else { return nil }
+        return TodoDraft(title: todo.title, due: todo.due, message: message, who: todo.who, threads: [thread], isGuess: false)
+    }
+    /// L'e-mail est arrivé chez moi, et n'est plus dans Inbox.
+    public func isArchived(_ draft: TodoDraft) -> Bool {
+        let messages = draft.threads.flatMap(\.messages)
+        return !messages.isEmpty && !mine.wrote(draft.message) && !messages.contains { $0.has("INBOX") || $0.has("TRASH") || $0.has("SPAM") }
+    }
     /// Ce qu'on me demande dans cette discussion, si on me demande quelque chose.
     public func question(in conversation: Conversation) -> String? { said(in: wanted(in: conversation)).text }
     /// Ma propre phrase demande quelque chose aux autres : elle ne dit pas ce que j'ai à faire.
@@ -73,26 +83,30 @@ extension Mailbox {
 
     /* --- Ajouter --- */
 
-    /// La demande devient une tâche, et l'e-mail quitte Inbox. « Annuler » défait les deux. Déjà notée, elle est seulement mise à jour.
-    @discardableResult public func addTodo(_ draft: TodoDraft, title: String, due: Date?) -> Todo? {
+    /// La demande devient une tâche, et l'e-mail quitte Inbox, ou y reste (`archives`). « Annuler » défait le tout. Déjà notée, elle est seulement mise à jour.
+    @discardableResult public func addTodo(_ draft: TodoDraft, title: String, due: Date?, archives: Bool = true) -> Todo? {
         let text = title.trimmed
         guard !text.isEmpty, !isElsewhere else { return nil }
         let known = todos.first { $0.message == draft.message.id && $0.done == nil }
         var todo = known ?? Todo(title: text, due: nil, message: draft.message.id, thread: draft.message.threadId, who: draft.who, made: clock())
         (todo.title, todo.due) = (text, due.map { Calendar.current.startOfDay(for: $0) })
         todos = todos.filter { $0.id != todo.id } + [todo]
-        let threads = draft.threads.compactMap { summaries[$0.id] }.filter(\.inInbox)
-        // Dans le carnet, la personne reste ouverte : c'est tout l'échange qu'on regarde.
-        if !isDirectory, let row = shown.first(where: { row in selection.contains(row.key) && threads.contains { thread in row.threads.contains { $0.id == thread.id } } }) {
-            let left = Set(scope(row).map(\.id)).subtracting(threads.map(\.id))
-            if left.isEmpty { leave([row.key], as: .todo) }
+        let here = draft.threads.compactMap { summaries[$0.id] }.filter(\.inInbox), threads = archives ? here : []
+        // Dans le carnet et la liste « À faire », la discussion reste ouverte : c'est elle qu'on regarde.
+        var passed: String?
+        if !isDirectory, !isTodoList, let row = shown.first(where: { row in selection.contains(row.key) && here.contains { thread in row.threads.contains { $0.id == thread.id } } }),
+           Set(scope(row).map(\.id)).isSubset(of: here.map(\.id)) {
+            // Pendant le tri, la laisser dans Inbox, c'est aussi l'avoir vue : la suivante arrive.
+            if archives { leave([row.key], as: .todo) } else if sorting?.at == row.key { passed = row.key; passSorting() }
         }
         // L'accueil ne redemande pas ce qui est déjà noté.
         let wasSettled = preferences.settled[me.email]?[draft.message.id] != nil
         mark(draft.message.id, settled: true)
         let unshelve = shelve(threads)
         rebuild()
-        show((known == nil ? "Ajouté à ta liste" : "Tâche modifiée") + (threads.isEmpty ? "" : ", e-mail archivé")) { [weak self] in
+        // Rouverte et refermée telle quelle : rien à annoncer.
+        if known == todo, unshelve == nil, passed == nil { return todo }
+        show((known == nil ? "Ajouté à ta liste" : "Tâche enregistrée") + (threads.isEmpty ? "" : ", e-mail archivé")) { [weak self] in
             guard let self else { return }
             // Sa copie a pu naître ou changer entre-temps : on repart de ce qu'elle dit maintenant.
             let now = todos.first { $0.id == todo.id }
@@ -101,6 +115,7 @@ extension Mailbox {
             if !wasSettled { mark(draft.message.id, settled: false) }
             unshelve?()
             rebuild()
+            if let passed { unpassSorting(passed) }
         }
         return todo
     }

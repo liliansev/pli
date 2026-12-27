@@ -112,6 +112,8 @@ extension Mailbox {
         guard let key = before.last(where: { here.contains($0) && !now.isDone($0) }) else { return }
         go(to: key)
     }
+    /// Ce qui l'avait fait passer est annulé : elle se présente de nouveau.
+    func unpassSorting(_ key: String) { if sorting?.passed.contains(key) == true { go(to: key) } }
     /// Laissée non lue, donc à revoir.
     public func leaveUnread() {
         guard let row = selected.first else { return }

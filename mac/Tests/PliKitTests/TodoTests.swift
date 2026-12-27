@@ -90,6 +90,58 @@ private let ana = "ana@exemple.example", A = "p:ana@exemple.example"
         #expect(todo.done == nil)
     }
 
+    /// Notée sans archiver : la tâche existe, l'e-mail ne bouge pas, et on reste où l'on est.
+    @Test func savingCanLeaveTheMailWhereItIs() async throws {
+        let (box, server) = try await mailbox { server, me in await server.put("a1", "a", from: ana, to: me, days: 2, ["INBOX"], "Tu peux m'envoyer le devis ?") }
+        box.open(A)
+        try await quiet(box)
+        let draft = box.draftTodo(try #require(box.current))
+        #expect(!box.isArchived(draft))
+        let todo = try #require(box.addTodo(draft, title: "Envoyer le devis", due: nil, archives: false))
+        try await quiet(box)
+        #expect(box.openTodos.map(\.title) == ["Envoyer le devis"] && box.notice?.text == "Ajouté à ta liste")
+        #expect(await has(server, "a1", "INBOX"))
+        #expect(box.openKey == A && box.shown.contains { $0.key == A })
+        // Rouverte, elle sait encore où est son e-mail : on peut l'archiver après coup.
+        let again = try #require(box.savedTodo(todo))
+        #expect(again.title == "Envoyer le devis" && again.message.id == "a1" && again.threads.contains(where: \.inInbox))
+        box.addTodo(again, title: "Envoyer le devis signé", due: at(3), archives: false)
+        #expect(box.todos.map(\.id) == [todo.id] && box.todos[0].title == "Envoyer le devis signé" && box.notice?.text == "Tâche enregistrée")
+        box.undoLast()
+        #expect(box.todos == [todo])
+        box.addTodo(again, title: "Envoyer le devis", due: nil)
+        try await quiet(box)
+        #expect(await !has(server, "a1", "INBOX"))
+        #expect(box.todos.map(\.id) == [todo.id])
+        #expect(box.isArchived(try #require(box.savedTodo(todo))))
+        box.undoLast()
+        try await quiet(box)
+        #expect(await has(server, "a1", "INBOX"))
+        #expect(box.todos == [todo])
+    }
+
+    /// Depuis la liste « À faire », archiver l'e-mail ne fait pas sauter à une autre discussion.
+    @Test func archivingFromTheListStaysOnTheTask() async throws {
+        let (box, server) = try await mailbox { server, me in
+            await server.put("a1", "a", from: ana, to: me, days: 2, ["INBOX"], "Tu peux m'envoyer le devis ?")
+            await server.put("b1", "b", from: "bob@exemple.example", to: me, days: 3, ["INBOX"], "Peux-tu relire le contrat ?")
+        }
+        for name in ["p:bob@exemple.example", A] {
+            box.open(name)
+            try await quiet(box)
+            box.addTodo(box.draftTodo(try #require(box.current)), title: name, due: nil, archives: false)
+        }
+        box.setView(Folder.todos.rawValue)
+        try await quiet(box)
+        let todo = try #require(box.openTodos.first { $0.message == "a1" })
+        box.open(todo)
+        for _ in 0..<200 where box.openKey != A { try await Task.sleep(for: .milliseconds(5)) }
+        box.addTodo(try #require(box.savedTodo(todo)), title: todo.title, due: nil)
+        try await quiet(box)
+        #expect(await !has(server, "a1", "INBOX"))
+        #expect(box.openKey == A && box.pickedTodo == todo.id)
+    }
+
     @Test func addingItTwiceOnlyUpdatesIt() async throws {
         let (box, server) = try await mailbox { server, me in await server.put("a1", "a", from: ana, to: me, days: 2, ["INBOX"], "Peux-tu appeler la mairie ?") }
         box.open(A)
