@@ -7,19 +7,11 @@ public struct Journal: Codable, Equatable, Sendable {
         public var id: UUID
         public var date: Date
         public var count: Int
-        /// Celles réglées en moins de deux minutes.
-        public var quick: Int
         public var seconds: TimeInterval
-        /// Inbox était vide à la fin.
-        public var isClear: Bool
-        /// Une Inbox vidée pour de bon, pas deux messages.
-        public var isShareable: Bool { isClear && count >= Journal.least }
     }
-    public enum Feat: Equatable, Sendable { case fastest, biggest }
     public struct Week: Equatable, Sendable {
         public var replies = 0
         public var treated = 0
-        public var quick = 0
         public var isEmpty: Bool { replies == 0 && treated == 0 }
     }
 
@@ -43,16 +35,16 @@ public struct Journal: Codable, Equatable, Sendable {
     public var isEmpty: Bool { sittings.isEmpty && replies.isEmpty }
     public init() {}
 
-    /// Vider une Inbox de deux messages n'est pas un exploit.
-    static let least = 5
+    /// En dessous, un rythme ne veut rien dire.
+    private static let least = 5
 
     /* --- Noter --- */
 
     mutating func note(_ sitting: Sitting) {
         sittings.removeAll { $0.id == sitting.id }
         if sitting.count > 0 { sittings.append(sitting) }
-        let old = sitting.date.addingTimeInterval(-400 * 86_400), best = Set([fastest, biggest].compactMap { $0?.id })
-        if sittings.contains(where: { $0.date < old && !best.contains($0.id) }) { sittings.removeAll { $0.date < old && !best.contains($0.id) } }
+        let old = sitting.date.addingTimeInterval(-400 * 86_400)
+        sittings.removeAll { $0.date < old }
     }
     mutating func noteReply(_ now: Date, _ calendar: Calendar = .current) {
         replies[Self.day(now, calendar), default: 0] += 1
@@ -63,32 +55,17 @@ public struct Journal: Codable, Equatable, Sendable {
 
     /* --- Lire --- */
 
-    /// Inbox vidée le plus vite.
-    public var fastest: Sitting? { sittings.filter(\.isShareable).min { ($0.seconds, $0.date) < ($1.seconds, $1.date) } }
-    /// Le plus de discussions réglées d'une traite.
-    public var biggest: Sitting? { sittings.filter { $0.count >= Self.least }.min { (-$0.count, $0.seconds) < (-$1.count, $1.seconds) } }
     /// Le temps que je mets par discussion, sur mes derniers tris. Rien tant qu'il n'y en a pas assez pour le dire.
     var pace: TimeInterval? {
         let last = sittings.sorted { $0.date > $1.date }.prefix(12), count = last.reduce(0) { $0 + $1.count }
         return count < Self.least ? nil : last.reduce(0) { $0 + $1.seconds } / Double(count)
     }
-    public func sitting(_ id: UUID) -> Sitting? { sittings.last { $0.id == id } }
-    /// Ce passage bat-il un record ? Le tout premier ne bat rien.
-    public func feat(_ id: UUID) -> Feat? {
-        guard let one = sittings.first(where: { $0.id == id }), one.count >= Self.least else { return nil }
-        var before = self
-        before.sittings.removeAll { $0.id == id }
-        if one.isClear, let best = before.fastest, one.seconds < best.seconds { return .fastest }
-        if let best = before.biggest, one.count > best.count { return .biggest }
-        return nil
-    }
-
     /// Cette semaine, ou une d'avant, arrêtée au même jour : un lundi ne se compare pas à une semaine entière.
     public func week(_ now: Date, ago: Int = 0, _ calendar: Calendar = .current) -> Week {
         guard let end = calendar.date(byAdding: .day, value: -7 * ago, to: now) else { return Week() }
         let start = Self.monday(end, calendar), (first, last) = (Self.day(start, calendar), Self.day(end, calendar))
         let mine = sittings.filter { (first...last).contains(Self.day($0.date, calendar)) }
-        return Week(replies: replies.reduce(0) { (first...last).contains($1.key) ? $0 + $1.value : $0 }, treated: mine.reduce(0) { $0 + $1.count }, quick: mine.reduce(0) { $0 + $1.quick })
+        return Week(replies: replies.reduce(0) { (first...last).contains($1.key) ? $0 + $1.value : $0 }, treated: mine.reduce(0) { $0 + $1.count })
     }
     /// Du lundi au dimanche, y compris les jours à venir.
     public func days(_ now: Date, _ calendar: Calendar = .current) -> [Day] {
@@ -106,12 +83,6 @@ public struct Journal: Codable, Equatable, Sendable {
         if before.treated > 0, now.treated > before.treated { return Gain(count: now.treated - before.treated, isReplies: false) }
         return nil
     }
-    /// La semaine où j'ai le plus répondu, et son lundi. Celle en cours compte aussi.
-    public func bestWeek(_ calendar: Calendar = .current) -> (monday: Date, replies: Int)? {
-        let weeks = Dictionary(grouping: replies.compactMap { day, count in Self.date(day, calendar).map { (Self.monday($0, calendar), count) } }, by: \.0)
-        return weeks.map { (monday: $0.key, replies: $0.value.reduce(0) { $0 + $1.1 }) }.max { ($0.replies, $1.monday) < ($1.replies, $0.monday) }
-    }
-
     /// Deux semaines ordinaires, pour la boîte de démonstration.
     static func sample(_ now: Date, _ calendar: Calendar = .current) -> Journal {
         var journal = Journal()
@@ -121,7 +92,7 @@ public struct Journal: Codable, Equatable, Sendable {
             for day in 0..<7 {
                 guard let morning = own.date(byAdding: .day, value: offset + day, to: monday).flatMap({ own.date(bySettingHour: 9, minute: 10, second: 0, of: $0) }), Self.day(morning, calendar) <= Self.day(now, calendar) else { continue }
                 if replies[day] > 0 { journal.replies[Self.day(morning, calendar)] = replies[day] }
-                journal.note(Sitting(id: UUID(), date: min(morning, now), count: treated[day], quick: treated[day] * 2 / 3, seconds: Double(treated[day]) * (day % 2 == 0 ? 24 : 31), isClear: day % 3 == 0))
+                journal.note(Sitting(id: UUID(), date: min(morning, now), count: treated[day], seconds: Double(treated[day]) * (day % 2 == 0 ? 24 : 31)))
             }
         }
         return journal
@@ -133,10 +104,6 @@ public struct Journal: Codable, Equatable, Sendable {
     static func day(_ date: Date, _ calendar: Calendar) -> String {
         let parts = gregorian(calendar).dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-    }
-    private static func date(_ day: String, _ calendar: Calendar) -> Date? {
-        let parts = day.split(separator: "-").compactMap { Int($0) }
-        return parts.count == 3 ? gregorian(calendar).date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)) : nil
     }
     private static func monday(_ date: Date, _ calendar: Calendar) -> Date {
         let own = gregorian(calendar), start = own.startOfDay(for: date)

@@ -40,8 +40,6 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// La carte de ménage ouverte.
     var cleaning: Cleaning?
     var ruling: RuleRequest?
-    /// Mes records, ou la carte à partager.
-    var recording: RecordRequest?
     /// La vue en cours de réglage.
     var viewing: ViewRequest?
     var showsFilters = false
@@ -87,10 +85,10 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     }
     var showsShortcuts = false
     /// Une carte est posée sur la fenêtre.
-    var showsCard: Bool { reading != nil || labelling != nil || reminding != nil || planning != nil || cleaning != nil || ruling != nil || viewing != nil || recording != nil || showsShortcuts }
+    var showsCard: Bool { reading != nil || labelling != nil || reminding != nil || planning != nil || cleaning != nil || ruling != nil || viewing != nil || showsShortcuts }
     /// Une carte ou le tiroir : rien derrière ne doit réagir.
     var isCovered: Bool { showsCard || showsDrawer }
-    func uncover() { (reading, labelling, reminding, planning, cleaning, ruling, viewing, recording) = (nil, nil, nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
+    func uncover() { (reading, labelling, reminding, planning, cleaning, ruling, viewing) = (nil, nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
     /// Ce que « retour » referme avant de changer d'écran, le dernier ouvert à la fin.
     @ObservationIgnored var layers: [(id: UUID, close: @MainActor () -> Void)] = []
     /// Les écrans vus dans cette boîte.
@@ -179,11 +177,6 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         guard box != nil else { return }
         uncover()
         cleaning = what
-    }
-    func showRecords(_ sitting: Journal.Sitting? = nil) {
-        guard box != nil else { return }
-        uncover()
-        recording = RecordRequest(sitting: sitting)
     }
     /// Rien ne part et rien ne s'ouvre avant d'avoir dit à qui et où. `done` : la personne a accepté.
     func askLeave(_ leave: Unsubscribe, _ name: String, done: @escaping @MainActor () -> Void = {}) {

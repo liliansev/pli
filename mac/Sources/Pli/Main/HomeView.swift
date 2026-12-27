@@ -78,7 +78,7 @@ struct HomeView: View {
 
     /// Inbox et la semaine, côte à côte et de la même hauteur.
     @ViewBuilder private func top(_ full: CGFloat, _ isWide: Bool) -> some View {
-        let keeps = box.preferences.keepsRecords
+        let keeps = box.preferences.countsWeek
         if isWide, keeps {
             let inbox = Self.main(full)
             HStack(spacing: Self.gap) { InboxCard(box: box, width: inbox).frame(width: inbox); WeekCard(box: box) }.fixedSize(horizontal: false, vertical: true)
@@ -97,7 +97,7 @@ struct HomeView: View {
         let leads = !home.answers.isEmpty
         let sizes: [(Block, CGFloat)] = [
             // Le premier est ouvert, avec son message et le champ.
-            (.answers, leads ? height(home.answers.count) + 112 : 0), (.inbox, leads ? InboxCard.tall + Self.gap : 0), (.week, leads && box.preferences.keepsRecords ? WeekCard.tall + Self.gap : 0),
+            (.answers, leads ? height(home.answers.count) + 112 : 0), (.inbox, leads ? InboxCard.tall + Self.gap : 0), (.week, leads && box.preferences.countsWeek ? WeekCard.tall + Self.gap : 0),
             (.reminders, home.reminders.isEmpty ? 0 : height(home.reminders.count)),
             (.tasks, todos.isEmpty ? 0 : height(todos.count)), (.chases, home.chases.isEmpty ? 0 : height(home.chases.count)),
             (.planned, home.planned.isEmpty ? 0 : height(home.planned.count)), (.clutter, box.clutter.topics > 0 ? height(1, 86) : box.isBehind ? height(1, 0) : 0),

@@ -55,12 +55,11 @@ extension RootView {
                 }
                 if let request = app.ruling { Modal(title: "Nouvelle règle", holds: true) { app.ruling = nil } content: { RuleCard(box: box, request: request) { app.ruling = nil } }.id(request.id) }
                 if let request = app.viewing { Modal(title: request.isNew ? "Nouvelle vue" : "Modifier la vue", holds: true) { app.viewing = nil } content: { ViewCard(box: box, request: request) { app.viewing = nil } }.id(request.id) }
-                if let request = app.recording { Modal(title: "Tes records") { app.recording = nil } content: { RecordsCard(box: box, request: request) { app.recording = nil } }.id(request.id) }
                 if app.showsShortcuts { Modal(title: "Raccourcis clavier") { app.showsShortcuts = false } content: { ShortcutsView { app.showsShortcuts = false } } }
                 // Celui d'avant la carte attend dessous, sous le voile. Celui qu'elle provoque se lit par-dessus.
                 if app.isCovered, !app.showsDrawer, box.notice?.id != hushed { NoticeBar(box: box).padding(.bottom, 14).frame(maxHeight: .infinity, alignment: .bottom) }
             }
-        }.onChange(of: app.isCovered) { hushed = app.box?.notice?.id }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.reminding?.id.uuidString, app.planning?.id.uuidString, app.cleaning.map { "\($0)" }, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.recording?.id.uuidString, app.showsShortcuts ? "?" : nil])
+        }.onChange(of: app.isCovered) { hushed = app.box?.notice?.id }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.reminding?.id.uuidString, app.planning?.id.uuidString, app.cleaning.map { "\($0)" }, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.showsShortcuts ? "?" : nil])
     }
 }
 

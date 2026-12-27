@@ -131,17 +131,6 @@ struct SortEnd: View {
     private var isClear: Bool { box.isSortingClear }
     /// Plus rien ici, mais Gmail n'a pas encore pu le confirmer.
     private var isUnsure: Bool { !isClear && left == 0 && passed == 0 && box.isOffline }
-    /// Ce passage dans mes records, une fois la boîte vraiment vide.
-    private var sitting: Journal.Sitting? { box.preferences.keepsRecords ? box.journal.sitting(sorting.id) : nil }
-    private var feat: String? {
-        guard !isLooking, let sitting else { return nil }
-        return switch box.journal.feat(sitting.id) {
-        case .fastest: "Nouveau record : jamais aussi vite"
-        case .biggest: "Nouveau record : jamais autant d’un coup"
-        case nil: nil
-        }
-    }
-
     var body: some View {
         ZStack {
             Backdrop(seed: "pli")
@@ -149,10 +138,6 @@ struct SortEnd: View {
                 ClosingEnvelope(closes: isClear).padding(.bottom, 22)
                 Text(title).font(.pli(22, 700)).accessibilityAddTraits(.isHeader)
                 Text(text).font(.pli(13.5)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 5)
-                if let feat {
-                    Label(feat, systemImage: "trophy.fill").font(.pli(12.5, 650)).foregroundStyle(Theme.primary)
-                        .padding(.horizontal, 12).frame(height: 28).background(Theme.primary.opacity(0.12), in: .capsule).padding(.top, 14)
-                }
                 if kinds.count > 1 { tally.padding(.top, 20) }
                 buttons.padding(.top, 24)
                 more
@@ -218,8 +203,6 @@ struct SortEnd: View {
                 Button("Continuer") { box.continueSorting() }.buttonStyle(.pliPrimary)
             } else {
                 if passed > 0 { Button(passed == 1 ? "Revoir celle qui reste" : "Revoir celles qui restent") { box.continueSorting(again: true) }.buttonStyle(.pli) }
-                // Une Inbox vidée se montre, si on en a envie.
-                if passed == 0, let sitting, sitting.isShareable { Button("Partager…") { app.showRecords(sitting) }.buttonStyle(.pli) }
                 Button("Terminer", action: finish).buttonStyle(.pliPrimary)
             }
         }

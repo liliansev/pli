@@ -78,7 +78,7 @@ struct InboxCard: View {
     /// Laissées exprès dans Inbox aujourd'hui : vues, mais Inbox n'est pas vide pour autant.
     private var kept: Int { box.shown.count }
     private var done: String {
-        let treated = box.preferences.keepsRecords ? box.journal.days(box.clock()).first { Calendar.current.isDate($0.date, inSameDayAs: box.clock()) }?.treated ?? 0 : 0
+        let treated = box.preferences.countsWeek ? box.journal.days(box.clock()).first { Calendar.current.isDate($0.date, inSameDayAs: box.clock()) }?.treated ?? 0 : 0
         let today = treated > 1 ? "\(treated) discussions réglées aujourd’hui. " : ""
         if kept > 0 { return today + (kept == 1 ? "Tu as gardé une discussion dans Inbox." : "Tu as gardé \(kept) discussions dans Inbox.") }
         return today + (treated > 1 ? "Tout est trié." : "Tout est trié. La suite viendra d’elle-même.")
@@ -212,9 +212,7 @@ private struct HomeFace: View {
 
 /// Mes réponses et mes tris, jour par jour. Comparés à moi seul, et seulement quand c'est mieux.
 struct WeekCard: View {
-    @Environment(AppModel.self) private var app
     var box: Mailbox
-    @State private var over = false
     /// Le jour sous la souris : ses nombres remplacent ceux de la semaine.
     @State private var pointed: Date?
     /// Sa hauteur, à peu près.
@@ -222,28 +220,23 @@ struct WeekCard: View {
 
     var body: some View {
         let now = box.clock(), week = box.journal.week(now), days = box.journal.days(now), day = days.first { $0.date == pointed && $0.date <= now }
-        Button { app.showRecords() } label: {
-            HomeCard(fills: true) {
-                HomeTitle(text: day.map { Calendar.current.isDate($0.date, inSameDayAs: now) ? "Aujourd’hui" : Dates.weekdayName($0.date).capitalized } ?? "Ta semaine") { Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(over ? Theme.foreground : Theme.muted) }
-                if week.isEmpty {
-                    Text(box.journal.isEmpty ? "Tes réponses et tes tris se compteront ici." : "Une nouvelle semaine commence.").font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, 10).frame(height: 26)
-                } else {
-                    HStack(spacing: 18) {
-                        let (replies, treated) = (day?.replies ?? week.replies, day?.treated ?? week.treated)
-                        count(replies, replies > 1 ? "réponses" : "réponse", Self.answered)
-                        count(treated, treated > 1 ? "réglées" : "réglée", Self.sorted)
-                    }.padding(.horizontal, 10).frame(height: 26)
-                }
-                bars(days, now).padding(.top, 10)
-                progress(now)
+        HomeCard(fills: true) {
+            HomeTitle(text: day.map { Calendar.current.isDate($0.date, inSameDayAs: now) ? "Aujourd’hui" : Dates.weekdayName($0.date).capitalized } ?? "Ta semaine")
+            if week.isEmpty {
+                Text(box.journal.isEmpty ? "Tes réponses et tes tris se compteront ici." : "Une nouvelle semaine commence.").font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, 10).frame(height: 26)
+            } else {
+                HStack(spacing: 18) {
+                    let (replies, treated) = (day?.replies ?? week.replies, day?.treated ?? week.treated)
+                    count(replies, replies > 1 ? "réponses" : "réponse", Self.answered)
+                    count(treated, treated > 1 ? "réglées" : "réglée", Self.sorted)
+                }.padding(.horizontal, 10).frame(height: 26)
             }
-            .overlay { if over { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.foreground.opacity(0.025)).allowsHitTesting(false) } }
-            .contentShape(.rect(cornerRadius: 18))
+            bars(days, now).padding(.top, 10)
+            progress(now)
         }
-        .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 18, style: .continuous)).pointed { over = $0 }.tip("Voir tes records")
-        .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Ta semaine : \(plural(week.replies, "réponse")), \(plural(week.treated, "discussion réglée", "discussions réglées"))")
-        .accessibilityValue(days.filter { $0.replies + $0.treated > 0 }.map(Self.spoken).joined(separator: ". ")).accessibilityHint("Voir tes records")
+        .accessibilityValue(days.filter { $0.replies + $0.treated > 0 }.map(Self.spoken).joined(separator: ". "))
     }
 
     private static var answered: Color { Theme.primary }

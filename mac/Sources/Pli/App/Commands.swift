@@ -86,7 +86,6 @@ struct PliCommands: Commands {
                 .keyboardShortcut("2", modifiers: [.command, .control]).disabled(app.isCovered || (box?.sorting == nil ? one.map { box?.isSortable($0) != true } ?? true : box?.sorting?.at == nil))
             Button("Newsletters et notifications…") { app.showMain(); app.clean(.clutter) }.disabled(box == nil)
             Button("Repartir à neuf…") { app.showMain(); app.clean(.fresh) }.disabled(box == nil)
-            Button("Tes records…") { app.showMain(); app.showRecords() }.disabled(box == nil || !app.session.preferences.keepsRecords)
             Divider()
             Button("Répondre") { app.focusReply += 1 }.keyboardShortcut("r").disabled(!canSort || rows.count > 1)
             Button("Transférer le dernier message") {

@@ -57,7 +57,7 @@ import Observation
     /// Ce que j'ai réglé, par compte. `Mailbox.journal` donne celui du compte ouvert.
     var journals: [String: Journal] { didSet { defaults.set(try? JSONEncoder().encode(journals), forKey: "journals") } }
     /// Éteint, rien ne se note plus et rien ne se montre. Ce qui était noté attend.
-    public var keepsRecords: Bool { didSet { defaults.set(keepsRecords, forKey: "keepsRecords") } }
+    public var countsWeek: Bool { didSet { defaults.set(countsWeek, forKey: "keepsRecords") } }
 
     /// À la déconnexion, rien de ce qu'on écrivait ni aucune adresse ne reste sur ce Mac.
     func forgetTexts(_ account: String?) {
@@ -98,7 +98,7 @@ import Observation
         reminders = defaults.data(forKey: "reminders").flatMap { try? JSONDecoder().decode([String: [Reminder]].self, from: $0) } ?? [:]
         todos = defaults.data(forKey: "todos").flatMap { try? JSONDecoder().decode([String: [Todo]].self, from: $0) } ?? [:]
         journals = defaults.data(forKey: "journals").flatMap { try? JSONDecoder().decode([String: Journal].self, from: $0) } ?? [:]
-        keepsRecords = defaults.bool(forKey: "keepsRecords")
+        countsWeek = defaults.bool(forKey: "keepsRecords")
         copiesTodos = defaults.bool(forKey: "copiesTodos")
         todoList = defaults.string(forKey: "todoList")
         tornCopies = defaults.stringArray(forKey: "tornCopies") ?? []

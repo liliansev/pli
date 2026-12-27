@@ -5,26 +5,25 @@ import Testing
 @Suite struct JournalTests {
     private static let paris: Calendar = { var one = Calendar(identifier: .gregorian); one.timeZone = TimeZone(identifier: "Europe/Paris")!; return one }()
     private func at(_ month: Int, _ day: Int, _ hour: Int = 10, year: Int = 2026) -> Date { Self.paris.date(from: DateComponents(year: year, month: month, day: day, hour: hour))! }
-    private func sat(_ date: Date, _ count: Int, _ seconds: Double, clear: Bool = true) -> Journal.Sitting { .init(id: UUID(), date: date, count: count, quick: count, seconds: seconds, isClear: clear) }
+    private func sat(_ date: Date, _ count: Int, _ seconds: Double) -> Journal.Sitting { .init(id: UUID(), date: date, count: count, seconds: seconds) }
 
-    @Test func keepsTheBest() {
-        var journal = Journal()
-        // Trop peu pour en faire un exploit.
-        journal.note(sat(at(12, 1), 2, 20))
-        #expect(journal.fastest == nil && journal.biggest == nil && !journal.isEmpty)
-        let first = sat(at(12, 2), 12, 600)
-        journal.note(first)
-        // Le premier record ne bat personne.
-        #expect(journal.fastest == first && journal.feat(first.id) == nil)
-        let quicker = sat(at(12, 3), 8, 360), longer = sat(at(12, 4), 30, 1500, clear: false), slower = sat(at(12, 5), 10, 900)
-        for one in [quicker, longer, slower] { journal.note(one) }
-        #expect(journal.fastest == quicker && journal.feat(quicker.id) == .fastest)
-        #expect(journal.biggest == longer && journal.feat(longer.id) == .biggest && journal.feat(slower.id) == nil)
-        // La même séance, annulée jusqu'au bout, disparaît.
-        var none = longer
-        none.count = 0
-        journal.note(none)
-        #expect(journal.biggest == first)
+    /// Un tri se corrige au lieu de s'ajouter. Annulé jusqu'au bout, il disparaît.
+    @Test func correctsTheSameSitting() {
+        var journal = Journal(), one = sat(at(12, 2), 12, 600)
+        journal.note(one)
+        one.count = 11
+        journal.note(one)
+        #expect(journal.sittings == [one] && journal.week(at(12, 2), Self.paris).treated == 11)
+        one.count = 0
+        journal.note(one)
+        #expect(journal.isEmpty)
+    }
+
+    /// Ce que les versions d'avant ont noté se relit, même ce qui ne sert plus.
+    @Test func readsTheOldOnes() throws {
+        let old = #"{"replies":{"2026-12-21":4},"sittings":[{"id":"6E3F6B0C-1D0B-4C57-9C0D-0B8B7C1A2D3E","date":804000000,"count":9,"quick":7,"seconds":300,"isClear":true}]}"#
+        let journal = try JSONDecoder().decode(Journal.self, from: Data(old.utf8))
+        #expect(journal.sittings.map(\.count) == [9] && journal.replies == ["2026-12-21": 4])
     }
 
     @Test func comparesTheSameDays() {
@@ -34,12 +33,10 @@ import Testing
         journal.note(sat(at(12, 20, 23), 7, 300))
         journal.note(sat(at(12, 21, 0), 9, 300))
         let wednesday = at(12, 23, 18)
-        #expect(journal.week(wednesday, Self.paris) == .init(replies: 5, treated: 9, quick: 9))
+        #expect(journal.week(wednesday, Self.paris) == .init(replies: 5, treated: 9))
         // Mercredi se compare au mercredi d'avant : les six de vendredi n'étaient pas encore faites.
         #expect(journal.week(wednesday, ago: 1, Self.paris) == .init(replies: 3))
-        #expect(journal.week(at(12, 27, 23), ago: 1, Self.paris) == .init(replies: 9, treated: 7, quick: 7))
-        let best = journal.bestWeek(Self.paris)
-        #expect(best?.replies == 9 && best?.monday == at(12, 14, 0))
+        #expect(journal.week(at(12, 27, 23), ago: 1, Self.paris) == .init(replies: 9, treated: 7))
     }
 
     /// La semaine se dessine du lundi au dimanche, et ne se vante que de ce qui est mieux.
@@ -62,25 +59,23 @@ import Testing
         let now = at(12, day, 8), journal = Journal.sample(now, Self.paris)
         let days = journal.days(now, Self.paris)
         #expect(days.filter { $0.date > now }.allSatisfy { $0.replies == 0 && $0.treated == 0 } && days[0].replies > 0)
-        #expect(journal.sittings.allSatisfy { $0.date <= now } && journal.fastest != nil && journal.gain(now, Self.paris) != nil)
+        #expect(journal.sittings.allSatisfy { $0.date <= now } && !journal.sittings.isEmpty && journal.gain(now, Self.paris) != nil)
     }
 
     @Test func crossesTheYear() {
         var journal = Journal()
         journal.noteReply(at(12, 31, year: 2026), Self.paris)
         journal.noteReply(at(1, 1, year: 2027), Self.paris)
-        #expect(journal.week(at(1, 2, year: 2027), Self.paris).replies == 2 && journal.bestWeek(Self.paris)?.replies == 2)
+        #expect(journal.week(at(1, 2, year: 2027), Self.paris).replies == 2)
     }
 
-    @Test func forgetsTheOldNotTheBest() throws {
+    @Test func forgetsTheOld() throws {
         var journal = Journal()
-        let best = sat(at(1, 10, year: 2025), 40, 200)
-        journal.note(best)
-        journal.note(sat(at(1, 11, year: 2025), 10, 900))
+        journal.note(sat(at(1, 11, year: 2025), 40, 200))
         journal.noteReply(at(1, 10, year: 2025), Self.paris)
         journal.note(sat(at(12, 20, year: 2026), 6, 500))
         journal.noteReply(at(12, 20, year: 2026), Self.paris)
-        #expect(journal.sittings.count == 2 && journal.fastest == best && journal.replies.count == 1)
+        #expect(journal.sittings.map(\.count) == [6] && journal.replies.count == 1)
         #expect(try JSONDecoder().decode(Journal.self, from: JSONEncoder().encode(journal)) == journal)
     }
 }
@@ -89,7 +84,7 @@ import Testing
     /// Pas d'estimation sur deux messages ; ensuite, ce sont les derniers tris qui comptent.
     @Test func learnsMyPace() {
         var journal = Journal()
-        func note(_ days: Double, _ count: Int, _ seconds: Double) { journal.note(.init(id: UUID(), date: Date().addingTimeInterval(-days * 86_400), count: count, quick: 0, seconds: seconds, isClear: false)) }
+        func note(_ days: Double, _ count: Int, _ seconds: Double) { journal.note(.init(id: UUID(), date: Date().addingTimeInterval(-days * 86_400), count: count, seconds: seconds)) }
         note(1, 2, 60)
         #expect(journal.pace == nil)
         note(2, 8, 240)

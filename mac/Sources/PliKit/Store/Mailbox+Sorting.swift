@@ -159,7 +159,7 @@ extension Mailbox {
         sorting = nil
         if now.at == nil || now.isFromHome { goHome() }
     }
-    /// Quitté de n'importe quelle façon : on le garde de côté, une annulation peut encore corriger mes records.
+    /// Quitté de n'importe quelle façon : on le garde de côté, une annulation peut encore corriger ma semaine.
     func sortingChanged(from old: Sorting?) {
         guard sorting == nil, let old else { return }
         sprintTask?.cancel()

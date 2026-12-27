@@ -10,7 +10,6 @@ public struct Sorting: Equatable, Sendable {
         public var seconds: TimeInterval = 0
         /// Réglée pendant que le compteur tournait : le temps depuis son départ.
         public var sprinted: TimeInterval?
-        public var isQuick: Bool { seconds < Sorting.sprint }
     }
     /// Deux minutes pour une seule discussion.
     public struct Sprint: Equatable, Sendable {

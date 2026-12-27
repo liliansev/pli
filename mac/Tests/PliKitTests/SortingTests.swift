@@ -2,6 +2,8 @@ import Foundation
 import Testing
 @testable import PliKit
 
+private extension Journal { func sitting(_ id: UUID) -> Sitting? { sittings.first { $0.id == id } } }
+
 private func has(_ server: DemoServer, _ id: String, _ label: String) async -> Bool { await server.kept()[id]?.contains(label) == true }
 private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
 
@@ -226,7 +228,7 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         now += 72
         box.dismiss(box.selected, .archive)
         let step = try #require(box.sorting?.steps.last)
-        #expect(step.sprinted == 72 && step.seconds == 72 && step.isQuick && box.sorting?.sprint == nil)
+        #expect(step.sprinted == 72 && step.seconds == 72 && box.sorting?.sprint == nil)
         // Un second appui l'arrête.
         box.sprint()
         box.sprint()
@@ -241,7 +243,7 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         now += 30
         box.dismiss(box.selected, .archive)
         let long = try #require(box.sorting?.steps.last)
-        #expect(long.sprinted == 151 && !long.isQuick)
+        #expect(long.sprinted == 151)
         // Trop tard : pas de verdict.
         box.sprint()
         now += 130
@@ -297,7 +299,7 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(box.sorting?.at != nil && box.sorting?.spent == 200)
     }
 
-    /* --- Les records --- */
+    /* --- Ma semaine --- */
 
     @Test func whatArrivesTakesNothingBack() async throws {
         let (box, server) = try await three()
@@ -306,7 +308,7 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         while box.sorting?.at != nil { box.dismiss(box.selected, .archive) }
         try await quiet(box)
         let done = try #require(box.journal.sitting(id))
-        #expect(done.isClear && done.count == box.sorting?.steps.count)
+        #expect(box.isSortingClear && done.count == box.sorting?.steps.count)
         await server.put("n1", "n", from: "nouveau@exemple.example", to: box.me.email, days: -0.02, ["INBOX", "UNREAD"], "Coucou")
         await box.sync()
         try await quiet(box)
@@ -333,7 +335,7 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         let id = try #require(box.sorting?.id)
         while box.sorting?.at != nil { box.passSorting() }
         while !box.shown.isEmpty, let row = box.shown.first { box.dismiss([row], .archive) }
-        #expect(box.shown.isEmpty && !box.isReadThrough && !box.isSortingClear && box.journal.sitting(id)?.isClear != true)
+        #expect(box.shown.isEmpty && !box.isReadThrough && !box.isSortingClear)
         box.stop()
     }
 
@@ -346,7 +348,7 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         box.stopSorting()
         box.setView("SENT")
         box.undoLast()
-        #expect(box.journal.sitting(id)?.count == count - 1 && box.journal.sitting(id)?.isClear == false && box.sorting == nil)
+        #expect(box.journal.sitting(id)?.count == count - 1 && box.sorting == nil)
     }
 
     @Test func anotherUndoChangesNothing() async throws {
@@ -397,8 +399,6 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect([120, 118.98, 119.02, 61, 9.4, 0, -3].map(Sorting.countdown) == ["2:00", "1:59", "1:59", "1:01", "0:10", "0:00", "0:00"])
     }
 
-    /* --- Records --- */
-
     @Test func notesWhatIsDone() async throws {
         let (box, _) = try await three()
         var now = Date()
@@ -408,15 +408,14 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         for _ in 0..<total { now += 20; box.dismiss(box.selected, .archive) }
         try await quiet(box)
         #expect(box.shown.isEmpty && box.isSortingClear)
-        let one = try #require(box.journal.fastest)
-        #expect(one.count == total && one.seconds == Double(total) * 20 && one.isClear && one.quick == total)
-        #expect(box.journal.week(now).treated == total && box.journal.feat(one.id) == nil)
+        let one = try #require(box.sorting.flatMap { box.journal.sitting($0.id) })
+        #expect(one.count == total && one.seconds == Double(total) * 20 && box.journal.week(now).treated == total)
         // Annuler corrige le journal au lieu d'y ajouter une ligne.
         box.undoLast()
-        #expect(box.journal.fastest == nil && box.journal.week(now).treated == total - 1)
+        #expect(box.journal.sittings.count == 1 && box.journal.week(now).treated == total - 1)
         box.dismiss(box.selected, .archive)
         try await quiet(box)
-        #expect(box.journal.fastest?.count == total)
+        #expect(box.journal.week(now).treated == total)
         box.clearJournal()
         #expect(box.journal.isEmpty)
     }
@@ -427,8 +426,8 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         box.dismiss(box.selected, .archive)
         box.dismiss(box.selected, .archive)
         try await quiet(box)
-        #expect(!box.isSortingClear && box.journal.week(Date()).treated == 2 && box.journal.fastest == nil)
-        box.preferences.keepsRecords = false
+        #expect(!box.isSortingClear && box.journal.week(Date()).treated == 2)
+        box.preferences.countsWeek = false
         box.continueSorting()
         box.dismiss(box.selected, .archive)
         #expect(box.journal.week(Date()).treated == 2)

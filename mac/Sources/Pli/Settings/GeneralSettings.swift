@@ -6,6 +6,7 @@ struct GeneralSettings: View {
     @Bindable var preferences: Preferences
     @State private var refused = false
     @State private var asking = false
+    @State private var forgets = false
     @State private var trouble: MirrorTrouble?
     @AppStorage(Sounds.key) private var sounds = true
 
@@ -46,7 +47,14 @@ struct GeneralSettings: View {
             SettingsGroup(title: "Faire le tri") {
                 SettingsToggle(title: "Sons", detail: "Un petit son à chaque discussion réglée, un autre quand tout est traité.", isOn: $sounds)
                 Divider()
-                SettingsToggle(title: "Tenir mes records", detail: "Tes chiffres, rien que pour toi. Ils restent sur ce Mac.", isOn: $preferences.keepsRecords)
+                SettingsToggle(title: "Compter ma semaine", detail: "Tes réponses et tes discussions réglées, sur l’Accueil. Rien que des nombres, gardés sur ce Mac.", isOn: $preferences.countsWeek)
+                if let box = app.box, !box.journal.isEmpty {
+                    Button("Repartir de zéro…") { forgets = true }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary).padding(.bottom, 10)
+                        .alert("Repartir de zéro ?", isPresented: $forgets) {
+                            Button("Effacer", role: .destructive) { box.clearJournal() }
+                            Button("Annuler", role: .cancel) {}
+                        } message: { Text("Les nombres de ta semaine s’effacent. Tes e-mails ne changent pas.") }
+                }
             }
 
             SettingsGroup(title: "À faire") {
