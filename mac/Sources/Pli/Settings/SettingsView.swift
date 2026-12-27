@@ -90,7 +90,7 @@ private struct AccountSettings: View {
                     Text(me.demo ? "Les personnes et les messages sont fictifs. Tu peux tout essayer sans modifier ta boîte Gmail." : "Pli se connecte directement à Gmail, sans passer par un autre serveur. Le Trousseau du Mac conserve ton accès.")
                         .settingsHint().padding(.vertical, 13)
                 }
-                if !me.demo || showsFacesInDemo { FaceSettings(session: app.session, preferences: app.session.preferences, faces: app.session.faces) }
+                if !me.demo || showsFacesInDemo { FaceSettings(preferences: app.session.preferences, faces: app.session.faces) }
                 if let box = app.box { KeptMessages(box: box, preferences: app.session.preferences) }
                 HStack {
                     Spacer()
@@ -130,49 +130,18 @@ private let showsFacesInDemo = UserDefaults.standard.bool(forKey: "pilote")
 private let showsFacesInDemo = false
 #endif
 
-/// Les vraies images des avatars. Les photos demandent un accord de plus à Google ; les logos, rien.
+/// Les vraies images des avatars.
 private struct FaceSettings: View {
-    @Environment(AppModel.self) private var app
-    let session: Session
     @Bindable var preferences: Preferences
     let faces: Faces
 
     var body: some View {
-        SettingsGroup(title: "Photos et logos") {
-            SettingsRow(title: "Photos de profil", detail: "Celles de tes contacts Google et des gens à qui tu as déjà écrit.") {
-                if preferences.allowsPhotos { Toggle("Photos de profil", isOn: $preferences.showsPhotos).toggleStyle(.switch) }
-                else if session.isConnecting { ProgressView().controlSize(.small) }
-                else { Button("Activer…") { Task { await app.allowPhotos() } }.buttonStyle(.pli) }
-            }
-            if let trouble {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(trouble).font(.pli(12.5)).foregroundStyle(Theme.destructive).fixedSize(horizontal: false, vertical: true)
-                    if preferences.allowsPhotos { Button("Réessayer") { Task { await faces.readContacts() } }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary).fixedSize() }
-                }.padding(.bottom, 10)
-            } else if let news { Text(news).settingsHint().monospacedDigit().padding(.bottom, 10) }
-            Divider()
+        SettingsGroup(title: "Avatars") {
             SettingsToggle(title: "Logos des entreprises", detail: "Pli prend le logo une fois sur le site de l’expéditeur, puis le garde sur ce Mac.", isOn: $preferences.showsLogos)
         }
-        .onChange(of: preferences.showsPhotos) { faces.refresh(); Task { await faces.readContacts() } }
         .onChange(of: preferences.showsLogos) { faces.refresh() }
     }
 
-    private var trouble: String? {
-        if let error = session.photosError { return error }
-        if case .failed(let reason) = faces.reading { return reason }
-        return nil
-    }
-    private var news: String? {
-        guard preferences.allowsPhotos else { return session.isConnecting ? "Suite dans ton navigateur…" : "Google te demandera d’abord si Pli peut lire tes contacts." }
-        guard preferences.showsPhotos else { return nil }
-        return switch faces.reading {
-        case .running: "Recherche des photos…"
-        case .ready(0): "Google n’a donné aucune photo."
-        case .ready(1): "1 photo trouvée."
-        case .ready(let count): "\(count) photos trouvées."
-        default: nil
-        }
-    }
 }
 
 /// Les messages téléchargés d'avance, comme dans Mail : la période, l'avancement et la place prise.

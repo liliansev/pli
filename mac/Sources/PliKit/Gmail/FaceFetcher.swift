@@ -59,15 +59,6 @@ struct FaceFetcher: Sendable {
     /// Une connexion coupée n'y est pas : un site qui raccroche à chaque fois serait redemandé sans fin.
     private static let away: Set<URLError.Code> = [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .callIsActive, .cancelled]
 
-    func photo(_ url: URL) async -> Find {
-        guard Logo.isSafe(url) else { return .nothing(days: 1) }
-        await gate.enter()
-        defer { Task { await gate.leave() } }
-        do { return Portrait.photo(try await read(url, limit: 1_000_000).data).map(Find.found) ?? .nothing(days: 1) }
-        catch let error as URLError where Self.away.contains(error.code) { return .offline }
-        catch { return .nothing(days: 1) }
-    }
-
     /// Le logo que ce site donne lui-même, demandé à lui seul : aucun service entre les deux n'apprend qui m'écrit.
     func logo(_ site: String) async -> Find {
         await gate.enter()

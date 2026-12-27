@@ -3,7 +3,7 @@ import SwiftUI
 
 extension EnvironmentValues {
     /// Faux dans le spam et dans un historique cité, où n'importe qui peut écrire n'importe quel nom :
-    /// la photo d'un proche ou le logo d'une banque y aiderait surtout un imposteur.
+    /// le logo d'une banque y aiderait surtout un imposteur.
     @Entry var trustsSenders = true
 }
 
@@ -36,7 +36,7 @@ struct Avatar: View {
     }
 }
 
-/// La photo de quelqu'un ou le logo d'une entreprise ; ses initiales tant qu'il n'y en a pas.
+/// Le logo d'une entreprise ; sinon des initiales.
 private struct Disc: View {
     let person: Address
     let isService: Bool

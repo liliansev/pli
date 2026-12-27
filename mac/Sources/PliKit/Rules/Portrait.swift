@@ -36,16 +36,6 @@ enum Portrait {
         return CGRect(x: box.midX - width * scale / 2, y: box.midY - height * scale / 2, width: width * scale, height: height * scale)
     }
 
-    /// La photo de quelqu'un : elle remplit tout.
-    static func photo(_ data: Data) -> CGImage? {
-        guard let image = open(data, atLeast: 32) else { return nil }
-        return canvas { context, box in
-            context.setFillColor(gray: 1, alpha: 1)
-            context.fill(box)
-            context.draw(image, in: place(image, in: box, covers: true))
-        }
-    }
-
     /// Un logo. Découpé sur du vide, il lui faut un fond et une marge ; déjà posé sur le sien, il remplit tout.
     static func logo(_ data: Data) -> Drawn? {
         guard let image = open(data, atLeast: 32), let look = Look(image) else { return nil }
@@ -129,10 +119,10 @@ enum Portrait {
     }
 
     /// Le fichier gardé sur ce Mac : redessiné, il ne contient plus rien de ce que le site y avait mis.
-    static func file(_ image: CGImage, isLogo: Bool) -> Data? {
+    static func file(_ image: CGImage) -> Data? {
         let data = NSMutableData()
-        guard let out = CGImageDestinationCreateWithData(data, (isLogo ? UTType.png : .jpeg).identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(out, image, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
+        guard let out = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(out, image, nil)
         return CGImageDestinationFinalize(out) ? data as Data : nil
     }
     static func read(_ data: Data) -> CGImage? {

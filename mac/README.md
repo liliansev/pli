@@ -20,7 +20,7 @@ L'identifiant Google de l'app reste hors du dépôt. Crée `google-client.json` 
 ```
 
 - Dans Google Cloud, le client est de type **iOS** avec l'identifiant `app.pli.mac` : pas de secret, la connexion est protégée par PKCE.
-- L'app demande `https://mail.google.com/` et `gmail.settings.basic`. Les photos de profil, en option, demandent en plus `contacts.readonly` et `contacts.other.readonly`, et la **People API** doit être activée dans le même projet.
+- L'app demande `https://mail.google.com/` et `gmail.settings.basic`.
 - L'accès est rangé dans le Trousseau. L'app parle directement à Gmail, sans serveur entre les deux.
 - Une copie locale des messages permet d'ouvrir la boîte et les discussions tout de suite. Pli télécharge d'avance les trois derniers mois, à un rythme qui laisse la priorité à ce que tu ouvres. La période se choisit dans Réglages > Compte.
 - Cette copie est compressée, exclue des sauvegardes Time Machine et effacée à la déconnexion. Un message supprimé dans Gmail en disparaît aussi.
@@ -63,13 +63,12 @@ Pli trie les sujets déjà chargés et les suivants, sans modifier Gmail. Il rep
 
 Clique sur un libellé parent pour ouvrir ses messages et replier ou déplier ses sous-libellés. Le chevron seul garde la discussion ouverte. Pli mémorise les libellés repliés pour chaque compte. La flèche d'un titre (Dossiers, Vues, Libellés) reste visible quand il cache des lignes ; déplié, elle vient avec la souris.
 
-## Photos et logos
+## Logos
 
-Un avatar montre la photo de la personne ou le logo de l'entreprise, sinon ses initiales. Rond pour quelqu'un, carré arrondi pour une entreprise.
+Un avatar montre le logo de l'entreprise, sinon des initiales. Rond pour quelqu'un, carré arrondi pour une entreprise.
 
-- **Photos de profil** : Réglages > Compte > Activer. Google demande si Pli peut lire les contacts ; refuser ne change rien au reste. Les photos sont celles des contacts enregistrés et des gens à qui on a déjà écrit. Gmail en connaît d'autres, qu'il ne donne pas aux apps.
-- **Logos** : l'icône que le site de l'expéditeur donne lui-même, lue une fois, en HTTPS et sans cookie. Aucun service entre les deux n'apprend qui t'écrit. Une adresse grand public (Gmail, Orange…) n'a pas de logo, et quelqu'un qui écrit depuis son entreprise reste une personne.
-- Dans le spam et dans un historique cité, ni photo ni logo : ils y aideraient surtout un imposteur.
+- C'est l'icône que le site de l'expéditeur donne lui-même, lue une fois, en HTTPS et sans cookie. Aucun service entre les deux n'apprend qui t'écrit. Une adresse grand public (Gmail, Orange…) n'a pas de logo, et quelqu'un qui écrit depuis son entreprise reste une personne.
+- Dans le spam et dans un historique cité, pas de logo : il y aiderait surtout un imposteur.
 - Tout est redessiné en petit, gardé sur ce Mac pour s'afficher sans attendre, et effacé à la déconnexion.
 
 ## Accueil, rappels et relances

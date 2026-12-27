@@ -320,7 +320,6 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         }
     }
     func connect() async { await session.connect(browse) }
-    func allowPhotos() async { await session.allowPhotos(browse) }
 
     /// Ouvre une page de Google dans le navigateur et attend sa réponse.
     private func browse(_ page: URL, _ scheme: String) async throws -> URL {

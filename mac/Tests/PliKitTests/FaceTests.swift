@@ -30,16 +30,12 @@ private final class FakeWeb: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 }
 
-private struct FakeTokens: TokenSource {
-    func accessToken(renew: Bool) async throws -> String { renew ? "neuf" : "ancien" }
-}
-
 /// Une image unie, avec un vide autour si on le demande.
 private func picture(_ width: Int, _ height: Int, _ color: (CGFloat, CGFloat, CGFloat) = (0.8, 0.1, 0.1), inset: CGFloat = 0) -> Data {
     let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     context.setFillColor(red: color.0, green: color.1, blue: color.2, alpha: 1)
     context.fill(CGRect(x: 0, y: 0, width: width, height: height).insetBy(dx: inset, dy: inset))
-    return Portrait.file(context.makeImage()!, isLogo: true)!
+    return Portrait.file(context.makeImage()!)!
 }
 /// La couleur d'un point, de 0 à 255.
 private func dot(_ image: CGImage, _ x: Int, _ y: Int) -> [Int] {
@@ -105,8 +101,6 @@ struct LogoTests {
         #expect(near(dot(small, 20, 20), [255, 255, 255, 255]) && near(dot(small, 72, 72), [204, 26, 26, 255]))
         #expect(Portrait.logo(picture(16, 16)) == nil && Portrait.logo(picture(400, 90)) == nil && Portrait.logo(picture(180, 180, inset: 90)) == nil)
         #expect(Portrait.logo(Data("<svg/>".utf8)) == nil && Portrait.logo(Data()) == nil)
-        let photo = try #require(Portrait.photo(picture(300, 200)))
-        #expect(photo.width == Portrait.side && near(dot(photo, 0, 0), [204, 26, 26, 255]))
     }
 }
 
@@ -118,41 +112,8 @@ struct LogoTests {
         faces.preferences = preferences
         return (faces, preferences)
     }
-    private static let refusal = FakeWeb.Reply(status: 403, data: Data(#"{"error":{"message":"Request had insufficient authentication scopes.","status":"PERMISSION_DENIED"}}"#.utf8))
     private func wait(_ done: () -> Bool) async { for _ in 0..<200 where !done() { try? await Task.sleep(for: .milliseconds(10)) } }
     private let shop = Address(name: "Marque", email: "contact@marque.fr")
-
-    @Test func sizesPhotos() {
-        #expect(PeopleAPI.sized("https://lh3.googleusercontent.com/a-/ABC=s100")?.absoluteString == "https://lh3.googleusercontent.com/a-/ABC=s144-c")
-        #expect(PeopleAPI.sized("https://lh3.googleusercontent.com/contacts/ABC?sz=50")?.absoluteString == "https://lh3.googleusercontent.com/contacts/ABC=s144-c")
-        for text in ["http://lh3.googleusercontent.com/a", "https://exemple.fr/a.png", "https://googleusercontent.com.pirate.fr/a", "", "https://lh3.googleusercontent.com/"] { #expect(PeopleAPI.sized(text) == nil, "\(text)") }
-    }
-
-    @Test func readsBothLists() async throws {
-        FakeWeb.reset { request in
-            let url = request.url!.absoluteString
-            // Le premier jeton date d'avant l'accord.
-            guard request.value(forHTTPHeaderField: "Authorization") == "Bearer neuf" else { return .init(status: 403, data: Data(#"{"error":{"status":"PERMISSION_DENIED"}}"#.utf8)) }
-            if url.contains("connections"), !url.contains("pageToken") {
-                return .init(data: Data(#"{"connections":[{"emailAddresses":[{"value":"Ada@A.fr"},{"value":"ada@b.fr"}],"photos":[{"url":"https://lh3.googleusercontent.com/ada=s100"}]},{"emailAddresses":[{"value":"sans@a.fr"}],"photos":[{"url":"https://lh3.googleusercontent.com/x=s100","default":true}]}],"nextPageToken":"p+2"}"#.utf8))
-            }
-            if url.contains("connections") { return .init(data: Data(#"{"connections":[{"photos":[]}]}"#.utf8)) }
-            if url.contains("otherContacts") { return .init(data: Data(#"{"otherContacts":[{"emailAddresses":[{"value":"ada@a.fr"},{"value":"leo@a.fr"}],"photos":[{"url":"https://lh3.googleusercontent.com/leo=s100"}]}]}"#.utf8)) }
-            return .init(data: Data(#"{"photos":[{"url":"https://lh3.googleusercontent.com/moi=s100"}]}"#.utf8))
-        }
-        let photos = try await PeopleAPI(tokens: FakeTokens(), session: URLSession(configuration: FakeWeb.configuration)).photos(me: "moi@gmail.com")
-        #expect(photos.mapValues { $0.lastPathComponent } == ["ada@a.fr": "ada=s144-c", "ada@b.fr": "ada=s144-c", "leo@a.fr": "leo=s144-c", "moi@gmail.com": "moi=s144-c"])
-        #expect(FakeWeb.asked.contains { $0.contains("pageToken=p%2B2") } && FakeWeb.asked.contains { $0.contains("sources=READ_SOURCE_TYPE_CONTACT&sources=READ_SOURCE_TYPE_PROFILE") })
-
-        // Une seule des deux listes accordée suffit ; aucune, c'est un refus.
-        FakeWeb.reset { $0.url!.path.contains("otherContacts") ? .init(data: Data("{}".utf8)) : Self.refusal }
-        let api = PeopleAPI(tokens: FakeTokens(), session: URLSession(configuration: FakeWeb.configuration))
-        #expect(try await api.photos(me: "moi@gmail.com").isEmpty)
-        FakeWeb.reset { _ in Self.refusal }
-        await #expect(throws: PeopleError.refused) { try await api.photos(me: "moi@gmail.com") }
-        FakeWeb.reset { _ in .init(status: 403, data: Data(#"{"error":{"details":[{"reason":"SERVICE_DISABLED"}]}}"#.utf8)) }
-        await #expect(throws: PeopleError.closed) { try await api.photos(me: "moi@gmail.com") }
-    }
 
     @Test func fetchesALogoOnce() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
@@ -165,11 +126,11 @@ struct LogoTests {
         }
         let (first, preferences) = faces()
         // Fermée ou dans la démo, l'app ne demande rien au réseau.
-        first.open("moi@gmail.com", tokens: nil)
+        first.open("moi@gmail.com", isLive: false)
         #expect(first.image(shop, isService: false) == nil)
         try await Task.sleep(for: .milliseconds(50))
         #expect(FakeWeb.asked.isEmpty)
-        first.open("moi@gmail.com", tokens: FakeTokens())
+        first.open("moi@gmail.com", isLive: true)
         await wait { first.image(shop, isService: false) != nil }
         #expect(first.image(shop, isService: false) != nil && FakeWeb.asked == ["https://marque.fr/", "https://marque.fr/logo.png"])
         preferences.showsLogos = false
@@ -177,7 +138,7 @@ struct LogoTests {
 
         // Au lancement suivant, l'image est là dès le premier regard, sans rien redemander.
         let (second, _) = faces()
-        second.open("moi@gmail.com", tokens: FakeTokens())
+        second.open("moi@gmail.com", isLive: true)
         #expect(second.image(shop, isService: false) != nil && FakeWeb.asked.count == 2)
         #expect(!(try FileManager.default.contentsOfDirectory(atPath: root.path)).contains { $0.contains("marque") })
         second.erase()
@@ -207,14 +168,14 @@ struct LogoTests {
         defer { try? FileManager.default.removeItem(at: root) }
         FakeWeb.reset { _ in .init(status: 404) }
         let (first, _) = faces()
-        first.open("moi@gmail.com", tokens: FakeTokens())
+        first.open("moi@gmail.com", isLive: true)
         #expect(first.image(shop, isService: false) == nil)
         let notes = root.appending(path: "notes.json")
         await wait { FileManager.default.fileExists(atPath: notes.path) }
         let count = FakeWeb.asked.count
         #expect(count > 0)
         let (second, _) = faces()
-        second.open("moi@gmail.com", tokens: FakeTokens())
+        second.open("moi@gmail.com", isLive: true)
         _ = second.image(shop, isService: false)
         try await Task.sleep(for: .milliseconds(80))
         #expect(FakeWeb.asked.count == count)
@@ -235,72 +196,31 @@ struct LogoTests {
         #expect(!FakeWeb.asked.contains { $0.contains("192.168") })
     }
 
-    @Test func showsAndForgetsPhotos() async throws {
-        defer { try? FileManager.default.removeItem(at: root) }
-        nonisolated(unsafe) var version = "un"
-        FakeWeb.reset { request in
-            let url = request.url!
-            if url.host() == "people.googleapis.com" {
-                return url.path.contains("connections") ? .init(data: Data(#"{"connections":[{"emailAddresses":[{"value":"ada@a.fr"}],"photos":[{"url":"https://lh3.googleusercontent.com/\#(version)=s100"}]}]}"#.utf8)) : .init(data: Data("{}".utf8))
-            }
-            return .init(data: picture(144, 144, version == "un" ? (0, 0, 1) : (0, 1, 0)))
-        }
-        let ada = Address(name: "Ada", email: "Ada@a.fr")
-        let (faces, preferences) = faces()
-        faces.open("moi@gmail.com", tokens: FakeTokens())
-        await faces.readContacts()
-        // Sans l'accord, le carnet n'est même pas demandé.
-        #expect(faces.reading == .idle && FakeWeb.asked.isEmpty && faces.image(ada, isService: false) == nil)
-        preferences.allowsPhotos = true
-        await faces.readContacts()
-        #expect(faces.reading == .ready(1))
-        await wait { faces.image(ada, isService: false) != nil }
-        #expect(near(dot(try #require(faces.image(ada, isService: false)), 9, 9), [0, 0, 255, 255]))
-        preferences.showsPhotos = false
-        #expect(faces.image(ada, isService: false) == nil)
-        preferences.showsPhotos = true
-        // La personne change de photo.
-        version = "deux"
-        await faces.readContacts()
-        await wait { faces.image(ada, isService: false) != nil }
-        #expect(near(dot(try #require(faces.image(ada, isService: false)), 9, 9), [0, 255, 0, 255]))
-        // Une limite de débit passe ; l'accord retiré chez Google se voit, et les réglages le proposent à nouveau.
-        FakeWeb.reset { _ in .init(status: 403, data: Data(#"{"error":{"message":"Quota exceeded"}}"#.utf8)) }
-        await faces.readContacts()
-        #expect(preferences.allowsPhotos && faces.image(ada, isService: false) != nil)
-        FakeWeb.reset { _ in Self.refusal }
-        await faces.readContacts()
-        #expect(!preferences.allowsPhotos && faces.image(ada, isService: false) == nil)
-    }
-
-    @Test func keepsTheSameAccount() async throws {
+    @Test func keepsWhatGoogleGrants() async throws {
         let client = GoogleClient("123-abc.apps.googleusercontent.com")!
         let keychain = Keychain(service: "app.pli.mac.essais.\(UUID().uuidString)")
         defer { keychain.erase() }
         try keychain.write("avant")
         let auth = GoogleAuth(client: client, keychain: keychain, session: URLSession(configuration: FakeWeb.configuration))
-        let signIn = SignIn(client: client, photos: true, account: "moi@gmail.com")
+        let signIn = SignIn(client: client)
+        // La boîte et ses réglages, rien d'autre : ni contacts, ni agenda.
         let items = Dictionary(uniqueKeysWithValues: URLComponents(url: signIn.url, resolvingAgainstBaseURL: false)!.queryItems!.map { ($0.name, $0.value!) })
-        #expect(items["login_hint"] == "moi@gmail.com" && Set(items["scope"]!.split(separator: " ").map(String.init)) == Set(SignIn.scopes + PeopleAPI.scopes))
-        #expect(SignIn(client: client).url.absoluteString.contains("contacts") == false)
+        #expect(items["scope"] == "https://mail.google.com/ https://www.googleapis.com/auth/gmail.settings.basic")
         let back = URL(string: "\(client.scheme):/oauth2redirect?state=\(signIn.state)&code=abc")!
-        func reply(scope: String, owner: String) {
-            FakeWeb.reset { $0.url!.host() == "gmail.googleapis.com" ? .init(data: Data(#"{"emailAddress":"\#(owner)"}"#.utf8)) : .init(data: Data(#"{"access_token":"a","expires_in":3600,"refresh_token":"apres","scope":"\#(scope)"}"#.utf8)) }
-        }
-        let all = (SignIn.scopes + PeopleAPI.scopes).joined(separator: " ")
-        reply(scope: all, owner: "autre@gmail.com")
-        await #expect(throws: SignInError.self) { try await auth.finish(signIn, answer: back) }
-        reply(scope: SignIn.scopes.joined(separator: " "), owner: "moi@gmail.com")
+        func grant(_ scope: String, _ refresh: String) -> FakeWeb.Reply { .init(data: Data(#"{"access_token":"a","expires_in":3600,"refresh_token":"\#(refresh)","scope":"\#(scope)"}"#.utf8)) }
+        // La case de la boîte décochée : rien ne change.
+        FakeWeb.reset { _ in grant("https://www.googleapis.com/auth/gmail.settings.basic", "apres") }
         await #expect(throws: SignInError.self) { try await auth.finish(signIn, answer: back) }
         #expect(keychain.read() == "avant")
-        reply(scope: all, owner: "Moi@gmail.com")
-        #expect(try await auth.finish(signIn, answer: back) && keychain.read() == "apres")
+        FakeWeb.reset { _ in grant(SignIn.scopes.joined(separator: " "), "apres") }
+        try await auth.finish(signIn, answer: back)
+        #expect(keychain.read() == "apres")
 
         // Une déconnexion pendant que Google répond : l'accord n'est pas gardé, et Google le reprend.
         let hold = DispatchSemaphore(value: 0)
         FakeWeb.reset { request in
-            if request.url!.host() == "gmail.googleapis.com" { hold.wait(); return .init(data: Data(#"{"emailAddress":"moi@gmail.com"}"#.utf8)) }
-            return .init(data: Data(#"{"access_token":"a","expires_in":3600,"refresh_token":"tard","scope":"\#(all)"}"#.utf8))
+            if request.url!.path.contains("token") { hold.wait() }
+            return grant(SignIn.scopes.joined(separator: " "), "tard")
         }
         let late = Task { try await auth.finish(signIn, answer: back) }
         try await Task.sleep(for: .milliseconds(150))

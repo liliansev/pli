@@ -122,11 +122,6 @@ import PliKit
             NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroller)
             return "ok"
         case "rappels": return DemoReminders.shared.run(rest)
-        case "visage":  // « visage adresse fichier » : une photo, comme si Google venait de la donner
-            let words = rest.split(separator: " ", maxSplits: 1).map(String.init)
-            guard words.count == 2, let data = FileManager.default.contents(atPath: words[1]) else { return "fichier illisible" }
-            app?.session.preferences.pretendPhotos()
-            return Faces.shared.put(data, for: words[0]) ? "ok" : "refusée"
         case "logo":  // « logo domaine-de-la-démo site-public »
             let words = rest.split(separator: " ").map(String.init)
             return words.count == 2 ? await Faces.shared.borrow(words[1], for: words[0]) : "logo domaine site"
