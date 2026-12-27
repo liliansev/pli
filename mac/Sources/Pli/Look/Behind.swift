@@ -28,6 +28,9 @@ extension View {
     /// À poser sur le contenu d'une fenêtre : une question ou un choix de fichiers ouvert dessus le recouvre.
     func mindsSheets() -> some View { modifier(MindsSheets()) }
 
+    /// À poser sur les colonnes : sous une carte, leur séparation ne propose plus de les élargir.
+    func holdsColumns(_ covered: Bool) -> some View { overlay { StillDividers(covered: covered).allowsHitTesting(false).accessibilityHidden(true) } }
+
     /// Le survol de Pli, à la place de `onHover`.
     func pointed(_ act: @escaping (Bool) -> Void) -> some View { modifier(Pointed(act: act)) }
     /// La bulle d'aide de Pli, à la place de `help`.
@@ -65,6 +68,32 @@ private struct Tip: ViewModifier {
 private struct MindsSheets: ViewModifier {
     @State private var covered = false
     func body(content: Content) -> some View { content.behind(covered).background { SheetWatch { covered = $0 } } }
+}
+
+/// Le curseur « élargir » vient de macOS, qui ne sait pas la séparation recouverte. Cette vue passe après elle, et l'efface.
+private struct StillDividers: NSViewRepresentable {
+    var covered: Bool
+    final class Probe: NSView {
+        /// Au tour suivant : les champs de texte apprennent d'abord qu'ils sont recouverts, et se taisent du même coup.
+        var covered = false { didSet { if covered != oldValue { DispatchQueue.main.async { [weak self] in self?.window?.resetCursorRects() } } } }
+        override func resetCursorRects() {
+            guard covered else { return }
+            hush()
+            // Le haut de la séparation est dans la barre de titre, que macOS prépare en dernier.
+            DispatchQueue.main.async { [weak self] in if self?.covered == true { self?.hush() } }
+        }
+        private func hush() {
+            guard let content = window?.contentView, let frame = content.superview else { return }
+            func quiet(_ view: NSView, _ all: Bool) {
+                if all || view is NSSplitView { view.discardCursorRects() }
+                view.subviews.forEach { quiet($0, all) }
+            }
+            for part in frame.subviews { quiet(part, part !== content) }
+        }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ probe: Probe, context: Context) { probe.covered = covered }
 }
 
 private struct SheetWatch: NSViewRepresentable {

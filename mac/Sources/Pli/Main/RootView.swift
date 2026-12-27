@@ -34,7 +34,7 @@ struct RootView: View {
             Button(question.action, role: question.destructive ? .destructive : nil, action: question.run)
             Button("Annuler", role: .cancel) {}
         } message: { Text($0.text) }
-        .behind(app.showsCard).mindsSheets()
+        .behind(app.showsCard).holdsColumns(app.isCovered).mindsSheets()
         .overlay { cards.mindsSheets().environment(\.trustsSenders, app.box?.view != "SPAM") }
     }
 }
@@ -72,6 +72,8 @@ struct MailboxView: View {
     @AppStorage("showsSidebar") private var showsSidebar = true
     @State private var columns = UserDefaults.standard.object(forKey: "showsSidebar") as? Bool == false ? NavigationSplitViewVisibility.doubleColumn : .all
     @State private var room = Room.three
+    /// La souris est sur le panneau des filtres, posé sur la discussion.
+    @State private var filtering = false
     @FocusState private var reading: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
@@ -207,7 +209,7 @@ struct MailboxView: View {
             // Il en laisse voir un morceau sous un voile, ou prend toute la colonne plutôt que d'y laisser une bande illisible.
             let wide = beside || area.size.width >= SideView.width + 180 ? SideView.width : area.size.width
             // Les messages prennent leur largeur d'un coup, une seule fois : l'ancienne image s'efface pendant que le volet entre.
-            detail(inset).behind(panel != nil && !beside).padding(.trailing, inset).melts(at: app.panel == nil ? "seule" : "volet")
+            detail(inset).behind(panel != nil && !beside || filtering).padding(.trailing, inset).melts(at: app.panel == nil ? "seule" : "volet")
                 .background { if panel != nil, let key = box.openKey { Backdrop(seed: key).ignoresSafeArea() } }
                 .onChange(of: area.size.width >= 680, initial: true) { app.fitsSide = $1 }
                 .overlay(alignment: .trailing) {
@@ -230,7 +232,7 @@ struct MailboxView: View {
     /// À côté de la liste, jamais dessus : on la voit changer pendant qu'on choisit. En une colonne, la place manque.
     private func filters(_ height: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
-            if app.showsFilters, box.canFilter { FilterPanel(box: box).frame(maxHeight: min(640, height - 24)).padding(12).transition(.opacity) }
+            if app.showsFilters, box.canFilter { FilterPanel(box: box).frame(maxHeight: min(640, height - 24)).covers($filtering).padding(12).transition(.opacity) }
         }.animation(.easeOut(duration: 0.14), value: app.showsFilters)
     }
 
