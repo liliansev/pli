@@ -430,10 +430,16 @@ struct ConversationRow: View {
         return box.bodies[hit.id].flatMap { Excerpt.around(Reader.plain($0), words) } ?? hit.snippet
     }
 
+    /// Sans un mot à montrer, la liste dit la même chose que la bulle.
+    private var said: String {
+        let text = excerpt
+        return text.isEmpty ? box.bodies[last.id].map(box.blank) ?? "Message sans texte" : text
+    }
+
     private var preview: Text {
         if let unfinished { return Text("Brouillon : ").fontWeight(.medium).foregroundStyle(Theme.destructive) + Text(unfinished) }
         let fromMe = box.mine.wrote(last)
-        let text = excerpt.isEmpty ? "Message sans texte" : excerpt
+        let text = said
         if let reaction { return Text(reaction) }
         if fromMe { return Text("Toi : ") + Text(marked(text, words)) }
         return Text(conversation.kind == .group ? "\(firstName(last.from)) : " : "") + Text(marked(text, words))
@@ -535,7 +541,7 @@ struct ConversationRow: View {
         }
         .accessibilityElement(children: .ignore).accessibilityAddTraits(box.selection.contains(conversation.key) ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel([conversation.title, unread > 0 ? plural(unread, "non lu", "non lus") : nil, subject, conversation.starred ? "favori" : nil, reminder.map { $0.landed ? "rappel revenu" : "rappel \(Dates.moment($0.due, now: box.clock()))" }].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityValue("\(unfinished.map { "Brouillon : \($0)" } ?? excerpt), \(Dates.list(last.date))\(labels.isEmpty ? "" : ", libellés : " + labels.map(\.name).joined(separator: ", "))")
+        .accessibilityValue("\(unfinished.map { "Brouillon : \($0)" } ?? said), \(Dates.list(last.date))\(labels.isEmpty ? "" : ", libellés : " + labels.map(\.name).joined(separator: ", "))")
         .accessibilityActions { if canArchive { Button("Archiver") { box.dismiss([conversation], .archive) } } }
     }
 }

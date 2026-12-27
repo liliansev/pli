@@ -13,7 +13,7 @@ extension Mailbox {
         lists[key] = listing
         rebuild()
         let (request, started, before) = (listing.request, epoch, Set(listing.ids))
-        let hunt = (more ? listing.hunt : nil) ?? Hunt(key.criteria.plan(in: key.view, labels, search: key.search), api)
+        let hunt = (more ? listing.hunt : nil) ?? Hunt(key.criteria.plan(in: key.view, labels, search: key.search, skipsInvitations: preferences.ignoresInvitations), api)
         // Relire la liste garde ce qu'on avait déjà fait défiler : ce qui est connu ne coûte rien.
         let size = more ? Self.page : min(max(Self.page, listing.ids.count - listing.here.count), 200)
         do {

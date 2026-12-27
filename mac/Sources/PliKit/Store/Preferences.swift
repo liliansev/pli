@@ -31,6 +31,8 @@ import Observation
     public var showsLogos: Bool { didSet { defaults.set(showsLogos, forKey: "showsLogos") } }
     /// Les images que la personne a reconnues elle-même : vrai, c'est une signature.
     var pieceMarks: [String: Bool] { didSet { defaults.set(pieceMarks, forKey: "pieceMarks") } }
+    /// Une invitation d'agenda n'est pas une pièce jointe. Se change par `Mailbox.ignoreInvitations`, qui refait les listes.
+    public var ignoresInvitations: Bool { didSet { defaults.set(ignoresInvitations, forKey: "ignoresInvitations") } }
     /// Les messages gardés sur ce Mac. Se change avec `Mailbox.keepOffline`.
     public internal(set) var offline: Offline { didSet { defaults.set(offline.rawValue, forKey: "offline") } }
     public var signReplies: Bool { didSet { defaults.set(signReplies, forKey: "signReplies") } }
@@ -84,7 +86,7 @@ import Observation
 
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5, "blocksImages": true, "keepsRecords": true, "showsPhotos": true, "showsLogos": true, "foldedGroups": SideGroup.foldedAtFirst.map(\.rawValue)])
+        defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5, "blocksImages": true, "keepsRecords": true, "showsPhotos": true, "showsLogos": true, "ignoresInvitations": true, "foldedGroups": SideGroup.foldedAtFirst.map(\.rawValue)])
         grouping = Grouping(rawValue: defaults.string(forKey: "grouping") ?? "") ?? .person
         splitsInbox = defaults.bool(forKey: "splitsInbox")
         extraShelves = Set((defaults.stringArray(forKey: "extraShelves") ?? []).compactMap(Shelf.init(rawValue:))).intersection(Shelf.optional)
@@ -98,6 +100,7 @@ import Observation
         showsLogos = defaults.bool(forKey: "showsLogos")
         imageSenders = Set(defaults.stringArray(forKey: "imageSenders") ?? [])
         pieceMarks = defaults.dictionary(forKey: "pieceMarks") as? [String: Bool] ?? [:]
+        ignoresInvitations = defaults.bool(forKey: "ignoresInvitations")
         offline = Offline(rawValue: defaults.string(forKey: "offline") ?? "") ?? .quarter
         signReplies = defaults.bool(forKey: "signReplies")
         notifications = defaults.bool(forKey: "notifications")

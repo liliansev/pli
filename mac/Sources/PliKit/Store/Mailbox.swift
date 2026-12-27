@@ -524,6 +524,21 @@ public struct Notice: Identifiable, Sendable {
         rebuild()
     }
 
+    /// Les invitations d'agenda comptent, ou non, parmi les pièces jointes.
+    public func ignoreInvitations(_ on: Bool) {
+        guard on != preferences.ignoresInvitations else { return }
+        preferences.ignoresInvitations = on
+        // Un filtre « Pièce jointe » ne demande plus la même chose : sa liste repart de zéro, et une lecture en cours ne compte plus.
+        for (key, old) in lists where key.criteria.files {
+            var fresh = Listing()
+            fresh.request = old.request + 1
+            lists[key] = fresh
+        }
+        rebuild()
+        sortPieces()
+        if criteria.files { refreshIfOld() }
+    }
+
     /// Ouvre une discussion de la boîte, du bon côté.
     public func reveal(_ key: String) {
         setView(Folder.inbox.rawValue, preferences.splitsInbox ? shelf(of: key) : .people)
@@ -724,7 +739,7 @@ public struct Notice: Identifiable, Sendable {
 
     /// `nil` quand la liste demande quelque chose que seul Gmail sait.
     private func near(_ key: ListKey, older: Date? = nil) async -> Near? {
-        guard let asked = key.criteria.asks(in: key.view, search: key.search, mine: mine, labels: labels) else { return nil }
+        guard let asked = key.criteria.asks(in: key.view, search: key.search, mine: mine, labels: labels, skipsInvitations: preferences.ignoresInvitations) else { return nil }
         let most = key.search.isEmpty && key.criteria.isEmpty ? 40 : Self.hereAtOnce
         guard let found = await library.search(asked.all, none: asked.none, older: older, most: most) else { return nil }
         let threads = found.map(\.thread).unique

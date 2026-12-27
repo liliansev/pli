@@ -185,10 +185,11 @@ extension Reader {
 
 extension Pieces {
     /// Ce qu'on montre parmi les fichiers de toute une discussion. `marks` : ce que la personne a décidé elle-même, image par image.
+    /// `skipsInvitations` : une invitation d'agenda se range à côté, comme une signature.
     ///
     /// Une image revenue dans le texte de plusieurs sujets est une signature que rien d'autre ne trahissait.
     /// Revenue plus loin dans le même sujet, elle est recopiée d'une réponse à l'autre.
-    static func sort(_ all: [Piece], marks: [String: Bool]) -> (shown: [Piece], aside: [Piece]) {
+    static func sort(_ all: [Piece], marks: [String: Bool], skipsInvitations: Bool = false) -> (shown: [Piece], aside: [Piece]) {
         struct Print: Hashable { var from: String; var mark: String }
         let photos = all.filter { $0.role == .photo && !$0.isShot }
         let logos = Set(all.filter { $0.role == .decor && $0.file.isPicture }.map(\.mark))
@@ -200,6 +201,7 @@ extension Pieces {
         }
         var shown: [Piece] = [], aside: [Piece] = []
         for piece in all where piece.role != .layout && piece.role != .quoted {
+            if skipsInvitations, piece.file.isInvitation { aside.append(piece); continue }
             let isLogo: Bool
             if piece.file.isPicture, let decided = marks[piece.mark] { isLogo = decided }
             else if piece.role == .photo, !piece.isShot {

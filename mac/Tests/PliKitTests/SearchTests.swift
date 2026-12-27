@@ -87,6 +87,17 @@ private func message(_ id: String, _ thread: String, from: String = "lea@courrie
         #expect(await find(library, "devis photos") == [])
     }
 
+    /// Une invitation ne compte pas comme document, seule ou à côté d'un autre fichier.
+    @Test func tellsDocumentsFromInvitations() async {
+        let library = Library(url: nil)
+        await library.keep([
+            message("a", "A", days: 1, files: ["invite.ics"]), message("b", "B", days: 2, files: ["Invite.ICS", "ordre du jour.pdf"]),
+            message("c", "C", days: 3, files: ["event.ics", "invite.ics"]), message("d", "D", days: 4), message("e", "E", days: 5, files: ["plan.ics.pdf"]),
+        ])
+        #expect(await library.search([.documents], most: 50)?.map(\.id) == ["b", "e"])
+        #expect(await library.search([.files], most: 50)?.map(\.id) == ["a", "b", "c", "e"])
+    }
+
     @Test func leavesOutTrashSpamAndDrafts() async {
         let library = Library(url: nil)
         await library.keep([message("a", "A", days: 1, ["TRASH"]), message("b", "B", days: 2, ["SPAM"]), message("c", "C", ["DRAFT"]), message("d", "D", days: 3, ["Label_12"])])

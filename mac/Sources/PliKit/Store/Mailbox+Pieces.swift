@@ -4,7 +4,7 @@ import Foundation
 public struct PieceList: Equatable, Sendable {
     /// De la plus récente à la plus ancienne.
     public var shown: [Piece] = []
-    /// Les images de signature, qu'on peut encore aller voir.
+    /// Les images de signature et les invitations, qu'on peut encore aller voir.
     public var aside: [Piece] = []
     /// On demande à Gmail celles que ce Mac n'a pas.
     public var isReading = false
@@ -32,11 +32,17 @@ extension Mailbox {
     /// Ce qu'une bulle montre sous son texte. `inPlace` : l'e-mail affiche lui-même les photos glissées dans son texte.
     public func pieces(of message: Message, inPlace: Bool) -> Pieces {
         var found = Pieces()
-        for piece in book[message.id] ?? Reader.pieces(message) where verdicts[piece.id] ?? piece.isShown && !(inPlace && piece.role != .joined) {
+        for piece in book[message.id] ?? Reader.pieces(message) where verdicts[piece.id] ?? counts(piece) && !(inPlace && piece.role != .joined) {
             if piece.file.isPicture { found.photos.append(piece.file) } else { found.files.append(piece.file) }
         }
         return found
     }
+
+    /// Le premier avis sur un fichier, invitations comprises.
+    private func counts(_ piece: Piece) -> Bool { piece.isShown && !isIgnored(piece.file) }
+    private func isIgnored(_ file: Attachment) -> Bool { file.isInvitation && preferences.ignoresInvitations }
+    /// Ce qu'on dit d'un e-mail sans un mot et sans rien à montrer.
+    public func blank(_ message: Message) -> String { message.attachments.contains(where: isIgnored) ? "Invitation d’agenda" : "Message sans texte" }
 
     /// Les sujets dont le volet liste les fichiers : ceux de la discussion, et ceux que Gmail a trouvés plus loin.
     private var pieceThreads: [ThreadSummary] {
@@ -75,13 +81,13 @@ extension Mailbox {
         if pieces != start { pieces = start }
     }
 
-    /// Sépare ce qui se montre des logos de signature, sur toute la discussion.
+    /// Sépare ce qui se montre des logos de signature et des invitations, sur toute la discussion.
     func sortPieces() {
         let all = pieceMessages().flatMap { book[$0] ?? [] }
-        let (shown, aside) = Pieces.sort(all, marks: preferences.pieceMarks)
+        let (shown, aside) = Pieces.sort(all, marks: preferences.pieceMarks, skipsInvitations: preferences.ignoresInvitations)
         let visible = Set(shown.map(\.id))
         // Seulement ce qui contredit le premier avis : les bulles ne se redessinent pas pour rien.
-        let next = Dictionary(all.filter { visible.contains($0.id) != $0.isShown }.map { ($0.id, visible.contains($0.id)) }) { first, _ in first }
+        let next = Dictionary(all.filter { visible.contains($0.id) != counts($0) }.map { ($0.id, visible.contains($0.id)) }) { first, _ in first }
         if next != verdicts { verdicts = next }
         var list = pieces
         list.shown = shown.sorted { ($1.date, $0.place) < ($0.date, $1.place) }

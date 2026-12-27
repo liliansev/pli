@@ -11,6 +11,8 @@ indirect enum Query: Equatable, Sendable {
     case words(String, [Column] = [], whole: Bool = false)
     case label(String)
     case files
+    /// Un fichier qui n'est pas une invitation d'agenda.
+    case documents
     case since(Date), before(Date)
     case over(Int), under(Int)
     /// Corbeille et spam compris.

@@ -50,6 +50,7 @@ struct FilesPanel: View {
     @State private var kind = Kind.all
     @State private var text = ""
     @State private var showsAside = false
+    @State private var showsInvitations = false
     @State private var preview: URL?
 
     private var topic: ThreadSummary? { app.filesTopic.flatMap { id in box.current?.threads.first { $0.id == id } } }
@@ -174,26 +175,36 @@ struct FilesPanel: View {
 
     /// Rien ne disparaît sans qu'on puisse aller le voir.
     @ViewBuilder private var aside: some View {
-        // Le même logo, le même certificat reviennent à chaque message : une fois suffit.
+        // Le même logo, le même certificat reviennent à chaque message : une fois suffit. Deux invitations sont deux rendez-vous.
         var seen: Set<String> = []
-        let hidden = box.pieces.aside.filter { (topic == nil || $0.thread == topic?.id) && seen.insert($0.file.isPicture ? $0.mark : $0.file.title).inserted }
-        let logos = hidden.filter(\.file.isPicture), others = hidden.filter { !$0.file.isPicture }
+        let hidden = box.pieces.aside.filter { topic == nil || $0.thread == topic?.id }, invitations = hidden.filter(\.file.isInvitation)
+        let signed = hidden.filter { !$0.file.isInvitation && seen.insert($0.file.isPicture ? $0.mark : $0.file.title).inserted }
+        let logos = signed.filter(\.file.isPicture), others = signed.filter { !$0.file.isPicture }
         if !hidden.isEmpty, text.isEmpty {
             Theme.border.frame(height: 1).padding(.horizontal, 16).padding(.top, 20)
-            Button { showsAside.toggle() } label: {
-                HStack(spacing: 6) {
-                    Text(others.isEmpty ? plural(logos.count, "image de signature masquée", "images de signature masquées") : plural(hidden.count, "élément de signature masqué", "éléments de signature masqués"))
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .bold)).rotationEffect(.degrees(showsAside ? 180 : 0))
-                }.font(.pli(12, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 16).frame(height: 38).contentShape(.rect)
-            }.buttonStyle(.pliTouch(8, spread: -8)).accessibilityValue(showsAside ? "ouvert" : "replié")
-            if showsAside {
-                if !logos.isEmpty {
-                    grid(logos, aside: true).padding(.horizontal, 16)
-                    Text("Clic droit sur une image pour la remettre avec les autres.").font(.pli(11.5)).foregroundStyle(Theme.muted).padding(.horizontal, 16).padding(.top, 8)
+            if !invitations.isEmpty {
+                fold(plural(invitations.count, "invitation d’agenda masquée", "invitations d’agenda masquées"), $showsInvitations)
+                if showsInvitations { ForEach(invitations) { row($0).padding(.horizontal, 8) } }
+            }
+            if !signed.isEmpty {
+                fold(others.isEmpty ? plural(logos.count, "image de signature masquée", "images de signature masquées") : plural(signed.count, "élément de signature masqué", "éléments de signature masqués"), $showsAside)
+                if showsAside {
+                    if !logos.isEmpty {
+                        grid(logos, aside: true).padding(.horizontal, 16)
+                        Text("Clic droit sur une image pour la remettre avec les autres.").font(.pli(11.5)).foregroundStyle(Theme.muted).padding(.horizontal, 16).padding(.top, 8)
+                    }
+                    ForEach(others) { row($0).padding(.horizontal, 8) }
                 }
-                ForEach(others) { row($0).padding(.horizontal, 8) }
             }
         }
+    }
+    private func fold(_ title: String, _ isOpen: Binding<Bool>) -> some View {
+        Button { isOpen.wrappedValue.toggle() } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .bold)).rotationEffect(.degrees(isOpen.wrappedValue ? 180 : 0))
+            }.font(.pli(12, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 16).frame(height: 38).contentShape(.rect)
+        }.buttonStyle(.pliTouch(8, spread: -8)).accessibilityValue(isOpen.wrappedValue ? "ouvert" : "replié")
     }
 }

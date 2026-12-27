@@ -140,6 +140,8 @@ Le bouton de volet, en haut à droite de la discussion, ouvre les **infos** (⌘
 
 Une image de signature n'est ni une photo ni une pièce jointe. `HTML/Pieces.swift` la reconnaît à sa place (signature déclarée, après « Cordialement », dans un message cité), à sa taille, à son nom, et à ce qu'elle revient d'un sujet à l'autre. Au moindre doute, elle se montre. Rien n'est perdu : le bas du volet garde les images mises de côté, et un clic droit corrige Pli dans les deux sens. Le tri est gardé sur ce Mac (`Library+Pieces.swift`) et la liste vient de `Mailbox+Pieces.swift`.
 
+Une invitation d'agenda (`.ics`) n'est pas une pièce jointe non plus : ni sous la bulle, ni dans le volet et ses nombres, ni sur l'accueil, ni avec le filtre « Pièce jointe ». Elle reste tout en bas du volet, repliée. **Réglages > Général > Ignorer les invitations d'agenda**, activé au départ, les remet avec les autres quand on l'éteint. `has:attachment` tapé dans la recherche garde le sens de Gmail.
+
 ## Ce qu'un expéditeur ne peut pas faire
 
 Un e-mail s'affiche sans script, sans formulaire et sans redirection. `HTML/Safety.swift` s'occupe du reste :

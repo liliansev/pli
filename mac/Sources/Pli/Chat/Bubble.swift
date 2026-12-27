@@ -176,7 +176,7 @@ struct Bubble: View {
                 BubbleText(text: words, entries: entries(message), react: canReact(message) ? { box.react(message, $0) } : nil, cut: cut)
                     .overlay(alignment: .bottom) { if cut != nil { Veil(color: inked ? Theme.mine : Theme.bubble).environment(\.colorScheme, scheme).allowsHitTesting(false) } }
                     .padding(.horizontal, 12).padding(.top, 8)
-            } else if pieces.isEmpty, !text.forwarded { Text("Message sans texte").font(.pli(size)).italic().opacity(0.75).padding(.horizontal, 12).padding(.top, 8) }
+            } else if pieces.isEmpty, !text.forwarded { Text(box.blank(message)).font(.pli(size)).italic().opacity(0.75).padding(.horizontal, 12).padding(.top, 8) }
             if text.forwarded {
                 Button { app.view(message) } label: {
                     Label("Lire le message transféré", systemImage: "arrowshape.turn.up.right").font(.pli(12.5, 600)).padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 34).background(.primary.opacity(0.08), in: .rect(cornerRadius: 11)).contentShape(.rect)

@@ -17,10 +17,10 @@ extension Mailbox {
     func arrangeFiles() {
         let recent = arrivedMessages(summaries.values).prefix(400), messages = recent.map(\.id)
         var taken: Set<String> = []
-        let next = Pieces.sort(messages.flatMap { arrivals[$0] ?? [] }, marks: preferences.pieceMarks).shown
+        let next = Pieces.sort(messages.flatMap { arrivals[$0] ?? [] }, marks: preferences.pieceMarks, skipsInvitations: preferences.ignoresInvitations).shown
             .sorted { ($1.date, $0.place) < ($0.date, $1.place) }
-            // Le même devis transféré deux fois n'en fait qu'un. Une invitation va dans l'agenda, elle ne se cherche pas ici.
-            .filter { !$0.file.isInvitation && taken.insert("\($0.file.name)/\($0.file.size)").inserted }
+            // Le même devis transféré deux fois n'en fait qu'un.
+            .filter { taken.insert("\($0.file.name)/\($0.file.size)").inserted }
         let shown = Array(next.prefix(Self.arrivalsShown))
         if shown != homeFiles { homeFiles = shown }
         let unknown = messages.filter { arrivals[$0] == nil && askedFiles.insert($0).inserted }
@@ -57,8 +57,4 @@ extension Mailbox {
             // Rien à dire à l'écran : l'accueil garde ce que ce Mac connaît, et redemandera à sa prochaine ouverture.
         }
     }
-}
-
-extension Attachment {
-    var isInvitation: Bool { mime.hasPrefix("text/calendar") || mime == "application/ics" || name.lowercased().hasSuffix(".ics") }
 }

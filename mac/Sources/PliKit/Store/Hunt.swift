@@ -147,9 +147,12 @@ extension Criteria {
         }
     }
 
+    /// Gmail écarte un message dès qu'il porte une invitation : celui qui apporte aussi un document se demande à part.
+    private static let documents = ["has:attachment -filename:ics", "has:attachment filename:ics {" + ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "txt", "zip", "pages", "numbers", "key"].map { "filename:\($0)" }.joined(separator: " ") + "}"]
+
     /// La même demande pour ce Mac. `nil` quand elle dépend de quelque chose que seul Gmail sait :
     /// qui a écrit en dernier demande d'avoir tout lu.
-    func asks(in folder: String, search: String, mine: Set<String>, labels names: [MailLabel]) -> (all: [Query], none: [Query])? {
+    func asks(in folder: String, search: String, mine: Set<String>, labels names: [MailLabel], skipsInvitations: Bool = false) -> (all: [Query], none: [Query])? {
         let c = tidy
         guard c.turn == nil, let place = Query(folder: folder) else { return nil }
         var all: [Query] = [], none: [Query] = []
@@ -162,7 +165,7 @@ extension Criteria {
             guard let query = Query("{" + c.refused.joined(separator: " ") + "}", mine: mine, labels: names) else { return nil }
             none.append(query)
         }
-        if c.files { all.append(.files) }
+        if c.files { all.append(skipsInvitations ? .documents : .files) }
         if c.unread { all.append(.label("UNREAD")) }
         if c.starred { all.append(.label("STARRED")) }
         if !c.labels.isEmpty { all.append(.any(c.labels.sorted().map { .label($0) })) }
@@ -171,7 +174,7 @@ extension Criteria {
         return (all, none)
     }
 
-    func plan(in folder: String, _ names: [MailLabel], search: String = "") -> Plan {
+    func plan(in folder: String, _ names: [MailLabel], search: String = "", skipsInvitations: Bool = false) -> Plan {
         let c = tidy
         var plan = Plan()
         let base = Folder.query(folder)
@@ -192,7 +195,8 @@ extension Criteria {
         if c.unread { plan.groups.append(Plan.Group(folder == "INBOX" ? [here("is:unread"), anywhere("is:unread")] : [anywhere("is:unread")], enough: 1, local: true)) }
         if c.starred { plan.groups.append(Plan.Group([anywhere("is:starred")], local: true)) }
         if !known.isEmpty { plan.groups.append(Plan.Group(known.map { Search(label: $0) }, local: true)) }
-        for q in [c.files ? "has:attachment" : nil, c.people.isEmpty ? nil : "{" + c.people.flatMap { ["from:\($0)", "to:\($0)", "cc:\($0)"] }.joined(separator: " ") + "}", c.text] {
+        if c.files, skipsInvitations { plan.groups.append(Plan.Group(Self.documents.map(anywhere) + Self.documents.map(here), enough: 2)) }
+        for q in [c.files && !skipsInvitations ? "has:attachment" : nil, c.people.isEmpty ? nil : "{" + c.people.flatMap { ["from:\($0)", "to:\($0)", "cc:\($0)"] }.joined(separator: " ") + "}", c.text] {
             if let q { plan.groups.append(Plan.Group([anywhere(q), here(q)], enough: 1)) }
         }
         if !c.refused.isEmpty { plan.minus = [anywhere("{" + c.refused.joined(separator: " ") + "}")] }

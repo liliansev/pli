@@ -172,6 +172,8 @@ extension Library {
         case .not(let query): return "NOT \(clause(query, &values))"
         case .label(let id): values.append(.text(" \(id) ")); return "(instr(e.labels, ?) > 0)"
         case .files: return "(e.files > 0)"
+        // L'index garde un nom par ligne : on compare le nombre de fichiers à celui des noms en « .ics ».
+        case .documents: return "(e.files > 0 AND e.files > (SELECT (length(files) + 1 - length(replace(lower(files) || char(10), '.ics' || char(10), ''))) / 5 FROM words WHERE rowid = e.n))"
         case .since(let date): values.append(.real(date.timeIntervalSince1970)); return "(e.date >= ?)"
         case .before(let date): values.append(.real(date.timeIntervalSince1970)); return "(e.date < ?)"
         case .over(let size): values.append(.whole(size)); return "(e.size > ?)"

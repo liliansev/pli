@@ -21,6 +21,8 @@ public struct Attachment: Codable, Hashable, Sendable, Identifiable {
     /// Une image que ce HTML affiche dans le texte.
     func isShown(in html: String?) -> Bool { inline && cid.map { html?.contains("cid:\($0)") == true } == true }
     public var isPicture: Bool { mime.hasPrefix("image/") && !mime.contains("svg") }
+    /// Un rendez-vous pour l'agenda : « invite.ics », jointe par Google Agenda ou Outlook.
+    public var isInvitation: Bool { mime.hasPrefix("text/calendar") || mime == "application/ics" || name.lowercased().hasSuffix(".ics") }
     /// Gmail change parfois l'identifiant d'une pièce jointe d'une lecture à l'autre : le message, le nom et la taille restent.
     public var stableKey: String { "\(messageId)/\(name)/\(size)" }
     /// La même image, d'un e-mail à l'autre.

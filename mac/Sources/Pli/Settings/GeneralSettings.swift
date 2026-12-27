@@ -26,6 +26,14 @@ struct GeneralSettings: View {
                 }
             }
 
+            SettingsGroup(title: "Pièces jointes") {
+                SettingsToggle(title: "Ignorer les invitations d’agenda",
+                               detail: preferences.ignoresInvitations ? "Les fichiers .ics sont repliés en bas du volet Pièces jointes." : "Les fichiers .ics s’affichent avec les autres pièces jointes.",
+                               isOn: Binding { preferences.ignoresInvitations } set: { on in
+                    if let box = app.box { box.ignoreInvitations(on) } else { preferences.ignoresInvitations = on }
+                })
+            }
+
             SettingsGroup(title: "Envoi") {
                 SettingsChoice(title: "Délai d’annulation", selection: $preferences.undoSeconds,
                                choices: [("Jamais", 0), ("5 s", 5), ("10 s", 10), ("30 s", 30)])

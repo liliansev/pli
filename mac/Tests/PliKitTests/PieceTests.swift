@@ -167,6 +167,44 @@ private extension DemoServer {
         #expect(names(box.pieces.shown) == ["un:devis.pdf"] && box.pieces(of: message, inPlace: false).photos.isEmpty && box.preferences.pieceMarks.isEmpty)
     }
 
+    /// Une invitation n'est pas une pièce jointe, sauf si on le demande.
+    @Test func invitationsAreNotFiles() async throws {
+        let invitation = file("invite.ics", 2_000, mime: "application/ics")
+        let (box, _) = try await mailbox { server, me in
+            await server.post("a1", "un", from: "Zoé <\(zoe)>", to: me, days: 3, "<p>Le dossier</p>", [pdf, invitation])
+            await server.post("a2", "deux", from: "Zoé <\(zoe)>", to: me, days: 2, "", [file("rdv", 2_000, mime: "text/calendar; method=REQUEST")])
+        }
+        try await opened(box)
+        #expect(names(box.pieces.shown) == ["un:devis.pdf"] && names(box.pieces.aside) == ["deux:rdv", "un:invite.ics"])
+        let bubbles = box.timeline.compactMap(\.message)
+        #expect(bubbles.map { box.pieces(of: $0, inPlace: false).all.map(\.name) } == [["devis.pdf"], []])
+        #expect(bubbles.map(box.blank) == ["Invitation d’agenda", "Invitation d’agenda"])
+        box.ignoreInvitations(false)
+        #expect(names(box.pieces.shown).sorted() == ["deux:rdv", "un:devis.pdf", "un:invite.ics"] && box.pieces.aside.isEmpty)
+        #expect(bubbles.map { box.pieces(of: $0, inPlace: false).count } == [2, 1] && box.blank(bubbles[1]) == "Message sans texte")
+        box.ignoreInvitations(true)
+        #expect(names(box.pieces.shown) == ["un:devis.pdf"])
+        #expect(Preferences(UserDefaults(suiteName: UUID().uuidString)!).ignoresInvitations)
+    }
+
+    /// Le filtre « Pièce jointe » suit le même réglage, sur ce Mac comme chez Gmail.
+    @Test func theFilterSkipsInvitations() async throws {
+        let invitation = file("invite.ics", 2_000, mime: "application/ics")
+        let (box, _) = try await mailbox { server, me in
+            await server.post("a1", "seule", from: "Zoé <\(zoe)>", to: me, days: 0.1, "<p>Rendez-vous</p>", [invitation])
+            await server.post("b1", "deux", from: "Tom <tom@exemple.example>", to: me, days: 0.2, "<p>Rendez-vous et devis</p>", [invitation, pdf])
+            await server.post("c1", "devis", from: "Ana <ana@exemple.example>", to: me, days: 0.3, "<p>Devis</p>", [pdf])
+        }
+        try await quiet(box)
+        func threads() -> Set<String> { Set(box.shown.flatMap(\.threads).map(\.id)).intersection(["seule", "deux", "devis"]) }
+        box.filter(Criteria { $0.files = true })
+        try await wait("filtre") { box.status == .ready && threads() == ["deux", "devis"] }
+        box.ignoreInvitations(false)
+        try await wait("tout") { box.status == .ready && threads() == ["seule", "deux", "devis"] }
+        box.ignoreInvitations(true)
+        try await wait("sans") { box.status == .ready && threads() == ["deux", "devis"] }
+    }
+
     /// Le volet va chercher plus loin que la discussion affichée, et y mène.
     @Test func gmailTellsTheOlderOnes() async throws {
         let (box, _) = try await mailbox { server, me in

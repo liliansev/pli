@@ -241,9 +241,10 @@ struct EnclosureCard<Foot: View>: View {
     private var heading: some View {
         HStack(spacing: 6) {
             Image(systemName: "paperclip").font(.system(size: 10.5, weight: .semibold)).accessibilityHidden(true)
-            Text("\(pieces.count) pièces jointes").font(.pli(12, 600)).monospacedDigit()
-            Spacer(minLength: 8)
-            Button("Tout enregistrer") { Task { await Files.save(pieces.all, box) } }.buttonStyle(.pliWord).font(.pli(12, 600)).foregroundStyle(Theme.foreground).contentShape(.rect)
+            // Dans une discussion étroite, le mot court plutôt qu'une ligne coupée en deux.
+            ViewThatFits(in: .horizontal) { ForEach(["pièces jointes", "fichiers"], id: \.self) { Text("\(pieces.count) \($0)").lineLimit(1).fixedSize() } }
+                .font(.pli(12, 600)).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
+            Button("Tout enregistrer") { Task { await Files.save(pieces.all, box) } }.buttonStyle(.pliWord).font(.pli(12, 600)).foregroundStyle(Theme.foreground).fixedSize().contentShape(.rect)
         }.foregroundStyle(Theme.muted).padding(.leading, 12).padding(.trailing, 14).frame(height: 32)
     }
 }

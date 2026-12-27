@@ -15,6 +15,9 @@ private func words(_ text: String) -> String? { Criteria { $0.words = text }.pla
         #expect(ask("INBOX") { $0.unread = true } == [["INBOX|is:unread", "|is:unread"], ["INBOX|"]])
         // Deux messages du même fil peuvent répondre chacun à un critère.
         #expect(ask("ALL") { ($0.unread, $0.files) = (true, true) } == [["|is:unread"], ["|has:attachment"]])
+        // Sans les invitations, il faut deux listes : ce qui n'en a pas, et ce qui porte aussi un document.
+        let documents = Criteria { $0.files = true }.plan(in: "INBOX", names, skipsInvitations: true).groups[0]
+        #expect(documents.enough == 2 && documents.lists.count == 4 && documents.lists[0] == Search(q: "has:attachment -filename:ics") && documents.lists[1].q?.hasPrefix("has:attachment filename:ics {filename:pdf ") == true)
         #expect(ask("ALL") { $0.labels = ["Label_1", "Label_2"] } == [["Label_1|", "Label_2|"]])
         #expect(ask("Label_1") { $0.starred = true } == [["|is:starred"], ["Label_1|"]] && ask("SENT") { $0.unread = true } == [["|is:unread"], ["SENT|"]])
         #expect(ask("ARCHIVE") { $0.words = "devis" } == [["|(devis)"], ["|-in:inbox -in:sent -in:draft"]])
