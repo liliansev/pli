@@ -1312,7 +1312,8 @@ public struct Notice: Identifiable, Sendable {
         let person = person(key)
         for thread in (history?.ids ?? []).compactMap({ summaries[$0] }) where isPart(thread, of: key) { all[thread.id] = thread }
         for thread in live?.threads ?? [] { all[thread.id] = thread }
-        let ordered = all.values.sorted { ($0.messages.last?.date ?? .distantPast, $0.id) < ($1.messages.last?.date ?? .distantPast, $1.id) }
+        // Gmail compte aussi les brouillons adressés à cette personne : seuls, ils n'ont rien à montrer, et rien à quoi répondre.
+        let ordered = all.values.filter { $0.messages.contains { isShown($0, in: scope) } }.sorted { ($0.messages.last?.date ?? .distantPast, $0.id) < ($1.messages.last?.date ?? .distantPast, $1.id) }
         let whole = person.map { email in
             let name = directory.first { $0.address.email == email }?.address ?? ordered.reversed().lazy.flatMap(\.messages).map(\.from).first { $0.email == email && !$0.name.isEmpty }
             return Conversations.Identity(key: key, kind: .person, people: [name ?? Address(email: email)])

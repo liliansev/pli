@@ -277,7 +277,7 @@ private struct FileTile: View {
                     Button(action: show) {
                         (over ? Theme.accent : Theme.fill).overlay { if busy { ProgressView().controlSize(.small) } else { FileBadge(name: piece.file.title, mime: piece.file.mime, size: 44) } }.contentShape(.rect)
                     }
-                    .buttonStyle(.plain).onHover { over = $0; Files.point(piece.file.stableKey, $0, show) }.help("\(piece.file.title)\nAperçu (Espace)").accessibilityLabel("Aperçu de \(piece.file.title)")
+                    .buttonStyle(.plain).points(at: piece.file, $over, show: show).help("\(piece.file.title)\nAperçu (Espace)").accessibilityLabel("Aperçu de \(piece.file.title)")
                     .onDrag { Files.provider(piece.file, box) }.contextMenu { EntryList(groups: Files.entries(piece.file, box, go: go)) }
                 }
             }.frame(height: min(124, max(100, side * 0.62))).clipShape(shape).overlay { shape.strokeBorder(Theme.border) }.contentShape(.focusEffect, shape)

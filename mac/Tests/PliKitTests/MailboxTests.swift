@@ -84,6 +84,10 @@ private let lea = "p:lea.marchand@courriel.example"
         #expect(box.expandCurrent(false))
         #expect(!box.expandCurrent(false))
         #expect(box.expandCurrent(true))
+        // Groupe replié : la ligne choisie est seule à l'écran, les flèches n'ont rien à ouvrir.
+        box.toggle(.labels)
+        #expect(!box.expandCurrent(false))
+        box.toggle(.labels)
     }
 
     @Test func splitsPeopleAndNews() async throws {
@@ -302,6 +306,21 @@ private let lea = "p:lea.marchand@courriel.example"
         try await wait { box.timeline.last?.message?.text.contains("Bien reçu") == true }
         // La fenêtre est devant : la réponse est aussitôt lue.
         try await wait("lu") { box.current?.unread == 0 }
+    }
+
+    /// Un brouillon commencé à part, vers la même personne, n'est pas un sujet : la réponse va au dernier message échangé.
+    @Test func loneDraftIsNoTopic() async throws {
+        let (box, _) = try await mailbox { server, me in
+            await server.put("a1", "a", from: zoe, to: me, days: 2, ["INBOX"])
+            await server.put("b1", "b", from: zoe, to: me, days: 9, [])
+            await server.put("d1", "d", from: me, to: zoe, days: 1, ["DRAFT"])
+        }
+        box.open(Z)
+        try await wait("l’historique") { box.timeline.map(\.id) == ["b1", "a1"] && box.timeline.last?.message != nil }
+        #expect(box.current?.threads.map(\.id) == ["b", "a"] && box.topic(Z)?.id == "a")
+        box.setReplyText("Bien reçu", Z)
+        await box.sendReply(Z)
+        #expect(box.outbox.first?.input.replyToId == "a1" && box.replyText(Z).isEmpty)
     }
 
     @Test func recallAndFail() async throws {

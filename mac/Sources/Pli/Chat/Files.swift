@@ -100,7 +100,7 @@ extension NSSavePanel {
     }
     /// Le fichier sous la souris : Espace en montre l'aperçu, comme dans le Finder.
     static var pointed: (id: String, show: () -> Void)?
-    static func point(_ id: String, _ over: Bool, _ show: @escaping () -> Void) {
+    fileprivate static func point(_ id: String, _ over: Bool, _ show: @escaping () -> Void) {
         if over { pointed = (id, show) } else if pointed?.id == id { pointed = nil }
     }
     /// Glisser une pièce jointe vers le Bureau ou une autre app : le fichier n'est lu qu'au dépôt.
@@ -139,5 +139,12 @@ struct FileChips: View {
                 }
             }
         }.scrollIndicators(.never)
+    }
+}
+
+extension View {
+    /// La souris passe sur ce fichier. Il s'oublie aussi quand il quitte l'écran sous elle : aucun survol ne l'annonce.
+    func points(at file: Attachment, _ over: Binding<Bool>, show: @escaping () -> Void) -> some View {
+        onHover { over.wrappedValue = $0; Files.point(file.stableKey, $0, show) }.onDisappear { Files.point(file.stableKey, false, show) }
     }
 }

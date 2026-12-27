@@ -1,6 +1,7 @@
 import PliKit
 import SwiftUI
 import UniformTypeIdentifiers
+import WebKit
 
 struct ChatView: View {
     @Environment(AppModel.self) private var app
@@ -86,9 +87,11 @@ struct ChatView: View {
     private func opens(_ event: NSEvent) -> Bool {
         guard event.isBareSpace, app.isFront, !app.isCovered, !app.showsFilters, app.question == nil, box.openKey == conversationKey else { return false }
         if let field = event.window?.firstResponder as? NSTextView, field.isEditable, !field.string.isEmpty || field.hasMarkedText() { return false }
-        if let file = Files.pointed { if !event.isARepeat { file.show() }; return true }
-        // Au clavier seul, sans voler l'espace d'un champ vide ni celle d'un bouton que Tab a atteint.
         let keys = event.window?.firstResponder, atRest = keys is NSTableView || keys is NSWindow || keys === event.window?.contentView || (keys as? NSTextView)?.isEditable == false
+        // Un bouton que Tab a atteint garde sa touche, où que soit la souris.
+        if NSApp.isFullKeyboardAccessEnabled, !atRest, !(keys is NSTextView), !(keys is WKWebView) { return false }
+        if let file = Files.pointed { if !event.isARepeat { file.show() }; return true }
+        // Sans la souris, un champ vide garde son espace.
         guard let id = scroll.pointed(besides: app.panel == nil ? 0 : SideView.width) ?? (atRest ? box.displayTimeline.last?.id : nil),
               let message = box.displayTimeline.first(where: { $0.id == id })?.message else { return false }
         if !event.isARepeat { app.view(message) }
@@ -236,7 +239,8 @@ struct ChatView: View {
             let opens = i == 0 ? thread?.id != after || thread == nil : thread?.id != topics[i - 1]?.id
             VStack(spacing: 0) {
                 if opens, let thread, !isAlone { TopicTag(box: box, thread: thread, resumes: true, isAlone: false, onReply: answer(thread)) }
-                PendingBubble(box: box, pending: pending, room: room, space: space, size: textSize) { if box.recallToReply(pending.id) { write() } }.padding(.top, 10)
+                PendingBubble(box: box, pending: pending, room: room, space: space, size: textSize, hold: { scroll.hold(pending.id.uuidString, folding: $0) }) { if box.recallToReply(pending.id) { write() } }
+                    .background(ScrollMark(scroll: scroll, id: pending.id.uuidString, role: .leaving)).padding(.top, 10)
             }
             .padding(.top, opens && (i > 0 || after != nil) ? Self.gap : 0)
         }

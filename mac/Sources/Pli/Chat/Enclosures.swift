@@ -72,7 +72,7 @@ struct FileRow<Detail: View>: View {
                 }
             }.padding(.trailing, 6)
         }
-        .onHover { over = $0; Files.point(file.stableKey, $0, show) }
+        .points(at: file, $over, show: show)
         .quickLookPreview($preview).help("\(file.title)\nAperçu (Espace)")
         .onDrag { Files.provider(file, box) }.contextMenu { EntryList(groups: Files.entries(file, box, go: go)) }
         .accessibilityElement(children: .contain).accessibilityLabel("Pièce jointe \(file.title), \(formatSize(file.size))")
@@ -130,7 +130,7 @@ struct Picture: View {
             .overlay { if over, thumb != nil { Color.black.opacity(0.08) } }
             .foregroundStyle(Theme.muted).clipped().contentShape(.rect)
         }
-        .buttonStyle(.plain).onHover { over = $0; Files.point(file.stableKey, $0, open) }
+        .buttonStyle(.plain).points(at: file, $over, show: open)
         .help(failed ? "\(file.title)\nPhoto non chargée. Un clic la redemande." : "\(file.title)\nAperçu (Espace)").accessibilityLabel(failed ? "Photo non chargée, recharger \(file.title)" : "Agrandir \(file.title)")
         .onDrag { Files.provider(file, box) }.contextMenu { EntryList(groups: Files.entries(file, box, aside: aside, go: go)) }
         .task(id: attempt) {

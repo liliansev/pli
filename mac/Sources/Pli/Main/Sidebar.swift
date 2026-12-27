@@ -108,7 +108,8 @@ struct Sidebar: View {
         let line = row(item.id, item.title, count: item.label.unread) { LabelDot(label: item.label) }
             .padding(.leading, CGFloat(min(item.depth, 4)) * 14)
             .help(item.label.name)
-        if item.hasChildren {
+        // Groupe replié, il ne reste que cette ligne : rien à déplier dessous.
+        if item.hasChildren, !box.isFolded(.labels) {
             foldable(line, isFolded: item.folded, hint: "\(item.folded ? "Déplier" : "Replier") les sous-libellés de \(item.title)", open: { box.setView(item.id) }, toggle: { box.toggleLabel(item.id) })
         } else { line }
     }

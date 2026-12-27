@@ -30,6 +30,10 @@ import SwiftUI
     @ObservationIgnored private var bands: [String: Weak] = [:]
     /// Le dernier message de chaque chapitre, rangé sous le nom de son titre.
     @ObservationIgnored private var ends: [String: Weak] = [:]
+    /// Les messages en partance, à part : ils disparaissent dès qu'ils sont partis.
+    @ObservationIgnored private var leaving: [String: Weak] = [:]
+    /// La hauteur de la discussion juste avant qu'un message ne se déplie.
+    @ObservationIgnored private var before: CGFloat = 0
     private struct Weak { weak var view: NSView? }
 
     fileprivate func mark(_ id: String, _ view: ScrollMark.Mark, _ role: ScrollMark.Role) {
@@ -37,6 +41,7 @@ import SwiftUI
         case .message: marks[id] = Weak(view: view)
         case .band: bands[id] = Weak(view: view)
         case .end: ends[id] = Weak(view: view)
+        case .leaving: leaving[id] = Weak(view: view)
         }
         view.onMove = { [weak self] in self?.settleSoon() }
         view.onWindow = { [weak self] _ in self?.settleSoon() }
@@ -66,7 +71,13 @@ import SwiftUI
     private func settleSoon() {
         guard !waits else { return }
         waits = true
-        RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { self.waits = false; self.settle() } }
+        RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { self.waits = false; self.settle(); self.release() } }
+    }
+    /// Le message a sa nouvelle hauteur, et la discussion est tout en bas : les prochains messages la font suivre, comme avant.
+    private func release() {
+        guard case .held = pin, sizes.width != before, room - y < 1 else { return }
+        pin = .bottom
+        onEnd()
     }
     @objc private func moved() {
         let away = room - y > 400
@@ -97,7 +108,7 @@ import SwiftUI
         if pin == .bottom { onEnd() }
     }
 
-    private func frame(_ id: String) -> CGRect? { frame(marks[id]?.view) }
+    private func frame(_ id: String) -> CGRect? { frame((marks[id] ?? leaving[id])?.view) }
     private func frame(_ view: NSView?) -> CGRect? {
         // L'enveloppe que SwiftUI pose autour du repère prend sa taille avant lui.
         guard let view = view?.superview, let document = scroller?.documentView, view.isDescendant(of: document) else { return nil }
@@ -187,6 +198,7 @@ import SwiftUI
     /// Avant qu'un message ne se déplie ou ne se replie : son début reste à sa hauteur, et la lecture continue où elle en était. Replié alors que son début était passé, il revient sous l'étiquette du sujet.
     func hold(_ id: String, folding: Bool) {
         guard let frame = frame(id) else { return }
+        before = sizes.width
         pin = .held(id, folding ? max(frame.minY - y, Self.rest + TopicTag.height + 6) : frame.minY - y)
     }
 }
@@ -196,7 +208,7 @@ struct ScrollMark: NSViewRepresentable {
     var scroll: ChatScroll
     var id: String?
     var role = Role.message
-    enum Role { case message, band, end }
+    enum Role { case message, band, end, leaving }
     final class Mark: NSView {
         var onWindow: (Mark) -> Void = { _ in }
         var onMove: () -> Void = {}

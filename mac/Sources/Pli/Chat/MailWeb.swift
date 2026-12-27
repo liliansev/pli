@@ -103,6 +103,8 @@ private struct WebPage: NSViewRepresentable {
     /// Le défilement traverse l'e-mail : c'est la discussion qui bouge.
     final class Page: WKWebView {
         override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
+        /// Coupée, la page garde toute sa hauteur sous la bulle : un clic n'y atteint que ce qu'on voit.
+        override func hitTest(_ point: NSPoint) -> NSView? { visibleRect.contains(convert(point, from: superview)) ? super.hitTest(point) : nil }
         override func keyDown(with event: NSEvent) { if !KeyReturn.give(event) { super.keyDown(with: event) } }
         var onWidth: () -> Void = {}
         var onReady: () -> Void = {}

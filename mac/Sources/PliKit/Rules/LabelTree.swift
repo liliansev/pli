@@ -110,7 +110,7 @@ extension Mailbox {
             toggle(.news)
             return true
         }
-        guard !isSearching, let item = labelRows.first(where: { $0.id == view }),
+        guard !isSearching, !isFolded(.labels), let item = labelRows.first(where: { $0.id == view }),
               item.hasChildren, item.folded == expand else { return false }
         toggleLabel(item.id)
         return true

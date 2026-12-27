@@ -104,6 +104,9 @@ struct Bubble: View {
 
     private func crop(_ space: CGFloat) -> Crop { isLast || stays ? .roomy(space) : .small }
 
+    /// Ce qui reste au message une fois ses pièces jointes posées dessous : elles aussi se voient sans défiler.
+    private func below(_ pieces: Pieces, _ most: CGFloat) -> CGFloat { space - min(EnclosureCard<EmptyView>.height(pieces, most), 230) }
+
     /// Un message qui n'apporte que des fichiers n'a pas de bulle vide au-dessus d'eux.
     private func speaks(_ pieces: Pieces) -> Bool {
         guard !pieces.isEmpty, case .text(let text) = parsed else { return true }
@@ -117,7 +120,7 @@ struct Bubble: View {
         let bare: String? = if case .text(let text) = parsed, text.emojiOnly, pieces.isEmpty, item.quoted == nil { text.plain } else { nil }
         let most = isRich ? min(room * 0.94, 660) : min(Self.share(room), 560)
         let words = words(parsed)
-        let cut = bare == nil ? words.flatMap { crop(space - 34).cut(item.id, $0, width: most - 24, size: size) } : nil
+        let cut = bare == nil ? words.flatMap { crop(below(pieces, Self.share(room)) - 34).cut(item.id, $0, width: most - 24, size: size) } : nil
         BubbleLayout(most: most) {
             if isGroup, !fromMe, item.head {
                 Text(displayName(item.meta.from)).font(.pli(12.5, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 7)
@@ -131,7 +134,7 @@ struct Bubble: View {
                 Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet)
                     .font(.pli(size)).lineLimit(3).padding(.horizontal, 12).padding(.top, 8)
             }
-            if cut != nil || isRich && isTall, let message = item.message { more(message).fillsBubble() }
+            if cut != nil || isRich && isTall, let message = item.message { FoldBar(isOpen: isOpen, inked: inked, unfold: unfold, enlarge: { app.view(message) }) { stamp }.fillsBubble() }
             else { footer(parsed, bare != nil).trailingInBubble() }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -166,9 +169,7 @@ struct Bubble: View {
         case .rich:
             // L'e-mail est la bulle : il va d'un bord à l'autre.
             let first = item.quoted == nil && !(isGroup && !fromMe && item.head)
-            // Une pièce jointe se voit elle aussi sans défiler.
-            let below = space - min(EnclosureCard<EmptyView>.height(pieces, most), 230)
-            MailWeb(box: box, message: message, previewWidth: most, over: over, crop: crop(below), isOpen: isOpen, open: unfold, rounding: first ? 18 : 0).frame(width: most)
+            MailWeb(box: box, message: message, previewWidth: most, over: over, crop: crop(below(pieces, most)), isOpen: isOpen, open: unfold, rounding: first ? 18 : 0).frame(width: most)
         case .text(let text):
             if let bare { Text(bare).font(.system(size: 44)).padding(.horizontal, 4) }
             else if let words {
@@ -201,22 +202,6 @@ struct Bubble: View {
             stamp
         }
         .foregroundStyle(bare ? Theme.foreground : inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6)
-    }
-    /// Sous un message coupé : la suite sur place, ou le tout en grand. L'heure garde son coin.
-    private func more(_ message: Message) -> some View {
-        let ink = inked ? Theme.onMine : Theme.primary
-        return HStack(alignment: .bottom, spacing: 0) {
-            HStack(spacing: 0) {
-                Button(action: unfold) { Text(isOpen ? "Voir moins" : "Voir plus").font(.pli(13, 650)).padding(.leading, 12).padding(.trailing, 10).frame(height: 28).contentShape(.rect) }
-                    .help(isOpen ? "Replier ce message" : "Lire la suite ici").accessibilityLabel(isOpen ? "Voir moins" : "Voir plus")
-                ink.opacity(0.18).frame(width: 1, height: 14)
-                Button { app.view(message) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 11.5, weight: .semibold)).frame(width: 34, height: 28).contentShape(.rect) }
-                    .help("Voir en grand (Espace)").accessibilityLabel("Voir en grand")
-            }
-            .buttonStyle(.plain).foregroundStyle(ink).background(inked ? Theme.onMine.opacity(0.1) : Theme.accent, in: .rect(cornerRadius: 9, style: .continuous)).fixedSize()
-            Spacer(minLength: 14)
-            stamp.foregroundStyle(inked ? Theme.mineMuted : Theme.muted).fixedSize()
-        }.padding(.leading, 12).padding(.trailing, 12).padding(.top, 6).padding(.bottom, 8)
     }
     private func unfold() {
         hold(isOpen)
@@ -295,6 +280,35 @@ struct Bubble: View {
     }
 }
 
+/// Sous un message coupé : la suite sur place, ou le tout en grand. L'heure garde son coin.
+private struct FoldBar<Stamp: View>: View {
+    var isOpen: Bool
+    /// Sur une bulle à ma couleur.
+    var inked: Bool
+    var unfold: () -> Void
+    /// Un message pas encore parti ne s'ouvre pas en grand : il n'existe que dans sa bulle.
+    var enlarge: (() -> Void)?
+    @ViewBuilder var stamp: Stamp
+
+    var body: some View {
+        let ink = inked ? Theme.onMine : Theme.primary
+        HStack(alignment: .bottom, spacing: 0) {
+            HStack(spacing: 0) {
+                Button(action: unfold) { Text(isOpen ? "Voir moins" : "Voir plus").font(.pli(13, 650)).padding(.leading, 12).padding(.trailing, enlarge == nil ? 12 : 10).frame(height: 28).contentShape(.rect) }
+                    .help(isOpen ? "Replier ce message" : "Lire la suite ici").accessibilityLabel(isOpen ? "Voir moins" : "Voir plus")
+                if let enlarge {
+                    ink.opacity(0.18).frame(width: 1, height: 14)
+                    Button(action: enlarge) { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 11.5, weight: .semibold)).frame(width: 34, height: 28).contentShape(.rect) }
+                        .help("Voir en grand (Espace)").accessibilityLabel("Voir en grand")
+                }
+            }
+            .buttonStyle(.plain).foregroundStyle(ink).background(inked ? Theme.onMine.opacity(0.1) : Theme.accent, in: .rect(cornerRadius: 9, style: .continuous)).fixedSize()
+            Spacer(minLength: 14)
+            stamp.foregroundStyle(inked ? Theme.mineMuted : Theme.muted).fixedSize()
+        }.padding(.leading, 12).padding(.trailing, 12).padding(.top, 6).padding(.bottom, 8)
+    }
+}
+
 /// La suite se devine sous un voile court : il ne cache pas ce qu'on peut déjà lire. Dans mes messages, écrits aux couleurs du jour, il prend celle de la bulle.
 struct Veil: View {
     var color: Color
@@ -311,22 +325,27 @@ struct PendingBubble: View {
     var space: CGFloat
     @Environment(\.colorScheme) private var scheme
     var size: CGFloat
+    /// La bulle va changer de hauteur ; vrai quand elle se replie.
+    var hold: (Bool) -> Void
     var recall: () -> Void
+    @State private var isOpen = false
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 5) {
             let speaks = !pending.input.text.isEmpty || pending.files.isEmpty
             if speaks {
-                let most = min(Bubble.share(room), 560)
+                let most = min(Bubble.share(room), 560), text = pending.input.text
+                let words = text.isEmpty ? nil : BubbleText.render(Reader.written(text), size: size, color: Theme.Ink.mine)
+                // Déjà à la taille qu'il aura une fois parti.
+                let files = pending.files.isEmpty ? 0 : min(CGFloat(pending.files.count) * 52 + 16, 230)
+                let cut = words.flatMap { Crop.roomy(space - files).cut("\(pending.id)", $0, width: most - 24, size: size) }
                 BubbleLayout(most: most) {
-                    if !pending.input.text.isEmpty {
-                        let words = BubbleText.render(Reader.written(pending.input.text), size: size, color: Theme.Ink.mine)
-                        // Déjà à la taille qu'il aura une fois parti.
-                        let cut = Crop.roomy(space).cut("\(pending.id)", words, width: most - 24, size: size)
-                        BubbleText(text: words, cut: cut).overlay(alignment: .bottom) { if cut != nil { Veil(color: Theme.mine).environment(\.colorScheme, scheme).allowsHitTesting(false) } }
+                    if let words {
+                        BubbleText(text: words, cut: isOpen ? nil : cut).overlay(alignment: .bottom) { if cut != nil, !isOpen { Veil(color: Theme.mine).environment(\.colorScheme, scheme).allowsHitTesting(false) } }
                             .padding(.horizontal, 12).padding(.top, 8)
                     }
-                    stamp.foregroundStyle(Theme.mineMuted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6).trailingInBubble()
+                    if cut != nil { FoldBar(isOpen: isOpen, inked: true, unfold: { hold(isOpen); isOpen.toggle() }) { stamp }.fillsBubble() }
+                    else { stamp.foregroundStyle(Theme.mineMuted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6).trailingInBubble() }
                 }
                 .fixedSize(horizontal: false, vertical: true).foregroundStyle(Theme.onMine).onPaper()
                 .background { BubbleShape(fromMe: true, tail: pending.files.isEmpty).fill(Theme.mine).bubbleShadow() }

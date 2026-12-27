@@ -254,9 +254,9 @@ extension Mailbox {
         var input = Outgoing()
         input.text = text.trimmed
         if let thread = topic(key) {
-            guard let last = thread.messages.last(where: { !$0.has("DRAFT") }) else { return }
-            var origin = reply.target ?? bodies[last.id]
-            if origin == nil {
+            let last = thread.messages.last { !$0.has("DRAFT") }
+            var origin = reply.target ?? last.flatMap { bodies[$0.id] }
+            if origin == nil, let last {
                 do { origin = try await loader.messages([last.id], .action).first } catch { return showError(error) }
             }
             guard let origin else { return show("Le message auquel tu réponds n’existe plus.", isError: true) }
