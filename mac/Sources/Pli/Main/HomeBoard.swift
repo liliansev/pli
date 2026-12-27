@@ -1,5 +1,4 @@
 import PliKit
-import QuickLookThumbnailing
 import SwiftUI
 
 /// Une carte de l'accueil. Quand elle change de hauteur, tout ce qu'elle contient la suit d'un bloc.
@@ -61,7 +60,12 @@ struct InboxCard: View {
 
     var body: some View {
         HomeCard(fills: fills) {
-            HomeTitle(text: "Inbox") { if !isClear || !box.shown.isEmpty { Button("Tout voir") { box.setView(Folder.inbox.rawValue) }.buttonStyle(.pliQuiet).fixedSize().padding(.trailing, -10) } }
+            HomeTitle(text: "Inbox") {
+                HStack(spacing: 0) {
+                    if box.isBehind { Button("Repartir à neuf…") { app.clean(.fresh) }.tip("Archiver d’un coup ce qui dort dans Inbox") }
+                    if !isClear || !box.shown.isEmpty { Button("Tout voir") { box.setView(Folder.inbox.rawValue) } }
+                }.buttonStyle(.pliQuiet).fixedSize().padding(.trailing, -10)
+            }
             Group { if isClear { clear } else { pile } }.frame(maxHeight: fills ? .infinity : nil)
         }
     }
@@ -166,8 +170,6 @@ private struct HomeFace: View {
     static let width: CGFloat = 70, height: CGFloat = 78
     var row: Conversation
     var side = HomeFace.width
-    /// Plus petit et sans pastille, pour ce qui n'attend rien.
-    var isQuiet = false
     /// Son message est affiché dessous.
     var isShown = false
     var point: (Bool) -> Void = { _ in }
@@ -179,14 +181,14 @@ private struct HomeFace: View {
     var body: some View {
         Button(action: open) {
             VStack(spacing: 5) {
-                Avatar(kind: row.kind, people: row.people, isService: row.isService, size: isQuiet ? 36 : 46, ring: over || isShown ? Theme.fill : Theme.background)
+                Avatar(kind: row.kind, people: row.people, isService: row.isService, size: 46, ring: over || isShown ? Theme.fill : Theme.background)
                     .overlay(alignment: .topTrailing) {
-                        if row.unread > 0, !isQuiet { Circle().fill(Theme.signal).overlay { Circle().strokeBorder(Theme.signalEdge) }.frame(width: 13, height: 13).overlay { Circle().stroke(over || isShown ? Theme.fill : Theme.background, lineWidth: 2.5).padding(-1.2) }
+                        if row.unread > 0 { Circle().fill(Theme.signal).overlay { Circle().strokeBorder(Theme.signalEdge) }.frame(width: 13, height: 13).overlay { Circle().stroke(over || isShown ? Theme.fill : Theme.background, lineWidth: 2.5).padding(-1.2) }
                             // Un groupe laisse ce coin vide : elle se pose sur sa seconde pastille.
                             .offset(x: 1, y: row.kind == .group && row.people.count > 1 ? 12 : -1) }
                     }
-                Text(name).font(.pli(12, row.unread > 0 && !isQuiet ? 650 : 500)).lineLimit(isQuiet ? 2 : 1).multilineTextAlignment(.center).foregroundStyle(row.unread > 0 && !isQuiet ? Theme.foreground : Theme.muted)
-            }.padding(.top, 6).padding(.horizontal, 3).frame(width: side, height: Self.height + (isQuiet ? 4 : 0), alignment: .top)
+                Text(name).font(.pli(12, row.unread > 0 ? 650 : 500)).lineLimit(1).foregroundStyle(row.unread > 0 ? Theme.foreground : Theme.muted)
+            }.padding(.top, 6).padding(.horizontal, 3).frame(width: side, height: Self.height, alignment: .top)
                 .background(over || isShown ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous)).contentShape(.rect)
         }
         .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 12)).pointed { over = $0; point($0) }
@@ -283,135 +285,5 @@ struct WeekCard: View {
     private func bar(_ value: Int, _ most: Int, _ tall: CGFloat, _ color: Color) -> some View {
         RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(value > 0 ? color : Theme.accent)
             .frame(width: 12, height: value > 0 ? max(6, tall * CGFloat(value) / CGFloat(most)) : 4)
-    }
-}
-
-/* --- Les fichiers --- */
-
-/// Les derniers fichiers reçus, sur une ligne. L'image en montre l'aperçu, son nom mène au message.
-struct FilesCard: View {
-    var box: Mailbox
-    var width: CGFloat
-    private static let least: CGFloat = 136, most: CGFloat = 210, gap: CGFloat = 12
-
-    var body: some View {
-        // Peu de fichiers s'élargissent pour tenir la ligne, sans devenir des affiches.
-        let room = width - 36, count = min(box.homeFiles.count, max(2, Int((room + Self.gap) / (Self.least + Self.gap))))
-        let side = min(Self.most, ((room - Self.gap * CGFloat(count - 1)) / CGFloat(max(1, count))).rounded(.down))
-        HomeCard {
-            HomeTitle(text: "Reçus récemment")
-            HStack(alignment: .top, spacing: Self.gap) {
-                ForEach(box.homeFiles.prefix(count)) { FileTile(box: box, piece: $0, side: side).frame(width: side) }
-            }.padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 6)
-        }
-    }
-}
-
-private struct FileTile: View {
-    var box: Mailbox
-    var piece: Piece
-    var side: CGFloat
-    @State private var preview: URL?
-    @State private var busy = false
-    @State private var over = false
-    /// Au-delà, on ne la télécharge pas sans qu'on l'ait demandé.
-    private static let most = 5_000_000
-
-    /// Une image d'un inconnu ne s'ouvre pas toute seule.
-    private var isPicture: Bool { piece.file.isPicture && piece.file.size < Self.most && box.knows(piece.from.email) }
-
-    /// Un document de quelqu'un que je connais montre sa première page.
-    private var hasPage: Bool { FirstPage.reads(piece.file) && piece.file.size < Self.most && box.knows(piece.from.email) && !box.sparesData }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        VStack(alignment: .leading, spacing: 7) {
-            Group {
-                if isPicture { Picture(box: box, file: piece.file, side: side, go: go, open: show) }
-                else {
-                    Button(action: show) {
-                        (over ? Theme.accent : Theme.fill).overlay {
-                            if hasPage { FirstPage(box: box, file: piece.file, side: side, over: over) } else { FileBadge(name: piece.file.title, mime: piece.file.mime, size: 44) }
-                        }.overlay { if busy { ProgressView().controlSize(.small).padding(8).background(Theme.background, in: .circle) } }.contentShape(.rect)
-                    }
-                    .buttonStyle(.plain).points(at: piece.file, $over, show: show).tip("\(piece.file.title)\nAperçu (Espace)").accessibilityLabel("Aperçu de \(piece.file.title)")
-                    .onDrag { Files.provider(piece.file, box) }.contextMenu { EntryList(groups: Files.entries(piece.file, box, go: go)) }
-                }
-            }.frame(height: min(124, max(100, side * 0.62))).clipShape(shape).overlay { shape.strokeBorder(Theme.border) }.contentShape(.focusEffect, shape)
-            Button(action: go) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(piece.file.title).font(.pli(12.5, 600)).truncationMode(.middle)
-                    Text("\(firstName(piece.from)), \(Dates.list(piece.date, now: box.clock()))").font(.pli(12)).foregroundStyle(Theme.muted)
-                }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-            }.buttonStyle(.pliTouch(7, spread: 5)).tip("Aller au message").accessibilityLabel("\(piece.file.title), de \(displayName(piece.from)). Aller au message")
-        }.quickLookPreview($preview)
-    }
-
-    private func go() { box.open(piece) }
-    private func show() {
-        guard !busy else { return }
-        busy = true
-        Task { do { preview = try await box.open(piece.file) } catch { box.say(explain(error)) }; busy = false }
-    }
-}
-
-/// Le haut de la première page d'un document. C'est macOS qui le dessine, dans un programme à part : Pli ne lit jamais le document lui-même.
-private struct FirstPage: View {
-    var box: Mailbox
-    var file: Attachment
-    var side: CGFloat
-    var over: Bool
-    @State private var page: CGImage?
-    @Environment(\.colorScheme) private var scheme
-
-    private static let kinds: Set<String> = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "pages", "numbers", "key", "rtf", "txt", "csv"]
-    static func reads(_ file: Attachment) -> Bool { kinds.contains((file.name as NSString).pathExtension.lowercased()) }
-    private final class Kept { let image: CGImage; init(_ image: CGImage) { self.image = image } }
-    /// Revenir à l'accueil ne les redessine pas.
-    private static let known: NSCache<NSString, Kept> = { let cache = NSCache<NSString, Kept>(); cache.countLimit = 40; return cache }()
-
-    var body: some View {
-        ZStack {
-            if let page {
-                Color.white.overlay(alignment: .top) { Image(decorative: page, scale: 2).resizable().scaledToFill() }.clipped()
-                    // En sombre, une page blanche éblouirait à côté du reste.
-                    .overlay { Color.black.opacity((scheme == .dark ? 0.14 : 0) + (over ? 0.06 : 0)) }
-                    .overlay(alignment: .bottomLeading) { FileBadge(name: file.title, mime: file.mime, size: 28).padding(7) }.transition(.opacity)
-            } else { FileBadge(name: file.title, mime: file.mime, size: 44) }
-        }
-        .animation(.easeOut(duration: 0.18), value: page == nil)
-        .task(id: file.stableKey) {
-            if let kept = Self.known.object(forKey: file.stableKey as NSString) { page = kept.image; return }
-            // Illisible, protégé ou pas encore arrivé : son étiquette suffit.
-            guard let url = try? await box.open(file), !Task.isCancelled else { return }
-            let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 220, height: 311), scale: 2, representationTypes: .thumbnail)
-            guard let image = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).cgImage else { return }
-            Self.known.setObject(Kept(image), forKey: file.stableKey as NSString)
-            page = image
-        }
-    }
-}
-
-/* --- Le ménage --- */
-
-/// Ce qui encombre Inbox sans rien demander, à écarter d'un coup.
-struct MessCard: View {
-    @Environment(AppModel.self) private var app
-    var box: Mailbox
-    var width: CGFloat
-
-    var body: some View {
-        let topics = box.clutter.topics, rows = box.clutter.rows
-        HomeCard {
-            if topics > 0 {
-                HomeTitle(text: "Newsletters et notifications", count: topics, more: box.clutter.more)
-                HStack(spacing: 0) {
-                    ForEach(rows.prefix(max(1, Int((width - 166) / HomeFace.width)))) { row in HomeFace(row: row, isQuiet: true) { box.open(row.key) } }
-                    Spacer(minLength: 8)
-                    Button("Faire le ménage") { app.clean(.clutter) }.buttonStyle(.pli).fixedSize().padding(.trailing, 10).tip("Les archiver d’un coup, ou s’en désabonner")
-                }.frame(maxHeight: .infinity)
-            }
-            if box.isBehind { Button("Repartir à neuf…") { app.clean(.fresh) }.buttonStyle(.pliQuiet).fixedSize().tip("Archiver d’un coup ce qui dort dans Inbox") }
-        }
     }
 }

@@ -178,14 +178,6 @@ extension Mailbox {
             if replies[key] == nil, replyText(key).isEmpty, topic(key)?.id != todo.thread { replies[key, default: Reply()].topic = .thread(todo.thread) }
         }
     }
-    /// La même chose pour un fichier de l'accueil : la discussion s'ouvre au message qui le porte.
-    public func open(_ piece: Piece) {
-        todoTask?.cancel()
-        todoTask = Task {
-            guard let key = await place(of: piece.thread), !Task.isCancelled else { return }
-            _ = aim(key, piece.thread, piece.file.messageId)
-        }
-    }
     /// Faux si la discussion était déjà ouverte : il n'y avait qu'à s'y déplacer.
     private func aim(_ key: String, _ thread: String, _ message: String) -> Bool {
         if openKey == key { onGo?(thread, message); return false }

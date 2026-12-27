@@ -476,41 +476,13 @@ private extension DemoServer {
         #expect(box.showsHome)
     }
 
-    /// Les prochains rappels se voient sur l'accueil, le plus proche d'abord, et « rien ne t'attend » reste vrai.
-    @Test func showsWhatIsPlanned() async throws {
+    /// Mise de côté, une question ne se compte plus parmi celles qui attendent. Le rappel retiré, elle revient.
+    @Test func hidesWhatIsPlanned() async throws {
         let box = try await asked()
-        let now = box.clock()
-        box.remind([try #require(box.home.answers.first { $0.id == Z }).conversation], at: now.addingTimeInterval(3 * 86_400))
-        box.remind([try #require(box.home.answers.first { $0.id == A }).conversation], at: now.addingTimeInterval(86_400))
-        #expect(box.home.planned.map(\.id) == [A, Z] && box.home.planned.first?.text == "Tu viens samedi ?")
-        #expect(!box.home.answers.contains { $0.id == A || $0.id == Z } && box.home.keys.suffix(2) == [A, Z])
-        box.finish(try #require(box.home.planned.first?.reminder))
-        #expect(box.home.planned.map(\.id) == [Z] && box.home.answers.contains { $0.id == A })
-    }
-
-    /// Les fichiers reçus depuis un mois, d'où qu'ils viennent, sans les miens ni les invitations.
-    @Test func showsTheLatestFiles() async throws {
-        let (box, server) = try await home { s, me in
-            await s.put("f1", "F1", from: zoe, to: me, days: 0.001, ["INBOX", "CATEGORY_PERSONAL"], file: true)
-            await s.put("f2", "F2", from: ana, to: me, days: 0.002, [], file: true)
-            await s.put("f3", "F3", from: me, to: zoe, days: 0.0005, ["SENT"], file: true)
-            await s.put("f4", "F4", from: zoe, to: me, days: 40, ["INBOX"], file: true)
-            await s.put("f5", "F5", from: zoe, to: me, days: 0.003, ["SPAM"], file: true)
-        }
-        box.goHome()
-        try await wait("fichiers lus") { box.filesReadAt > .distantPast }
-        let threads = box.homeFiles.map(\.thread)
-        // Le même devis, du même poids, venu de deux personnes : le plus récent suffit.
-        #expect(threads.first == "F1" && Set(threads).isDisjoint(with: ["F2", "F3", "F4", "F5"]))
-        #expect(threads.count > 3 && box.homeFiles.count <= Mailbox.arrivalsShown && box.homeFiles == box.homeFiles.sorted { $0.date > $1.date })
-        // Il en arrive un autre pendant qu'on regarde.
-        await server.put("f6", "F6", from: ana, to: box.me.email, days: -0.001, ["INBOX", "CATEGORY_PERSONAL"], file: true)
-        await box.sync()
-        try await wait("nouveau fichier") { box.homeFiles.first?.thread == "F6" }
-        // Le clic ouvre la discussion par-dessus l'accueil, au bon message.
-        box.open(try #require(box.homeFiles.first))
-        try await wait("ouverte") { box.openKey == A }
-        #expect(box.isHome && box.aim == "f6")
+        box.remind([try #require(box.home.answers.first { $0.id == A }).conversation], at: box.clock().addingTimeInterval(86_400))
+        #expect(!box.home.answers.contains { $0.id == A } && !box.home.keys.contains(A))
+        box.finish(try #require(box.reminders.first))
+        #expect(box.home.answers.contains { $0.id == A })
     }
 
     @Test func leavesHome() async throws {

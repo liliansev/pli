@@ -59,7 +59,8 @@ struct ConversationList: View {
                 // Parti sous la souris, il rend la ligne qu'il cachait.
                 .onChange(of: box.notice == nil) { _, gone in if gone { noticed = false } }
             // Sous la liste et non dessus : une ligne cachée derrière lui s'allumerait avec lui.
-            if callsToSort { foot }
+            if callsToSort { foot { SortCall(box: box, isRow: false) } }
+            else if callsToClean { foot { Button { app.clean(.clutter) } label: { Label("Faire le ménage…", systemImage: "sparkles").frame(maxWidth: .infinity) }.buttonStyle(.pli).tip("Tout archiver d’un coup, ou s’en désabonner") } }
         }
         .background { Theme.background.ignoresSafeArea() }
         .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle((app.isNarrow ? app.showsDrawer : showsSidebar) ? "" : unread)
@@ -102,8 +103,10 @@ struct ConversationList: View {
     private var callsToSort: Bool {
         !app.hasSidebar && !app.showsDrawer && box.view == Folder.inbox.rawValue && !box.isSearching && box.selection.count < 2 && box.toSort.count > 0
     }
-    private var foot: some View {
-        SortCall(box: box, isRow: false).padding(.horizontal, RowHighlight.edge).padding(.vertical, 10)
+    /// Ce que personne n'a écrit s'écarte d'un coup, là où on le lit.
+    private var callsToClean: Bool { box.splits && box.shelf != .people && !box.isSearching && box.selection.count < 2 && !box.shown.isEmpty }
+    private func foot(@ViewBuilder _ content: () -> some View) -> some View {
+        content().padding(.horizontal, RowHighlight.edge).padding(.vertical, 10)
             .background { Theme.background.ignoresSafeArea() }.overlay(alignment: .top) { Theme.border.frame(height: 1) }
     }
 
