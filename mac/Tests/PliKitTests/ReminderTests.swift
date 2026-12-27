@@ -43,6 +43,17 @@ private let day: TimeInterval = 86_400
         if text.hasPrefix("Salut, ça va") { #expect(found?.hasSuffix(wanted!) == true) } else { #expect(found == wanted) }
     }
 
+    @Test func showsAroundWhatIsAsked() {
+        let short = Ask.passage("Bonjour,\n\nTout est bon.  Tu peux envoyer la facture ?\nMerci !", "Tu peux envoyer la facture ?")
+        #expect(short.map(\.text) == ["Bonjour,\nTout est bon. ", "Tu peux envoyer la facture ?", "\nMerci !"] && short.map(\.hit) == [false, true, false])
+        // Un long message : ce qui précède de près, et le début de la suite, sans couper un mot.
+        let long = Ask.passage(String(repeating: "Voici le détail. ", count: 60) + "On signe lundi ? " + String(repeating: "Bonne journée. ", count: 40), "On signe lundi ?")
+        #expect(long.count == 3 && long[0].text.hasPrefix("… ") && long[0].text.count <= 262 && long[1].hit && long[2].text.hasSuffix(" …") && long[2].text.count <= 142)
+        #expect(!long[0].text.dropFirst(2).hasPrefix(" ") && ["Voici", "le", "détail."].contains(String(long[0].text.dropFirst(2).prefix { !$0.isWhitespace })))
+        // Une demande lue ailleurs que dans le texte se montre seule.
+        #expect(Ask.passage("Rien à voir.", "Tu viens ?").map(\.text) == ["Tu viens ?"])
+    }
+
     @Test func tellsWhen() {
         let now = at(22, 10)
         #expect(Dates.moment(at(22, 18), now: now).contains("18:00") && Dates.moment(at(23, 9), now: now).hasPrefix("demain"))
@@ -610,6 +621,48 @@ private extension DemoServer {
         box.clock = { Date().addingTimeInterval(1.1 * day) }
         await box.landReminders()
         #expect(box.home.reminders.map(\.id) == [Z] && !box.home.chases.contains { $0.id == Z })
+    }
+
+    /// Répondre sans ouvrir la discussion : dans le sujet de la question, à tous ceux qui la lisaient, et sans revenir tant que c'est en route.
+    @Test func answersFromHome() async throws {
+        let (box, _) = try await home { s, me in
+            await s.put("z1", "TZ", from: zoe, to: "\(me), \(ana)", days: 1, ["INBOX", "CATEGORY_PERSONAL"], "Tout est prêt. Peux-tu m'envoyer le plan ?")
+            await s.put("b1", "TB", from: "bob@exemple.example", to: me, days: 2, ["INBOX", "CATEGORY_PERSONAL"], "Tu viens samedi ?")
+        }
+        box.preferences.undoSeconds = 30
+        let item = try #require(box.home.answers.first { $0.message.id == "z1" }), left = box.home.answers.count
+        let question = try #require(await box.question(item))
+        #expect(question.parts.map(\.text) == ["Tout est prêt. ", "Peux-tu m'envoyer le plan ?"] && question.parts.last?.hit == true && question.detour.isEmpty)
+        #expect(Set(question.readers.map(\.email)) == ["zoe@exemple.example", "ana@exemple.example"])
+        // Rien d'écrit : rien ne part.
+        await box.answer(item)
+        #expect(box.outbox.isEmpty)
+        box.setReplyText("Le voici.", item.id)
+        await box.answer(item)
+        #expect(box.outbox.first?.input.replyToId == "z1" && box.outbox.first?.input.text == "Le voici." && box.openKey == nil && box.replyText(item.id).isEmpty)
+        #expect(Set((box.outbox[0].input.to + box.outbox[0].input.cc).map(\.email)) == ["zoe@exemple.example", "ana@exemple.example"])
+        #expect(!box.home.answers.contains { $0.id == item.id } && box.home.answers.count == left - 1)
+        // « Annuler » : la question revient, avec ce qu'on avait écrit, et se finit toujours d'ici.
+        box.undoLast()
+        #expect(box.outbox.isEmpty && box.home.answers.contains { $0.id == item.id } && box.replyText(item.id) == "Le voici." && !box.isBegunElsewhere(item))
+        #expect(box.givenBack == [item.id])
+        await box.answer(item)
+        box.sendNow(try #require(box.outbox.first?.id))
+        try await wait("envoyé") { box.outbox.isEmpty }
+        #expect(!box.home.answers.contains { $0.id == item.id })
+        box.undoLast()
+        #expect(box.notice?.text == "Ta réponse était déjà partie." && box.outbox.isEmpty && box.givenBack.count == 1)
+    }
+
+    /// Un fichier joint dans la discussion ne se voit pas d'ici : la réponse s'y termine.
+    @Test func leavesElaborateRepliesAlone() async throws {
+        let (box, _) = try await home { s, me in await s.put("z1", "TZ", from: zoe, to: me, days: 1, ["INBOX", "CATEGORY_PERSONAL"], "Peux-tu m'envoyer le plan ?") }
+        let item = try #require(box.home.answers.first { $0.id == Z })
+        box.addFiles([LocalFile(name: "plan.txt", mime: "text/plain", data: Data("a".utf8))], Z)
+        box.setReplyText("Le voici.", Z)
+        #expect(box.isBegunElsewhere(item))
+        await box.answer(item)
+        #expect(box.outbox.isEmpty && box.replyText(Z) == "Le voici.")
     }
 
     /// « C'est bon » écarte ce message-là, pas les suivants.

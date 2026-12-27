@@ -8,6 +8,9 @@ struct HomeView: View {
     var box: Mailbox
     @State private var opened: Set<String> = []
     @State private var late = false
+    /// Monte pour écrire à la première personne qui attend.
+    @State private var writes = 0
+    @State private var chases = 0
     @FocusState private var hasKeys: Bool
     /// Au-delà, la liste dépasserait ce qu'on lit d'un coup d'œil.
     private static let few = 4
@@ -22,19 +25,33 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Self.gap) {
                     header(home, todos).padding(.bottom, 8)
-                    top(full, isWide)
+                    // Quelqu'un attend une réponse : c'est la première chose à voir. Sinon, Inbox et la semaine ouvrent l'écran.
+                    if home.answers.isEmpty { top(full, isWide) }
                     lists(home, todos, full, isWide)
                     if !box.homeFiles.isEmpty, !(isWide && fillsGap(home, todos)) { FilesCard(box: box, width: full).transition(.opacity) }
                 }
                 .frame(width: full).padding(.top, 28).padding(.bottom, 32).frame(maxWidth: .infinity)
             }.scrollBounceBehavior(.basedOnSize)
+            // La bande du titre reste pleine : les cartes passent dessous sans la brouiller.
+            .overlay(alignment: .top) {
+                let band = area.safeAreaInsets.top
+                VStack(spacing: 0) { Theme.chat.frame(height: band); LinearGradient(colors: [Theme.chat, Theme.chat.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 10) }.offset(y: -band).allowsHitTesting(false)
+            }
         }
         .background { Theme.chat.ignoresSafeArea() }
         .animation(still ? nil : .snappy(duration: 0.22), value: home)
         .animation(still ? nil : .snappy(duration: 0.22), value: todos.map(\.id))
         .animation(still ? nil : .easeOut(duration: 0.18), value: box.homeFiles)
         // Les touches de la liste marchent d'ici aussi : N écrit, / cherche, J ouvre la première.
-        .holdsKeys($hasKeys).modifier(DiscussionKeys(box: box, detail: true))
+        .holdsKeys($hasKeys)
+        .onKeyPress(characters: ["r", "R"], phases: .down) { press in
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option]), !home.answers.isEmpty, app.isFront, !app.isCovered, app.question == nil, !(NSApp.keyWindow?.firstResponder is NSText) else { return .ignored }
+            writes += 1
+            return .handled
+        }
+        .modifier(DiscussionKeys(box: box, detail: true))
+        // « Annuler » rend le texte, et la main pour le corriger. Le champ n'existe qu'une fois la carte revenue.
+        .onChange(of: box.givenBack.count) { Task { try? await Task.sleep(for: .milliseconds(80)); if box.home.chases.contains(where: { $0.id == box.givenBack.last }) { chases += 1 } else { writes += 1 } } }
         .task(id: app.isCovered) { for _ in 0..<12 where !Task.isCancelled && !app.isCovered && !hasKeys { hasKeys = true; try? await Task.sleep(for: .milliseconds(30)) } }
         .onChange(of: app.focusList) { hasKeys = true }
         .onAppear { box.lookHome(true) }
@@ -71,22 +88,27 @@ struct HomeView: View {
         }
     }
 
-    private enum Block: Hashable { case reminders, answers, tasks, chases, planned, clutter, files }
+    /// Dans l'ordre où on les lit quand il n'y a qu'une colonne.
+    private enum Block: Int { case answers, inbox, reminders, tasks, chases, week, planned, clutter, files; var rank: Int { rawValue } }
     /// Ce qu'on attend de moi à gauche, ce que je suis à droite. Le reste comble la colonne la plus courte.
     /// `even` : à peu près de la même hauteur, leurs dernières cartes finissent sur la même ligne.
     private func columns(_ home: Home, _ todos: [Todo]) -> (left: [Block], right: [Block], even: Bool) {
         func height(_ rows: Int, _ each: CGFloat = 56) -> CGFloat { 48 + CGFloat(min(rows, Self.few + 1)) * each + Self.gap }
+        let leads = !home.answers.isEmpty
         let sizes: [(Block, CGFloat)] = [
-            (.reminders, home.reminders.isEmpty ? 0 : height(home.reminders.count)), (.answers, home.answers.isEmpty ? 0 : height(home.answers.count)),
+            // Le premier est ouvert, avec son message et le champ.
+            (.answers, leads ? height(home.answers.count) + 112 : 0), (.inbox, leads ? InboxCard.tall + Self.gap : 0), (.week, leads && box.preferences.keepsRecords ? WeekCard.tall + Self.gap : 0),
+            (.reminders, home.reminders.isEmpty ? 0 : height(home.reminders.count)),
             (.tasks, todos.isEmpty ? 0 : height(todos.count)), (.chases, home.chases.isEmpty ? 0 : height(home.chases.count)),
-            (.planned, home.planned.isEmpty ? 0 : height(home.planned.count)), (.clutter, box.clutter.topics > 0 || box.isBehind ? height(1, 44) : 0),
+            (.planned, home.planned.isEmpty ? 0 : height(home.planned.count)), (.clutter, box.clutter.topics > 0 ? height(1, 86) : box.isBehind ? height(1, 0) : 0),
         ].filter { $0.1 > 0 }
         var (left, right): ([Block], [Block]) = ([], []), (tall, other): (CGFloat, CGFloat) = (0, 0)
         for (block, size) in sizes {
             let goesLeft = switch block {
             case .reminders, .answers: true
+            case .inbox, .week: false
             // Rien à gauche : la première des deux y va, plutôt qu'une colonne vide.
-            case .tasks, .chases: tall == 0
+            case .tasks, .chases: leads ? tall < other : tall == 0
             case .planned, .clutter, .files: tall < other || tall == 0
             }
             if goesLeft { left.append(block); tall += size } else { right.append(block); other += size }
@@ -100,7 +122,9 @@ struct HomeView: View {
         if !right.isEmpty, abs(tall - other) > 150, !box.homeFiles.isEmpty {
             if tall < other { left.append(.files); tall += 236 } else { right.append(.files); other += 236 }
         }
-        return (left, right, abs(tall - other) <= 150)
+        // La semaine étire ses barres. Les autres cartes n'auraient que du vide à montrer.
+        let last = tall < other ? left.last : right.last
+        return (left, right, abs(tall - other) <= (last == .week ? 170 : 90))
     }
     private func fillsGap(_ home: Home, _ todos: [Todo]) -> Bool { let sides = columns(home, todos); return (sides.left + sides.right).contains(.files) }
     @ViewBuilder private func lists(_ home: Home, _ todos: [Todo], _ full: CGFloat, _ isWide: Bool) -> some View {
@@ -116,15 +140,17 @@ struct HomeView: View {
             }.fixedSize(horizontal: false, vertical: true)
         } else if all.isEmpty {
             if home.isReady || isCut(home), box.homeFiles.isEmpty { HomeCard { calm } }
-        } else { ForEach(all, id: \.self) { block($0, home, todos, full) } }
+        } else { ForEach(all.sorted { $0.rank < $1.rank }, id: \.self) { block($0, home, todos, full) } }
     }
     @ViewBuilder private func block(_ one: Block, _ home: Home, _ todos: [Todo], _ width: CGFloat) -> some View {
         switch one {
         // Le bouton des mails rapides ne se montre qu'une fois.
         case .reminders: section("Rappels", home.reminders, quick: home.answers.isEmpty)
-        case .answers: section("À répondre", home.answers, quick: true)
+        case .inbox: InboxCard(box: box, width: width, aside: home.answers.first?.id, fills: false)
+        case .week: WeekCard(box: box)
+        case .answers: AnswersCard(box: box, title: "À répondre", items: home.answers, focus: writes) { if box.quickKeys.count > 1 { runQuick } }
         case .tasks: tasks(todos)
-        case .chases: section("À relancer", home.chases)
+        case .chases: AnswersCard(box: box, title: "À relancer", items: home.chases, opensFirst: false, focus: chases)
         case .planned: planned(home)
         case .clutter: MessCard(box: box, width: width)
         case .files: FilesCard(box: box, width: width)
@@ -205,10 +231,12 @@ struct HomeView: View {
     }
 }
 
-private struct HomeRow: View {
+struct HomeRow: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var item: Home.Item
+    /// Y répondre d'ici, plutôt que d'ouvrir la discussion.
+    var answer: (() -> Void)?
     @State private var over = false
 
     private var isChase: Bool { item.reminder == nil && box.mine.wrote(item.message) }
@@ -223,10 +251,6 @@ private struct HomeRow: View {
         return isChase ? "il y a \(Dates.span(item.message.date, now: box.clock()))" : Dates.list(item.message.date)
     }
     private var spoken: String { "\(item.conversation.title), \(date)" + (item.isQuick ? ", rapide" : "") }
-    private var quickMark: some View {
-        HStack(spacing: 3) { Image(systemName: "timer").font(.system(size: 9.5, weight: .semibold)); Text("Rapide") }.font(.pli(11, 650)).foregroundStyle(Theme.primary)
-            .padding(.horizontal, 6).frame(height: 17).background(Theme.primary.opacity(0.12), in: .capsule).fixedSize().tip("Une question courte : 2 minutes devraient suffire")
-    }
     private var done: String { item.reminder == nil ? "C’est bon, retirer d’ici" : isPlanned ? "Annuler ce rappel" : "C’est fait" }
     private var later: String { isPlanned ? "Changer la date" : "Me le rappeler" }
 
@@ -238,7 +262,7 @@ private struct HomeRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(conversation.title).font(.pli(13.5, 650)).lineLimit(1)
-                        if item.isQuick { quickMark }
+                        if item.isQuick { QuickMark() }
                         Spacer(minLength: 0)
                         Text(date).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1).fixedSize().opacity(over ? 0 : 1)
                     }
@@ -262,6 +286,7 @@ private struct HomeRow: View {
         }
         .pointed { over = $0 }
         .contextMenu {
+            if answer != nil { Button("Ouvrir la discussion", systemImage: "bubble.left.and.bubble.right") { box.open(item.conversation.key) } }
             if !isChase { Button("À faire…", systemImage: "checklist") { plan() } }
             Button("\(later)…", systemImage: "clock") { remind() }
             Button(done, systemImage: isPlanned ? "xmark" : "checkmark") { box.settle(item) }
@@ -277,6 +302,7 @@ private struct HomeRow: View {
     private func plan() { app.plan(item.conversation, message: item.message, only: item.threads) }
     private func remind() { app.remind([item.conversation], only: item.threads) }
     private func open() {
+        if let answer { return answer() }
         box.open(item.conversation.key)
         // Une newsletter se lit, elle n'attend pas de réponse.
         guard item.conversation.kind != .channel, !isPlanned else { return }

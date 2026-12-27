@@ -6,6 +6,9 @@ extension Mailbox {
     /// Plus que ce qu'un grand écran peut en montrer sur une ligne.
     static let arrivalsShown = 12
 
+    /// Partage de connexion ou réseau économe : rien ne se télécharge sans qu'on l'ait demandé.
+    public var sparesData: Bool { downloads.isMetered }
+
     /// Les messages reçus depuis un mois, du plus récent au plus ancien.
     private func arrivedMessages(_ threads: some Sequence<ThreadSummary>) -> [MessageMeta] {
         let since = clock().addingTimeInterval(-Self.arrivalDays * 86_400)

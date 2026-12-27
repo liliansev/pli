@@ -24,6 +24,7 @@ public enum Excerpt {
     public struct Part: Hashable, Sendable {
         public var text: String
         public var hit: Bool
+        public init(text: String, hit: Bool) { (self.text, self.hit) = (text, hit) }
     }
 
     /// Découpe un texte autour des mots trouvés, pour les surligner.

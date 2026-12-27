@@ -248,18 +248,22 @@ extension Mailbox {
     }
 
     public func sendReply(_ key: String) async {
-        guard canSend(key) else { return }
+        guard canSend(key), let id = await launch(key, in: topic(key)) else { return }
+        sortedReply(id, key)
+    }
+    /// Ce qui est écrit pour cette discussion part dans ce sujet, ou dans un nouveau. Rend l'envoi, ou rien s'il n'a pas pu partir.
+    func launch(_ key: String, in thread: ThreadSummary?) async -> UUID? {
         let reply = reply(key)
         let text = replyText(key)
         var input = Outgoing()
         input.text = text.trimmed
-        if let thread = topic(key) {
+        if let thread {
             let last = thread.messages.last { !$0.has("DRAFT") }
             var origin = reply.target ?? last.flatMap { bodies[$0.id] }
             if origin == nil, let last {
-                do { origin = try await loader.messages([last.id], .action).first } catch { return showError(error) }
+                do { origin = try await loader.messages([last.id], .action).first } catch { showError(error); return nil }
             }
-            guard let origin else { return show("Le message auquel tu réponds n’existe plus.", isError: true) }
+            guard let origin else { show("Le message auquel tu réponds n’existe plus.", isError: true); return nil }
             bodies[origin.id] = origin
             (input.to, input.cc) = Replying.recipients(origin, mine: mine, all: reply.toAll)
             (input.replyToId, input.quote, input.signature) = (origin.id, true, preferences.signReplies)
@@ -269,10 +273,10 @@ extension Mailbox {
             (input.subject, input.signature) = (reply.subject.trimmed, true)
         }
         // Le texte a pu changer pendant la lecture du message d'origine.
-        guard replyText(key) == text else { return }
+        guard replyText(key) == text else { return nil }
         replies[key] = nil
         setReplyText("", key)
-        sortedReply(enqueue(key, input, reply.files, reply: reply), key)
+        return enqueue(key, input, reply.files, reply: reply)
     }
 
     public func react(_ message: Message, _ emoji: String) {

@@ -90,6 +90,52 @@ extension Mailbox {
             self?.rebuild()
         }
     }
+    /* --- Répondre d'ici --- */
+
+    /// De quoi répondre sans ouvrir la discussion.
+    public struct Question: Equatable, Sendable {
+        /// Le message, autour de ce qu'il demande.
+        public var parts: [Excerpt.Part]
+        /// Qui lira la réponse.
+        public var readers: [Address]
+        /// L'expéditeur demande qu'on lui réponde ailleurs : autant le voir avant d'écrire.
+        public var detour: [Address]
+        /// Les fichiers joints à la question, sans les images de signature.
+        public var files = 0
+    }
+    public func question(_ item: Home.Item) async -> Question? {
+        let last = summaries[item.message.threadId]?.messages.last { !$0.has("DRAFT") } ?? item.message
+        let missing = [item.message.id, last.id].unique.filter { bodies[$0] == nil }
+        if !missing.isEmpty {
+            var read = try? await loader.messages(missing, .action)
+            if read == nil { read = Array(await library.take(Message.self, from: .messages, missing).values) }
+            guard !isClosed else { return nil }
+            read?.forEach { bodies[$0.id] = $0 }
+        }
+        guard let asked = bodies[item.message.id] else { return nil }
+        let origin = bodies[last.id] ?? asked, (to, cc) = Replying.recipients(origin, mine: mine)
+        return Question(parts: Ask.passage(Reader.plain(asked), item.text), readers: to + cc, detour: Replying.detour(origin, mine: mine),
+                        files: Pieces.sort(Reader.pieces(asked), marks: preferences.pieceMarks, skipsInvitations: preferences.ignoresInvitations).shown.count)
+    }
+    /// Une réponse déjà préparée dans la discussion, avec un fichier, un autre sujet ou un message choisi : elle se finit là-bas, où tout se voit.
+    public func isBegunElsewhere(_ item: Home.Item) -> Bool {
+        guard let reply = replies[item.id] else { return false }
+        return reply.target != nil || !reply.files.isEmpty || reply.topic != .latest && reply.topic != .thread(item.message.threadId)
+    }
+    /// Il y a de quoi envoyer.
+    public func hasAnswer(_ item: Home.Item) -> Bool { !replyText(item.id).trimmed.isEmpty }
+    /// La réponse part dans le sujet de la question, à tous ceux qui la lisaient. L'accueil passe à la suivante.
+    public func answer(_ item: Home.Item) async {
+        let key = item.id
+        guard hasAnswer(item), !isBegunElsewhere(item), let thread = summaries[item.message.threadId], let id = await launch(key, in: thread) else { return }
+        let text = isOffline ? "Ta réponse partira au retour du réseau" : "Réponse envoyée à \(item.conversation.title)"
+        // Sans délai d'annulation, elle est déjà loin.
+        guard preferences.undoSeconds > 0 || isOffline else { return show(text) }
+        show(text, seconds: max(4, Double(preferences.undoSeconds))) { [weak self] in
+            if self?.recallToReply(id) == false { self?.show("Ta réponse était déjà partie.") } else { self?.givenBack.append(key) }
+        }
+    }
+
     /// Ce message et ceux d'avant n'attendent plus rien.
     func mark(_ id: String, settled: Bool) {
         var all = preferences.settled[me.email] ?? [:]
@@ -100,6 +146,8 @@ extension Mailbox {
 
     func arrangeHome(_ answers: [Conversation], _ chases: [Conversation], _ wholes: [String: Conversation]) {
         let now = clock(), settled = preferences.settled[me.email] ?? [:]
+        // Ma réponse est en route : rien ne m'attend plus dans ce sujet, sauf si l'envoi échoue.
+        let leaving = Set(outbox.filter { if case .failed = $0.status { false } else { $0.input.reaction == nil } }.compactMap { $0.input.replyToId.flatMap { bodies[$0]?.threadId } })
         var unread: [String] = []
         /// Les messages écrits depuis que l'autre a parlé pour la dernière fois, du plus récent au plus ancien. L'un d'eux demande-t-il quelque chose ?
         func item(_ row: Conversation, mineLast: Bool) -> Home.Item? {
@@ -111,7 +159,7 @@ extension Mailbox {
                 light = light && brisk.contains(message.id)
                 guard let text = asks[message.id] else { unread.append(message.id); continue }
                 // Mise de côté : elle reviendra en rappel.
-                if !text.isEmpty { return asleep.contains(message.threadId) ? nil : Home.Item(conversation: row, message: message, text: text, isQuick: light) }
+                if !text.isEmpty { return asleep.contains(message.threadId) || leaving.contains(message.threadId) ? nil : Home.Item(conversation: row, message: message, text: text, isQuick: light) }
             }
             return nil
         }

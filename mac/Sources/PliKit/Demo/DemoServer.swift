@@ -85,11 +85,22 @@ actor DemoServer: GmailTransport {
     private static func identifier(_ number: Int) -> String { String(0x19a0000000 + number, radix: 16) }
     private func newId() -> String { defer { nextId += 1 }; return Self.identifier(nextId) }
 
+    /// Une page qui ressemble à un document : un titre, des lignes de texte, un tableau.
     private static func pdf(_ line: String) -> Data {
-        let text = line.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "(", with: "\\(").replacingOccurrences(of: ")", with: "\\)")
-        let stream = "BT /F1 20 Tf 60 760 Td (\(text)) Tj ET"
-        let out = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length \(stream.count)>>stream\n\(stream)\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>"
-        return out.data(using: .isoLatin1) ?? Data()
+        func safe(_ text: some StringProtocol) -> String { text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "(", with: "\\(").replacingOccurrences(of: ")", with: "\\)") }
+        func bar(_ x: Int, _ y: Int, _ width: Int, _ height: Int, _ tint: String) -> String { "\(tint) rg \(x) \(y) \(width) \(height) re f" }
+        let cut = line.range(of: " - ") ?? line.range(of: ", "), title = cut.map { line[..<$0.lowerBound] } ?? line[...], rest = cut.map { line[$0.upperBound...] } ?? ""
+        let (ink, soft, blue) = ("0.12 0.14 0.24", "0.84 0.86 0.91", "0.16 0.24 0.53")
+        // Toujours la même page pour le même document.
+        let seed = line.utf8.reduce(7) { ($0 * 31 + Int($1)) % 9973 }
+        var drawn = [bar(60, 752, 54, 10, blue), "\(ink) rg BT /F1 \(min(38, 860 / max(1, title.count))) Tf 60 696 Td (\(safe(title))) Tj ET", "0.42 0.45 0.55 rg BT /F1 19 Tf 60 664 Td (\(safe(rest))) Tj ET"]
+        for row in 0..<7 { drawn.append(bar(60, 616 - row * 22 - (row > 3 ? 18 : 0), row == 3 || row == 6 ? 250 : 400 + (seed >> row) % 76, 9, soft)) }
+        drawn.append(bar(60, 402, 475, 26, "0.92 0.93 0.97"))
+        for row in 0..<4 { drawn += [bar(74, 374 - row * 34, 120 + (seed >> (row + 3)) % 120, 9, soft), bar(455, 374 - row * 34, 66, 9, soft)] }
+        drawn += [bar(330, 226, 205, 34, blue), bar(346, 239, 70, 9, "1 1 1"), bar(455, 239, 66, 9, "1 1 1")]
+        let stream = drawn.joined(separator: "\n")
+        let out = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length \(stream.count)>>stream\n\(stream)\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>endobj\ntrailer<</Root 1 0 R>>"
+        return out.data(using: .isoLatin1, allowLossyConversion: true) ?? Data()
     }
 
     private static func quoted(_ message: RawMessage) -> String {

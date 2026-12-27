@@ -73,6 +73,24 @@ public enum Ask {
         return all.count <= 2 && polite?.hasSuffix("?") == true ? polite : nil
     }
 
+    /// Le message autour de sa demande : tout s'il est court, sinon ce qui la précède de près et le début de la suite.
+    /// La demande est à part, pour qu'on la voie d'abord.
+    public static func passage(_ text: String, _ ask: String, before: Int = 260, after: Int = 140) -> [Excerpt.Part] {
+        func tidy(_ text: String) -> String { text.unixLines.lines.map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }.filter { !$0.isEmpty }.joined(separator: "\n") }
+        let all = tidy(text), ask = tidy(ask)
+        guard !ask.isEmpty, let found = all.range(of: ask, options: .backwards) else { return [Excerpt.Part(text: ask.isEmpty ? all : ask, hit: !ask.isEmpty)] }
+        var (head, tail) = (String(all[..<found.lowerBound]), String(all[found.upperBound...]))
+        if head.count > before {
+            let near = head.suffix(before)
+            head = "… " + (near.firstIndex(where: \.isWhitespace).map { String(near[near.index(after: $0)...]) } ?? String(near))
+        }
+        if tail.count > after {
+            let near = tail.prefix(after)
+            tail = (near.lastIndex(where: \.isWhitespace).map { String(near[..<$0]) } ?? String(near)) + " …"
+        }
+        return [Excerpt.Part(text: head, hit: false), Excerpt.Part(text: String(all[found]), hit: true), Excerpt.Part(text: tail, hit: false)].filter { !$0.text.isEmpty }
+    }
+
     /// Combien de phrases demandent quelque chose, politesses à part.
     static func count(_ text: String) -> Int { sentences(text).count { demands(flat($0)) && !courtesy.test(flat($0)) } }
     private static func flat(_ text: String) -> String { text.folded.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "\u{a0}", with: " ") }

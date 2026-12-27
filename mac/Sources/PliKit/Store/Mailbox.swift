@@ -167,6 +167,8 @@ public struct Notice: Identifiable, Sendable {
     public private(set) var reminded: [String: Reminder] = [:]
     /// Ce qui m'attend, sur l'accueil.
     public internal(set) var home = Home()
+    /// Les réponses annulées depuis l'accueil, revenues dans leur champ. La dernière est à la fin.
+    public internal(set) var givenBack: [String] = []
     /// Les derniers fichiers qu'on m'a envoyés, le plus récent d'abord.
     public internal(set) var homeFiles: [Piece] = []
 
