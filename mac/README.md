@@ -89,11 +89,11 @@ La ligne jaune en bas de la barre latérale, ou ⇧⌘T, montre les discussions 
 
 ### Deux minutes
 
-Ce qui prend moins de deux minutes se règle tout de suite. **2** (ou le bouton « 2 min » du tri, ou « Régler en 2 minutes » dans le menu d'une discussion, ⌃⌘2) lance le compteur : un anneau se vide autour de l'avatar. Hors du tri, la discussion s'ouvre seule, en plein écran. Réglée à temps, Pli dit « Réglé en 1 min 12 ». Sinon rien ne sonne et rien ne se ferme : « Encore 2 min », « Sans compteur », ou À faire et Plus tard, mis en avant. Un second appui sur 2 arrête le compteur.
+Ce qui prend moins de deux minutes se règle tout de suite. Pendant le tri, **2** ou le bouton « 2 min » lance le compteur : un anneau se vide autour de l'avatar. Réglée à temps, Pli dit « Réglé en 1 min 12 ». Sinon rien ne sonne et rien ne se ferme : « Encore 2 min », « Sans compteur », ou À faire et Plus tard, mis en avant. Un second appui sur 2 arrête le compteur.
 
-Les **mails rapides** portent l'étiquette « Rapide » sur l'accueil : une question courte, sans pièce jointe à lire, sans devis ni document à préparer (`Rules/Quick.swift`, sur ce Mac). À partir de deux, un bouton « 6 rapides, environ 9 min » les enchaîne, deux minutes chacun. Dans le doute, Pli ne dit rien.
+Les **mails rapides** portent l'étiquette « Rapide » sur l'accueil : une question courte, sans pièce jointe à lire, sans devis ni document à préparer (`Rules/Quick.swift`, sur ce Mac). Dans le doute, Pli ne dit rien.
 
-Un rappel déjà repoussé deux fois propose d'en finir quand on veut le repousser encore : « 2 minutes », « À faire » ou « Archiver ». Les autres dates restent possibles.
+Un rappel déjà repoussé deux fois propose d'en finir quand on veut le repousser encore : « À faire » ou « Archiver ». Les autres dates restent possibles.
 
 ## À faire
 
@@ -160,7 +160,7 @@ Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sél
 | L | Gérer les libellés de la sélection |
 | B | Se faire rappeler la sélection plus tard |
 | T | Transformer la discussion en tâche |
-| 2 | Régler la discussion en 2 minutes |
+| 2 | Pendant le tri, se donner 2 minutes |
 | ⌫ | Mettre à la corbeille |
 | Espace | Voir en grand l'e-mail sous la souris, puis revenir |
 | R ou Entrée | Répondre à la discussion ouverte |

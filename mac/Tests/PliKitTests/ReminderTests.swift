@@ -561,9 +561,9 @@ private extension DemoServer {
         let first = box.openKey
         box.stopSorting()
         #expect(!box.isHome && first != nil && box.openKey == first)
-        box.startSorting(only: [Z])
-        box.dismiss(box.selected, .archive)
-        #expect(box.sorting != nil && box.sorting?.at == nil)
+        box.startSorting()
+        while box.sorting?.at != nil { box.passSorting() }
+        #expect(box.sorting != nil)
         box.stopSorting()
         #expect(box.isHome && box.sorting == nil)
     }

@@ -40,8 +40,6 @@ public struct Sorting: Equatable, Sendable {
     private var since: Date
     /// Le compteur, s'il tourne.
     public internal(set) var sprint: Sprint?
-    /// Chaque discussion reçoit ses deux minutes d'office.
-    public internal(set) var isPaced = false
     /// Parti de l'accueil : c'est là qu'on revient.
     var isFromHome = false
 

@@ -2,7 +2,7 @@ import PliKit
 import SwiftUI
 
 /// Ceux qui attendent un mot de moi. Le premier est ouvert : ce qu'il demande, et de quoi lui répondre sans quitter l'accueil. Une fois répondu, le suivant s'ouvre.
-struct AnswersCard<Trailing: View>: View {
+struct AnswersCard: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
@@ -12,12 +12,11 @@ struct AnswersCard<Trailing: View>: View {
     var opensFirst = true
     /// Monte pour écrire au premier.
     var focus = 0
-    @ViewBuilder var trailing: Trailing
     @State private var chosen: String?
     @State private var all = false
     @State private var writes = 0
     /// Au-delà, la liste dépasserait ce qu'on lit d'un coup d'œil.
-    private static var few: Int { 4 }
+    private static let few = 4
 
     /// Celui qu'on a choisi, celui à qui on avait commencé à répondre, ou le premier.
     private var current: String? {
@@ -28,7 +27,7 @@ struct AnswersCard<Trailing: View>: View {
     var body: some View {
         let isWhole = all || items.count <= Self.few + 1, now = current
         HomeCard {
-            HomeTitle(text: title, count: items.count) { trailing }
+            HomeTitle(text: title, count: items.count)
             ForEach(isWhole ? items : Array(items.prefix(Self.few))) { item in
                 if item.id == now { AnswerBox(box: box, item: item, focus: writes, onSent: next).id(item.id).transition(.opacity) }
                 else { HomeRow(box: box, item: item) { choose(item) }.transition(.opacity) }
@@ -48,10 +47,6 @@ struct AnswersCard<Trailing: View>: View {
         if current != nil, opensFirst { write() } else { app.focusList += 1 }
     }
 }
-extension AnswersCard where Trailing == EmptyView {
-    init(box: Mailbox, title: String, items: [Home.Item], opensFirst: Bool = true, focus: Int = 0) { self.init(box: box, title: title, items: items, opensFirst: opensFirst, focus: focus) { EmptyView() } }
-}
-
 /// Une personne, son message, et le champ pour lui répondre.
 private struct AnswerBox: View {
     @Environment(AppModel.self) private var app

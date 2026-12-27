@@ -68,11 +68,6 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         box.startSorting()
         #expect(box.sorting?.queue.contains(key(0)) == false && box.openKey == key(1))
         box.stopSorting()
-        // Demandée par son nom, elle s'ouvre quand même.
-        box.startSorting(only: [key(0)])
-        #expect(box.openKey == key(0))
-        box.passSorting()
-        box.stopSorting()
         await server.put("m9", "t0", from: "p0@exemple.example", to: box.me.email, days: -0.02, ["INBOX", "UNREAD"], "Et ça ?")
         await box.refresh()
         try await quiet(box)
@@ -258,25 +253,22 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(box.sorting == nil)
     }
 
-    @Test func aRunKeepsItsPace() async throws {
+    /// Deux minutes pour une seule : la suivante n'en hérite pas, ni la fournée d'après.
+    @Test func theClockStaysWithOne() async throws {
         let (box, _) = try await three()
-        // Une discussion qui n'est plus dans Inbox ne s'invite pas.
-        box.startSorting(only: [key(2), "p:partie@exemple.example", key(0)], paced: true)
-        #expect(box.sorting?.queue == [key(2), key(0)] && box.sorting?.sprint?.key == key(2))
+        box.startSorting()
+        box.sprint()
+        #expect(box.sorting?.sprint?.key == box.sorting?.at)
         box.dismiss(box.selected, .archive)
-        #expect(box.sorting?.sprint?.key == key(0))
-        // Arrêté une fois, il ne revient pas tout seul.
-        box.undoLast()
-        #expect(box.sorting?.sprint?.key == key(2))
+        #expect(box.sorting?.sprint == nil)
         box.sprint()
         box.passSorting()
-        #expect(box.openKey == key(0) && box.sorting?.sprint == nil)
-        box.passSorting()
-        #expect(box.sorting?.at == nil && box.sortingLeft > 0)
-        box.continueSorting()
-        #expect(box.sorting?.isPaced == false && box.sorting?.sprint == nil)
-        box.startSorting(only: ["p:partie@exemple.example"])
-        #expect(box.sorting == nil)
+        #expect(box.sorting?.sprint == nil)
+        while box.sorting?.at != nil { box.passSorting() }
+        box.sprint()
+        #expect(box.sorting?.sprint == nil)
+        box.continueSorting(again: true)
+        #expect(box.sorting?.at != nil && box.sorting?.sprint == nil)
     }
 
     @Test func absenceIsNotWork() async throws {
@@ -386,14 +378,6 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(!box.journal.isEmpty)
     }
 
-    @Test func onlyInboxCanBeTakenAlone() async throws {
-        let (box, _) = try await three()
-        let row = try #require(box.shown.first { $0.key == key(0) })
-        #expect(box.isSortable(row))
-        box.dismiss([row], .archive)
-        #expect(!box.isSortable(row))
-    }
-
     @Test func readsTheTime() {
         #expect([0.2, 42, 60, 72, 119.6, 151].map(Sorting.brief) == ["1 s", "42 s", "1 min", "1 min 12", "2 min", "2 min 31"])
         #expect([120, 118.98, 119.02, 61, 9.4, 0, -3].map(Sorting.countdown) == ["2:00", "1:59", "1:59", "1:01", "0:10", "0:00", "0:00"])
@@ -420,17 +404,15 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(box.journal.isEmpty)
     }
 
-    @Test func aRunIsNotAnEmptyInbox() async throws {
+    /// Éteint, plus rien ne se note.
+    @Test func countsOnlyIfAsked() async throws {
         let (box, _) = try await three()
-        box.startSorting(only: [key(0), key(1)], paced: true)
-        box.dismiss(box.selected, .archive)
-        box.dismiss(box.selected, .archive)
-        try await quiet(box)
-        #expect(!box.isSortingClear && box.journal.week(Date()).treated == 2)
-        box.preferences.countsWeek = false
-        box.continueSorting()
-        box.dismiss(box.selected, .archive)
+        box.startSorting()
+        for _ in 0..<2 { box.dismiss(box.selected, .archive) }
         #expect(box.journal.week(Date()).treated == 2)
+        box.preferences.countsWeek = false
+        box.dismiss(box.selected, .archive)
+        #expect(box.sorting?.steps.count == 3 && box.journal.week(Date()).treated == 2)
     }
 
     @Test func countsRepliesOnceGone() async throws {

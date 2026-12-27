@@ -3,30 +3,20 @@ import Foundation
 /// Traiter Inbox jusqu'au bout, une discussion après l'autre. Les gestes sont ceux de tous les jours, et s'annulent pareil.
 extension Mailbox {
     /// Ouvre le tri sur ce qu'Inbox montre : les échanges avec des gens, du plus récent au plus ancien.
-    /// `only` : seulement celles-ci. `paced` : chacune a ses deux minutes.
-    public func startSorting(only: [String]? = nil, paced: Bool = false) {
+    public func startSorting() {
         let atHome = isHome
         setView(Folder.inbox.rawValue)
         filter(Criteria())
         selection = []
-        let here = Set(shown.map(\.key))
         // Ce qu'on a choisi de garder tout à l'heure ne se repropose pas, sauf s'il n'y a plus que ça.
         let spared = keptToday, kept = Set(shown.filter { isKept($0, spared) }.map(\.key)), fresh = nextBatch(leaving: kept)
-        var next = Sorting(only?.filter(here.contains) ?? (fresh.isEmpty ? nextBatch(leaving: []) : fresh), now: clock())
+        var next = Sorting(fresh.isEmpty ? nextBatch(leaving: []) : fresh, now: clock())
         next.passed = kept.subtracting(next.queue)
         guard let first = next.queue.first else { return atHome ? goHome() : () }
-        (next.at, next.isPaced, next.isFromHome) = (first, paced, atHome)
+        (next.at, next.isFromHome) = (first, atHome)
         sorting = next
         selection = [first]
-        if paced { startSprint() }
         warmNext()
-    }
-    /// Cette discussion se traite dans Inbox : on peut la prendre seule, en plein écran.
-    public func isSortable(_ conversation: Conversation) -> Bool {
-        !isElsewhere && conversation.threads.contains { thread in
-            let thread = summaries[thread.id] ?? thread
-            return thread.inInbox && !asleep.contains(thread.id) && isAmongPeople(thread)
-        }
     }
 
     /* --- Deux minutes --- */
@@ -39,7 +29,6 @@ extension Mailbox {
     public func dropSprint() {
         sprintTask?.cancel()
         sorting?.sprint = nil
-        sorting?.isPaced = false
     }
     private func startSprint() {
         guard var next = sorting, next.at != nil else { return }
@@ -142,7 +131,6 @@ extension Mailbox {
         sprintTask?.cancel()
         sorting?.sprint = nil
         selection = key.map { [$0] } ?? []
-        if sorting?.isPaced == true { startSprint() }
         noteSitting()
         if key == nil, hasMore { Task { await loadMore() } } else { warmNext() }
     }
@@ -177,8 +165,7 @@ extension Mailbox {
         guard let first = keys.first else { return }
         var next = now
         next.tick(clock())
-        // La fournée suivante mêle tout : le compteur redevient un choix.
-        (next.sprint, next.isPaced) = (nil, false)
+        next.sprint = nil
         next.passed.subtract(keys)
         // Un message de plus dans une discussion déjà réglée : elle se compte de nouveau à traiter.
         next.steps.removeAll { keys.contains($0.key) }

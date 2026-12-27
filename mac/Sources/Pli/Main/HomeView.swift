@@ -144,11 +144,10 @@ struct HomeView: View {
     }
     @ViewBuilder private func block(_ one: Block, _ home: Home, _ todos: [Todo], _ width: CGFloat) -> some View {
         switch one {
-        // Le bouton des mails rapides ne se montre qu'une fois.
-        case .reminders: section("Rappels", home.reminders, quick: home.answers.isEmpty)
+        case .reminders: section("Rappels", home.reminders)
         case .inbox: InboxCard(box: box, width: width, aside: home.answers.first?.id, fills: false)
         case .week: WeekCard(box: box)
-        case .answers: AnswersCard(box: box, title: "À répondre", items: home.answers, focus: writes) { if box.quickKeys.count > 1 { runQuick } }
+        case .answers: AnswersCard(box: box, title: "À répondre", items: home.answers, focus: writes)
         case .tasks: tasks(todos)
         case .chases: AnswersCard(box: box, title: "À relancer", items: home.chases, opensFirst: false, focus: chases)
         case .planned: planned(home)
@@ -177,11 +176,11 @@ struct HomeView: View {
         ].compactMap { $0 }.joined(separator: " ")
     }
 
-    @ViewBuilder private func section(_ title: String, _ items: [Home.Item], quick: Bool = false) -> some View {
+    @ViewBuilder private func section(_ title: String, _ items: [Home.Item]) -> some View {
         if !items.isEmpty {
             let all = opened.contains(title) || items.count <= Self.few + 1
             HomeCard {
-                HomeTitle(text: title, count: items.count) { if quick, box.quickKeys.count > 1 { runQuick } }
+                HomeTitle(text: title, count: items.count)
                 ForEach(all ? items : Array(items.prefix(Self.few))) { HomeRow(box: box, item: $0) }
                 if !all { Button("Voir les \(items.count - Self.few) autres") { opened.insert(title) }.buttonStyle(.pliQuiet) }
             }
@@ -198,16 +197,6 @@ struct HomeView: View {
                 if !all { Button("Voir les \(todos.count - Self.few) autres") { box.setView(Folder.todos.rawValue) }.buttonStyle(.pliQuiet) }
             }
         }
-    }
-
-    /// Les questions courtes, enchaînées à deux minutes chacune.
-    private var runQuick: some View {
-        let count = box.quickKeys.count
-        return Button { app.sort(only: box.quickKeys, paced: true) } label: {
-            Label("\(count) rapides, environ \(Quick.minutes(count)) min", systemImage: "timer").font(.pli(12.5, 650)).foregroundStyle(Theme.primary)
-                .padding(.horizontal, 10).frame(height: 26).background(Theme.primary.opacity(0.12), in: .capsule).contentShape(.capsule)
-        }.buttonStyle(.pliTouch(13)).fixedSize().tip("Les régler d’affilée, 2 minutes chacune")
-            .accessibilityLabel("Régler les \(count) mails rapides, environ \(Quick.minutes(count)) minutes")
     }
 
     private func planned(_ home: Home) -> some View {

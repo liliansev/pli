@@ -153,8 +153,6 @@ public struct Notice: Identifiable, Sendable {
     public internal(set) var sorting: Sorting? { didSet { sortingChanged(from: oldValue) } }
     /// Ce que le tri trouverait dans Inbox : le bouton de la barre latérale le dit partout.
     public private(set) var toSort = Found(count: 0, more: false)
-    /// Parmi elles, celles où l'on me pose une question courte, dans l'ordre de l'accueil.
-    public private(set) var quickKeys: [String] = []
     /// Inbox a pris du retard : « Repartir à neuf » se propose.
     public private(set) var isBehind = false
     /// Les envois automatiques d'Inbox, par expéditeur. Pour l'accueil et leur carte.
@@ -1282,9 +1280,6 @@ public struct Notice: Identifiable, Sendable {
             let all = arrange(inbox)
             let mess = sweep(all, more: lists[inbox]?.isOpen ?? false)
             if mess != clutter { clutter = mess }
-            let near = Set(all.filter { $0.threads.contains(where: isAmongPeople) }.map(\.key))
-            let quick = (home.reminders + home.answers).filter { $0.isQuick && near.contains($0.id) }.map(\.id).unique
-            if quick != quickKeys { quickKeys = quick }
             // Une seule page suffit à l'Inbox de tous les jours.
             let old = clock().addingTimeInterval(-Double(FreshStart.Age.month.rawValue) * 86_400)
             let behind = toSort.more || all.reduce(0) { $0 + $1.threads.count { ($0.messages.last?.date ?? .now) < old } } >= FreshStart.behind

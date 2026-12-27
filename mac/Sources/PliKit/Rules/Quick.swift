@@ -15,6 +15,4 @@ public enum Quick {
     public static func fits(_ text: String) -> Bool {
         text.split(whereSeparator: \.isWhitespace).count <= words && Ask.count(text) <= 2 && !heavy.test(text.folded.replacingOccurrences(of: "’", with: "'"))
     }
-    /// Une minute et demie chacune, arrondi vers le haut : on finit plutôt en avance.
-    public static func minutes(_ count: Int) -> Int { max(2, Int((Double(count) * 1.5).rounded(.up))) }
 }

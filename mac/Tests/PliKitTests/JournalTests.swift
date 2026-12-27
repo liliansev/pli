@@ -106,8 +106,6 @@ import Testing
         "Tu viens ? " + String(repeating: "Voici toute l’histoire. ", count: 20),
     ])
     func needsMore(_ text: String) { #expect(!Quick.fits(text)) }
-
-    @Test func aimsLong() { #expect([1, 2, 5, 6, 10].map(Quick.minutes) == [2, 3, 8, 9, 15]) }
 }
 
 @MainActor @Suite struct QuickHomeTests {
@@ -130,10 +128,7 @@ import Testing
         #expect(item("court")?.isQuick == true)
         for name in ["lourd", "joint", "suite"] { #expect(item(name) != nil, "\(name)") }
         #expect(["lourd", "joint", "suite"].allSatisfy { item($0)?.isQuick == false })
-        #expect(box.quickKeys.contains("p:court@exemple.example") && !box.quickKeys.contains("p:range@exemple.example"))
         let row = try #require(box.shown.first { $0.key == "p:court@exemple.example" })
         #expect(box.isQuick(row))
-        box.dismiss([row], .archive)
-        #expect(!box.quickKeys.contains("p:court@exemple.example"))
     }
 }

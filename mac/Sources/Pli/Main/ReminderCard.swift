@@ -81,7 +81,6 @@ struct ReminderCard: View {
                 Text("Et si tu en finissais maintenant ?").font(.pli(12.5)).foregroundStyle(Theme.muted)
             }.accessibilityElement(children: .combine)
             HStack(spacing: 6) {
-                if box.isSortable(one) { Button { close(); app.sprint(one, starts: true) } label: { Label("2 minutes", systemImage: "timer") }.buttonStyle(.pliPrimary) }
                 Button("À faire") { close(); app.plan(one, only: request.only) }.buttonStyle(.pli)
                 if !threads.isEmpty { Button("Archiver") { close(); if request.only == nil { box.dismiss([one], .archive) } else { box.archive(threads) } }.buttonStyle(.pli) }
             }
