@@ -101,11 +101,11 @@ private struct BackdropTile: View {
         }
     }
 
-    /// Le motif un peu réduit et repassé deux fois : on le reconnaît d'un coup d'œil.
+    /// Le motif un peu réduit, à l'encre : dans une vignette, sa vraie couleur ne se verrait pas.
     private func tile(_ motif: Motif, _ ground: Ground) -> some View {
         ground.chat.overlay {
             GeometryReader { area in
-                ZStack { Lining(motif: motif, color: ground.lining); Lining(motif: motif, color: ground.lining) }.frame(width: area.size.width / 0.7, height: area.size.height / 0.7).scaleEffect(0.7, anchor: .topLeading)
+                Lining(motif: motif, color: Theme.muted.opacity(0.75)).frame(width: area.size.width / 0.7, height: area.size.height / 0.7).scaleEffect(0.7, anchor: .topLeading)
             }
         }.clipped()
     }

@@ -136,7 +136,7 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
 /// Toutes les couleurs d'un thème, en clair et en sombre, à partir d'une teinte de fond et de la couleur de mes messages.
 struct Palette {
     let background, foreground, muted, fill, accent, selection, secondary, border, primary, onPrimary: Color
-    let chat, lining, bubble, mine, onMine, mineMuted, signal, onSignal, shadow: Color
+    let chat, lining, bubble, mine, onMine, mineMuted, signal, signalEdge, onSignal, shadow: Color
     let day, night: Theme.Side
     let mineInk, bubbleInk, mutedInk, linkInk: NSColor
     /// Encre foncée posée sur du blanc, même en sombre : le bas d'un e-mail, un message bref.
@@ -168,6 +168,7 @@ struct Palette {
         self.mine = pair(mine.0, mine.1)
         mineMuted = Color(nsColor: OKLCH(0.44, 0.06, warm).nsColor)
         self.signal = pair(signal.0, signal.1)
+        signalEdge = pair(.init(0.55, 0.11, signal.0.h - 12), .init(0, 0, 0, 0))
         onSignal = pair(.init(0.27, 0.07, h), .init(0.24, 0.03, h))
         shadow = pair(.init(0.3, 0.06, h, 0.13), .init(0, 0, 0, 0.35))
         day = Theme.Side(background: fixed(0.29, s), text: fixed(0.9, 0.025), accent: fixed(0.4, s + 0.015), lining: fixed(0.36, s + 0.005))

@@ -83,6 +83,18 @@ extension Mailbox {
         }
     }
 
+    /// Supprime un brouillon depuis la liste, avec de quoi changer d'avis.
+    public func delete(_ draft: DraftSummary) {
+        if composers.values.contains(where: { $0.draftId == draft.id }) { return say("Ce brouillon est ouvert. Ferme d’abord sa fenêtre.") }
+        guard draft.id.hasPrefix(Unsaved.mark) else { return discardDraft(draft.id) {} }
+        // En route vers Gmail : la liste va le montrer sous son nouveau nom.
+        guard let item = unsaved.first(where: { Unsaved.mark + $0.id.uuidString == draft.id }), !storing.contains(item.id) else { return }
+        unshelve(item.id)
+        // Ce texte remplaçait un brouillon que Gmail a encore. Les deux partent ensemble, sinon l'ancienne version reviendrait.
+        if let older = item.input.draftId { return discardDraft(older) { [weak self] in self?.shelve(item) } }
+        show("Brouillon supprimé") { [weak self] in self?.shelve(item) }
+    }
+
     /// Rouvre un message que ce Mac gardait. Rien, s'il vient de devenir un brouillon Gmail.
     func reopenUnsaved(_ id: String) async -> UUID? {
         guard let id = UUID(uuidString: String(id.dropFirst(Unsaved.mark.count))) else { return nil }

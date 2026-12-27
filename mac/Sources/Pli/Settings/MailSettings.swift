@@ -62,7 +62,7 @@ private struct SaveControls: View {
             Button("Enregistrer", action: save)
                 .buttonStyle(.pliPrimary).keyboardShortcut("s").fixedSize()
                 .disabled(!changed || problem != nil)
-        }.disabled(state.busy)
+        }.disabled(state.busy).announces(state.error ?? problem ?? state.done)
     }
 }
 
@@ -119,9 +119,8 @@ struct SignatureSettings: View {
                 Text("Signature").settingsHeading()
                 Spacer()
                 if edits.signatures.count > 1 {
-                    Picker("Adresse d’envoi", selection: $edits.selected) {
-                        ForEach(edits.signatures.indices, id: \.self) { i in Text(edits.signatures[i].id).tag(i) }
-                    }.labelsHidden().frame(maxWidth: 350).onChange(of: edits.selected) { edits.signatureSave.clear() }
+                    PliMenu("Adresse d’envoi", selection: $edits.selected, edits.signatures.indices.map { (edits.signatures[$0].id, $0) })
+                        .onChange(of: edits.selected) { edits.signatureSave.clear() }
                 } else {
                     Text(draft.id).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
                 }
@@ -204,9 +203,8 @@ struct VacationSettings: View {
                 SubjectField(text: $edits.vacation.reply.responseSubject)
                 MailText(title: "Message d’absence", prompt: "Indique quand tu seras de retour…", height: 106,
                          text: $edits.vacation.reply.responseBodyPlainText)
-                Toggle("Répondre seulement à mes contacts", isOn: $edits.vacation.reply.restrictToContacts)
-                    .toggleStyle(.checkbox).padding(.top, 4)
             }
+            SettingsGroup { SettingsToggle(title: "Répondre seulement à mes contacts", isOn: $edits.vacation.reply.restrictToContacts) }
             SaveControls(state: edits.vacationSave, changed: draft.changed, problem: draft.problem) {
                 edits.vacation.reset()
                 edits.vacationSave.clear()

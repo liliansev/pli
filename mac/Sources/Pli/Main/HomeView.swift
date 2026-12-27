@@ -24,7 +24,7 @@ struct HomeView: View {
                     header(home, todos).padding(.bottom, 8)
                     top(full, isWide)
                     lists(home, todos, full, isWide)
-                    if !box.homeFiles.isEmpty { FilesCard(box: box, width: full).transition(.opacity) }
+                    if !box.homeFiles.isEmpty, !(isWide && fillsGap(home, todos)) { FilesCard(box: box, width: full).transition(.opacity) }
                 }
                 .frame(width: full).padding(.top, 28).padding(.bottom, 32).frame(maxWidth: .infinity)
             }.scrollBounceBehavior(.basedOnSize)
@@ -34,7 +34,7 @@ struct HomeView: View {
         .animation(still ? nil : .snappy(duration: 0.22), value: todos.map(\.id))
         .animation(still ? nil : .easeOut(duration: 0.18), value: box.homeFiles)
         // Les touches de la liste marchent d'ici aussi : N écrit, / cherche, J ouvre la première.
-        .focusable().focusEffectDisabled().focused($hasKeys).modifier(DiscussionKeys(box: box, detail: true))
+        .holdsKeys($hasKeys).modifier(DiscussionKeys(box: box, detail: true))
         .task(id: app.isCovered) { for _ in 0..<12 where !Task.isCancelled && !app.isCovered && !hasKeys { hasKeys = true; try? await Task.sleep(for: .milliseconds(30)) } }
         .onChange(of: app.focusList) { hasKeys = true }
         .onAppear { box.lookHome(true) }
@@ -56,11 +56,14 @@ struct HomeView: View {
         }
     }
 
+    /// Une seule grille pour tout l'écran : la colonne de gauche, un peu plus large, porte ce qu'on attend de moi.
+    private static func main(_ full: CGFloat) -> CGFloat { ((full - gap) * 0.56).rounded() }
+
     /// Inbox et la semaine, côte à côte et de la même hauteur.
     @ViewBuilder private func top(_ full: CGFloat, _ isWide: Bool) -> some View {
         let keeps = box.preferences.keepsRecords
         if isWide, keeps {
-            let inbox = ((full - Self.gap) * 0.6).rounded()
+            let inbox = Self.main(full)
             HStack(spacing: Self.gap) { InboxCard(box: box, width: inbox).frame(width: inbox); WeekCard(box: box) }.fixedSize(horizontal: false, vertical: true)
         } else {
             InboxCard(box: box, width: full)
@@ -68,9 +71,10 @@ struct HomeView: View {
         }
     }
 
-    private enum Block: Hashable { case reminders, answers, tasks, chases, planned, clutter }
+    private enum Block: Hashable { case reminders, answers, tasks, chases, planned, clutter, files }
     /// Ce qu'on attend de moi à gauche, ce que je suis à droite. Le reste comble la colonne la plus courte.
-    private func columns(_ home: Home, _ todos: [Todo]) -> (left: [Block], right: [Block]) {
+    /// `even` : à peu près de la même hauteur, leurs dernières cartes finissent sur la même ligne.
+    private func columns(_ home: Home, _ todos: [Todo]) -> (left: [Block], right: [Block], even: Bool) {
         func height(_ rows: Int, _ each: CGFloat = 56) -> CGFloat { 48 + CGFloat(min(rows, Self.few + 1)) * each + Self.gap }
         let sizes: [(Block, CGFloat)] = [
             (.reminders, home.reminders.isEmpty ? 0 : height(home.reminders.count)), (.answers, home.answers.isEmpty ? 0 : height(home.answers.count)),
@@ -83,24 +87,33 @@ struct HomeView: View {
             case .reminders, .answers: true
             // Rien à gauche : la première des deux y va, plutôt qu'une colonne vide.
             case .tasks, .chases: tall == 0
-            case .planned, .clutter: tall < other || tall == 0
+            case .planned, .clutter, .files: tall < other || tall == 0
             }
             if goesLeft { left.append(block); tall += size } else { right.append(block); other += size }
         }
-        if right.isEmpty, left.count > 1 { right.append(left.removeLast()) }
-        return (left, right)
+        if right.isEmpty, left.count > 1 {
+            let last = left.removeLast(), size = sizes.first { $0.0 == last }?.1 ?? 0
+            right.append(last)
+            (tall, other) = (tall - size, size)
+        }
+        // Une colonne bien plus courte que l'autre : les fichiers y prennent la place vide, au lieu d'une rangée de plus.
+        if !right.isEmpty, abs(tall - other) > 150, !box.homeFiles.isEmpty {
+            if tall < other { left.append(.files); tall += 236 } else { right.append(.files); other += 236 }
+        }
+        return (left, right, abs(tall - other) <= 150)
     }
+    private func fillsGap(_ home: Home, _ todos: [Todo]) -> Bool { let sides = columns(home, todos); return (sides.left + sides.right).contains(.files) }
     @ViewBuilder private func lists(_ home: Home, _ todos: [Todo], _ full: CGFloat, _ isWide: Bool) -> some View {
-        let sides = columns(home, todos), all = sides.left + sides.right
+        let sides = columns(home, todos), all = (sides.left + sides.right).filter { isWide || $0 != .files }
         if home.isEmpty, !home.isReady, !isCut(home) {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 56).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend")
         }
         if isWide, all.count > 1 {
-            let half = ((full - Self.gap) / 2).rounded(.down)
+            let left = Self.main(full), right = full - Self.gap - left
             HStack(alignment: .top, spacing: Self.gap) {
-                VStack(spacing: Self.gap) { ForEach(sides.left, id: \.self) { block($0, home, todos, half) } }.frame(width: half)
-                VStack(spacing: Self.gap) { ForEach(sides.right, id: \.self) { block($0, home, todos, half) } }.frame(width: half)
-            }
+                VStack(spacing: Self.gap) { ForEach(sides.left, id: \.self) { block($0, home, todos, left).environment(\.endsColumn, sides.even && $0 == sides.left.last) } }.frame(width: left)
+                VStack(spacing: Self.gap) { ForEach(sides.right, id: \.self) { block($0, home, todos, right).environment(\.endsColumn, sides.even && $0 == sides.right.last) } }.frame(width: right)
+            }.fixedSize(horizontal: false, vertical: true)
         } else if all.isEmpty {
             if home.isReady || isCut(home), box.homeFiles.isEmpty { HomeCard { calm } }
         } else { ForEach(all, id: \.self) { block($0, home, todos, full) } }
@@ -114,6 +127,7 @@ struct HomeView: View {
         case .chases: section("À relancer", home.chases)
         case .planned: planned(home)
         case .clutter: MessCard(box: box, width: width)
+        case .files: FilesCard(box: box, width: width)
         }
     }
 
@@ -175,7 +189,7 @@ struct HomeView: View {
         return HomeCard {
             HomeTitle(text: "Rappels à venir", count: count)
             ForEach(home.planned) { HomeRow(box: box, item: $0) }
-            if count > home.planned.count { Button("Tout voir") { box.setView(Folder.reminders.rawValue) }.buttonStyle(.pliQuiet).help("Voir les discussions mises de côté") }
+            if count > home.planned.count { Button("Tout voir") { box.setView(Folder.reminders.rawValue) }.buttonStyle(.pliQuiet).help("Voir tous tes rappels") }
         }
     }
 
@@ -184,7 +198,7 @@ struct HomeView: View {
             OpenEnvelope(seed: "pli", width: 104).padding(.vertical, 14)
             hint("Passer d’une discussion à l’autre", "↑ ↓")
             hint("Transformer un e-mail en tâche", "T")
-            hint("Mettre une discussion de côté", "B")
+            hint("Me rappeler une discussion plus tard", "B")
             hint("Écrire un message", "N")
             hint("Voir tous les raccourcis", "?")
         }.frame(maxWidth: 300).frame(maxWidth: .infinity)
@@ -210,11 +224,11 @@ private struct HomeRow: View {
     }
     private var spoken: String { "\(item.conversation.title), \(date)" + (item.isQuick ? ", rapide" : "") }
     private var quickMark: some View {
-        Text("2 min").font(.pli(11, 650)).foregroundStyle(Theme.primary)
-            .padding(.horizontal, 6).frame(height: 16).background(Theme.primary.opacity(0.12), in: .capsule).fixedSize()
+        HStack(spacing: 3) { Image(systemName: "timer").font(.system(size: 9.5, weight: .semibold)); Text("Rapide") }.font(.pli(11, 650)).foregroundStyle(Theme.primary)
+            .padding(.horizontal, 6).frame(height: 17).background(Theme.primary.opacity(0.12), in: .capsule).fixedSize()
     }
     private var done: String { item.reminder == nil ? "C’est bon, retirer d’ici" : isPlanned ? "Annuler ce rappel" : "C’est fait" }
-    private var later: String { isPlanned ? "Changer la date" : "Me le rappeler plus tard" }
+    private var later: String { isPlanned ? "Changer la date" : "Me le rappeler" }
 
     var body: some View {
         let conversation = item.conversation

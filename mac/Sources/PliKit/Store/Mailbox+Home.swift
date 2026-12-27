@@ -57,7 +57,6 @@ extension Mailbox {
         // Tant que Google n'a pas confirmé à qui est cette boîte, ce Mac suffit : `start` y revient.
         guard showsHome, isConfirmed, !isClosed, !isLoadingHome else { return }
         isLoadingHome = true
-        defer { isLoadingHome = false }
         await withTaskGroup(of: Void.self) { group in
             for key in Self.homeKeys where (lists[key]?.readAt ?? .distantPast).timeIntervalSinceNow < -300 { group.addTask { await self.hunt(key, .background) } }
         }
@@ -66,6 +65,8 @@ extension Mailbox {
             for _ in 0..<2 where rowsAtHome(key) == 0 && lists[key]?.isOpen == true && !isClosed { await hunt(key, more: true, .background) }
         }
         homeFailedAt = Self.homeKeys.allSatisfy(isRead) ? nil : Date()
+        // Avant de lire les fichiers : si le réseau revient pendant ce temps, l'accueil se redemande tout de suite.
+        isLoadingHome = false
         if !isClosed { rebuild() }
         await readFiles()
     }

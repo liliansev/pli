@@ -8,6 +8,7 @@ struct ChatView: View {
     var box: Mailbox
     var conversationKey: String
     var isTight = false
+    var inset: CGFloat = 0
     @State private var scroll = ChatScroll()
     @State private var writing = false
     @State private var focus = 0
@@ -31,7 +32,7 @@ struct ChatView: View {
             bottom.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { app.footing = $0 }.background { Theme.background.ignoresSafeArea() }.overlay(alignment: .top) { Theme.border.frame(height: 1) }
         }
         .background { Backdrop(seed: conversationKey).ignoresSafeArea() }
-        .overlay { if dropping { dropHint } }
+        .overlay { if dropping { DropVeil() } }
         .overlay(alignment: .top) {
             GeometryReader { area in
                 let band = area.safeAreaInsets.top
@@ -113,17 +114,13 @@ struct ChatView: View {
         write()
         return true
     }
-    private var dropHint: some View {
-        RoundedRectangle(cornerRadius: 16).fill(Theme.background.opacity(0.94)).strokeBorder(Theme.primary, style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
-            .overlay { Label("Dépose tes fichiers pour les joindre", systemImage: "paperclip").font(.pli(16, 700)) }.padding(10).allowsHitTesting(false)
-    }
-
     /// À gauche du nom : les boutons de la fenêtre, celui qui ramène en arrière, ou rien.
     private var headingStart: CGFloat { app.isSingle || box.sorting != nil || box.isHome && !app.hasSidebar ? 128 : box.isHome ? 46 : 16 }
     /// La place des boutons à droite du nom. Le tri en montre deux ou trois de moins : ses gestes sont en bas.
     private var headingEnd: CGFloat {
         let all: CGFloat = isTight ? 182 : 254
-        return all - (box.canArchive && box.sorting == nil ? 0 : 36) - (box.sorting == nil ? 0 : isTight ? 36 : 72)
+        // Le volet est sous les boutons : il a déjà fait leur place.
+        return max(12, all - inset - (box.canArchive && box.sorting == nil ? 0 : 36) - (box.sorting == nil ? 0 : isTight ? 36 : 72))
     }
 
     /* --- Messages --- */
@@ -138,6 +135,8 @@ struct ChatView: View {
                         .frame(maxWidth: 980).padding(.horizontal, 18).padding(.vertical, 12)
                         .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .bottom)
                         .background(ScrollMark(scroll: scroll))
+                        // Un clic à côté des messages quitte le champ : J, K et E répondent de nouveau.
+                        .contentShape(.rect).onTapGesture { if NSApp.keyWindow?.firstResponder is WritingField.Field { app.focusList += 1 } }
                 }
             }
         }
@@ -162,7 +161,7 @@ struct ChatView: View {
         } else {
             VStack(spacing: 0) {
                 if box.hasOlder {
-                    Button(box.loadingOlder ? "Chargement…" : "Voir les échanges plus anciens") { scroll.holdPlace(); Task { await box.showOlder() } }.buttonStyle(.plain).font(.pli(12.5, 600)).disabled(box.loadingOlder).chip().padding(.vertical, 8)
+                    Button(box.loadingOlder ? "Chargement…" : "Voir les échanges plus anciens") { scroll.holdPlace(); Task { await box.showOlder() } }.buttonStyle(.pliWord).font(.pli(12.5, 600)).disabled(box.loadingOlder).chip().padding(.vertical, 8)
                 }
                 let last = box.timeline.last?.id
                 let leaving = outgoing
@@ -177,7 +176,7 @@ struct ChatView: View {
                 if loading, items.last?.id != box.timeline.last?.id { ChatLoading().frame(height: 32) }
                 departing(leaving, after: items.last?.thread.id, room: room, isAlone: alone)
                 if box.hasFailedBodies {
-                    HStack(spacing: 10) { Text("Certains messages ne se chargent pas."); Button("Réessayer") { box.retryConversation() }.buttonStyle(.plain).fontWeight(.bold) }.font(.pli(12.5)).chip().padding(.top, 12)
+                    HStack(spacing: 10) { Text("Certains messages ne se chargent pas."); Button("Réessayer") { box.retryConversation() }.buttonStyle(.pliWord).fontWeight(.bold) }.font(.pli(12.5)).chip().padding(.top, 12)
                 }
             }
         }
@@ -272,6 +271,7 @@ struct ChatView: View {
             }
         } else if canWrite {
             VStack(spacing: 0) {
+                if box.isOffline { offline }
                 reminding
                 planning
                 if let conversation = box.current, let draft = box.draft(for: conversation) ?? box.draft(key: conversationKey) { DraftBar(draft: draft) }
@@ -279,6 +279,12 @@ struct ChatView: View {
             }
         } else if box.sorting != nil { VStack(spacing: 0) { reminding; planning }.padding(.bottom, reminder == nil && !isPlanned ? 0 : 8).frame(maxWidth: .infinity) }
         else { VStack(spacing: 0) { reminding; planning; channelBar } }
+    }
+    /// Écrire reste possible : ce qu'on envoie attend sur ce Mac.
+    private var offline: some View {
+        Label { Text("Hors connexion. Ta réponse partira au retour du réseau.").lineLimit(1).minimumScaleFactor(0.85) } icon: { Image(systemName: "wifi.slash") }
+            .font(.pli(12.5, 550)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).frame(height: 32).background(Theme.fill, in: .rect(cornerRadius: 10)).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
     }
     @ViewBuilder private var reminding: some View {
         if let conversation = box.current, let reminder { ReminderBar(box: box, conversation: conversation, reminder: reminder) }
@@ -292,7 +298,9 @@ struct ChatView: View {
     /// Une newsletter ne se lit pas comme une conversation : on propose les gestes utiles à la place du clavier.
     private var channelBar: some View {
         // À l'étroit, les icônes seules : leur nom reste dans l'infobulle et pour VoiceOver.
-        ViewThatFits(in: .horizontal) { channelButtons.fixedSize(); channelButtons.labelStyle(.iconOnly) }.frame(maxWidth: .infinity)
+        ViewThatFits(in: .horizontal) { channelButtons.fixedSize(); channelButtons.labelStyle(.iconOnly) }
+            // Rangés à gauche : « Archiver » est au même endroit d'une newsletter à l'autre, quels que soient les boutons qui suivent.
+            .frame(maxWidth: 968, alignment: .leading).padding(.horizontal, 16).frame(maxWidth: .infinity)
     }
     private var channelButtons: some View {
         HStack(spacing: 4) {
@@ -318,7 +326,7 @@ private struct DraftBar: View {
         HStack {
             (Text("Brouillon : ").fontWeight(.semibold).foregroundStyle(Theme.destructive) + Text(draft.message.snippet.isEmpty ? (bare.isEmpty ? "vide" : bare) : draft.message.snippet)).font(.pli(12.5)).lineLimit(1)
             Spacer()
-            Button(busy ? "Ouverture…" : "Reprendre") { busy = true; Task { await app.resume(draft); busy = false } }.buttonStyle(.plain).font(.pli(12.5, 700)).disabled(busy)
+            Button(busy ? "Ouverture…" : "Reprendre") { busy = true; Task { await app.resume(draft); busy = false } }.buttonStyle(.pliWord).font(.pli(12.5, 700)).disabled(busy)
         }.padding(.horizontal, 12).frame(height: 32).background(Theme.fill, in: .rect(cornerRadius: 10)).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
     }
 }

@@ -104,9 +104,8 @@ struct VacationMonth: View {
                     selection.goToToday()
                     resetFocus()
                 } label: {
-                    Text("Aujourd’hui").font(.pli(13, 600)).padding(.horizontal, 10).frame(height: 30)
-                        .background(Theme.background, in: .capsule).contentShape(Rectangle())
-                }.buttonStyle(.plain).help("Revenir au mois en cours")
+                    Text("Aujourd’hui")
+                }.buttonStyle(.pli).help("Revenir au mois en cours")
                 tool("chevron.left", "Mois précédent") { moveMonth(-1) }
                 tool("chevron.right", "Mois suivant") { moveMonth(1) }
             }
@@ -114,10 +113,7 @@ struct VacationMonth: View {
     }
 
     private func tool(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
-                .frame(width: 32, height: 32).contentShape(Rectangle())
-        }.buttonStyle(.plain).help(label).accessibilityLabel(label)
+        IconButton(title: label, symbol: symbol, size: 30, action: action)
     }
 
     private var grid: some View {
@@ -232,7 +228,7 @@ struct VacationDay: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).focusable(false).disabled(isOff).opacity(isOff ? 0.4 : 1)
+        .buttonStyle(.plain).focusable(false).disabled(isOff).opacity(isOff ? Theme.off : 1)
         .onHover { hovered = $0 && !isOff }
         .accessibilityLabel(date.formatted(.dateTime.locale(.init(identifier: "fr_FR")).weekday(.wide).day().month(.wide).year()))
         .accessibilityValue(first && last ? "Jour unique" : first ? "Premier jour" : last ? "Dernier jour" : today ? "Aujourd’hui" : "")

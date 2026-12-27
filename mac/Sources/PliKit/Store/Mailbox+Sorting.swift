@@ -10,7 +10,10 @@ extension Mailbox {
         filter(Criteria())
         selection = []
         let here = Set(shown.map(\.key))
-        var next = Sorting(only?.filter(here.contains) ?? nextBatch(leaving: []), now: clock())
+        // Ce qu'on a choisi de garder tout à l'heure ne se repropose pas, sauf s'il n'y a plus que ça.
+        let spared = keptToday, kept = Set(shown.filter { isKept($0, spared) }.map(\.key)), fresh = nextBatch(leaving: kept)
+        var next = Sorting(only?.filter(here.contains) ?? (fresh.isEmpty ? nextBatch(leaving: []) : fresh), now: clock())
+        next.passed = kept.subtracting(next.queue)
         guard let first = next.queue.first else { return atHome ? goHome() : () }
         (next.at, next.isPaced, next.isFromHome) = (first, paced, atHome)
         sorting = next
@@ -78,8 +81,29 @@ extension Mailbox {
     public func passSorting() {
         guard let key = sorting?.at else { return }
         sorting?.passed.insert(key)
+        keep(key, true)
         advance(from: key)
     }
+
+    /* --- Garder dans Inbox --- */
+
+    /// Ce qu'on a vu aujourd'hui et laissé exprès. Demain, ou dès qu'un message arrive, la question se repose.
+    var keptToday: Set<String> { Set((preferences.kept[me.email] ?? [:]).filter { Calendar.current.isDate($0.value, inSameDayAs: clock()) }.keys) }
+    func isKept(_ row: Conversation, _ kept: Set<String>) -> Bool {
+        let here = row.threads.filter { $0.inInbox && isAmongPeople($0) }
+        return !here.isEmpty && here.allSatisfy { $0.messages.last.map { kept.contains($0.id) } == true }
+    }
+    private func keep(_ key: String, _ on: Bool) {
+        guard let row = shown.first(where: { $0.key == key }) else { return }
+        var all = (preferences.kept[me.email] ?? [:]).filter { Calendar.current.isDate($0.value, inSameDayAs: clock()) }
+        for id in row.threads.filter(\.inInbox).compactMap({ $0.messages.last?.id }) { all[id] = on ? clock() : nil }
+        guard all != preferences.kept[me.email] ?? [:] else { return }
+        preferences.kept[me.email] = all
+        rebuild()
+    }
+
+    /* --- Revenir en arrière --- */
+
     /// Revient à la précédente encore dans Inbox, qu'on l'ait passée ou non.
     public func backSorting() {
         guard let now = sorting else { return }
@@ -92,6 +116,7 @@ extension Mailbox {
     public func leaveUnread() {
         guard let row = selected.first else { return }
         passSorting()
+        keep(row.key, false)
         markUnread([row])
     }
     /// Un geste vient de régler cette discussion.
@@ -110,7 +135,7 @@ extension Mailbox {
     }
     private func go(to key: String?) {
         sorting?.tick(clock())
-        if let key { sorting?.passed.remove(key) }
+        if let key, sorting?.passed.remove(key) != nil { keep(key, false) }
         sorting?.at = key
         sprintTask?.cancel()
         sorting?.sprint = nil
@@ -146,7 +171,7 @@ extension Mailbox {
     /// La fournée suivante, ou ce qui est arrivé pendant le tri. `again` : aussi ce qu'on avait laissé.
     public func continueSorting(again: Bool = false) {
         guard let now = sorting else { return }
-        let keys = again ? now.queue.filter { key in now.passed.contains(key) && shown.contains { $0.key == key } } : nextBatch(leaving: now.passed)
+        let keys = again ? shown.map(\.key).filter(now.passed.contains) : nextBatch(leaving: now.passed)
         guard let first = keys.first else { return }
         var next = now
         next.tick(clock())

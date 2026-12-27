@@ -6,13 +6,19 @@ struct HomeCard<Content: View>: View {
     /// Occupe toute la hauteur de sa rangée.
     var fills = false
     @ViewBuilder var content: Content
+    @Environment(\.endsColumn) private var ends
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         VStack(alignment: .leading, spacing: 2) { content }.padding(.horizontal, 8).padding(.top, 12).padding(.bottom, 10)
-            .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: fills || ends ? .infinity : nil, alignment: .topLeading)
             .background(Theme.background, in: shape).clipShape(shape).overlay { shape.strokeBorder(Theme.border) }
             .geometryGroup()
     }
+}
+
+extension EnvironmentValues {
+    /// La dernière carte d'une colonne descend jusqu'au bas de la colonne voisine.
+    @Entry var endsColumn = false
 }
 
 /// Le titre d'une carte, et ce qu'on peut faire de tout ce qu'elle contient.
@@ -47,7 +53,7 @@ struct InboxCard: View {
 
     var body: some View {
         HomeCard(fills: true) {
-            HomeTitle(text: "Inbox") { if !isClear { Button("Tout voir") { box.setView(Folder.inbox.rawValue) }.buttonStyle(.pliQuiet).fixedSize().padding(.trailing, -10) } }
+            HomeTitle(text: "Inbox") { if !isClear || !box.shown.isEmpty { Button("Tout voir") { box.setView(Folder.inbox.rawValue) }.buttonStyle(.pliQuiet).fixedSize().padding(.trailing, -10) } }
             Group { if isClear { clear } else { pile } }.frame(maxHeight: .infinity)
         }
     }
@@ -56,14 +62,18 @@ struct InboxCard: View {
         HStack(spacing: 20) {
             ClosingEnvelope.closed.frame(width: 104, height: 84).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Inbox à zéro").font(.pliDisplay(24)).tracking(-0.5)
+                Text(kept > 0 ? "Tout est trié" : "Inbox à zéro").font(.pliDisplay(24)).tracking(-0.5)
                 Text(done).font(.pli(13.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
         }.padding(.horizontal, 14).padding(.top, 18).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: .leading)
     }
+    /// Laissées exprès dans Inbox aujourd'hui : vues, mais Inbox n'est pas vide pour autant.
+    private var kept: Int { box.shown.count }
     private var done: String {
         let treated = box.preferences.keepsRecords ? box.journal.days(box.clock()).first { Calendar.current.isDate($0.date, inSameDayAs: box.clock()) }?.treated ?? 0 : 0
-        return treated > 1 ? "\(treated) discussions réglées aujourd’hui. Tout est trié." : "Tout est trié. La suite viendra d’elle-même."
+        let today = treated > 1 ? "\(treated) discussions réglées aujourd’hui. " : ""
+        if kept > 0 { return today + (kept == 1 ? "Tu as gardé une discussion dans Inbox." : "Tu as gardé \(kept) discussions dans Inbox.") }
+        return today + (treated > 1 ? "Tout est trié." : "Tout est trié. La suite viendra d’elle-même.")
     }
 
     private var pile: some View {
@@ -92,14 +102,16 @@ struct InboxCard: View {
 
     /// Autant de visages que la carte en tient, puis ce qui reste.
     private var faces: some View {
-        let rows = box.shown, side = HomeFace.width
+        // Un peu serrés, tous les visages tiennent : mieux qu'un « +2 » pour deux personnes.
+        let rows = box.shown, even = (width - 16) / CGFloat(max(1, rows.count))
+        let side = (61..<HomeFace.width).contains(even) ? even.rounded(.down) : HomeFace.width
         let room = max(1, Int((width - 16) / side))
         let shown = rows.count > room ? Array(rows.prefix(room - 1)) : rows
         return HStack(alignment: .top, spacing: 0) {
             if rows.isEmpty, !box.toSort.isReady {
                 ForEach(0..<min(5, room), id: \.self) { _ in Circle().fill(Theme.fill).frame(width: 46, height: 46).frame(width: side, height: HomeFace.height, alignment: .top).padding(.top, 6) }
             }
-            ForEach(shown) { row in HomeFace(row: row) { box.open(row.key) } }
+            ForEach(shown) { row in HomeFace(row: row, side: side) { box.open(row.key) } }
             if rows.count > shown.count {
                 let left = max(box.toSort.count, rows.count) - shown.count
                 HomeFace.More(count: left, isMore: box.toSort.more) { box.setView(Folder.inbox.rawValue) }
@@ -112,6 +124,7 @@ struct InboxCard: View {
 private struct HomeFace: View {
     static let width: CGFloat = 70, height: CGFloat = 78
     var row: Conversation
+    var side = HomeFace.width
     var open: () -> Void
     @State private var over = false
 
@@ -122,12 +135,12 @@ private struct HomeFace: View {
             VStack(spacing: 5) {
                 Avatar(kind: row.kind, people: row.people, isService: row.isService, size: 46, ring: over ? Theme.fill : Theme.background)
                     .overlay(alignment: .topTrailing) {
-                        if row.unread > 0 { Circle().fill(Theme.signal).frame(width: 13, height: 13).overlay { Circle().stroke(over ? Theme.fill : Theme.background, lineWidth: 2.5).padding(-1.2) }
+                        if row.unread > 0 { Circle().fill(Theme.signal).overlay { Circle().strokeBorder(Theme.signalEdge) }.frame(width: 13, height: 13).overlay { Circle().stroke(over ? Theme.fill : Theme.background, lineWidth: 2.5).padding(-1.2) }
                             // Un groupe laisse ce coin vide : elle se pose sur sa seconde pastille.
                             .offset(x: 1, y: row.kind == .group && row.people.count > 1 ? 12 : -1) }
                     }
                 Text(name).font(.pli(12, row.unread > 0 ? 650 : 500)).lineLimit(1).foregroundStyle(row.unread > 0 ? Theme.foreground : Theme.muted)
-            }.padding(.top, 6).padding(.horizontal, 3).frame(width: Self.width, height: Self.height, alignment: .top)
+            }.padding(.top, 6).padding(.horizontal, 3).frame(width: side, height: Self.height, alignment: .top)
                 .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous)).contentShape(.rect)
         }
         .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 12)).onHover { over = $0 }
@@ -168,7 +181,7 @@ struct WeekCard: View {
                 } else {
                     HStack(spacing: 18) {
                         count(week.replies, week.replies > 1 ? "réponses" : "réponse", Self.answered)
-                        count(week.treated, week.treated > 1 ? "triées" : "triée", Self.sorted)
+                        count(week.treated, week.treated > 1 ? "réglées" : "réglée", Self.sorted)
                     }.padding(.horizontal, 10).frame(height: 26)
                 }
                 Spacer(minLength: 12)
@@ -182,11 +195,16 @@ struct WeekCard: View {
         }
         .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 18, style: .continuous)).onHover { over = $0 }.help("Voir tes records")
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Ta semaine : \(plural(week.replies, "réponse")), \(plural(week.treated, "discussion triée", "discussions triées"))").accessibilityHint("Voir tes records")
+        .accessibilityLabel("Ta semaine : \(plural(week.replies, "réponse")), \(plural(week.treated, "discussion réglée", "discussions réglées"))")
+        .accessibilityValue(days.filter { $0.replies + $0.treated > 0 }.map(Self.spoken).joined(separator: ". ")).accessibilityHint("Voir tes records")
     }
 
     private static var answered: Color { Theme.primary }
-    private static var sorted: Color { Theme.primary.opacity(0.36) }
+    /// Assez clair pour se distinguer des réponses, assez foncé pour se voir sur la carte.
+    private static var sorted: Color { Theme.primary.opacity(0.56) }
+    private static func spoken(_ day: Journal.Day) -> String {
+        "\(Dates.weekdayName(day.date).capitalized) : \(plural(day.replies, "réponse")), \(plural(day.treated, "discussion réglée", "discussions réglées"))"
+    }
 
     /// Le nombre sert de légende : son carré a la couleur des barres.
     private func count(_ value: Int, _ name: String, _ color: Color) -> some View {
@@ -206,7 +224,7 @@ struct WeekCard: View {
                 VStack(spacing: 6) {
                     HStack(alignment: .bottom, spacing: 3) { bar(day.replies, most, Self.answered); bar(day.treated, most, Self.sorted) }.frame(height: Self.tall, alignment: .bottom)
                     Text(Dates.weekdayName(day.date).prefix(1).uppercased()).font(.pli(11.5, isToday ? 750 : 500)).foregroundStyle(isToday ? Theme.foreground : Theme.muted)
-                }.frame(maxWidth: .infinity)
+                }.frame(maxWidth: .infinity).contentShape(.rect).help(Self.spoken(day))
             }
         }.padding(.horizontal, 4)
     }

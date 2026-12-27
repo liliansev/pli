@@ -65,9 +65,14 @@ extension NSColor {
     static var mineMuted: Color { now.mineMuted }
     static var signal: Color { now.signal }
     static var onSignal: Color { now.onSignal }
+    /// Sur un fond clair, une bille de cette couleur se perd : un filet plus foncé la tient.
+    static var signalEdge: Color { now.signalEdge }
     static var shadow: Color { now.shadow }
     static var ink: Color { now.ink }
     static var deep: Color { now.deep }
+
+    /// Ce qu'on ne peut pas encore faire : la même pâleur partout.
+    static let off = 0.5
 
     // Un danger ou une étoile se reconnaissent d'un thème à l'autre.
     static let destructive = color(.init(0.53, 0.2, 25), .init(0.735, 0.165, 24))

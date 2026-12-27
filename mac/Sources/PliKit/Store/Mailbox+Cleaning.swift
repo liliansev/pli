@@ -32,11 +32,15 @@ extension Mailbox {
     /// Archive ce qui est choisi, et rien d'autre de ces expéditeurs.
     public func clear(_ rows: [Conversation]) { archive(rows.flatMap(\.threads).compactMap { summaries[$0.id] }) }
 
-    /// Comment ne plus rien recevoir de cet expéditeur. `nil` : il ne propose rien, ou Gmail ne répond pas.
-    public func unsubscribing(from row: Conversation) async -> Unsubscribe? {
+    /// Comment ne plus rien recevoir de cet expéditeur. `nil` : ses derniers envois ne proposent rien. Gmail n'a pas répondu : une erreur, on peut réessayer.
+    public func unsubscribing(from row: Conversation) async throws -> Unsubscribe? {
         // Le dernier envoi suffit presque toujours. Une confirmation de commande au milieu des publicités n'a pas de lien.
         let recent = row.threads.flatMap(\.messages).filter { !mine.wrote($0) }.sorted { $0.date > $1.date }.prefix(3).map(\.id)
-        for id in recent { if let found = try? await loader.messages([id], .action).first?.unsubscribe { return found } }
+        var trouble: (any Error)?
+        for id in recent {
+            do { if let found = try await loader.messages([id], .action).first?.unsubscribe { return found } } catch { trouble = error }
+        }
+        if let trouble { throw trouble }
         return nil
     }
 

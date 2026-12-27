@@ -52,6 +52,31 @@ private func words(_ text: String) -> String? { Criteria { $0.words = text }.pla
         #expect(Criteria.Period.week.holds(Date(timeIntervalSinceNow: -86_400)) && !Criteria.Period.overMonth.holds(Date(timeIntervalSinceNow: -86_400)))
     }
 
+    /// Une suggestion de recherche est un filtre : partout, sans mot, et le retirer ramène d'où l'on venait.
+    @Test func searchingWithAFilterAlone() async throws {
+        let box = try await open()
+        let inbox = box.shown.map(\.key)
+        box.roam(Criteria { $0.starred = true })
+        try await wait("liste lue") { box.status == .ready }
+        #expect(box.isSearching && box.search.isEmpty && !box.shown.isEmpty)
+        #expect(box.shown.allSatisfy { row in row.threads.contains { $0.messages.contains { $0.has("STARRED") } } })
+        // Un mot tapé s'y ajoute.
+        let all = box.shown.count
+        box.searchText = "devis"
+        try await wait("mot cherché") { box.search == "devis" && box.status == .ready }
+        #expect(box.criteria.starred && box.shown.count <= all)
+        box.searchText = ""
+        #expect(!box.isSearching && box.criteria.isEmpty)
+        // Le filtre retiré, il ne reste rien à chercher.
+        box.roam(Criteria { $0.starred = true })
+        box.filter(Criteria())
+        try await wait("Inbox revenue") { box.status == .ready }
+        #expect(!box.isSearching && box.shown.map(\.key) == inbox)
+        box.roam(Criteria { $0.files = true })
+        box.setView(Folder.inbox.rawValue)
+        #expect(!box.isSearching && box.criteria.isEmpty)
+    }
+
     @Test func filtersCombine() async throws {
         let box = try await open()
         let all = box.shown

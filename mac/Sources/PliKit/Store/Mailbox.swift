@@ -3,18 +3,18 @@ import Observation
 
 /// Ce qu'on dit à la personne quand Gmail refuse.
 public func explain(_ error: any Error) -> String {
-    guard let error = error as? GmailError else { return (error as? LocalizedError)?.errorDescription ?? "Une erreur inattendue est survenue." }
+    guard let error = error as? GmailError else { return (error as? LocalizedError)?.errorDescription ?? "Quelque chose n’a pas marché. Réessaie, ou rouvre Pli si ça continue." }
     if error.status == 0 || error == .signedOut { return error.message }
     return switch error.status {
     case 400 where error.message.localizedCaseInsensitiveContains("already exists"): "Cette règle existe déjà dans Gmail."
-    case 400: error.message.contains("destinataire") ? error.message : "Gmail a refusé cette demande."
+    case 400: error.message.contains("destinataire") ? error.message : "Gmail a refusé cette demande. Vérifie ce que tu as écrit, puis réessaie."
     case 401: GmailError.signedOut.message
-    case 403: "Gmail refuse l’accès à cette action."
-    case 404: "Cet élément n’existe plus dans Gmail."
-    case 409: "Un libellé porte déjà ce nom."
-    case 413: "Le message dépasse 25 Mo, la limite de Gmail."
+    case 403: "Gmail ne laisse pas Pli faire ça. Déconnecte-toi puis reconnecte-toi dans Réglages > Compte."
+    case 404: "Cet élément n’existe plus dans Gmail. Actualise pour voir où tu en es."
+    case 409: "Un libellé porte déjà ce nom. Choisis-en un autre."
+    case 413: "Le message dépasse 25 Mo, la limite de Gmail. Retire un fichier, ou envoie un lien."
     case 429: "Trop de demandes à Gmail. Réessaie dans une minute."
-    default: "Gmail ne répond pas. Réessaie."
+    default: "Gmail ne répond pas. Réessaie dans un instant."
     }
 }
 
@@ -130,6 +130,8 @@ public struct Notice: Identifiable, Sendable {
     public internal(set) var waitingCount = 0
     /// La recherche en cours utilise un mot que seul Gmail comprend.
     public private(set) var needsGmail = false
+    /// Une recherche sans aucun mot, faite de filtres seulement.
+    private var roams = false
     public internal(set) var undoTitle: String?
     public var composers: [UUID: ComposeModel] = [:]
     /// Le carnet : les personnes avec qui j'échange, puis celles qui répondent à ce qu'on tape, dans l'ordre choisi.
@@ -320,6 +322,8 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var sendTasks: [UUID: Task<Void, Never>] = [:]
     /// Brouillons abandonnés, encore récupérables.
     @ObservationIgnored var discarding: [String: Task<Void, Never>] = [:]
+    /// Le temps de changer d'avis. Les essais le raccourcissent.
+    @ObservationIgnored var discardDelay = Duration.seconds(8)
     @ObservationIgnored let files = FileCache()
     @ObservationIgnored let opened: OpenedFiles
     /// On a quitté cette boîte : ce qui arrive encore ne doit plus rien écrire.
@@ -423,8 +427,19 @@ public struct Notice: Identifiable, Sendable {
     public var title: String { isHome ? "Accueil" : isSearching ? "Recherche" : saved?.name ?? (splits ? shelf.title : Folder.title(of: view, labels: labels)) }
     /// La liste affichée est une catégorie de la boîte.
     public var splits: Bool { preferences.splitsInbox && view == Folder.inbox.rawValue && !isSearching }
-    public var isElsewhere: Bool { search.isEmpty && Folder.isElsewhere(view) }
-    public var isSearching: Bool { !search.isEmpty }
+    public var isElsewhere: Bool { !isSearching && Folder.isElsewhere(view) }
+    public var isSearching: Bool { !search.isEmpty || roams }
+
+    /// Cherche partout avec des filtres seuls : « Pièce jointe », « Avec Léa ». Un mot tapé ensuite s'y ajoute.
+    public func roam(_ next: Criteria) {
+        guard !isClosed, !next.isEmpty else { return }
+        searchText = ""
+        searchTask?.cancel()
+        (sorting, isHome, roams, selection) = (nil, false, true, [])
+        criteria = next
+        rebuild()
+        refreshIfOld()
+    }
 
     public func setView(_ next: String, _ requested: Shelf = .people) {
         let side = preferences.splitsInbox && next == "INBOX" ? requested.displayed(in: preferences.extraShelves) : .people
@@ -432,7 +447,7 @@ public struct Notice: Identifiable, Sendable {
         (sorting, isHome) = (nil, false)
         searchTask?.cancel()
         shelf = side
-        (view, searchText, search, selection, contactText, pickedTodo) = (next, "", "", [], "", nil)
+        (view, searchText, search, roams, selection, contactText, pickedTodo) = (next, "", "", false, [], "", nil)
         criteria = saved?.criteria ?? Criteria()
         rebuild()
         refreshIfOld()
@@ -583,6 +598,8 @@ public struct Notice: Identifiable, Sendable {
         // La liste change : ce qui était choisi dans l'ancienne ne l'est plus dans la nouvelle.
         (selection, isHome) = ([], false)
         criteria = next
+        // Plus aucun filtre ni aucun mot : il n'y a plus rien à chercher partout, on revient d'où l'on venait.
+        if roams, next.isEmpty { (roams, criteria) = (false, underlyingView?.criteria ?? next) }
         prune()
         rebuild()
         refreshIfOld()
@@ -652,7 +669,7 @@ public struct Notice: Identifiable, Sendable {
         if text.isEmpty {
             guard isSearching else { return }
             lists = lists.filter { $0.key.search.isEmpty }
-            (search, hits, echoes, selection, criteria, needsGmail) = ("", [], [], [], underlyingView?.criteria ?? Criteria(), false)
+            (search, roams, hits, echoes, selection, criteria, needsGmail) = ("", false, [], [], [], underlyingView?.criteria ?? Criteria(), false)
             rebuild()
             return refreshIfOld()
         }
@@ -677,7 +694,7 @@ public struct Notice: Identifiable, Sendable {
     /// Remplace la recherche précédente d'un coup : les lignes ne disparaissent pas entre deux lettres.
     private func begin(_ text: String, _ kept: Criteria, _ near: Near?) {
         lists = lists.filter { $0.key.search.isEmpty }
-        (search, criteria, hits, echoes, selection, needsGmail) = (text, kept, Set(near?.hits ?? []), [], [], near == nil)
+        (search, roams, criteria, hits, echoes, selection, needsGmail) = (text, false, kept, Set(near?.hits ?? []), [], [], near == nil)
         lists[listKey] = Listing(ids: near?.threads ?? [], here: near?.threads ?? [], hereNext: near?.next, askedHere: true, isHereOver: near?.next == nil, doubtful: near?.doubtful ?? [])
         rebuild()
     }
@@ -757,7 +774,7 @@ public struct Notice: Identifiable, Sendable {
 
     /// Le réseau est revenu : les listes que Gmail n'a pas pu lire se relisent.
     func reloadFailed() {
-        if isSearching { let text = search; searchTask = Task { await askGmail(text) } } else { refreshIfOld() }
+        if !search.isEmpty { let text = search; searchTask = Task { await askGmail(text) } } else { refreshIfOld() }
         if conversationError != nil || hasFailedBodies { retryConversation() }
         homeFailedAt = nil
         retryHome()
@@ -1231,7 +1248,8 @@ public struct Notice: Identifiable, Sendable {
         }
         if counts != viewCounts { viewCounts = counts }
         let pile = lists[ListKey(view: Folder.inbox.rawValue)]
-        let left = Found(count: preferences.splitsInbox ? inbox.people : inbox.all, more: pile?.isOpen ?? false, isReady: pile.map { $0.status != .loading } ?? false)
+        let spared = keptToday, held = spared.isEmpty ? 0 : arrange(ListKey(view: Folder.inbox.rawValue)).count { isKept($0, spared) }
+        let left = Found(count: max(0, (preferences.splitsInbox ? inbox.people : inbox.all) - held), more: pile?.isOpen ?? false, isReady: pile.map { $0.status != .loading } ?? false)
         if left != toSort { toSort = left }
         if showsHome {
             func rows(_ key: ListKey) -> [Conversation] { arrange(key).filter { fits($0, key.criteria, trusts: isOffline) } }

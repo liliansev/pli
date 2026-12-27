@@ -122,7 +122,8 @@ struct Picture: View {
                     Group { if thumb.isClear || thumb.isStretched { image.scaledToFit().padding(thumb.isClear ? side * 0.06 : 0) } else { image.scaledToFill() } }
                         .frame(maxWidth: .infinity, maxHeight: .infinity).background(thumb.isClear ? Color(white: 0.97) : .clear)
                 } else if failed {
-                    if side < 140 { Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)) }
+                    // Petite, elle garde de quoi dire ce qui s'est passé et ce qu'un clic fera.
+                    if side < 140 { VStack(spacing: 3) { Image(systemName: "photo.badge.exclamationmark").font(.system(size: 14)); Text("Réessayer").font(.pli(11.5, 600)) }.lineLimit(1).minimumScaleFactor(0.8) }
                     else { VStack(spacing: 4) { Image(systemName: "photo.badge.exclamationmark"); Text("Photo non chargée"); Text("Réessayer").fontWeight(.semibold) }.font(.pli(12)) }
                 } else { ProgressView().controlSize(.small) }
             }
@@ -130,7 +131,7 @@ struct Picture: View {
             .foregroundStyle(Theme.muted).clipped().contentShape(.rect)
         }
         .buttonStyle(.plain).onHover { over = $0; Files.point(file.stableKey, $0, open) }
-        .help("\(file.title)\nAperçu (Espace)").accessibilityLabel(failed ? "Recharger \(file.title)" : "Agrandir \(file.title)")
+        .help(failed ? "\(file.title)\nPhoto non chargée. Un clic la redemande." : "\(file.title)\nAperçu (Espace)").accessibilityLabel(failed ? "Photo non chargée, recharger \(file.title)" : "Agrandir \(file.title)")
         .onDrag { Files.provider(file, box) }.contextMenu { EntryList(groups: Files.entries(file, box, aside: aside, go: go)) }
         .task(id: attempt) {
             guard thumb == nil else { return }
@@ -242,7 +243,7 @@ struct EnclosureCard<Foot: View>: View {
             Image(systemName: "paperclip").font(.system(size: 10.5, weight: .semibold)).accessibilityHidden(true)
             Text("\(pieces.count) pièces jointes").font(.pli(12, 600)).monospacedDigit()
             Spacer(minLength: 8)
-            Button("Tout enregistrer") { Task { await Files.save(pieces.all, box) } }.buttonStyle(.plain).font(.pli(12, 600)).foregroundStyle(Theme.foreground).contentShape(.rect)
+            Button("Tout enregistrer") { Task { await Files.save(pieces.all, box) } }.buttonStyle(.pliWord).font(.pli(12, 600)).foregroundStyle(Theme.foreground).contentShape(.rect)
         }.foregroundStyle(Theme.muted).padding(.leading, 12).padding(.trailing, 14).frame(height: 32)
     }
 }
@@ -250,6 +251,6 @@ struct EnclosureCard<Foot: View>: View {
 /// L'heure posée sur une photo, sur un voile assez sombre pour se lire partout.
 private struct OnPicture: ViewModifier {
     func body(content: Content) -> some View {
-        content.environment(\.colorScheme, .dark).foregroundStyle(.white).padding(.vertical, 1).background(.black.opacity(0.5), in: .capsule).padding(7).allowsHitTesting(false)
+        content.environment(\.colorScheme, .dark).foregroundStyle(.white).padding(.vertical, 1).background(.black.opacity(0.62), in: .capsule).padding(7).allowsHitTesting(false)
     }
 }

@@ -7,12 +7,14 @@ struct ChatPane: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var key: String
+    /// Ce que le volet ouvert à côté prend aux messages. Les boutons du haut, eux, passent au-dessus de lui.
+    var inset: CGFloat = 0
     /// À l'étroit, le nom passe avant : les libellés restent dans le menu et sous la touche L.
     @State private var isTight = false
 
     var body: some View {
-        ChatView(box: box, conversationKey: key, isTight: isTight).id(key)
-            .onGeometryChange(for: Bool.self) { $0.size.width < 460 } action: { isTight = $0 }
+        ChatView(box: box, conversationKey: key, isTight: isTight, inset: inset).id(key)
+            .onGeometryChange(for: Bool.self) { [inset] in $0.size.width + inset < 460 } action: { isTight = $0 }
             .toolbar { toolbar }
     }
 
@@ -26,7 +28,7 @@ struct ChatPane: View {
                 let threads = box.scope(conversation), reminder = box.reminder(for: conversation)
                 if box.canArchive, !isSorting { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver (E)").disabled(covered) }
                 if !box.isElsewhere, !isSorting {
-                    Button("Me le rappeler", systemImage: reminder == nil ? "clock" : "clock.fill") { app.remind([conversation]) }.help(reminder == nil ? "Me le rappeler plus tard (B)" : "Modifier le rappel (B)").disabled(covered)
+                    Button("Me le rappeler", systemImage: reminder == nil ? "clock" : "clock.fill") { app.remind([conversation]) }.help(reminder == nil ? "Me le rappeler (B)" : "Modifier le rappel (B)").disabled(covered)
                 }
                 if !box.isElsewhere, !isTight, !isSorting { Button("À faire", systemImage: "checklist") { app.plan(conversation) }.help("À faire (T)").disabled(covered) }
                 if !threads.isEmpty, !box.isElsewhere, !isTight { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.help("Libellés (L)").disabled(covered) }

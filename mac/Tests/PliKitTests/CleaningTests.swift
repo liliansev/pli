@@ -197,9 +197,9 @@ private let list = ["List-Unsubscribe": "<https://lettre.example/stop>, <mailto:
 
     @Test func findsTheWayOut() async throws {
         let (box, transport) = try await messy()
-        let found = await box.unsubscribing(from: box.clutter.groups[0].rows[0])
+        let found = try await box.unsubscribing(from: box.clutter.groups[0].rows[0])
         #expect(found?.url == "https://lettre.example/stop" && found?.mailto == "mailto:stop@lettre.example")
-        #expect(await box.unsubscribing(from: box.clutter.groups[2].rows[0]) == nil)
+        #expect(try await box.unsubscribing(from: box.clutter.groups[2].rows[0]) == nil)
         #expect(!transport.writes.contains { $0.contains("send") })
     }
 

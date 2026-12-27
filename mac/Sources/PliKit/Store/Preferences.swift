@@ -44,6 +44,8 @@ import Observation
     public var todoList: String? { didSet { defaults.set(todoList, forKey: "todoList") } }
     /// Les copies de tâches retirées, à effacer là-bas.
     var tornCopies: [String] { didSet { if tornCopies != oldValue { defaults.set(tornCopies, forKey: "tornCopies") } } }
+    /// Par compte, les discussions laissées exprès dans Inbox pendant un tri : leur dernier message, et quand.
+    var kept: [String: [String: Date]] { didSet { defaults.set(kept, forKey: "kept") } }
     /// Les messages écartés de l'accueil, et quand : « C'est bon » vaut jusqu'au prochain message.
     var settled: [String: [String: Date]] { didSet { defaults.set(settled, forKey: "settled") } }
 
@@ -62,6 +64,7 @@ import Observation
             reminders[account] = nil
             todos[account] = nil
             settled[account] = nil
+            kept[account] = nil
             journals[account] = nil
         }
     }
@@ -92,6 +95,7 @@ import Observation
         copiesTodos = defaults.bool(forKey: "copiesTodos")
         todoList = defaults.string(forKey: "todoList")
         tornCopies = defaults.stringArray(forKey: "tornCopies") ?? []
+        kept = defaults.dictionary(forKey: "kept") as? [String: [String: Date]] ?? [:]
         settled = defaults.dictionary(forKey: "settled") as? [String: [String: Date]] ?? [:]
         foldedLabels = defaults.dictionary(forKey: "foldedLabels") as? [String: [String]] ?? [:]
         unsent = defaults.dictionary(forKey: "unsent") as? [String: String] ?? [:]

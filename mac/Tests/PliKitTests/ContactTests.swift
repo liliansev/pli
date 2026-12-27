@@ -87,6 +87,14 @@ import Testing
         #expect(Topics.paint(["c", "d", "c"], [:]) == first)
     }
 
+    /// Seul, un sujet a la couleur de son identifiant, quels que soient les autres sujets de la discussion.
+    @Test func aTopicLooksTheSameEverywhere() {
+        for seed in 0..<20 {
+            let one = "s\(seed)", alone = Topics.paint([one], [:])[one]
+            #expect(Topics.paint([one, "suivant"], [:])[one] == alone && Topics.paint([one, one, one], [:])[one] == alone)
+        }
+    }
+
     @Test func twoTopicsAreFarApart() {
         for seed in 0..<20 {
             let hues = Topics.paint(["x\(seed)", "y\(seed)"], [:])

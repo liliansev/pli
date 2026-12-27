@@ -16,6 +16,7 @@ struct RecordsCard: View {
     var request: RecordRequest
     var close: () -> Void
     @State private var shown: Journal.Sitting?
+    @Environment(\.accessibilityReduceMotion) private var still
 
     init(box: Mailbox, request: RecordRequest, close: @escaping () -> Void) {
         (self.box, self.request, self.close) = (box, request, close)
@@ -28,14 +29,14 @@ struct RecordsCard: View {
                 if shown != nil, request.sitting == nil { IconButton(title: "Revenir aux records", symbol: "chevron.left") { shown = nil } }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(shown == nil ? "Tes records" : "Partager").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
-                    Text(shown == nil ? "Comparés à toi seul, et gardés sur ce Mac" : "Rien que ces chiffres : ni nom, ni adresse").font(.pli(12.5)).foregroundStyle(Theme.muted)
+                    Text(shown == nil ? "Rien que les tiens, gardés sur ce Mac" : "Rien que ces chiffres : ni nom, ni adresse").font(.pli(12.5)).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 0)
                 CloseButton(close: close)
             }.padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 14)
             if let shown { BoastPreview(box: box, sitting: shown) } else if box.journal.isEmpty { nothing } else { all }
         }
-        .frame(width: 420).animation(.easeOut(duration: 0.12), value: shown)
+        .frame(width: 420).animation(still ? nil : .easeOut(duration: 0.12), value: shown)
     }
 
     private var nothing: some View {

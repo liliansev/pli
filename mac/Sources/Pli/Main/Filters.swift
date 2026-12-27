@@ -212,7 +212,7 @@ struct FilterPanel: View {
                     } else {
                         Button("Effacer") { criteria = Criteria() }.buttonStyle(.pli).disabled(criteria.isEmpty)
                         Spacer()
-                        Button("Créer une vue…") { settle(); app.showsFilters = false; app.newView(box.draftView) }.buttonStyle(.pliPrimary).disabled(criteria.isEmpty && !box.isSearching)
+                        Button("Nouvelle vue…") { settle(); app.showsFilters = false; app.newView(box.draftView) }.buttonStyle(.pliPrimary).disabled(criteria.isEmpty && !box.isSearching)
                     }
                 }
             }.padding(16)

@@ -49,9 +49,10 @@ struct SprintButton: View {
                 } else if let sprint {
                     // L'anneau qui se vide est autour de l'avatar. Sous la souris, l'icône dit ce que fait le clic.
                     Image(systemName: over && !sprint.isOver ? "xmark" : "timer").font(.system(size: over && !sprint.isOver ? 11 : 13, weight: .semibold)).frame(width: 15).accessibilityHidden(true)
-                    SprintClock(box: box, sprint: sprint) { Text(Sorting.countdown($0)).monospacedDigit().accessibilityLabel($0 > 0 ? "Encore \(Sorting.brief($0))" : "Temps écoulé") }
+                    // La place de « 2 min » : lancer le compteur ne pousse pas les boutons d'à côté.
+                    Text("2 min").hidden().overlay { SprintClock(box: box, sprint: sprint) { Text(Sorting.countdown($0)).monospacedDigit().fixedSize().accessibilityLabel($0 > 0 ? "Encore \(Sorting.brief($0))" : "Temps écoulé") } }
                 } else {
-                    Image(systemName: "timer").font(.system(size: 13, weight: .medium)).accessibilityHidden(true)
+                    Image(systemName: "timer").font(.system(size: 13, weight: .medium)).frame(width: 15).accessibilityHidden(true)
                     Text("2 min").accessibilityLabel(isQuick ? "Se donner 2 minutes, réponse rapide" : "Se donner 2 minutes")
                 }
             }
@@ -92,7 +93,7 @@ struct SprintOver: View {
             Group {
                 Button("Encore 2 min") { box.sprint() }
                 Button("Sans compteur") { box.dropSprint() }
-            }.buttonStyle(.plain).font(.pli(12.5, 700)).fixedSize()
+            }.buttonStyle(.pliWord).font(.pli(12.5, 700)).fixedSize()
         }
         .padding(.horizontal, 12).frame(height: 32).background(Theme.fill, in: .rect(cornerRadius: 10)).padding(.horizontal, 16).padding(.vertical, 8)
         .frame(maxWidth: 1000).frame(maxWidth: .infinity).background { Theme.background.ignoresSafeArea() }

@@ -34,6 +34,35 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(await !has(server, "m2", "INBOX"))
     }
 
+    /// Laissées exprès, elles ne se comptent plus à trier aujourd'hui. Un nouveau message, ou le lendemain, et la question se repose.
+    @Test func keptOnPurpose() async throws {
+        let (box, server) = try await three()
+        let all = box.toSort.count
+        box.startSorting()
+        box.passSorting()
+        #expect(box.toSort.count == all - 1)
+        // Revenir dessus, c'est l'avoir de nouveau à traiter.
+        box.backSorting()
+        #expect(box.openKey == key(0) && box.toSort.count == all)
+        box.passSorting()
+        // Laissée non lue : à revoir, donc encore à trier.
+        box.leaveUnread()
+        #expect(box.openKey == key(2) && box.toSort.count == all - 1)
+        box.stopSorting()
+        box.startSorting()
+        #expect(box.sorting?.queue.contains(key(0)) == false && box.openKey == key(1))
+        box.stopSorting()
+        // Demandée par son nom, elle s'ouvre quand même.
+        box.startSorting(only: [key(0)])
+        #expect(box.openKey == key(0))
+        box.passSorting()
+        box.stopSorting()
+        await server.put("m9", "t0", from: "p0@exemple.example", to: box.me.email, days: -0.02, ["INBOX", "UNREAD"], "Et ça ?")
+        await box.refresh()
+        try await quiet(box)
+        #expect(box.toSort.count == all)
+    }
+
     @Test func undoComesBack() async throws {
         let (box, server) = try await three()
         box.startSorting()

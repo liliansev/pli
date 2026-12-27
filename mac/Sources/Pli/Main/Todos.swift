@@ -23,6 +23,7 @@ struct TodoCard: View {
     @State private var isTouched = false
     @State private var draft: Mailbox.TodoDraft?
     @FocusState private var writing: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
 
     init(box: Mailbox, request: TodoRequest, close: @escaping () -> Void) {
         (self.box, self.request, self.close) = (box, request, close)
@@ -63,7 +64,7 @@ struct TodoCard: View {
             }.padding(.horizontal, 20).padding(.bottom, 18)
         }
         .frame(width: 420)
-        .animation(.easeOut(duration: 0.12), value: picking)
+        .animation(still ? nil : .easeOut(duration: 0.12), value: picking)
         .task {
             writing = true
             guard request.current == nil, let before = draft, before.isGuess, let conversation = request.conversation,
@@ -275,6 +276,7 @@ struct TodoRow: View {
         .overlay(alignment: .trailing) { if over { IconButton(title: "Modifier", symbol: "pencil", size: 30) { app.edit(todo) }.padding(.trailing, 8) } }
         .onHover { over = $0 }
         .contextMenu {
+            Button("C’est fait", systemImage: "checkmark") { box.check(todo) }
             Button("Modifier…", systemImage: "pencil") { app.edit(todo) }
             Button("Retirer de la liste", systemImage: "trash", role: .destructive) { box.remove(todo) }
         }
@@ -296,7 +298,7 @@ struct TodoBar: View {
             Group {
                 if answered { Button("Pas encore") { box.keep(todo) } } else { Button("Modifier") { app.edit(todo) } }
                 Button("C’est fait") { box.check(todo) }
-            }.buttonStyle(.plain).font(.pli(12.5, 700)).fixedSize()
+            }.buttonStyle(.pliWord).font(.pli(12.5, 700)).fixedSize()
         }
         .padding(.horizontal, 12).frame(height: 32).background(Theme.fill, in: .rect(cornerRadius: 10)).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
         .accessibilityElement(children: .contain)

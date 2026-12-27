@@ -20,10 +20,9 @@ struct InfoPanel: View {
                                     Avatar(kind: .person, people: [person], size: 30)
                                     VStack(alignment: .leading, spacing: 0) { Text(displayName(person)).font(.pli(12.5, 600)); Text(person.email).font(.pli(11.5)).foregroundStyle(Theme.muted).textSelection(.enabled) }.lineLimit(1)
                                     Spacer(minLength: 0)
-                                }.contentShape(.rect).contextMenu {
-                                    Button("Voir tous nos échanges") { box.meet(person) }
-                                    Button("Nouveau message à \(displayName(person))") { app.compose(to: [person]) }
-                                }
+                                    Menu { actions(person) } label: { Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(.rect) }
+                                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted).accessibilityLabel("Actions pour \(displayName(person))")
+                                }.contentShape(.rect).contextMenu { actions(person) }
                             }
                         }
                     }
@@ -32,6 +31,11 @@ struct InfoPanel: View {
                 }.padding(.bottom, 20)
             }
         } else { EmptyState(title: "Rien à montrer", text: "Ouvre une discussion pour voir ses sujets.", plain: true) }
+    }
+
+    @ViewBuilder private func actions(_ person: Address) -> some View {
+        Button("Voir tous nos échanges", systemImage: "person.crop.circle") { box.meet(person) }
+        Button("Nouveau message", systemImage: "square.and.pencil") { app.compose(to: [person]) }
     }
 
     private func head(_ kind: ConversationKind, _ title: String, _ people: [Address], _ isService: Bool) -> some View {
@@ -43,8 +47,10 @@ struct InfoPanel: View {
                 HStack {
                     Button("Écrire", systemImage: "square.and.pencil") { app.compose(to: people) }
                     Button("Rechercher", systemImage: "magnifyingglass") {
-                        box.searchText = people.map { "{from:\($0.email) to:\($0.email)}" }.joined(separator: " ") + (kind == .group ? "" : " ")
+                        // Le champ d'abord : en venant de l'accueil ou d'une seule colonne, la liste doit revenir à l'écran.
                         app.search()
+                        if kind != .group, let one = people.first { box.roam(Criteria { $0.who = one.email }) }
+                        else { box.searchText = people.map { $0.name.isEmpty ? $0.email : $0.name }.joined(separator: " ") }
                     }
                 }.buttonStyle(.pli).padding(.top, 12)
             }
@@ -70,7 +76,7 @@ struct InfoPanel: View {
                 Text(subjectOf(thread)).font(.pli(13, 600))
                 Text([plural(thread.messages.count, "message"), thread.messages.last.map { Dates.list($0.date) }, inbox || box.isElsewhere ? nil : "archivé"].compactMap { $0 }.joined(separator: " · ")).font(.pli(11.5)).foregroundStyle(Theme.muted)
             }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain).help("Aller à ce sujet dans la discussion")
-            Menu { EntryList(groups: TopicTag.entries(app, box, thread)) } label: { Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(.rect) }
+            Menu { EntryList(groups: TopicTag.entries(app, box, thread)) } label: { Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(.rect) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted).accessibilityLabel("Actions du sujet \(subjectOf(thread))")
         }
     }
@@ -80,7 +86,7 @@ struct InfoPanel: View {
             HStack {
                 Text(title).font(.pli(12, 600)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if let action { Button(action.0, action: action.1).buttonStyle(.plain).font(.pli(12, 600)).foregroundStyle(Theme.primary) }
+                if let action { Button(action.0, action: action.1).buttonStyle(.pliWord).font(.pli(12, 600)).foregroundStyle(Theme.primary) }
             }
             content()
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 14).overlay(alignment: .top) { Theme.border.frame(height: 1) }

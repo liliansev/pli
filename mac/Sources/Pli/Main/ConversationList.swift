@@ -1,16 +1,16 @@
 import PliKit
 import SwiftUI
 
-/// Recherches toutes prêtes : elles montrent aussi la syntaxe de Gmail.
-private let searches = [
-    ("Pièce jointe", "has:attachment"), ("Non lus", "is:unread"), ("7 derniers jours", "newer_than:7d"), ("Mes envois", "from:me"), ("Gros fichiers", "larger:5M"),
+/// Avant d'avoir tapé un mot : de quoi commencer par un filtre, dans toute la boîte.
+private let searches: [(name: String, criteria: Criteria)] = [
+    ("Pièce jointe", Criteria { $0.files = true }), ("Non lus", Criteria { $0.unread = true }), ("Favoris", Criteria { $0.starred = true }), ("7 derniers jours", Criteria { $0.period = .week }),
 ]
 
 private func emptiness(_ view: String) -> (title: String, text: String) {
     switch Folder(rawValue: view) {
     case .inbox: ("Tout est trié", "Les nouveaux messages arriveront ici. Ce que tu as archivé reste dans Archives.")
     case .todos: ("Rien à faire", "Transforme un e-mail en tâche avec T : il quitte Inbox, et ce qu’il demande s’écrit ici.")
-    case .reminders: ("Aucun rappel", "Mets une discussion de côté avec B : elle revient dans Inbox au moment choisi.")
+    case .reminders: ("Aucun rappel", "« Me le rappeler », ou B : la discussion revient dans Inbox au moment choisi.")
     case .contacts: ("Pas encore de contacts", "Les personnes avec qui tu échanges se rangeront ici.")
     case .starred: ("Aucun favori", "Ajoute un message aux favoris pour le retrouver ici.")
     case .sent: ("Rien d’envoyé", "Tes messages envoyés s’afficheront ici.")
@@ -51,6 +51,8 @@ struct ConversationList: View {
             header
             if showsDrafts { DraftList(box: box, focused: $focused) } else if box.isDirectory { ContactList(box: box, focused: $focused) } else if box.isTodoList { TodoList(box: box, focused: $focused) } else { conversations }
         }
+        .overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if callsToSort { foot } }
         .background { Theme.background.ignoresSafeArea() }
         .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle((app.isNarrow ? app.showsDrawer : showsSidebar) ? "" : unread)
         .onChange(of: app.focusList) { focused = true }
@@ -88,6 +90,15 @@ struct ConversationList: View {
 
     /* --- En-tête --- */
 
+    /// Sans barre latérale, le tri n'a plus son bouton : il vient au pied d'Inbox.
+    private var callsToSort: Bool {
+        !app.hasSidebar && !app.showsDrawer && box.view == Folder.inbox.rawValue && !box.isSearching && box.selection.count < 2 && box.toSort.count > 0
+    }
+    private var foot: some View {
+        SortCall(box: box, isRow: false).padding(.horizontal, RowHighlight.edge).padding(.vertical, 10)
+            .background { Theme.background.ignoresSafeArea() }.overlay(alignment: .top) { Theme.border.frame(height: 1) }
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -100,18 +111,17 @@ struct ConversationList: View {
                     let query = box.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
                     if query != box.search || (box.status == .loading && box.shown.isEmpty && !query.isEmpty) { pendingResult = query }
                     else { focusList() }
-                } onEscape: { focused = true }
-                Menu { EntryList(groups: folderEntries) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)) }
+                } onEscape: { if box.isSearching { box.filter(Criteria()) }; focused = true }
+                if !app.hasSidebar { IconButton(title: "Nouveau message (⌘N)", symbol: "square.and.pencil", size: 28) { app.compose() } }
+                Menu { EntryList(groups: folderEntries) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)).frame(width: 26, height: 28).contentShape(.rect) }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted)
                     .help("Autres actions").accessibilityLabel("Autres actions")
             }
             if box.isDirectory { ContactOrderBar(box: box) }
-            else if searching, box.searchText.isEmpty {
+            else if searching, box.searchText.isEmpty, !box.isSearching {
                 PillStrip {
                     HStack(spacing: 6) {
-                        ForEach(searches.filter { !box.me.demo || !$0.1.hasPrefix("larger") }, id: \.1) { name, query in
-                            Button(name) { box.searchText = query }.buttonStyle(.plain).font(.pli(12, 500)).padding(.horizontal, 10).frame(height: 24).background(Theme.fill, in: .capsule)
-                        }
+                        ForEach(searches, id: \.name) { one in Pill(one.name) { box.roam(one.criteria) } }
                     }
                 }
             } else if box.canFilter { FilterBar(box: box) }
@@ -120,16 +130,20 @@ struct ConversationList: View {
         .padding(.horizontal, RowHighlight.edge).padding(.bottom, 8)
     }
 
-    /// Un état, pas une alerte : Pli continue avec ce que ce Mac connaît.
+    /// Un état, pas une alerte : Pli continue avec ce que ce Mac connaît, et dit ce que deviennent les envois.
     private var offline: some View {
-        let rest = box.isSearching ? (box.needsGmail ? nil : "résultats de ce Mac") : box.unsent.map { "\($0) en attente" }
-        func line(_ rest: String?) -> some View { Text(["Hors connexion", rest].compactMap { $0 }.joined(separator: " · ")).lineLimit(1).monospacedDigit() }
-        return Label {
-            // Un message et des modifications ne tiennent pas toujours : le total suffit alors.
-            ViewThatFits(in: .horizontal) { line(rest); line(box.isSearching ? rest : "\(box.outbox.count + box.waitingCount) en attente") }
-        } icon: { Image(systemName: "wifi.slash").font(.system(size: 11)) }
-            .font(.pli(12, 500)).foregroundStyle(Theme.muted).padding(.leading, 8)
-            .help("Tes actions sont gardées sur ce Mac et partiront au retour du réseau.")
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "wifi.slash").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.muted)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Hors connexion").font(.pli(12.5, 650))
+                Text(offlineText).font(.pli(12)).foregroundStyle(Theme.muted).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }.padding(.horizontal, 10).padding(.vertical, 7).background(Theme.fill, in: .rect(cornerRadius: 10, style: .continuous)).accessibilityElement(children: .combine)
+    }
+    private var offlineText: String {
+        if box.isSearching { return box.needsGmail ? "La recherche reprendra au retour du réseau." : "Voici ce que ce Mac a gardé." }
+        return box.unsent.map { "\($0) en attente du réseau." } ?? "Tes envois partiront au retour du réseau."
     }
 
     private var folderEntries: [[Entry]] {
@@ -137,9 +151,9 @@ struct ConversationList: View {
         return [
             (box.view == Folder.inbox.rawValue && !box.shown.isEmpty ? [Entry("Faire le tri", "rectangle.stack") { app.sort() }] : [])
                 + (box.view == Folder.inbox.rawValue ? [Entry("Newsletters et notifications…", "newspaper") { app.clean(.clutter) }, Entry("Repartir à neuf…", "sparkles") { app.clean(.fresh) }] : []),
-            [Entry("Actualiser", "arrow.clockwise") { Task { await box.refresh() } }]
+            [Entry("Relever le courrier", "arrow.clockwise", shortcut: "⇧⌘N") { Task { await box.sync(); await box.refresh() } }]
                 + (unread.isEmpty || showsDrafts ? [] : [Entry("Tout marquer comme lu", "envelope.open") { box.markRead(unread) }])
-                + (box.canCreateViewFromList ? [Entry("Créer une vue…", "plus.rectangle.on.rectangle") { app.newView(box.draftView) }] : [])
+                + (box.canCreateViewFromList ? [Entry("Nouvelle vue…", "plus.rectangle.on.rectangle") { app.newView(box.draftView) }] : [])
                 + [Entry("Raccourcis clavier", "keyboard") { app.showsShortcuts = true }],
             Density.allCases.map { density in Entry("Affichage \(density.title)", Look.shared.density == density ? "checkmark" : density.symbol) { Look.shared.density = density } },
             box.isElsewhere && !box.conversations.isEmpty ? [Entry(box.view == "TRASH" ? "Vider la corbeille…" : "Supprimer tous les spams…", "trash", destructive: true) { app.askEmpty() }] : [],
@@ -164,7 +178,14 @@ struct ConversationList: View {
             }
         } else if box.shown.isEmpty {
             centered {
-                if box.isSearching, box.criteria.isEmpty { EmptyState(title: "Aucun résultat", text: "Essaie un nom, un mot du message, ou une recherche Gmail comme from:marie has:attachment.", plain: true) }
+                if box.isSearching, box.criteria.isEmpty {
+                    EmptyState(title: "Rien pour « \(box.search.count > 40 ? "\(box.search.prefix(40))…" : box.search) »", text: "Essaie un nom, ou un seul mot du message.", plain: true) {
+                        HStack(spacing: 8) {
+                            Button("Effacer") { box.searchText = "" }.buttonStyle(.pli)
+                            Button("Filtres…") { app.showsFilters = true }.buttonStyle(.pli).help("Chercher par personne, date ou pièce jointe (⌥⌘F)")
+                        }.padding(.top, 12)
+                    }
+                }
                 else if box.isChanged { EmptyState(title: "Rien avec ces filtres", text: "Retires-en un, ou reviens à ceux de la vue.") { Button("Rétablir la vue") { box.restoreView() }.buttonStyle(.pli).padding(.top, 12) } }
                 else if box.saved != nil { EmptyState(title: "Rien dans cette vue", text: "Les discussions qui répondent à ses filtres arriveront ici toutes seules.") }
                 else if !box.criteria.isEmpty { EmptyState(title: "Rien avec ces filtres", text: "Retires-en un, ou affiche toutes tes discussions.") { Button("Tout afficher") { box.filter(Criteria()) }.buttonStyle(.pli).padding(.top, 12) } }
@@ -174,7 +195,7 @@ struct ConversationList: View {
         } else { list }
     }
     @ViewBuilder private var offlineEmpty: some View {
-        if box.isSearching, box.search.count < 2 { EmptyState(title: "Continue d’écrire", text: "Hors connexion, il faut au moins deux lettres pour chercher.", plain: true) }
+        if box.isSearching, box.search.count == 1 { EmptyState(title: "Continue d’écrire", text: "Hors connexion, il faut au moins deux lettres pour chercher.", plain: true) }
         else if box.isSearching, box.needsGmail { EmptyState(title: "Seul Gmail peut répondre", text: "Cette recherche reprendra au retour du réseau. Un nom ou un mot du message se cherche sans connexion.", plain: true) }
         else if box.isSearching { EmptyState(title: "Rien sur ce Mac", text: "Le reste de ta boîte sera fouillé au retour du réseau.", plain: true) }
         else { EmptyState(title: "Rien sur ce Mac", text: "La liste se remplira au retour du réseau.") }
@@ -214,7 +235,7 @@ struct ConversationList: View {
                         .swipeActions(edge: .leading) { leading(conversation) }
                 }
                 if box.hasMore, box.moreFailed || barren >= Self.patience {
-                    Button(box.moreFailed ? "Réessayer" : "Chercher plus loin", action: goOn).controlSize(.small).frame(maxWidth: .infinity).frame(height: 50).listRowSeparator(.hidden)
+                    Button(box.moreFailed ? "Réessayer" : "Chercher plus loin", action: goOn).buttonStyle(.pli).frame(maxWidth: .infinity).frame(height: 56).listRowSeparator(.hidden)
                 } else if box.hasMore {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 50).listRowSeparator(.hidden)
                         .task(id: box.loaded) { await seek() }.accessibilityLabel("Chargement de la suite")
@@ -363,7 +384,7 @@ private struct ZenLine<Trailing: View>: View {
             }
             .frame(width: area.size.width, height: area.size.height)
             // Les noms restent alignés, lus ou non.
-            .overlay(alignment: .leading) { if unread { Circle().fill(Theme.signal).frame(width: 6, height: 6).offset(x: -13) } }
+            .overlay(alignment: .leading) { if unread { Circle().fill(Theme.signal).overlay { Circle().strokeBorder(Theme.signalEdge) }.frame(width: 7, height: 7).offset(x: -13.5) } }
         }
         .padding(.leading, Self.gutter)
     }
@@ -413,7 +434,8 @@ struct ConversationRow: View {
     var body: some View {
         let unread = conversation.unread
         let subject = conversation.hit.map { let bare = stripSubjectPrefix($0.subject); return bare.isEmpty ? "Sans objet" : bare } ?? conversation.subject
-        let labels = box.labels.filter { $0.isUser && conversation.labelIds.contains($0.id) }.prefix(3)
+        let own = box.labels.filter { $0.isUser && conversation.labelIds.contains($0.id) }, labels = own.prefix(3)
+        let named = own.isEmpty ? nil : (own.count > 1 ? "Libellés : " : "Libellé : ") + own.map(\.name).joined(separator: ", ")
         let canArchive = conversation.inInbox && !box.isElsewhere
         let showArchive = over && canArchive && box.selection.count < 2
         // Rangées par sujet, les discussions portent déjà leur sujet en titre : on montre avec qui.
@@ -422,7 +444,7 @@ struct ConversationRow: View {
         let reminder = conversation.hit == nil ? box.reminder(for: conversation) : nil
         let isLoud = unread > 0 || reminder?.isNew == true
         let zen = look.density == .zen, loudDate = isLoud && !zen
-        let name = Text(marked(conversation.title, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, isLoud ? 700 : zen ? 500 : 600)).foregroundStyle(Theme.foreground.opacity(zen && !isLoud ? 0.8 : 1))
+        let name = Text(marked(conversation.title, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, isLoud ? 700 : zen ? 500 : 560)).foregroundStyle(Theme.foreground.opacity(zen && !isLoud ? 0.8 : 1))
         // Un rappel dit quand il revient dans sa propre liste, et qu'il est revenu partout ailleurs.
         let stamp = reminder.flatMap { $0.landed ? "Rappel" : box.view == Folder.reminders.rawValue && !box.isSearching ? Dates.brief($0.due, now: box.clock()) : nil }
         let time = Text(Dates.list(last.date)).font(.pli(11.5 * scale, loudDate ? 600 : 400)).monospacedDigit().foregroundStyle(loudDate ? Theme.foreground : Theme.muted).help(Dates.full(last.date))
@@ -437,7 +459,7 @@ struct ConversationRow: View {
         let archive = Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.primary).frame(width: 28, height: look.density == .compact ? 19 : 24).background(Theme.background, in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect) }
             .buttonStyle(.plain).help("Archiver (E)").accessibilityHidden(true)
         let star = Image(systemName: "star.fill").font(.system(size: 9.5 * scale)).foregroundStyle(Theme.star)
-        let badge = Text(unread, format: .number).font(.pli(10.5 * scale, 700)).monospacedDigit().foregroundStyle(Theme.onSignal).padding(.horizontal, 5).frame(minWidth: 17 * scale, minHeight: 17 * scale).background(Theme.signal, in: .capsule)
+        let badge = Text(unread, format: .number).font(.pli(10.5 * scale, 700)).monospacedDigit().foregroundStyle(Theme.onSignal).padding(.horizontal, 5).frame(minWidth: 17 * scale, minHeight: 17 * scale).background(Theme.signal, in: .capsule).overlay { Capsule().strokeBorder(Theme.signalEdge) }
         let marks = HStack(spacing: 5) {
             ForEach(labels) { LabelDot(label: $0, size: look.density == .compact ? 7 : 8) }
             if conversation.starred { star }
@@ -480,9 +502,11 @@ struct ConversationRow: View {
                         date.opacity(showArchive ? 0 : 1).overlay(alignment: .trailing) { if showArchive { archive } }
                     }
                 }
-                .help("\(conversation.title)\n\(unfinished.map { "Brouillon : \($0)" } ?? second)")
+                .help(["\(conversation.title)", unfinished.map { "Brouillon : \($0)" } ?? second, named].compactMap { $0 }.joined(separator: "\n"))
             }
         }
+        // Des points de couleur : leurs noms se lisent sous la souris.
+        .help(look.density == .zen ? "" : named ?? "")
         .lineLimit(1).padding(.horizontal, 10).frame(height: look.density.row * scale)
         .background(NoSystemSelection())
         // Après un redimensionnement, l'entrée dans la nouvelle ligne peut précéder
@@ -519,7 +543,7 @@ private struct RowSkeletons: View {
         let look = Look.shared
         VStack(spacing: 0) {
             ForEach(0..<(look.density == .comfort ? 7 : 11), id: \.self) { i in
-                HStack(spacing: 11) {
+                HStack(spacing: 12) {
                     if look.density != .zen { Circle().frame(width: look.density.avatar * look.scale, height: look.density.avatar * look.scale) }
                     VStack(alignment: .leading, spacing: 7) {
                         Capsule().frame(width: 90 + CGFloat(i * 37 % 60), height: 10)
@@ -540,6 +564,7 @@ private struct DraftList: View {
     var box: Mailbox
     var focused: FocusState<Bool>.Binding
     @State private var picked: String?
+    @State private var hovered: String?
     @State private var opening = false
     private var look: Look { .shared }
 
@@ -555,12 +580,12 @@ private struct DraftList: View {
                     let subject = Text(draft.message.subject.isEmpty ? "Sans objet" : draft.message.subject)
                     let start = Text(draft.message.snippet.isEmpty ? "vide" : draft.message.snippet).foregroundStyle(Theme.muted)
                     let date = Text(Dates.list(draft.message.date)).font(.pli(11.5 * look.scale)).foregroundStyle(Theme.muted)
-                    HStack(spacing: 11) {
+                    HStack(spacing: look.density == .comfort ? 12 : 9) {
                         if look.density == .zen {
                             ZenLine(name: name, subject: subject) { date }
                         } else {
                             Avatar(kind: people.count > 1 ? .group : .person, people: people.isEmpty ? [Address(name: box.me.name, email: box.me.email)] : people, size: look.density.avatar * look.scale)
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: look.density == .comfort ? 2 : 0) {
                                 HStack(alignment: .firstTextBaseline) { name; Spacer(minLength: 4); date.layoutPriority(1) }
                                 if look.density == .comfort {
                                     subject.font(.pli(13 * look.scale))
@@ -571,15 +596,24 @@ private struct DraftList: View {
                     }
                     .lineLimit(1).padding(.horizontal, 10).frame(height: look.density.row * look.scale).background(NoSystemSelection()).tag(draft.id).listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4))
-                    .listRowBackground(RowHighlight(selected: picked == draft.id, hovered: .constant(nil)))
+                    .listRowBackground(RowHighlight(selected: picked == draft.id, key: draft.id, hovered: $hovered))
+                    .swipeActions(edge: .trailing) { Button("Supprimer", systemImage: "trash", role: .destructive) { delete(draft.id) } }
                     // Un clic ouvre le brouillon, comme une discussion. Les flèches ne font que le choisir.
-                    .contentShape(.rect).onTapGesture { picked = draft.id; open() }
+                    .contentShape(.rect).onHover { if $0 { hovered = draft.id } else if hovered == draft.id { hovered = nil } }.onTapGesture { picked = draft.id; open() }
                     .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction { picked = draft.id; open() }
                 }
-                if box.draftsNext != nil { Button("Voir les brouillons plus anciens") { Task { await box.loadMoreDrafts() } }.frame(maxWidth: .infinity) }
+                if box.draftsNext != nil { Button("Voir les brouillons plus anciens") { Task { await box.loadMoreDrafts() } }.buttonStyle(.pli).frame(maxWidth: .infinity).frame(height: 56).listRowSeparator(.hidden) }
             }
             .listStyle(.inset).scrollContentBackground(.hidden).focused(focused)
             .task { await Task.yield(); if !Task.isCancelled, !app.isCovered, !(NSApp.keyWindow?.firstResponder is NSText) { focused.wrappedValue = true } }
+            .contextMenu(forSelectionType: String.self) { ids in
+                if let id = ids.first {
+                    Button("Ouvrir", systemImage: "square.and.pencil") { picked = id; open() }
+                    Divider()
+                    Button("Supprimer", systemImage: "trash", role: .destructive) { delete(id) }
+                }
+            }
+            .onDeleteCommand { if let picked { delete(picked) } }
             .onKeyPress(.return) { open(); return .handled }
             .onKeyPress(phases: .down, action: press)
         }
@@ -592,12 +626,20 @@ private struct DraftList: View {
         switch press.characters.lowercased() {
         case "j": picked = at.map { rows[min($0 + 1, rows.count - 1)] } ?? rows.first
         case "k": picked = at.map { rows[max($0 - 1, 0)] } ?? rows.first
+        case "#", "\u{7f}": if let picked { delete(picked) }
         case "n": app.compose()
         case "/": app.search()
         case "?": app.showsShortcuts = true
         default: return .ignored
         }
         return .handled
+    }
+    /// La ligne suivante prend sa place : on peut en jeter plusieurs de suite.
+    private func delete(_ id: String) {
+        let rows = box.shownDrafts
+        guard let at = rows.firstIndex(where: { $0.id == id }) else { return }
+        box.delete(rows[at])
+        if picked == id { picked = box.shownDrafts.indices.contains(at) ? box.shownDrafts[at].id : box.shownDrafts.last?.id }
     }
     private func open() {
         guard !opening, let draft = box.shownDrafts.first(where: { $0.id == picked }) else { return }

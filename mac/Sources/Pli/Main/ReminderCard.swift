@@ -21,6 +21,7 @@ struct ReminderCard: View {
     @State private var picking = false
     @State private var isSilent = false
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
 
     init(box: Mailbox, request: ReminderRequest, close: @escaping () -> Void) {
         (self.box, self.request, self.close) = (box, request, close)
@@ -48,7 +49,7 @@ struct ReminderCard: View {
             if request.waits {
                 Theme.border.frame(height: 1)
                 Toggle(isOn: $onlySilence) { Text("Seulement si personne ne répond").font(.pli(13, 550)).frame(maxWidth: .infinity, alignment: .leading) }
-                    .toggleStyle(.switch).controlSize(.small).padding(.horizontal, 20).frame(height: 48)
+                    .toggleStyle(.switch).tint(Theme.primary).controlSize(.small).padding(.horizontal, 20).frame(height: 48)
             }
             if isSilent {
                 Theme.border.frame(height: 1)
@@ -57,7 +58,7 @@ struct ReminderCard: View {
         }
         .task { isSilent = await AppDelegate.shared?.notificationsAreRefused() == true }
         .frame(width: 380)
-        .animation(.easeOut(duration: 0.12), value: picking)
+        .animation(still ? nil : .easeOut(duration: 0.12), value: picking)
     }
 
     private var about: String {
@@ -143,7 +144,7 @@ struct DayGrid: View {
             HStack(spacing: 2) {
                 Text(month.prefix(1).uppercased() + month.dropFirst()).font(.pli(15, 700)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                IconButton(title: "Mois précédent", symbol: "chevron.left") { day.move(months: -1) }.disabled(isFirstMonth).opacity(isFirstMonth ? 0.35 : 1)
+                IconButton(title: "Mois précédent", symbol: "chevron.left") { day.move(months: -1) }.disabled(isFirstMonth).opacity(isFirstMonth ? Theme.off : 1)
                 IconButton(title: "Mois suivant", symbol: "chevron.right") { day.move(months: 1) }
             }.padding(.leading, 8).frame(height: 34)
             HStack(spacing: 0) {
@@ -226,9 +227,9 @@ struct ReminderBar: View {
             Label { ViewThatFits(in: .horizontal) { Text(text).fixedSize(); Text(short).lineLimit(1) } } icon: { Image(systemName: reminder.landed ? "clock.badge.exclamationmark" : "clock").foregroundStyle(Theme.primary) }.font(.pli(12.5, 550))
             Spacer(minLength: 0)
             Group {
-                Button(reminder.landed ? "Plus tard" : "Modifier") { app.remind([conversation]) }
+                Button(reminder.landed ? "Me le rappeler" : "Modifier") { app.remind([conversation]) }
                 Button(reminder.landed ? "C’est fait" : "Annuler") { box.finish(reminder) }
-            }.buttonStyle(.plain).font(.pli(12.5, 700)).fixedSize()
+            }.buttonStyle(.pliWord).font(.pli(12.5, 700)).fixedSize()
         }
         .padding(.horizontal, 12).frame(height: 32).background(Theme.fill, in: .rect(cornerRadius: 10)).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
         .accessibilityElement(children: .contain)

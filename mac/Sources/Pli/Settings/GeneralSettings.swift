@@ -27,7 +27,7 @@ struct GeneralSettings: View {
             }
 
             SettingsGroup(title: "Envoi") {
-                SettingsChoice(title: "Annuler un envoi pendant", selection: $preferences.undoSeconds,
+                SettingsChoice(title: "Délai d’annulation", selection: $preferences.undoSeconds,
                                choices: [("Jamais", 0), ("5 s", 5), ("10 s", 10), ("30 s", 30)])
                 Divider()
                 SettingsToggle(title: "Envoyer avec Entrée",
@@ -38,7 +38,7 @@ struct GeneralSettings: View {
             SettingsGroup(title: "Faire le tri") {
                 SettingsToggle(title: "Sons", detail: "Un petit son à chaque discussion réglée, un autre quand tout est traité.", isOn: $sounds)
                 Divider()
-                SettingsToggle(title: "Tenir mes records", detail: "Tes chiffres, comparés à toi seul. Ils restent sur ce Mac.", isOn: $preferences.keepsRecords)
+                SettingsToggle(title: "Tenir mes records", detail: "Tes chiffres, rien que pour toi. Ils restent sur ce Mac.", isOn: $preferences.keepsRecords)
             }
 
             SettingsGroup(title: "À faire") {
@@ -80,17 +80,16 @@ struct GeneralSettings: View {
     private func check() async { if await AppDelegate.shared?.notificationsAreRefused() == true { refused = true } }
 
     private var categories: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 14) {
-                Text("Afficher séparément").font(.pli(13, 550))
-                Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Afficher séparément").font(.pli(13.5, 550))
+            Text("Les catégories décochées restent dans Notifications.").settingsHint()
+            HStack(spacing: 20) {
                 ForEach(Shelf.optional, id: \.self) { shelf in
                     Toggle(shelf.title, isOn: Binding { preferences.extraShelves.contains(shelf) } set: {
                         app.box?.separate(shelf, $0)
-                    }).toggleStyle(.checkbox)
+                    }).toggleStyle(.pli).fixedSize()
                 }
-            }
-            Text("Les catégories décochées restent dans Notifications.").settingsHint()
+            }.padding(.top, 5).padding(.leading, -2)
         }
         .padding(.vertical, 10).disabled(app.box == nil)
     }
@@ -119,7 +118,7 @@ struct AccessRefused: View {
             Text(text).font(.pli(12.5)).foregroundStyle(Theme.destructive).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button("Autoriser…") { if let url = URL(string: "x-apple.systempreferences:\(page)") { NSWorkspace.shared.open(url) } }
-                .buttonStyle(.plain).font(.pli(12.5, 600)).foregroundStyle(Theme.primary).fixedSize()
+                .buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary).fixedSize()
         }
     }
 }

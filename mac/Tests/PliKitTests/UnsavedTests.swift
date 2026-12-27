@@ -59,6 +59,35 @@ import Testing
         #expect(await place.library.unsaved().isEmpty)
     }
 
+    /// Un brouillon Gmail récrit sans réseau, puis supprimé : son ancienne version ne revient pas à sa place.
+    @Test func deletedWithItsOlderVersion() async throws {
+        let (transport, place) = (Flaky(), Place())
+        let box = try await open(transport, library: place.library)
+        await box.loadDrafts()
+        let older = try #require(box.drafts.first?.id), count = box.drafts.count
+        let window = try #require(await box.compose(draft: older))
+        transport.isCut = true
+        box.composers[window]?.text = "Tout autre chose"
+        await box.composers[window]?.close()
+        let row = try #require(box.shownDrafts.first)
+        #expect(row.id.hasPrefix(Unsaved.mark) && box.shownDrafts.count == count)
+
+        box.delete(row)
+        #expect(box.unsaved.isEmpty && box.shownDrafts.count == count - 1)
+        box.runNoticeAction()
+        #expect(box.shownDrafts.map(\.id).contains(row.id) && box.unsaved.map(\.input.text) == ["Tout autre chose"] && box.shownDrafts.count == count)
+
+        // Toujours sans réseau : elle attend, sans rien faire réapparaître, puis part.
+        box.discardDelay = .milliseconds(20)
+        box.delete(row)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(box.discarding[older] != nil && !box.shownDrafts.contains { $0.id == older || $0.id == row.id })
+        transport.isCut = false
+        await box.sync()
+        try await wait("suppression") { box.discarding.isEmpty }
+        #expect(!box.drafts.contains { $0.id == older } && transport.writes.contains { $0.contains(older) })
+    }
+
     /// Google retire l'accès pendant qu'on écrit.
     @Test func parkedWhenTheAccountExpires() async throws {
         let (transport, place) = (Flaky(), Place())

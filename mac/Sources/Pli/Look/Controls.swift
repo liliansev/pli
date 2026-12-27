@@ -4,12 +4,15 @@ import SwiftUI
 struct PliButton: ButtonStyle {
     enum Kind { case primary, secondary, quiet }
     var kind = Kind.secondary
+    /// Fenêtre étroite : moins d'air autour du texte.
+    var isTight = false
 
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, kind: kind) }
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, kind: kind, isTight: isTight) }
 
     private struct Face: View {
         let configuration: Configuration
         let kind: Kind
+        let isTight: Bool
         @Environment(\.isEnabled) private var enabled
         @State private var over = false
 
@@ -19,11 +22,11 @@ struct PliButton: ButtonStyle {
             let filled = kind == .primary && enabled
             let ink = filled ? Theme.onPrimary : configuration.role == .destructive ? Theme.destructive : Theme.foreground
             configuration.label.font(.pli(13, 600)).lineLimit(1)
-                .padding(.horizontal, kind == .quiet ? 10 : 14).frame(minWidth: 32).frame(height: 32)
+                .padding(.horizontal, isTight ? 9 : kind == .quiet ? 10 : 14).frame(minWidth: 32).frame(height: 32)
                 .foregroundStyle(ink)
                 .background(filled ? Theme.primary : kind == .quiet ? .clear : Theme.accent, in: shape)
                 .overlay { shape.fill(ink.opacity(!enabled ? 0 : configuration.isPressed ? 0.14 : over ? 0.07 : 0)) }
-                .opacity(enabled ? 1 : 0.45).contentShape(shape).contentShape(.focusEffect, shape)
+                .opacity(enabled ? 1 : Theme.off).contentShape(shape).contentShape(.focusEffect, shape)
                 .onHover { over = $0 }
         }
     }
@@ -60,6 +63,19 @@ struct Segments<Value: Hashable>: View {
 }
 
 extension View {
+    /// Reçoit les touches sans dessiner de cadre. Posé derrière : les boutons de l'écran gardent le leur quand on y passe au clavier.
+    func holdsKeys(_ focus: FocusState<Bool>.Binding) -> some View {
+        background { Color.clear.focusable().focusEffectDisabled().focused(focus).accessibilityHidden(true) }
+    }
+    /// VoiceOver lit ce message dès qu'il apparaît, même si le curseur est ailleurs.
+    func announces(_ text: String?) -> some View {
+        onChange(of: text) {
+            guard let text else { return }
+            var spoken = AttributedString(text)
+            spoken.accessibilitySpeechAnnouncementPriority = .high
+            AccessibilityNotification.Announcement(spoken).post()
+        }
+    }
     /// Le texte d'exemple d'un champ vide, assez foncé pour se lire.
     func prompt(_ text: String, when empty: Bool) -> some View {
         overlay(alignment: .leading) {
@@ -71,6 +87,14 @@ extension View {
         padding(.horizontal, 11).frame(height: 32)
             .background(Theme.fill, in: .rect(cornerRadius: 10, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(focused ? Theme.primary.opacity(0.6) : Theme.border) }
+    }
+}
+
+/// Ce que devient un fichier qu'on lâche ici.
+struct DropVeil: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.background.opacity(0.94)).strokeBorder(Theme.primary, style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
+            .overlay { Label("Dépose tes fichiers pour les joindre", systemImage: "paperclip").font(.pli(16, 700)) }.padding(10).allowsHitTesting(false)
     }
 }
 

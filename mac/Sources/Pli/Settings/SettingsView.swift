@@ -131,9 +131,7 @@ private struct KeptMessages: View {
     var body: some View {
         SettingsGroup(title: "Messages sur ce Mac") {
             SettingsRow(title: "Garder les messages récents", detail: "Ils s’ouvrent et se retrouvent sans attendre Gmail, même hors connexion.") {
-                Picker("Garder les messages récents", selection: Binding { preferences.offline } set: { box.keepOffline($0) }) {
-                    ForEach(Offline.allCases) { Text($0.title).tag($0) }
-                }.fixedSize()
+                PliMenu("Garder les messages récents", selection: Binding { preferences.offline } set: { box.keepOffline($0) }, Offline.allCases.map { ($0.title, $0) })
             }
             Divider()
             VStack(alignment: .leading, spacing: 7) {

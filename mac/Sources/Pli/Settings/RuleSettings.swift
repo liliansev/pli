@@ -88,12 +88,15 @@ private struct RuleForm: View {
     @State private var deleting = false
     @State private var saving = SaveState()
     @State private var matches: (criteria: FilterCriteria, count: Int, more: Bool)?
-    @State private var failed = false
+    /// Pourquoi le décompte manque. La règle, elle, peut quand même s'enregistrer.
+    @State private var failed: String?
+    @State private var attempt = 0
     @State private var everywhere = false
     @State private var unfolded = false
     /// Les réglages rares restent repliés, sauf si la règle s'en sert déjà.
     private var showsRare: Bool { unfolded || draft.sparesSpam || draft.importance != RuleDraft().importance || !draft.category.isEmpty || !draft.forward.isEmpty }
     @FocusState private var fieldName: String?
+    private struct Counting: Equatable { var criteria: FilterCriteria?; var attempt: Int }
 
     private var invalidSize: Bool {
         draft.isSized && (draft.size < 1 || draft.size > Int(Int32.max) / draft.unit.rawValue)
@@ -120,6 +123,11 @@ private struct RuleForm: View {
                 Spacer()
                 if let error = saving.error {
                     Text(error).font(.pli(12)).foregroundStyle(Theme.destructive).multilineTextAlignment(.trailing)
+                } else if let failed {
+                    HStack(spacing: 10) {
+                        Text(failed).settingsHint()
+                        Button("Réessayer") { attempt += 1 }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary).fixedSize()
+                    }
                 } else {
                     Text(found).settingsHint()
                 }
@@ -127,7 +135,7 @@ private struct RuleForm: View {
             conditions
             actions
             Toggle("Appliquer aussi aux e-mails déjà reçus", isOn: $everywhere)
-                .toggleStyle(.checkbox).disabled(!canApply)
+                .toggleStyle(.pli).disabled(!canApply)
             HStack(spacing: 8) {
                 if rule != nil {
                     Button("Supprimer…", role: .destructive) { deleting = true }
@@ -146,7 +154,8 @@ private struct RuleForm: View {
         .onChange(of: draft) { saving.clear() }
         .onChange(of: draft.action) { everywhere = false }
         .onChange(of: canApply) { if !canApply { everywhere = false } }
-        .task(id: invalidSize ? nil : draft.criteria) { await count() }
+        .task(id: Counting(criteria: invalidSize ? nil : draft.criteria, attempt: attempt)) { await count() }
+        .announces(saving.error)
         .alert("Supprimer cette règle ?", isPresented: $deleting, presenting: rule) { rule in
             Button("Annuler", role: .cancel) {}
             Button("Supprimer la règle", role: .destructive) {
@@ -174,18 +183,15 @@ private struct RuleForm: View {
                 Toggle("Taille", isOn: $draft.isSized)
                 Spacer(minLength: 0)
                 if draft.isSized {
-                    Picker("Comparaison", selection: $draft.isLarger) { Text("Plus de").tag(true); Text("Moins de").tag(false) }
-                        .labelsHidden().fixedSize()
+                    PliMenu("Comparaison", selection: $draft.isLarger, [("Plus de", true), ("Moins de", false)])
                     TextField("Taille", text: Binding {
                         draft.size == 0 ? "" : String(draft.size)
                     } set: { draft.size = Int($0) ?? 0 })
-                        .labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).padding(.horizontal, 8).frame(width: 56, height: 24)
-                        .background(Theme.background, in: .rect(cornerRadius: 7)).overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.border) }
-                    Picker("Unité", selection: $draft.unit) {
-                        ForEach(RuleDraft.Unit.allCases.reversed(), id: \.self) { Text($0.title).tag($0) }
-                    }.labelsHidden().fixedSize()
+                        .labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).padding(.horizontal, 8).frame(width: 56, height: 28).focused($fieldName, equals: "Taille")
+                        .background { FieldBox(focused: fieldName == "Taille") }
+                    PliMenu("Unité", selection: $draft.unit, RuleDraft.Unit.allCases.reversed().map { ($0.title, $0) })
                 }
-            }.toggleStyle(.checkbox).frame(height: 36)
+            }.toggleStyle(.pli).frame(height: 42)
         }
     }
 
@@ -195,51 +201,53 @@ private struct RuleForm: View {
             TextField("", text: text)
                 .textFieldStyle(.plain).accessibilityLabel(title).autocorrectionDisabled().focused($fieldName, equals: title)
                 .prompt("Ex. \(prompt)", when: text.wrappedValue.isEmpty)
-                .padding(.horizontal, 8).frame(height: 24)
-                .background(fieldName == title ? Theme.background : .clear, in: .rect(cornerRadius: 7))
-        }.frame(height: 30)
+                .padding(.horizontal, 9).frame(height: 28).background { FieldBox(focused: fieldName == title) }
+        }.frame(height: 38)
+    }
+    /// Un champ posé dans une carte : son contour dit qu'on peut y écrire.
+    private struct FieldBox: View {
+        var focused: Bool
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            shape.fill(Theme.background).overlay { shape.strokeBorder(focused ? Theme.primary.opacity(0.6) : Theme.border) }
+        }
     }
 
     private var actions: some View {
         SettingsGroup(title: "Actions") {
             HStack(alignment: .top, spacing: 18) {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
                     Toggle("Archiver", isOn: $draft.archives)
                     Toggle("Marquer comme lu", isOn: $draft.reads)
                     Toggle("Ajouter aux favoris", isOn: $draft.stars)
                     Toggle("Mettre à la corbeille", isOn: $draft.trashes)
                     if showsRare { Toggle("Jamais en spam", isOn: $draft.sparesSpam) }
-                }.toggleStyle(.checkbox).fixedSize()
-                Divider().frame(height: showsRare ? 126 : 100)
-                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+                }.toggleStyle(.pli).fixedSize()
+                Divider().frame(height: showsRare ? 146 : 116)
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
                     option("Libellé") {
-                        Picker("Ajouter un libellé", selection: $draft.label) {
-                            Text("Aucun").tag("")
-                            ForEach(box.labels.filter(\.isUser)) { Text($0.name).tag($0.id) }
-                            if !draft.label.isEmpty, !box.labels.contains(where: { $0.id == draft.label }) {
-                                Text("Libellé supprimé").tag(draft.label)
-                            }
-                        }
+                        PliMenu("Ajouter un libellé", selection: $draft.label, fills: true, labels)
                     }
                     if showsRare { option("Importance") {
-                        Picker("Importance", selection: $draft.importance) {
-                            ForEach(RuleDraft.Importance.allCases, id: \.self) { Text($0.title).tag($0) }
-                        }
+                        PliMenu("Importance", selection: $draft.importance, fills: true, RuleDraft.Importance.allCases.map { ($0.title, $0) })
                     }
                     option("Catégorie") {
-                        Picker("Catégorie Gmail", selection: $draft.category) {
-                            Text("Laisser Gmail décider").tag("")
-                            ForEach(RuleDraft.categories, id: \.0) { Text($0.1).tag($0.0) }
-                        }
+                        PliMenu("Catégorie Gmail", selection: $draft.category, fills: true, [("Laisser Gmail décider", "")] + RuleDraft.categories.map { ($0.1, $0.0) })
                     }
                     option("Transférer à") { forwarding }
                     } else {
-                        Button { unfolded = true } label: { Label("Plus d’options", systemImage: "chevron.down").font(.pli(13, 600)).foregroundStyle(Theme.primary).frame(height: 24).contentShape(.rect) }
-                            .buttonStyle(.plain).help("Importance, catégorie Gmail, transfert et spam")
+                        Button { unfolded = true } label: { Label("Plus d’options", systemImage: "chevron.down").font(.pli(13, 600)).foregroundStyle(Theme.primary).frame(height: 24) }
+                            .buttonStyle(.pliWord).padding(.top, 6).help("Importance, catégorie Gmail, transfert et spam")
                     }
                 }
             }.padding(.vertical, 10)
         }
+    }
+
+    private var labels: [(name: String, value: String)] {
+        let own = box.labels.filter(\.isUser).map { (name: $0.name, value: $0.id) }
+        let lost = draft.label.isEmpty || box.labels.contains { $0.id == draft.label } ? [] : [(name: "Libellé supprimé", value: draft.label)]
+        return [("Aucun", "")] + own + lost
     }
 
     private func option(_ title: String, @ViewBuilder control: () -> some View) -> some View {
@@ -255,17 +263,13 @@ private struct RuleForm: View {
             Link("Ajouter dans Gmail…", destination: URL(string: "https://mail.google.com/mail/#settings/fwdandpop")!)
                 .help("Google demande de valider l’adresse sur le site de Gmail.")
         } else {
-            Picker("Transférer à", selection: $draft.forward) {
-                Text("Personne").tag("")
-                ForEach(known, id: \.self) { Text($0).tag($0) }
-            }
+            PliMenu("Transférer à", selection: $draft.forward, fills: true, [("Personne", "")] + known.map { ($0, $0) })
         }
     }
 
     private var found: String {
         if invalidSize { return "Indique une taille valide." }
         guard draft.hasCriteria else { return "Indique au moins un critère." }
-        if failed { return "Décompte indisponible." }
         guard let matches, matches.criteria == draft.criteria else { return "Recherche…" }
         switch matches.count {
         case 0: return "Aucun e-mail reçu ne correspond."
@@ -278,14 +282,14 @@ private struct RuleForm: View {
         let criteria = draft.criteria
         matches = nil
         everywhere = false
-        failed = false
+        failed = nil
         guard draft.hasCriteria, !invalidSize else { return }
         do {
             try await Task.sleep(for: .milliseconds(500))
             let result = try await box.countMatches(criteria)
             guard !Task.isCancelled, criteria == draft.criteria else { return }
             matches = (criteria, result.count, result.more)
-        } catch { if !Task.isCancelled { failed = true } }
+        } catch { if !Task.isCancelled { failed = explain(error) } }
     }
 
     private func save() {

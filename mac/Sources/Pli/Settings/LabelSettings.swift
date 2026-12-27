@@ -79,10 +79,7 @@ private struct LabelEditor: View {
             if !parents.isEmpty || !draft.parent.isEmpty {
                 VStack(alignment: .leading, spacing: 7) {
                     Text("Libellé parent").font(.pli(13, 600))
-                    Picker("Libellé parent", selection: $draft.parent) {
-                        Text("Aucun").tag("")
-                        ForEach(parents) { label in Text(label.name).tag(label.name) }
-                    }.labelsHidden().pickerStyle(.menu).controlSize(.large).lineLimit(1).truncationMode(.middle)
+                    PliMenu("Libellé parent", selection: $draft.parent, fills: true, [("Aucun", "")] + parents.map { ($0.name, $0.name) })
                 }
             }
             colors
@@ -101,6 +98,7 @@ private struct LabelEditor: View {
                     .buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(!canSave)
             }.padding(.top, 4)
         }
+        .announces(error ?? problem)
         .padding(22).frame(width: 388).presentationBackground(Theme.background).disabled(busy).interactiveDismissDisabled(busy)
         .onAppear { naming = true }
         .onChange(of: draft.path) { error = nil }

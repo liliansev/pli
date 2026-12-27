@@ -40,7 +40,7 @@ private struct ComposeForm: View {
         VStack(spacing: 0) {
             line("À", rank: 3) {
                 RecipientField(list: $model.to, typed: $model.typedTo, contacts: contacts, label: "Destinataires", startsFocused: model.to.isEmpty)
-                if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.plain).foregroundStyle(Theme.muted).font(.pli(12, 500)).frame(height: 24).padding(.horizontal, 6).contentShape(.rect).padding(.trailing, -6).help("Ajouter des personnes en copie") }
+                if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.pliWord).foregroundStyle(Theme.muted).font(.pli(12, 500)).help("Ajouter des personnes en copie") }
             }
             if copies {
                 line("Cc", rank: 2) { RecipientField(list: $model.cc, typed: $model.typedCc, contacts: contacts, label: "Copie") }
@@ -80,7 +80,8 @@ private struct ComposeForm: View {
             }
             return true
         }
-        .overlay { if dropping { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.primary, style: StrokeStyle(lineWidth: 2, dash: [7, 5])).padding(6).allowsHitTesting(false) } }
+        .overlay { if dropping { DropVeil() } }
+        .announces(model.error)
     }
 
     private func add(_ files: [LocalFile]) { if files.isEmpty { model.error = LocalFile.refused } else { model.add(files) } }

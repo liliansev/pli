@@ -75,14 +75,14 @@ struct Sidebar: View {
                 }.onMove { box.moveViews($0, $1) }
                 if box.views.isEmpty {
                     Button { app.newView() } label: {
-                        HStack(spacing: 9) { Image(systemName: "plus").font(.system(size: 12)).frame(width: 18); Text("Créer une vue").font(.pli(13, 500)); Spacer(minLength: 0) }
+                        HStack(spacing: 9) { Image(systemName: "plus").font(.system(size: 12)).frame(width: 18); Text("Nouvelle vue…").font(.pli(13, 500)); Spacer(minLength: 0) }
                             .foregroundStyle(side.text.opacity(0.8)).frame(height: Look.shared.density.side).contentShape(.rect)
                     }.buttonStyle(.plain)
                 }
             } header: {
                 // Sans aucune vue, la ligne du dessous dit déjà comment en créer une.
                 if box.views.isEmpty { Text("Vues").font(.pli(11.5, 600)).foregroundStyle(side.text.opacity(0.75)) }
-                else { heading("Vues", "Nouvelle vue") { app.newView() } }
+                else { heading("Vues", "Nouvelle vue…") { app.newView() } }
             }
             Section {
                 ForEach(labels) { item in labelRow(item) }
@@ -101,14 +101,12 @@ struct Sidebar: View {
         .background { side.background.ignoresSafeArea() }
     }
 
-    @ViewBuilder private var todos: some View {
-        let folder = Folder.todos, count = box.openTodos.count
-        if count > 0 || box.view == folder.rawValue { row(folder.rawValue, folder.title, count: count, loud: false) { Image(systemName: folder.symbol).font(.system(size: 13)) } }
+    // Vides ou pas, toujours là : une ligne qui apparaît ferait descendre toutes les autres sous la souris.
+    private var todos: some View {
+        row(Folder.todos.rawValue, Folder.todos.title, count: box.openTodos.count, loud: false) { Image(systemName: Folder.todos.symbol).font(.system(size: 13)) }
     }
-    /// Sans aucun rappel, la ligne n'apprendrait rien.
-    @ViewBuilder private var reminders: some View {
-        let folder = Folder.reminders, count = box.reminderCount
-        if count > 0 || box.view == folder.rawValue { row(folder.rawValue, folder.title, count: count, loud: false) { Image(systemName: folder.symbol).font(.system(size: 13)) } }
+    private var reminders: some View {
+        row(Folder.reminders.rawValue, Folder.reminders.title, count: box.reminderCount, loud: false) { Image(systemName: Folder.reminders.symbol).font(.system(size: 13)) }
     }
     private var contacts: some View {
         row(Folder.contacts.rawValue, Folder.contacts.title, count: 0, loud: false) { Image(systemName: Folder.contacts.symbol).font(.system(size: 13)) }
@@ -132,7 +130,7 @@ struct Sidebar: View {
                     Button { box.toggleLabel(item.id) } label: {
                         Image(systemName: item.folded ? "chevron.right" : "chevron.down")
                             .font(.system(size: 10, weight: .semibold)).foregroundStyle(side.text)
-                            .frame(width: 22, height: Look.shared.density.side).contentShape(.rect)
+                            .frame(width: 24, height: Look.shared.density.side).contentShape(.rect)
                     }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
                 }
         } else { line }
@@ -142,7 +140,7 @@ struct Sidebar: View {
         HStack {
             Text(title).font(.pli(11.5, 600)).foregroundStyle(side.text.opacity(0.75))
             Spacer()
-            Button(action: add) { Image(systemName: symbol).frame(width: 20, height: 18).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(side.text.opacity(0.75)).help(help).accessibilityLabel(help)
+            Button(action: add) { Image(systemName: symbol).frame(width: 26, height: 24).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(side.text.opacity(0.75)).padding(.vertical, -3).help(help).accessibilityLabel(help)
         }.padding(.trailing, 4)
     }
     private func entries(_ id: String) -> [[Entry]] {
@@ -150,7 +148,7 @@ struct Sidebar: View {
             return [[Entry("Modifier la vue…", "slider.horizontal.3") { app.edit(view) }], [Entry("Supprimer la vue", "trash", destructive: true) { box.remove(view) }]]
         }
         guard let label = box.labels.first(where: { $0.id == id && $0.isUser }) else { return [] }
-        return [[Entry("Créer une vue…", "plus") { app.newView(SavedView(scope: label.id)) }, Entry("Gérer les libellés…", "tag") { app.settings(.labels) }]]
+        return [[Entry("Nouvelle vue…", "plus") { app.newView(SavedView(scope: label.id)) }, Entry("Gérer les libellés…", "tag") { app.settings(.labels) }]]
     }
 
     private func row(_ id: String, _ title: String, count: Int, more: Bool = false, loud: Bool, @ViewBuilder icon: () -> some View) -> some View {

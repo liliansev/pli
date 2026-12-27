@@ -32,6 +32,7 @@ struct WelcomeView: View {
                 Text(session.canConnect ? "Pli parle directement à Gmail depuis ce Mac. Rien ne passe par un autre serveur." : "La connexion à Gmail n’est pas encore branchée dans cette version.")
                     .font(.pli(11.5)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 18).fixedSize(horizontal: false, vertical: true)
             }
+            .announces(session.error)
             .frame(width: 300).padding(.horizontal, 40).padding(.vertical, 36)
             // L'ombre appartient à la carte seule : sur le texte, elle le rendait flou.
             .background { RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.background).shadow(color: .black.opacity(0.3), radius: 30, y: 12) }
@@ -58,6 +59,6 @@ struct BigButton: View {
                 .foregroundStyle(prominent ? Theme.onSignal : Theme.foreground)
                 .background(prominent ? Theme.signal : Theme.secondary, in: .rect(cornerRadius: 12))
                 .brightness(over ? -0.04 : 0).contentShape(.rect(cornerRadius: 12))
-        }.buttonStyle(.plain).opacity(enabled ? 1 : 0.6).onHover { over = $0 }
+        }.buttonStyle(.plain).opacity(enabled ? 1 : Theme.off).onHover { over = $0 }
     }
 }

@@ -34,6 +34,9 @@ struct Modal<Content: View>: View {
     private var monitor: Any?
     private weak var previous: NSResponder?
     private static weak var last: ModalGuard?
+    /// La barre du haut est dessinée au-dessus du voile : elle s'efface avec le reste.
+    private weak var bar: NSView?
+    private static var veils = 0
 
     func start(peeks: Bool = false, holds: Bool = false, _ close: @escaping () -> Void) {
         guard monitor == nil else { return }
@@ -47,6 +50,8 @@ struct Modal<Content: View>: View {
     func stop() {
         monitor.map(NSEvent.removeMonitor)
         monitor = nil
+        if let bar { Self.veils -= 1; if Self.veils == 0 { bar.alphaValue = 1 } }
+        bar = nil
         if Self.last === self { Self.last = nil }
         // « Répondre » a déjà donné le clavier au champ de réponse : le rendre à la liste ferait de chaque lettre un raccourci.
         if let view = previous as? NSView, let window = view.window, !(window.firstResponder is WritingField.Field) { window.makeFirstResponder(view) }
@@ -55,6 +60,7 @@ struct Modal<Content: View>: View {
     func take(_ view: NSView) {
         guard card == nil, let window = view.window else { return }
         card = view
+        if monitor != nil, let top = window.standardWindowButton(.closeButton)?.superview?.superview { (bar, top.alphaValue) = (top, 0.5); Self.veils += 1 }
         // Une carte en ouvre une autre : celle-ci rendra le clavier à la fermeture, pas celle qui s'efface.
         if let last = Self.last, last !== self { (previous, last.previous) = (last.previous, nil) } else { previous = window.firstResponder as? NSView }
         Self.last = self

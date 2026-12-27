@@ -28,7 +28,7 @@ struct FullEmail: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let letter, !original { reading(letter) } else { page }
-                    if letter != nil { Button(original ? "Revenir à la version lisible" : "Voir la mise en page d’origine") { original.toggle() }.buttonStyle(.plain).font(.pli(12.5, 500)).foregroundStyle(Theme.muted).padding(.horizontal, 26).padding(.vertical, 14) }
+                    if letter != nil { Button(original ? "Revenir à la version lisible" : "Voir la mise en page d’origine") { original.toggle() }.buttonStyle(.pliWord).font(.pli(12.5, 500)).foregroundStyle(Theme.muted).padding(.horizontal, 26).padding(.vertical, 14) }
                     if !pieces.isEmpty { EnclosureCard(box: box, pieces: pieces, most: 340) { EmptyView() }.padding(.horizontal, 26).padding(.vertical, 16) }
                 }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
             }.frame(maxHeight: tall)
@@ -38,6 +38,7 @@ struct FullEmail: View {
     private var tools: some View {
         HStack(spacing: 2) {
             if !box.isElsewhere { Button("Répondre", systemImage: "arrowshape.turn.up.left") { close(); reply() }.buttonStyle(.pli).help("Répondre dans la discussion").padding(.trailing, 6) }
+            if isInInbox { tool("Archiver (E)", "archivebox") { close(); box.dismiss(box.selected, .archive) }.keyboardShortcut("e", modifiers: []).padding(.trailing, 2) }
             tool("Transférer", "arrowshape.turn.up.right") { close(); app.compose(forward: message) }
             if Reader.letter(message) == nil, !message.html.isEmpty, scheme == .dark, Look.shared.darkensMail {
                 tool(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d’origine", "circle.lefthalf.filled") { app.toggleColors(message.id) }
@@ -46,6 +47,8 @@ struct FullEmail: View {
             CloseButton(keys: "Espace ou Échap", close: close).padding(.leading, 6)
         }
     }
+    /// La discussion ouverte derrière est encore à traiter : on peut la ranger d'ici, et passer à la suivante.
+    private var isInInbox: Bool { !box.isElsewhere && box.selection.count == 1 && box.timeline.contains { $0.id == message.id } && box.selected.contains { $0.threads.contains(where: \.inInbox) } }
     private func tool(_ title: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
         IconButton(title: title, symbol: symbol, size: 30, action: run)
     }
@@ -76,7 +79,7 @@ struct FullEmail: View {
                         else {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(people(name, Array(list.prefix(Self.few))))
-                                Button("et \(list.count - Self.few) autres") { showsEveryone = true }.buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Theme.primary)
+                                Button("et \(list.count - Self.few) autres") { showsEveryone = true }.buttonStyle(.pliWord).fontWeight(.semibold).foregroundStyle(Theme.primary)
                             }
                         }
                     }

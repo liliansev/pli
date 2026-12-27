@@ -388,7 +388,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         guard let box, let first = list.first, list.contains(where: { !box.remindable($0).isEmpty }) else { return [] }
         let ask: @MainActor () -> Void = { [weak self] in self?.remind(list) }
         guard list.count == 1, let one = box.reminder(for: first) else { return [Entry("Me le rappeler…", "clock", shortcut: "B", ask)] }
-        return [Entry(one.landed ? "Me le rappeler plus tard…" : "Modifier le rappel…", "clock", shortcut: "B", ask),
+        return [Entry(one.landed ? "Me le rappeler…" : "Modifier le rappel…", "clock", shortcut: "B", ask),
                 Entry(one.landed ? "Terminer le rappel" : "Annuler le rappel", one.landed ? "checkmark.circle" : "xmark.circle") { box.finish(one) }]
     }
     /// `only` : les sujets visés, quand ce n'est pas la liste affichée qui les dit.

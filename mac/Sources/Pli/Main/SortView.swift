@@ -48,6 +48,7 @@ struct SortBar: View {
     }
 
     private func row(_ room: Room) -> some View {
+        // À l'étroit, les mots s'en vont avant les lettres : ce sont elles qui apprennent à aller vite.
         HStack(spacing: room == .tight ? 8 : 12) {
             count(box.sortingRest.count, hasText: room != .tight)
             SprintButton(box: box, sprint: sorting.sprint, verdict: verdict)
@@ -56,7 +57,7 @@ struct SortBar: View {
             Spacer(minLength: 0)
             HStack(spacing: 2) {
                 IconButton(title: "Revenir à la précédente (K)", symbol: "chevron.left", size: 30) { box.backSorting() }.disabled(sorting.queue.first == sorting.at)
-                IconButton(title: "Laisser dans Inbox et passer à la suivante (J)", symbol: "chevron.right", size: 30) { box.passSorting() }
+                action("Laisser", "arrow.right", "J", room, help: "Laisser dans Inbox et passer à la suivante") { box.passSorting() }
             }
         }
     }
@@ -75,7 +76,7 @@ struct SortBar: View {
                 .contentTransition(still ? .identity : .numericText(countsDown: true)).animation(still ? nil : .snappy(duration: 0.22), value: rest)
                 .fixedSize() }
         }
-        .help("\(plural(sorting.steps.count, "discussion traitée", "discussions traitées")) sur \(sorting.queue.count)")
+        .help("\(plural(sorting.steps.count, "discussion réglée", "discussions réglées")) sur \(sorting.queue.count)")
         .accessibilityElement(children: .ignore).accessibilityLabel(rest == 1 ? "La dernière discussion" : "Encore \(rest) discussions")
     }
     private func cheer() {
@@ -90,24 +91,24 @@ struct SortBar: View {
     private func actions(_ room: Room) -> some View {
         let row = box.current, asks = row.map { box.question(in: $0) != nil } == true
         let late = sorting.sprint?.isOver == true && !SprintOver.isWriting(box)
-        return HStack(spacing: 6) {
+        return HStack(spacing: room == .tight ? 4 : 6) {
             action("Répondre", "arrowshape.turn.up.left", "R", room, leads: asks && !late) { app.focusReply += 1 }
             action("À faire", "checklist", "T", room, hints: late) { if let row { app.plan(row) } }
-            action("Plus tard", "clock", "B", room, hints: late) { app.remind(box.selected) }
+            action("Me le rappeler", "clock", "B", room, hints: late) { app.remind(box.selected) }
             action("Archiver", "archivebox", "E", room, leads: !asks && !late) { box.dismiss(box.selected, .archive) }
         }
     }
-    private func action(_ title: String, _ symbol: String, _ key: String, _ room: Room, leads: Bool = false, hints: Bool = false, _ run: @escaping @MainActor () -> Void) -> some View {
+    private func action(_ title: String, _ symbol: String, _ key: String, _ room: Room, leads: Bool = false, hints: Bool = false, help: String? = nil, _ run: @escaping @MainActor () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: 7) {
-                Image(systemName: symbol).font(.system(size: 13, weight: .medium))
+                if room != .titles { Image(systemName: symbol).font(.system(size: 13, weight: .medium)) }
                 if room == .full || room == .titles { Text(title) }
-                if room == .full { Text(key).font(.pli(11.5, 600)).opacity(0.62) }
+                Text(key).font(.pli(11.5, 650)).opacity(0.75)
             }
         }
-        .buttonStyle(PliButton(kind: leads ? .primary : .secondary))
+        .buttonStyle(PliButton(kind: leads ? .primary : .secondary, isTight: room == .tight))
         .overlay { if hints { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.primary.opacity(0.75), lineWidth: 1.5).allowsHitTesting(false) } }
-        .help("\(title) (\(key))").accessibilityLabel(title)
+        .help("\(help ?? title) (\(key))").accessibilityLabel(help ?? title)
     }
 }
 
@@ -159,7 +160,7 @@ struct SortEnd: View {
         }
         .ignoresSafeArea()
         // La discussion vient de partir avec le clavier : cet écran le reprend, sinon Entrée et Échap ne font rien.
-        .focusable().focusEffectDisabled().focused($hasKeys)
+        .holdsKeys($hasKeys)
         .onKeyPress(keys: [.return, .escape], phases: .down) { press in
             if press.key == .escape { finish() } else if isLooking { return .ignored } else if left > 0 { box.continueSorting() } else { finish() }
             return .handled
@@ -181,19 +182,19 @@ struct SortEnd: View {
     private var title: String { isLooking ? "Je regarde s’il en reste" : isClear ? "Tout est traité" : left == 0 && !box.hasMore ? "C’est fait" : "Bien avancé" }
     private var text: String {
         let count = sorting.steps.count
-        let done = count == 0 ? nil : "\(plural(count, "discussion traitée", "discussions traitées")) en \(Sorting.duration(sorting.spent))."
+        let done = count == 0 ? nil : "\(plural(count, "discussion réglée", "discussions réglées")) en \(Sorting.duration(sorting.spent))."
         let rest: String? = if isLooking { nil }
             else if left > 0 { "Il en reste \(left)\(box.hasMore ? " au moins" : "") dans Inbox." }
             else if box.hasMore, !isUnsure { "Les plus anciennes sont encore à lire." }
             else if passed > 0 { "\(passed == 1 ? "Une seule reste" : "\(passed) restent") dans Inbox, comme tu l’as voulu." }
-            else if isUnsure { "Hors ligne : la suite d’Inbox se lira au retour du réseau." }
+            else if isUnsure { "Hors connexion : la suite d’Inbox se lira au retour du réseau." }
             else { count == 0 ? "Inbox est vide." : nil }
         return [done, rest].compactMap { $0 }.joined(separator: " ")
     }
 
     private var kinds: [(name: String, count: Int)] {
         func one(_ move: Sorting.Move, _ one: String, _ many: String) -> (String, Int)? { let count = sorting.count(move); return count == 0 ? nil : (count > 1 ? many : one, count) }
-        return [one(.reply, "réponse", "réponses"), one(.todo, "à faire", "à faire"), one(.later, "plus tard", "plus tard"), one(.archive, "archivée", "archivées"), one(.trash, "jetée", "jetées")].compactMap { $0 }
+        return [one(.reply, "réponse", "réponses"), one(.todo, "à faire", "à faire"), one(.later, "rappel", "rappels"), one(.archive, "archivée", "archivées"), one(.trash, "jetée", "jetées")].compactMap { $0 }
     }
     private var tally: some View {
         HStack(spacing: 0) {

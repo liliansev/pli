@@ -16,6 +16,7 @@
 	<key>CFBundleIconName</key><string>AppIcon</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+	<key>NSAccentColorName</key><string>AccentColor</string>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSRemindersFullAccessUsageDescription</key><string>Pli recopie tes tâches dans une liste « Pli » de Rappels, et suit ce que tu y coches. Il ne touche à aucune autre liste.</string>

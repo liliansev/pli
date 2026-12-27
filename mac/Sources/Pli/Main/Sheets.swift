@@ -44,7 +44,7 @@ struct LabelPicker: View {
                                     LabelDot(label: label, size: 11)
                                     Text(label.name).font(.pli(13)).lineLimit(1)
                                     Spacer()
-                                    Image(systemName: on ? "checkmark.square.fill" : state.some && changed[label.id] == nil ? "minus.square.fill" : "square").font(.system(size: 15)).foregroundStyle(on || state.some ? Theme.primary : Theme.muted)
+                                    Tick(on: on, partly: !on && state.some && changed[label.id] == nil)
                                 }.padding(.horizontal, 9).frame(height: 30).background(i == picked ? Theme.accent : .clear, in: .rect(cornerRadius: 7)).contentShape(.rect)
                             }.buttonStyle(.plain).accessibilityValue(on ? "ajouté" : state.some ? "ajouté à certains sujets" : "non ajouté")
                         }
@@ -59,7 +59,7 @@ struct LabelPicker: View {
                 if let error { Text(error).font(.pli(12)).foregroundStyle(Theme.destructive) }
                 HStack { Spacer(); Button("Terminé", action: close).buttonStyle(.pliPrimary) }
             }
-            .padding(20).frame(width: 340).task { typing = true }
+            .announces(error).padding(20).frame(width: 340).task { typing = true }
             .onDisappear {
                 Task {
                     if !app.isCovered, !(NSApp.keyWindow?.firstResponder is NSText) { app.focusList += 1 }
@@ -142,7 +142,7 @@ struct ShortcutsView: View {
                 ("⌘A", "Tout sélectionner dans la liste"), ("Échap", "Refermer la discussion")
             ])
             group("Trier une ou plusieurs discussions", [
-                ("E ou ⌃⌘A", "Archiver"), ("T ou ⌃⌘T", "À faire : en tirer une tâche"), ("B ou ⌃⌘R", "Me le rappeler plus tard"), ("⌘Z", "Annuler la dernière action"),
+                ("E ou ⌃⌘A", "Archiver"), ("T ou ⌃⌘T", "À faire : en tirer une tâche"), ("B ou ⌃⌘R", "Me le rappeler"), ("⌘Z", "Annuler la dernière action"),
                 ("M", "Basculer entre lu et non lu"), ("U", "Marquer comme non lu"),
                 ("L ou ⌘L", "Libellés"), ("⌫", "Mettre à la corbeille"), ("⇧⌘J", "Signaler comme spam")
             ])
@@ -162,7 +162,7 @@ struct ShortcutsView: View {
         VStack(spacing: 22) {
             group("Parcourir la boîte", [
                 ("↓ ou J", "Discussion suivante"), ("↑ ou K", "Discussion précédente"),
-                ("/ ou ⌘F", "Rechercher"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue"),
+                ("/ ou ⌘F", "Rechercher"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue…"),
                 ("Espace", "Voir en grand l’e-mail sous la souris"), ("⌘I", "Infos de la discussion"), ("⇧⌘I", "Pièces jointes de la discussion"), ("⇧⌘N", "Relever le courrier"), ("? ou ⌘/", "Raccourcis clavier")
             ])
             group("Mettre en forme", [Format.bold, .italic, .strike, .title, .bullets, .numbers, .quote, .link, .code].map { ($0.keys, $0.title) })

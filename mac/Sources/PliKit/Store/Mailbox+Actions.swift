@@ -51,7 +51,7 @@ extension Mailbox {
         let away = lacking(threads, "INBOX")
         guard !away.isEmpty else { return }
         change(threads: threads, add: ["INBOX"])
-        show("Remis dans les discussions") { [weak self] in self?.change(messages: away, remove: ["INBOX"]) }
+        show("Remis dans Inbox") { [weak self] in self?.change(messages: away, remove: ["INBOX"]) }
     }
 
     /// Met à la corbeille ou en ressort ces messages. Un fil entier se déplace d'un coup, sinon message par message.
@@ -94,7 +94,7 @@ extension Mailbox {
         let spam = carrying(threads, "SPAM")
         guard !spam.isEmpty else { return }
         change(messages: spam, add: ["INBOX"], remove: ["SPAM"])
-        show("Remis dans les discussions") { [weak self] in self?.change(messages: spam, add: ["SPAM"], remove: ["INBOX"]) }
+        show("Remis dans Inbox") { [weak self] in self?.change(messages: spam, add: ["SPAM"], remove: ["INBOX"]) }
     }
 
     public func markRead(_ threads: [ThreadSummary]) {

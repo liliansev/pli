@@ -60,44 +60,44 @@ struct RuleCard: View {
                 CloseButton(close: close)
             }
             if let domain {
-                Picker("Expéditeur", selection: $wide) { Text(request.sender.email).tag(false); Text("Toutes les adresses \(domain)").tag(true) }.pickerStyle(.radioGroup).labelsHidden()
+                PliRadios(title: "Expéditeur", selection: $wide, choices: [(request.sender.email, false), ("Toutes les adresses \(domain)", true)])
             } else { Text(request.sender.email).font(.pli(13, 600)) }
             if let old = box.rules.first(where: { $0.aims(at: request.sender.email) }) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("Déjà en place : \(old.words(box.labels).then).").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    Button("Modifier…") { close(); app.settings(.filters, rule: .edit(old)) }.buttonStyle(.plain).font(.pli(12.5, 600)).foregroundStyle(Theme.primary)
+                    Button("Modifier…") { close(); app.settings(.filters, rule: .edit(old)) }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary)
                 }
             }
             VStack(spacing: 2) { ForEach(Step.allCases) { step in row(step) } }.padding(4).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous))
-            if !request.threads.isEmpty { Toggle("Appliquer aussi aux e-mails de cette discussion", isOn: $now).toggleStyle(.checkbox).font(.pli(13)) }
+            if !request.threads.isEmpty { Toggle("Appliquer aussi aux e-mails de cette discussion", isOn: $now).toggleStyle(.pli).font(.pli(13)) }
             if let error { Text(error).font(.pli(12.5)).foregroundStyle(Theme.destructive) }
             HStack {
                 Button("Plus d’options…") { close(); app.settings(.filters, rule: .sender(request.sender.email)) }.buttonStyle(.pliQuiet).padding(.leading, -10)
                 Spacer()
                 Button("Créer la règle", action: create).buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(!isReady)
             }
-        }.padding(20).frame(width: 400).task { try? await box.loadRules() }
+        }.announces(error).padding(20).frame(width: 400).task { try? await box.loadRules() }
     }
 
     private func row(_ step: Step) -> some View {
         let on = steps.contains(step)
+        // Sans libellé, la ligne le dit et mène là où on en crée.
+        let isMissing = step == .label && own.isEmpty
         return HStack(spacing: 0) {
-            Button { toggle(step) } label: {
+            Button { if isMissing { close(); app.settings(.labels) } else { toggle(step) } } label: {
                 HStack(spacing: 10) {
                     Image(systemName: step.symbol).font(.system(size: 13)).foregroundStyle(on ? Theme.primary : Theme.muted).frame(width: 20)
-                    Text(step.title).font(.pli(13, on ? 600 : 500)).lineLimit(1)
+                    Text(isMissing ? "Créer un libellé…" : step.title).font(.pli(13, on ? 600 : 500)).lineLimit(1)
                     Spacer(minLength: 8)
-                    if step != .label || !on { Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 15)).foregroundStyle(on ? Theme.primary : Theme.muted) }
+                    if isMissing { Text("Aucun libellé pour l’instant").font(.pli(12)).foregroundStyle(Theme.muted) } else if step != .label || !on { Tick(on: on) }
                 }.padding(.horizontal, 10).frame(height: 34).contentShape(.rect)
             }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             if step == .label, on {
-                Picker("Libellé", selection: $label) { Text("Choisir…").tag(""); ForEach(own) { Text($0.name).tag($0.id) } }.labelsHidden().fixedSize().padding(.trailing, 8)
+                PliMenu("Libellé", selection: $label, [("Choisir…", "")] + own.map { ($0.name, $0.id) }).frame(maxWidth: 190, alignment: .trailing).padding(.trailing, 5)
             }
         }
         .background(on ? Theme.selection : .clear, in: .rect(cornerRadius: 9, style: .continuous))
-        .disabled(step == .label && own.isEmpty).opacity(step == .label && own.isEmpty ? 0.5 : 1)
-        .help(step == .label && own.isEmpty ? "Crée d’abord un libellé dans Réglages > Libellés." : "")
     }
 
     /// La corbeille se suffit : le reste n'a plus de sens avec elle.

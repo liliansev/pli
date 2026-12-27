@@ -73,10 +73,8 @@ struct ViewCard: View {
                             .prompt("Ex. Clients à relancer", when: name.isEmpty).fieldFrame(focused: naming)
                     }
                     FormGroup(title: "Rechercher dans") {
-                        Picker("Rechercher dans", selection: $view.scope) {
-                            ForEach(SavedView.scopes, id: \.self) { Text(SavedView.title(of: $0, box.labels)).tag($0) }
-                            if !SavedView.scopes.contains(view.scope) { Text(SavedView.title(of: view.scope, box.labels)).tag(view.scope) }
-                        }.labelsHidden().fixedSize()
+                        let scopes = SavedView.scopes + (SavedView.scopes.contains(view.scope) ? [] : [view.scope])
+                        PliMenu("Rechercher dans", selection: $view.scope, scopes.map { (SavedView.title(of: $0, box.labels), $0) })
                     }
                     CriteriaForm(labels: box.labels.filter(\.isUser), criteria: $view.criteria, folds: true)
                 }.padding(.horizontal, 20).padding(.vertical, 12)

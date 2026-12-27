@@ -93,7 +93,7 @@ extension NSSavePanel {
         [go.map { [Entry("Aller au message", "text.bubble", $0)] } ?? [], (file.isRisky ? [] : [
             Entry("Ouvrir", "arrow.up.forward.app") { Task { do { NSWorkspace.shared.open(try await box.open(file)) } catch { box.say(explain(error)) } } },
         ]) + [
-            Entry("Enregistrer sous…", "square.and.arrow.down") { Task { await save(file, box) } },
+            Entry("Enregistrer…", "square.and.arrow.down") { Task { await save(file, box) } },
         ], !file.isPicture ? [] : [
             aside ? Entry("Ce n’est pas une signature", "eye") { box.mark(file, asLogo: false) } : Entry("C’est une signature : la masquer", "eye.slash") { box.mark(file, asLogo: true) },
         ]]
@@ -134,7 +134,7 @@ struct FileChips: View {
                         Image(systemName: Files.symbol(file.mime, file.name)).foregroundStyle(Theme.muted)
                         Text(file.name).font(.pli(12, 500)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 170)
                         Text(formatSize(file.size)).font(.pli(11)).foregroundStyle(Theme.muted)
-                        Button { remove(file.id) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted) }.buttonStyle(.plain).accessibilityLabel("Retirer \(file.name)")
+                        Button { remove(file.id) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted).frame(width: 24, height: 24).contentShape(.rect).padding(.horizontal, -5) }.buttonStyle(.plain).help("Retirer").accessibilityLabel("Retirer \(file.name)")
                     }.padding(.horizontal, 9).frame(height: 28).background(Theme.fill, in: .rect(cornerRadius: 8))
                 }
             }

@@ -4,29 +4,23 @@ import SwiftUI
 /// Les deux façons de vider Inbox sans tout lire.
 enum Cleaning: Hashable { case clutter, fresh }
 
-/// La case d'une ligne ou d'un groupe. `partly` : une partie seulement est cochée.
-private struct Tick: View {
-    var on: Bool
-    var partly = false
-    var body: some View {
-        Image(systemName: partly ? "minus.square.fill" : on ? "checkmark.square.fill" : "square").font(.system(size: 16)).foregroundStyle(on || partly ? Theme.primary : Theme.muted).frame(width: 20)
-    }
-}
-
 /// Newsletters, publicités et notifications d'Inbox, une ligne par expéditeur. Tout part d'un geste, sauf ce qu'on décoche.
 struct ClutterCard: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var close: () -> Void
-    /// Ce qu'on garde, par partie et par expéditeur : une ligne qui arrive ensuite est cochée comme les autres.
-    @State private var kept: Set<String> = []
-    @State private var notes: [String: String] = [:]
+    /// Ce dont on a changé la case, par partie et par expéditeur : une ligne qui arrive ensuite est cochée comme les autres de sa partie.
+    @State private var flipped: Set<String> = []
+    private struct Note { var text: String; var isOver = true }
+    @State private var notes: [String: Note] = [:]
     @State private var asking: String?
     @State private var isLooking = true
     @State private var looks = 0
 
     private func id(_ group: Clutter.Group, _ row: Conversation) -> String { "\(group.shelf.rawValue) \(row.key)" }
-    private var picked: [Conversation] { box.clutter.groups.flatMap { group in group.rows.filter { !kept.contains(id(group, $0)) } } }
+    /// Un colis, un billet ou un relevé peut encore servir : ceux-là ne partent que si on les coche.
+    private func isOn(_ group: Clutter.Group, _ row: Conversation) -> Bool { (group.shelf != .news) != flipped.contains(id(group, row)) }
+    private var picked: [Conversation] { box.clutter.groups.flatMap { group in group.rows.filter { isOn(group, $0) } } }
     private var canLookFurther: Bool { box.clutter.more && !isLooking && !box.isOffline }
 
     var body: some View {
@@ -35,7 +29,7 @@ struct ClutterCard: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Newsletters et notifications").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
-                    Text(clutter.groups.isEmpty ? "Ce qui n’est pas une conversation, dans Inbox." : "Décoche ce que tu veux garder dans Inbox.").font(.pli(12.5)).foregroundStyle(Theme.muted)
+                    Text(clutter.groups.isEmpty ? "Ce qui n’est pas une conversation, dans Inbox." : clutter.groups.contains { $0.shelf == .news } ? "Ce qui est coché quitte Inbox. Les colis, billets et relevés restent, sauf si tu les coches." : "Décoche ce que tu veux garder dans Inbox.").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 CloseButton(close: close)
@@ -93,8 +87,9 @@ struct ClutterCard: View {
         }.scrollBounceBehavior(.basedOnSize).frame(height: min(height, 442))
     }
     private func head(_ group: Clutter.Group) -> some View {
-        let ids = Set(group.rows.map { id(group, $0) }), out = ids.intersection(kept).count
-        return Button { if out == 0 { kept.formUnion(ids) } else { kept.subtract(ids) } } label: {
+        let ids = Set(group.rows.map { id(group, $0) }), out = group.rows.count { !isOn(group, $0) }
+        // Tout est coché : on décoche tout. Sinon, on coche ce qui manque.
+        return Button { if (out == 0) == (group.shelf != .news) { flipped.formUnion(ids) } else { flipped.subtract(ids) } } label: {
             HStack(spacing: 10) {
                 Tick(on: out == 0, partly: out > 0 && out < ids.count)
                 Text(group.shelf.title).font(.pli(12.5, 700))
@@ -105,9 +100,9 @@ struct ClutterCard: View {
     }
     private func line(_ group: Clutter.Group, _ row: Conversation) -> some View {
         let key = id(group, row)
-        return ClutterLine(row: row, on: !kept.contains(key), note: notes[key], isAsking: asking == key, now: box.clock(),
+        return ClutterLine(row: row, on: isOn(group, row), note: notes[key]?.text, canLeave: notes[key]?.isOver != true, isAsking: asking == key, now: box.clock(),
                            leave: row.last.mailingList ?? row.last.bulk ? { @MainActor in ask(key, row) } : nil) {
-            if kept.remove(key) == nil { kept.insert(key) }
+            if flipped.remove(key) == nil { flipped.insert(key) }
         }.frame(height: Self.rowHeight)
     }
 
@@ -115,11 +110,16 @@ struct ClutterCard: View {
         guard asking == nil else { return }
         asking = key
         Task {
-            let found = await box.unsubscribing(from: row)
-            asking = nil
-            guard let found else { return notes[key] = box.isOffline ? "Gmail ne répond pas. Réessaie dans un instant." : "Cet expéditeur ne propose pas de se désabonner." }
-            app.askLeave(found, row.title) { notes[key] = found.url == nil ? "Demande de désabonnement envoyée." : "Page de désabonnement ouverte." }
+            defer { asking = nil }
+            do {
+                guard let found = try await box.unsubscribing(from: row) else { return tell(key, "Cet expéditeur ne propose pas de se désabonner.") }
+                app.askLeave(found, row.title) { tell(key, found.url == nil ? "Demande de désabonnement envoyée." : "Page de désabonnement ouverte.") }
+            } catch { tell(key, box.isOffline ? "Hors connexion : réessaie au retour du réseau." : "Gmail n’a pas répondu. Réessaie avec la cloche.", isOver: false) }
         }
+    }
+    private func tell(_ key: String, _ text: String, isOver: Bool = true) {
+        notes[key] = Note(text: text, isOver: isOver)
+        AccessibilityNotification.Announcement(text).post()
     }
 }
 
@@ -127,6 +127,8 @@ private struct ClutterLine: View {
     var row: Conversation
     var on: Bool
     var note: String?
+    /// Rien n'est encore réglé : le bouton reste là.
+    var canLeave: Bool
     var isAsking: Bool
     var now: Date
     var leave: (@MainActor () -> Void)?
@@ -148,12 +150,12 @@ private struct ClutterLine: View {
                     }
                     Spacer(minLength: 8)
                     Text(Dates.list(row.last.date, now: now)).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted).fixedSize()
-                }.opacity(on ? 1 : 0.55).contentShape(.rect)
+                }.contentShape(.rect)
             }.buttonStyle(.plain).accessibilityLabel("\(row.title), \(plural(row.threads.count, "sujet"))").accessibilityValue(on ? "coché" : "décoché")
             // Toujours à sa place : les dates restent alignées.
             ZStack {
                 if isAsking { ProgressView().controlSize(.small) }
-                else if let leave, note == nil { IconButton(title: "Se désabonner…", symbol: "bell.slash", size: 30, action: leave) }
+                else if let leave, canLeave { IconButton(title: "Se désabonner…", symbol: "bell.slash", size: 30, action: leave) }
             }.frame(width: 32, height: 32)
         }
         .padding(.leading, 10).padding(.trailing, 4).frame(maxHeight: .infinity)
@@ -209,7 +211,12 @@ struct FreshCard: View {
     @ViewBuilder private var result: some View {
         if let plan {
             VStack(alignment: .leading, spacing: 12) {
-                if plan.topics == 0 { Text("Rien d’aussi vieux ne traîne dans Inbox.").font(.pli(14)).padding(.top, 2) }
+                if plan.topics == 0, plan.stays == 0 {
+                    VStack(spacing: 10) {
+                        OpenEnvelope(seed: "clutter", width: 84)
+                        Text("Rien d’aussi vieux ne traîne dans Inbox.").font(.pli(14, 550))
+                    }.frame(maxWidth: .infinity).padding(.bottom, 6)
+                } else if plan.topics == 0 { Text("Rien d’aussi vieux à archiver.").font(.pli(14)).padding(.top, 2) }
                 else {
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
                         Text(plan.topics.formatted()).font(.pli(30, 700)).monospacedDigit().contentTransition(still ? .identity : .numericText())
@@ -257,7 +264,7 @@ struct FreshCard: View {
     @ViewBuilder private var button: some View {
         if let plan, plan.topics > 0 {
             Button("Archiver \(plan.topics == 1 ? "1 sujet" : "\(plan.topics.formatted()) sujets")") { close(); box.start(plan) }.buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).monospacedDigit().disabled(isRestoring)
-        } else if plan != nil { Button("Fermer", action: close).buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction) }
+        } else if plan != nil { Button("Fermer", action: close).buttonStyle(.pli).keyboardShortcut(.defaultAction) }
         else { Button("Archiver") {}.buttonStyle(.pliPrimary).disabled(true) }
     }
 }

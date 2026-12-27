@@ -397,6 +397,8 @@ struct MailWeb: View {
         let paint = paint
         let sheet = full || paint != nil ? nil : self.sheet
         let paper = paint == nil ? sheet ?? .white : full ? Theme.background : Theme.bubble
+        // Une page blanche posée dans la bulle a ses coins ; une page de la couleur de la bulle n'en montre pas.
+        let foot: CGFloat = !full && paint == nil && sheet == nil ? 12 : 0
         let shown = long ? size.cut(folded).rounded() : max(height, full ? 120 : 40)
         VStack(spacing: 0) {
             VStack(spacing: 0) {
@@ -413,7 +415,7 @@ struct MailWeb: View {
                 .overlay(alignment: .bottom) { if long { LinearGradient(colors: [paper.opacity(0), paper], startPoint: .top, endPoint: .bottom).frame(height: 44).contentShape(.rect).onTapGesture { app.view(message) }.accessibilityHidden(true) } }
                 .overlay(alignment: .topTrailing) { if !full, size.height > 0 { tools } }
             }
-            .clipShape(.rect(topLeadingRadius: rounding, topTrailingRadius: rounding, style: .continuous))
+            .clipShape(.rect(topLeadingRadius: rounding, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: rounding, style: .continuous))
             if long, size.height > 0 { readOn }
         }
         .preference(key: MailMeasured.self, value: size.height > 0)
@@ -469,6 +471,6 @@ struct MailWeb: View {
             Spacer(minLength: 0)
             Button("Afficher") { showsImages = true }.fixedSize()
             Button(always) { box.trustImages(sender) }.fixedSize().help("Toujours afficher les images de \(sender)")
-        }.buttonStyle(.plain).padding(.horizontal, gap)
+        }.buttonStyle(.pliWord).padding(.horizontal, gap)
     }
 }

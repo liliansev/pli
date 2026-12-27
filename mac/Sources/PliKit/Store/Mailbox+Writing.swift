@@ -341,21 +341,28 @@ extension Mailbox {
 
     /// Le brouillon Gmail n'est effacé qu'une fois le délai d'annulation passé.
     func discardDraft(_ id: String, restore: @escaping () -> Void) {
-        let removed = drafts.first { $0.id == id }
-        drafts.removeAll { $0.id == id }
+        let at = drafts.firstIndex { $0.id == id }, removed = at.map { drafts.remove(at: $0) }
         show("Brouillon supprimé", seconds: 8) { [weak self] in
             self?.discarding[id]?.cancel()
             self?.discarding[id] = nil
-            if let removed { self?.drafts.insert(removed, at: 0) }
+            if let self, let at, let removed { drafts.insert(removed, at: min(at, drafts.count)) }
             restore()
         }
         // Son annulation, pas celle de l'action qui aura suivi.
         let own = notice?.id
         discarding[id] = Task {
-            try? await Task.sleep(for: .seconds(8))
+            try? await Task.sleep(for: discardDelay)
             guard !Task.isCancelled else { return }
             dropUndo(own)
-            do { try await api.deleteDraft(id) } catch { showError(error) }
+            while true {
+                do { try await api.deleteDraft(id); break } catch {
+                    guard !Task.isCancelled else { return }
+                    // Sans réseau, la suppression attend son retour : le brouillon ne réapparaît pas entre-temps.
+                    guard (error as? GmailError)?.status == 0, !isClosed else { showError(error); break }
+                }
+                repeat { try? await Task.sleep(for: .seconds(1)) } while isOffline && !isClosed && !Task.isCancelled
+                guard !Task.isCancelled else { return }
+            }
             discarding[id] = nil
             await loadLabels()
             await loadDrafts()

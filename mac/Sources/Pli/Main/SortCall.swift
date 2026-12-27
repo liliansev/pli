@@ -14,8 +14,8 @@ struct SortCall: View {
     var body: some View {
         if isDone {
             HStack(spacing: 9) {
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 14)).foregroundStyle(Theme.signal).frame(width: SortPile.width)
-                Text("Tout est trié").font(.pli(13, 500)).foregroundStyle(Theme.Side.of(scheme).text).lineLimit(1)
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 14)).foregroundStyle(isRow ? Theme.signal : Theme.primary).frame(width: SortPile.width)
+                Text("Tout est trié").font(.pli(13, 500)).foregroundStyle(isRow ? Theme.Side.of(scheme).text : Theme.foreground).lineLimit(1)
                 Spacer(minLength: 0)
             }.padding(.horizontal, 6).frame(height: height).accessibilityElement(children: .combine)
         } else {
@@ -26,7 +26,7 @@ struct SortCall: View {
     }
 
     /// Une ligne de la liste, avec l'air que macOS met autour.
-    private var height: CGFloat { isRow ? Look.shared.density.side + 8 : 32 }
+    private var height: CGFloat { isRow ? Look.shared.density.side + 8 : 34 }
 
     /// Ce qui reste, du plus complet au plus court : la largeur de la barre décide.
     private var left: [String] {
@@ -58,7 +58,7 @@ struct SortCall: View {
                 // Sous le texte : le fond s'éclaire, les lettres restent nettes.
                 .background { shape.fill(Theme.signal).overlay { shape.fill(configuration.isPressed ? Theme.onSignal.opacity(0.14) : .white.opacity(over ? 0.22 : 0)) } }
                 .contentShape(shape).contentShape(.focusEffect, shape)
-                .onHover { over = $0 }.animation(.snappy(duration: 0.2), value: over)
+                .onHover { over = $0 }.animation(still ? nil : .snappy(duration: 0.2), value: over)
             }
         }
     }

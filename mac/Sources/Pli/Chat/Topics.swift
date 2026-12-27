@@ -134,7 +134,7 @@ struct TopicBand: View {
 
 /// La feuille de couleur d'un sujet, dessinée par morceaux derrière chacun de ses messages.
 struct Chapter: ViewModifier {
-    static let radius: CGFloat = 14
+    nonisolated static let radius: CGFloat = 14
     /// Ce que la feuille dépasse des bulles, de chaque côté.
     static let overhang: CGFloat = 10
     var hue: Double?
@@ -150,9 +150,34 @@ struct Chapter: ViewModifier {
                 UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
                     .fill(Theme.sheet(hue).opacity(clear ? 0.78 : 1))
                     // Un point de recouvrement : aucun trait entre deux morceaux. Transparents, c'est lui qui se verrait.
-                    .padding(.bottom, closes || clear ? 0 : -1).padding(.horizontal, -Self.overhang)
+                    .padding(.bottom, closes || clear ? 0 : -1)
+                    // Le tour du cadre, à la couleur de son titre.
+                    .overlay { ChapterEdge(opens: opens, closes: closes).stroke(Theme.band(hue), lineWidth: ChapterEdge.width) }
+                    .padding(.horizontal, -Self.overhang)
             }
         }
+    }
+}
+
+/// Les côtés d'un morceau de cadre, et son fond arrondi s'il est le dernier. Le haut appartient au titre.
+private struct ChapterEdge: Shape {
+    static let width: CGFloat = 1.5
+    var opens: Bool, closes: Bool
+    func path(in rect: CGRect) -> Path {
+        let box = rect.insetBy(dx: Self.width / 2, dy: 0), radius = Chapter.radius - Self.width / 2
+        // Sous le titre, dont les coins sont déjà pleins.
+        let top = opens ? box.minY + Chapter.radius : box.minY, bottom = closes ? box.maxY - Self.width / 2 : box.maxY
+        var path = Path()
+        path.move(to: CGPoint(x: box.minX, y: top))
+        if closes {
+            path.addArc(tangent1End: CGPoint(x: box.minX, y: bottom), tangent2End: CGPoint(x: box.midX, y: bottom), radius: radius)
+            path.addArc(tangent1End: CGPoint(x: box.maxX, y: bottom), tangent2End: CGPoint(x: box.maxX, y: top), radius: radius)
+        } else {
+            path.addLine(to: CGPoint(x: box.minX, y: bottom))
+            path.move(to: CGPoint(x: box.maxX, y: bottom))
+        }
+        path.addLine(to: CGPoint(x: box.maxX, y: top))
+        return path
     }
 }
 
@@ -168,6 +193,8 @@ struct FloatingTopic: View {
             Group {
                 if isAlone {
                     TopicTag(box: box, thread: item.thread, onReply: onReply(item.thread))
+                        // Un liseré de la couleur du fond : elle passe devant une bulle sans s'y coller.
+                        .background { RoundedRectangle(cornerRadius: 15, style: .continuous).fill(Theme.chat).padding(-3) }
                         .compositingGroup().shadow(color: .black.opacity(0.16), radius: 6, y: 2).padding(.horizontal, 18)
                 } else {
                     TopicBand(box: box, thread: item.thread, resumes: item.resumes, foot: min(Chapter.radius, -stuck.push), onReply: onReply(item.thread))

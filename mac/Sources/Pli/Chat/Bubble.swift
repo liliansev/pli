@@ -60,6 +60,9 @@ struct Bubble: View {
     @State private var sheet: Color?
     @Environment(\.colorScheme) private var scheme
 
+    /// La plus grande largeur d'un message. Dans une discussion étroite, il prend presque toute la place.
+    static func share(_ room: CGFloat) -> CGFloat { room * (room < 420 ? 0.92 : 0.8) }
+
     private var fromMe: Bool { box.mine.wrote(item.meta) }
     /// En sombre, un e-mail mis en page n'a pas de cadre à ma couleur : il est à droite, avec sa coche.
     private var inked: Bool { fromMe && !(scheme == .dark && parsed == .rich) }
@@ -79,6 +82,8 @@ struct Bubble: View {
                 if speaks { bubble(parsed, pieces) }
                 if !pieces.isEmpty { enclosures(pieces, alone: !speaks) }
             }
+            // La place va d'abord au message : l'espace vide d'à côté n'en prend pas la moitié.
+            .layoutPriority(1)
             .overlay(alignment: fromMe ? .bottomTrailing : .bottomLeading) { reactions }
             .brightness(isFlashing ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isFlashing)
             if !fromMe { chevron; Spacer(minLength: 0) }
@@ -97,7 +102,7 @@ struct Bubble: View {
     @ViewBuilder private func bubble(_ parsed: MessageBody?, _ pieces: Pieces) -> some View {
         let isRich = parsed == .rich
         let bare: String? = if case .text(let text) = parsed, text.emojiOnly, pieces.isEmpty, item.quoted == nil { text.plain } else { nil }
-        let most = isRich ? min(room * 0.94, 660) : min(room * 0.8, 560)
+        let most = isRich ? min(room * 0.94, 660) : min(Self.share(room), 560)
         BubbleLayout(most: most) {
             if isGroup, !fromMe, item.head {
                 Text(displayName(item.meta.from)).font(.pli(12.5, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 7)
@@ -158,7 +163,7 @@ struct Bubble: View {
 
     /// Sous la bulle, du même côté qu'elle. `alone` : rien d'autre ne dit de qui ni quand.
     private func enclosures(_ pieces: Pieces, alone: Bool) -> some View {
-        EnclosureCard(box: box, pieces: pieces, most: room * 0.8, author: alone && isGroup && !fromMe && item.head ? item.meta.from : nil) {
+        EnclosureCard(box: box, pieces: pieces, most: Self.share(room), author: alone && isGroup && !fromMe && item.head ? item.meta.from : nil) {
             if alone { stamp.foregroundStyle(pieces.files.isEmpty && !(isGroup && !fromMe && item.head) ? .white : Theme.muted).padding(.horizontal, 10).padding(.top, 2).padding(.bottom, pieces.files.isEmpty ? 2 : 7) }
         }
         .contextMenu { if let message = item.message { reactMenu(message); EntryList(groups: entries(message)) } }
@@ -167,8 +172,8 @@ struct Bubble: View {
     private func footer(_ parsed: MessageBody?, _ bare: Bool) -> some View {
         HStack(spacing: 4) {
             if case .text(let text) = parsed, text.hasMore, !text.forwarded, !fromMe, let message = item.message {
-                Button { app.view(message) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 9.5, weight: .semibold)).frame(width: 20, height: 14).contentShape(.rect) }
-                    .buttonStyle(.plain).opacity(over ? 1 : 0).help("Voir en grand, avec la signature").accessibilityLabel("Voir en grand")
+                Button { app.view(message) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 9.5, weight: .semibold)).frame(width: 24, height: 24).contentShape(.rect) }
+                    .buttonStyle(.plain).padding(.vertical, -5).opacity(over ? 1 : 0).help("Voir en grand, avec la signature").accessibilityLabel("Voir en grand")
             }
             stamp
         }
@@ -259,7 +264,7 @@ struct PendingBubble: View {
         VStack(alignment: .trailing, spacing: 5) {
             let speaks = !pending.input.text.isEmpty || pending.files.isEmpty
             if speaks {
-                BubbleLayout(most: min(room * 0.8, 560)) {
+                BubbleLayout(most: min(Bubble.share(room), 560)) {
                     if !pending.input.text.isEmpty { BubbleText(text: BubbleText.render(Reader.written(pending.input.text), size: size, color: Theme.Ink.mine)).padding(.horizontal, 12).padding(.top, 8) }
                     stamp.foregroundStyle(Theme.mineMuted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6).trailingInBubble()
                 }
@@ -271,7 +276,7 @@ struct PendingBubble: View {
                     ForEach(pending.files) { file in FileFace(name: file.name, mime: file.mime) { Text(formatSize(file.data.count)) }.padding(8) }
                     if !speaks { stamp.foregroundStyle(Theme.muted).padding(.horizontal, 6).padding(.top, 2).padding(.bottom, 7).frame(maxWidth: .infinity, alignment: .trailing) }
                 }
-                .padding(4).frame(width: EnclosureCard<EmptyView>.width(room * 0.8)).background(Theme.bubble, in: .rect(cornerRadius: 16, style: .continuous))
+                .padding(4).frame(width: EnclosureCard<EmptyView>.width(Bubble.share(room))).background(Theme.bubble, in: .rect(cornerRadius: 16, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.border) }
             }
 
@@ -289,7 +294,7 @@ struct PendingBubble: View {
                     Button("Envoyer maintenant") { box.sendNow(pending.id) }.foregroundStyle(Theme.muted)
                 case .sending: Text("Envoi…").foregroundStyle(Theme.muted)
                 }
-            }.buttonStyle(.plain).font(.pli(12.5, 500)).chip()
+            }.buttonStyle(.pliWord).font(.pli(12.5, 500)).chip()
         }.frame(maxWidth: .infinity, alignment: .trailing)
     }
     private var stamp: some View {

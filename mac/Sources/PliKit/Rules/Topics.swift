@@ -14,25 +14,19 @@ public enum Topics {
         }
         let topics = order.unique
         var painted: [String: Double] = [:]
-        var uses: [Double: Int] = [:]
         // Ce qui a déjà une couleur passe d'abord, en commençant par le plus récent : charger des échanges plus anciens ne repeint pas ce qu'on lit.
         for topic in topics.reversed().filter({ known[$0] != nil }) + topics.filter({ known[$0] == nil }) {
             let taken = Set((beside[topic] ?? []).compactMap { painted[$0] })
             let free = hues.filter { !taken.contains($0) }
             var hue = known[topic]
             if hue.map(taken.contains) ?? true {
-                // La moins employée, puis la plus éloignée de ses voisines. À égalité, celle que son identifiant désigne : la même d'une fois sur l'autre.
-                let start = Int(stableHash(topic) % UInt32(hues.count))
-                let choices = (free.isEmpty ? hues : free).sorted { a, b in
-                    func rank(_ hue: Double) -> (Int, Double, Int) {
-                        (uses[hue] ?? 0, -(taken.map { distance($0, hue) }.min() ?? 0), (hues.firstIndex(of: hue)! - start + hues.count) % hues.count)
-                    }
-                    return rank(a) < rank(b)
-                }
-                hue = choices[0]
+                // Celle que son identifiant désigne : un sujet a la même couleur dans la discussion, le volet et la recherche.
+                // Trop proche de celle d'un voisin, la plus éloignée d'eux.
+                let start = Int(stableHash(topic) % UInt32(hues.count)), own = hues[start]
+                func rank(_ hue: Double) -> (Double, Int) { (-(taken.map { distance($0, hue) }.min() ?? 0), (hues.firstIndex(of: hue)! - start + hues.count) % hues.count) }
+                hue = taken.contains { distance($0, own) < 90 } ? (free.isEmpty ? hues : free).min { rank($0) < rank($1) } : own
             }
             painted[topic] = hue
-            uses[hue!, default: 0] += 1
         }
         return known.merging(painted) { _, new in new }
     }

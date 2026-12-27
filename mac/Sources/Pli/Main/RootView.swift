@@ -7,6 +7,8 @@ struct RootView: View {
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.controlActiveState) private var activity
+    /// Le message bref qui était déjà là quand une carte s'est ouverte.
+    @State private var hushed: UUID?
 
     var body: some View {
         @Bindable var app = app
@@ -54,8 +56,10 @@ extension RootView {
                 if let request = app.viewing { Modal(title: request.isNew ? "Nouvelle vue" : "Modifier la vue", holds: true) { app.viewing = nil } content: { ViewCard(box: box, request: request) { app.viewing = nil } }.id(request.id) }
                 if let request = app.recording { Modal(title: "Tes records") { app.recording = nil } content: { RecordsCard(box: box, request: request) { app.recording = nil } }.id(request.id) }
                 if app.showsShortcuts { Modal(title: "Raccourcis clavier") { app.showsShortcuts = false } content: { ShortcutsView { app.showsShortcuts = false } } }
+                // Celui d'avant la carte attend dessous, sous le voile. Celui qu'elle provoque se lit par-dessus.
+                if app.isCovered, !app.showsDrawer, box.notice?.id != hushed { NoticeBar(box: box).padding(.bottom, 14).frame(maxHeight: .infinity, alignment: .bottom) }
             }
-        }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.reminding?.id.uuidString, app.planning?.id.uuidString, app.cleaning.map { "\($0)" }, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.recording?.id.uuidString, app.showsShortcuts ? "?" : nil])
+        }.onChange(of: app.isCovered) { hushed = app.box?.notice?.id }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.reminding?.id.uuidString, app.planning?.id.uuidString, app.cleaning.map { "\($0)" }, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.recording?.id.uuidString, app.showsShortcuts ? "?" : nil])
     }
 }
 
@@ -75,6 +79,13 @@ struct MailboxView: View {
     private enum Room: Int {
         case one, two, three
         init(_ width: CGFloat) { self = width < 640 ? .one : width < 980 ? .two : .three }
+    }
+
+    /// Le message bref se pose au pied de la liste. Quand elle n'est pas là, au-dessus de ce qui borde la discussion.
+    private var showsList: Bool { box.sorting == nil && !box.isHome && (room != .one || box.openKey == nil) }
+    private var footing: CGFloat {
+        guard box.openKey != nil else { return 14 }
+        return app.footing + (box.sorting == nil ? 0 : SortBar.height) + (box.sorting?.sprint?.isOver == true ? SprintOver.height : 0) + 4
     }
 
     var body: some View {
@@ -102,7 +113,7 @@ struct MailboxView: View {
                 Sounds.play(isEnd: now.at == nil)
             }
             .overlay(alignment: .leading) { drawer }
-            .overlay(alignment: .bottom) { NoticeBar(box: box) }
+            .overlay(alignment: .bottom) { if !showsList { NoticeBar(box: box).padding(.bottom, footing) } }
             // La fenêtre d'abord, puis de quoi afficher sans délai le premier e-mail mis en page.
             .task {
                 try? await Task.sleep(for: .milliseconds(700))
@@ -152,7 +163,7 @@ struct MailboxView: View {
 
     /// La discussion occupe toute la fenêtre, avec les touches de la liste et de quoi en sortir.
     private func alone(leave title: String, _ symbol: String, _ leave: @escaping @MainActor () -> Void) -> some View {
-        chat.focusable().focusEffectDisabled().focused($reading)
+        chat.holdsKeys($reading)
             .modifier(DiscussionKeys(box: box, detail: true))
             // Une carte refermée rend le clavier à la discussion. Une réponse partie aussi : son champ s'en va avec elle.
             .task(id: "\(app.isCovered) \(box.openKey ?? "")") {
@@ -189,15 +200,20 @@ struct MailboxView: View {
         GeometryReader { area in
             let panel = box.openKey == nil ? nil : app.panel
             // Fenêtre étroite : le volet passe par-dessus la discussion au lieu de l'écraser.
-            let beside = area.size.width >= 600
+            let beside = area.size.width >= 600, inset = panel != nil && beside ? SideView.width : 0
+            // Il en laisse voir un morceau sous un voile, ou prend toute la colonne plutôt que d'y laisser une bande illisible.
+            let wide = beside || area.size.width >= SideView.width + 180 ? SideView.width : area.size.width
             // Les messages prennent leur largeur d'un coup, une seule fois : l'ancienne image s'efface pendant que le volet entre.
-            detail.padding(.trailing, panel != nil && beside ? SideView.width : 0).melts(at: app.panel == nil ? "seule" : "volet")
+            detail(inset).padding(.trailing, inset).melts(at: app.panel == nil ? "seule" : "volet")
                 .background { if panel != nil, let key = box.openKey { Backdrop(seed: key).ignoresSafeArea() } }
                 .onChange(of: area.size.width >= 680, initial: true) { app.fitsSide = $1 }
                 .overlay(alignment: .trailing) {
                     ZStack(alignment: .trailing) {
+                        if panel != nil, !beside {
+                            Color.black.opacity(0.4).ignoresSafeArea().contentShape(.rect).onTapGesture { app.closePanel() }.accessibilityHidden(true).transition(.opacity)
+                        }
                         if let panel {
-                            SideView(box: box, panel: panel, covers: !beside).frame(width: SideView.width).overlay(alignment: .leading) { Theme.border.frame(width: 1).ignoresSafeArea() }
+                            SideView(box: box, panel: panel, covers: !beside).frame(width: wide).overlay(alignment: .leading) { Theme.border.frame(width: 1).ignoresSafeArea() }
                                 .background { Theme.background.shadow(color: .black.opacity(beside ? 0 : 0.22), radius: 16).ignoresSafeArea() }
                                 .transition(still ? .opacity : .move(edge: .trailing))
                         }
@@ -227,11 +243,15 @@ struct MailboxView: View {
     }
 
     /// La liste est vide et le dit déjà : proposer d'ouvrir quelque chose n'aurait pas de sens.
-    private var hasNothing: Bool { box.shown.isEmpty && box.status == .ready && !box.isTodoList && !box.isDirectory }
+    private var hasNothing: Bool {
+        if box.isTodoList { return box.openTodos.isEmpty && box.doneTodos.isEmpty }
+        if box.view == Folder.draft.rawValue, !box.isSearching { return box.shownDrafts.isEmpty && box.draftsStatus == .ready }
+        return box.shown.isEmpty && box.status == .ready && !box.isDirectory
+    }
 
-    @ViewBuilder private var detail: some View {
+    @ViewBuilder private func detail(_ inset: CGFloat) -> some View {
         if let key = box.openKey {
-            ChatPane(box: box, key: key).environment(mailPages)
+            ChatPane(box: box, key: key, inset: inset).environment(mailPages)
         } else {
             ZStack {
                 Backdrop(seed: "pli")
@@ -249,7 +269,7 @@ struct MailboxView: View {
                             VStack(spacing: 6) {
                                 hint("Passer d’une discussion à l’autre", "↑ ↓")
                                 // Un spam ou un message jeté ne se met pas de côté.
-                                if !box.isElsewhere { hint("Mettre une discussion de côté", "B") }
+                                if !box.isElsewhere { hint("Me rappeler une discussion plus tard", "B") }
                                 hint("Rechercher", "/")
                                 hint("Voir tous les raccourcis", "?")
                             }.frame(width: 270).padding(.top, 14)
@@ -301,9 +321,8 @@ private struct SelectionBar: View {
                     }
                 }.buttonStyle(.pli).help("Archiver la sélection (E)")
             }
-            Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries(rows)) }
-                .menuIndicator(.hidden).labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.plain)
-                .font(.system(size: 17)).help("Autres actions")
+            Menu { EntryList(groups: app.entries(rows)) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 17)).frame(width: 28, height: 28).contentShape(.rect) }
+                .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.plain).fixedSize().help("Autres actions").accessibilityLabel("Autres actions")
         }
         .padding(.horizontal, 14).frame(height: 54).background(Theme.background)
         .overlay(alignment: .top) { Divider() }
@@ -351,30 +370,30 @@ private struct SelectionAction: View {
     }
 }
 
-/// Message bref en bas de la fenêtre, avec de quoi revenir en arrière.
-private struct NoticeBar: View {
-    @Environment(AppModel.self) private var app
+/// Message bref, avec de quoi revenir en arrière. Il se pose là où l'on ne lit pas : au pied de la liste quand elle est à l'écran.
+struct NoticeBar: View {
     @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         VStack(spacing: 8) {
             if box.isSlowed {
-                Text("Gmail demande une petite pause. La suite arrive toute seule.").padding(.horizontal, 14).frame(height: 34).background(Theme.bubble, in: .capsule).bubbleShadow()
+                Text("Gmail demande une petite pause. La suite arrive toute seule.").fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(Theme.bubble, in: shape).overlay { shape.strokeBorder(Theme.border) }.bubbleShadow()
             }
             if let notice = box.notice {
-                HStack(spacing: 10) {
-                    if notice.isError { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.signal) }
-                    Text(notice.text).lineLimit(2)
-                    if let action = notice.action { Button(action) { box.runNoticeAction() }.buttonStyle(.plain).font(.pli(13, 700)).foregroundStyle(Theme.signal) }
+                HStack(spacing: 12) {
+                    if notice.isError { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.white.opacity(0.85)).accessibilityLabel("Erreur") }
+                    Text(notice.text).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    if let action = notice.action { Button(action) { box.runNoticeAction() }.buttonStyle(.pliWord).font(.pli(13, 700)).foregroundStyle(Theme.signal).fixedSize() }
                 }
-                .foregroundStyle(.white).padding(.horizontal, 16).frame(minHeight: 38)
-                .background(Theme.deep, in: .capsule)
-                .overlay { Capsule(style: .circular).strokeBorder(.white.opacity(0.14)) }
+                .foregroundStyle(.white).environment(\.colorScheme, .dark).padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 40)
+                .background(Theme.deep, in: shape).overlay { shape.strokeBorder(.white.opacity(0.14)) }
                 .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
                 .transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity)).id(notice.id)
                 .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
             }
         }
-        .font(.pli(13, 500)).padding(.bottom, box.openKey == nil ? 84 : app.footing + (box.sorting == nil ? 0 : SortBar.height) + (box.sorting?.sprint?.isOver == true ? SprintOver.height : 0) + 14).animation(.snappy(duration: 0.2), value: box.notice?.id)
+        .font(.pli(13, 500)).frame(maxWidth: 460).padding(.horizontal, 12).animation(.snappy(duration: 0.2), value: box.notice?.id)
     }
 }
