@@ -37,56 +37,57 @@ extension HomeTitle where Trailing == EmptyView {
 
 /* --- Le plus pressé --- */
 
-/// Les tâches dont l'échéance est la plus proche, côte à côte. L'échéance se lit avant le reste.
-struct UrgentCards: View {
+/// Les tâches dont l'échéance est la plus proche, dans un seul bloc. L'échéance se lit avant le reste.
+struct DueCard: View {
     var box: Mailbox
     var todos: [Todo]
-    var isWide: Bool
+    /// Descend aussi bas que sa voisine.
+    var fills = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HomeTitle(text: "À faire").padding(.horizontal, 8)
-            if isWide { HStack(spacing: 16) { ForEach(todos) { UrgentCard(box: box, todo: $0, isTall: todos.count > 1) } }.fixedSize(horizontal: false, vertical: true) }
-            else { VStack(spacing: 10) { ForEach(todos) { UrgentCard(box: box, todo: $0) } } }
+        let others = box.openTodos.count - todos.count
+        HomeCard(fills: fills) {
+            HomeTitle(text: "À faire")
+            ForEach(todos) { DueRow(box: box, todo: $0).transition(.opacity) }
+            if others > 0 { Button(others == 1 ? "Voir l’autre tâche" : "Voir les \(others) autres") { box.setView(Folder.todos.rawValue) }.buttonStyle(.pliQuiet) }
+            if todos.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Rien ne presse. Tes trois tâches les plus proches s’afficheront ici.").foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) { KeyHint("T"); Text("Noter un e-mail à faire") }.accessibilityElement(children: .combine)
+                }.font(.pli(13)).padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 6)
+            }
         }
     }
 }
 
 /// Une tâche : pour quand, quoi, et de qui. Un clic ouvre son e-mail.
-private struct UrgentCard: View {
+private struct DueRow: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var todo: Todo
-    /// Garde deux lignes au titre : les noms restent alignés d'une carte à l'autre.
-    var isTall = false
     @State private var over = false
 
     var body: some View {
-        let (day, detail, tint) = deadline, shape = RoundedRectangle(cornerRadius: 18, style: .continuous), from = box.subject(of: todo)
-        Button { box.open(todo) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    // Sans échéance, rien ne presse : le mot reste discret.
-                    Text(day).font(todo.moment == nil && !isBack ? .pli(14, 500) : .pliDisplay(21)).tracking(todo.moment == nil && !isBack ? 0 : -0.4).foregroundStyle(tint).fixedSize()
-                    if let detail { Text(detail).font(.pli(12.5)).foregroundStyle(Theme.muted).truncationMode(.tail) }
-                }.lineLimit(1).frame(height: 26).padding(.trailing, over ? 64 : 34)
-                Text(todo.title).font(.pli(14.5, 600)).lineSpacing(1).lineLimit(2, reservesSpace: isTall).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).padding(.top, 9)
-                HStack(spacing: 7) {
-                    if let from { Avatar(kind: from.kind, people: from.people, isService: from.isService, size: 20, ring: over ? Theme.fill : Theme.background) }
+        let (day, detail, tint) = deadline, isDated = todo.moment != nil || isBack
+        HStack(alignment: .top, spacing: 11) {
+            // Dans la colonne des avatars : les textes restent alignés d'une carte à l'autre.
+            TodoCheck(box: box, todo: todo, size: 22).frame(width: 34)
+            Button { box.open(todo) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        // Sans échéance, rien ne presse : le mot reste discret.
+                        Text(day).font(isDated ? .pli(15, 750) : .pli(13)).foregroundStyle(tint).fixedSize()
+                        if let detail { Text(detail).font(.pli(12.5)).foregroundStyle(Theme.muted).truncationMode(.tail) }
+                    }.lineLimit(1).frame(height: 22)
+                    Text(todo.title).font(.pli(13.5, 550)).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Text(todo.who + (box.isAnswered(todo) ? " · tu as répondu" : "")).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
-                }.frame(height: 20).padding(.top, 9)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, over ? 34 : 0).contentShape(.rect)
             }
-            .padding(.horizontal, 18).padding(.vertical, 15).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(over ? Theme.fill : Theme.background, in: shape).overlay { shape.strokeBorder(Theme.border) }.contentShape(shape)
+            .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 8)).tip("Ouvrir l’e-mail")
+            .accessibilityLabel("À faire : \(todo.title)").accessibilityValue([day, detail, todo.who].compactMap { $0 }.joined(separator: ", "))
         }
-        .buttonStyle(.plain).contentShape(.focusEffect, shape).tip("Ouvrir l’e-mail")
-        .accessibilityLabel("À faire : \(todo.title)").accessibilityValue([day, detail, todo.who].compactMap { $0 }.joined(separator: ", "))
-        // Hors du bouton : cocher n'ouvre pas l'e-mail.
-        .overlay(alignment: .topTrailing) {
-            HStack(spacing: 4) {
-                if over { IconButton(title: "Modifier", symbol: "pencil", size: 30) { app.edit(todo) } }
-                TodoCheck(box: box, todo: todo, size: 22)
-            }.frame(height: 30).padding(.top, 12).padding(.trailing, 16)
-        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
+        .overlay(alignment: .trailing) { if over { IconButton(title: "Modifier", symbol: "pencil", size: 30) { app.edit(todo) }.padding(.trailing, 8) } }
         .pointed { over = $0 }
         .contextMenu {
             Button("C’est fait", systemImage: "checkmark") { box.check(todo) }

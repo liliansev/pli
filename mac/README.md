@@ -79,7 +79,7 @@ On **répond sans quitter l'Accueil**. La première personne qui attend est ouve
 
 En tête, deux dessins disent où tu en es. **Tes mails** trace deux courbes, les mails reçus et ceux que tu as traités, sur douze mois ou douze semaines ; passer dessus donne les nombres de la période, et le dernier bout reste en pointillé tant qu'elle n'est pas finie. Est **traité** ce qui a été lu, ou rangé hors d'Inbox : Gmail ne dit pas quand un e-mail a été réglé. Pli demande seulement combien de messages répondent à une recherche par période, garde le nombre sur ce Mac, et ne recompte que ce qui peut encore changer (`Rules/Flow.swift`, `Mailbox+Flow.swift`). **Ta semaine** dessine tes réponses et tes tris jour par jour, donne les nombres du jour sous la souris, et ne compare à la semaine d'avant que quand c'est mieux. Les deux disparaissent si on éteint **Montrer mes chiffres** (Réglages > Général), où l'on peut aussi remettre la semaine à zéro. Rien que des nombres et des dates, compte par compte, sur ce Mac (`Rules/Journal.swift`). Le code est dans `Main/HomeView.swift`, `Main/HomeBoard.swift` et `Main/HomeFlow.swift`.
 
-En bas, **les trois tâches à l'échéance la plus proche**, côte à côte, la date en grand : en retard d'abord, puis celles qui viennent, complétées par celles sans date (`urgentTodos`). Sans tâche, une ligne le dit.
+Dessous, deux blocs. À gauche, **À répondre** puis **À relancer**. À droite, **À faire** : les trois tâches à l'échéance la plus proche, la date en premier, en retard d'abord, complétées par celles sans date (`urgentTodos`).
 
 ## Faire le tri
 

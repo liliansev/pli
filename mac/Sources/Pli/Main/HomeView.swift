@@ -1,7 +1,7 @@
 import PliKit
 import SwiftUI
 
-/// L'accueil : où j'en suis, puis les gens qui attendent un mot, puis ce que j'ai à faire.
+/// L'accueil : où j'en suis, puis les gens qui attendent un mot, et à côté ce que j'ai à faire.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
@@ -25,8 +25,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: Self.gap) {
                         header(home, isWide).padding(.bottom, 8)
                         if keeps { charts(full, isWide) }
-                        people(home, full, isWide)
-                        if !todos.isEmpty { UrgentCards(box: box, todos: todos, isWide: isWide) } else if keeps || !home.isEmpty { nothing }
+                        waiting(home, todos, full, isWide)
                     }
                     .frame(width: full).padding(.top, 28).padding(.bottom, 32).frame(maxWidth: .infinity)
                 }.scrollBounceBehavior(.basedOnSize)
@@ -84,29 +83,34 @@ struct HomeView: View {
     /// Où j'en suis : l'année ou les semaines d'un côté, les jours de l'autre.
     @ViewBuilder private func charts(_ full: CGFloat, _ isWide: Bool) -> some View {
         if isWide {
-            HStack(spacing: Self.gap) { FlowCard(box: box).frame(width: ((full - Self.gap) * 0.62).rounded()); WeekCard(box: box) }.fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: Self.gap) { FlowCard(box: box).frame(width: wide(full)); WeekCard(box: box) }.fixedSize(horizontal: false, vertical: true)
         } else {
             FlowCard(box: box).fixedSize(horizontal: false, vertical: true)
             WeekCard(box: box).fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    /// Ceux à qui je dois une réponse, et ceux qui m'en doivent une.
-    @ViewBuilder private func people(_ home: Home, _ full: CGFloat, _ isWide: Bool) -> some View {
-        let owes = !home.answers.isEmpty
-        if home.isEmpty, !home.isReady, !isCut(home) {
-            ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 56).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend")
-        }
-        if isWide, owes, !home.chases.isEmpty {
-            HStack(alignment: .top, spacing: Self.gap) { answers(home, fills: true).frame(width: ((full - Self.gap) * 0.56).rounded()); relances(home, fills: true) }.fixedSize(horizontal: false, vertical: true)
+    /// Les gens d'un côté, mes tâches de l'autre, sur les colonnes des dessins.
+    @ViewBuilder private func waiting(_ home: Home, _ todos: [Todo], _ full: CGFloat, _ isWide: Bool) -> some View {
+        let isLooking = home.isEmpty && !home.isReady && !isCut(home)
+        if home.isEmpty, !isLooking {
+            if !todos.isEmpty { DueCard(box: box, todos: todos) } else if box.preferences.countsWeek { nothing } else { HomeCard { calm } }
+        } else if isWide {
+            HStack(alignment: .top, spacing: Self.gap) { people(home, fills: true).frame(width: wide(full)); DueCard(box: box, todos: todos, fills: true) }.fixedSize(horizontal: false, vertical: true)
         } else {
-            if owes { answers(home) }
-            if !home.chases.isEmpty { relances(home) }
+            people(home)
+            DueCard(box: box, todos: todos)
         }
-        if home.isEmpty, box.urgentTodos.isEmpty, !box.preferences.countsWeek, home.isReady || isCut(home) { HomeCard { calm } }
     }
-    private func answers(_ home: Home, fills: Bool = false) -> some View { AnswersCard(box: box, title: "À répondre", items: home.answers, focus: writes, fills: fills).id(Self.answersID) }
-    private func relances(_ home: Home, fills: Bool = false) -> some View { AnswersCard(box: box, title: "À relancer", items: home.chases, opensFirst: false, focus: chases, fills: fills).id(Self.chasesID) }
+    /// Ceux à qui je dois une réponse, puis ceux qui m'en doivent une, dans un seul bloc.
+    private func people(_ home: Home, fills: Bool = false) -> some View {
+        HomeCard(fills: fills) {
+            if home.isEmpty { ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 96).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend") }
+            if !home.answers.isEmpty { AnswersList(box: box, title: "À répondre", items: home.answers, focus: writes).id(Self.answersID) }
+            if !home.chases.isEmpty { AnswersList(box: box, title: "À relancer", items: home.chases, opensFirst: false, focus: chases).padding(.top, home.answers.isEmpty ? 0 : 12).id(Self.chasesID) }
+        }
+    }
+    private func wide(_ full: CGFloat) -> CGFloat { ((full - Self.gap) * 0.62).rounded() }
 
     /// Une ligne suffit à dire que rien ne presse, et comment y mettre quelque chose.
     private var nothing: some View {

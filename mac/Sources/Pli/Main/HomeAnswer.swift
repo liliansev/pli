@@ -2,7 +2,7 @@ import PliKit
 import SwiftUI
 
 /// Ceux qui attendent un mot de moi. Le premier est ouvert : ce qu'il demande, et de quoi lui répondre sans quitter l'accueil. Une fois répondu, le suivant s'ouvre.
-struct AnswersCard: View {
+struct AnswersList: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
@@ -12,8 +12,6 @@ struct AnswersCard: View {
     var opensFirst = true
     /// Monte pour écrire au premier.
     var focus = 0
-    /// Descend aussi bas que sa voisine.
-    var fills = false
     @State private var chosen: String?
     @State private var all = false
     @State private var writes = 0
@@ -28,7 +26,7 @@ struct AnswersCard: View {
 
     var body: some View {
         let isWhole = all || items.count <= Self.few + 1, now = current
-        HomeCard(fills: fills) {
+        VStack(alignment: .leading, spacing: 2) {
             HomeTitle(text: title, count: items.count)
             ForEach(isWhole ? items : Array(items.prefix(Self.few))) { item in
                 if item.id == now { AnswerBox(box: box, item: item, focus: writes, onSent: next).id(item.id).transition(.opacity) }
