@@ -58,6 +58,7 @@ struct ReminderCard: View {
         }
         .task { isSilent = await AppDelegate.shared?.notificationsAreRefused() == true }
         .frame(width: 380)
+        .goesBack(picking) { picking = false }
         .animation(still ? nil : .easeOut(duration: 0.12), value: picking)
     }
 

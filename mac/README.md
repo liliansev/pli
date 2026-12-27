@@ -161,6 +161,10 @@ Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sél
 
 Un clic dans le champ de réponse permet aussi d'écrire. Les lettres saisies dans un champ ne déclenchent aucune action de tri.
 
+## Revenir en arrière
+
+Le bouton « retour » de la souris, son voisin « avancer », et **Présentation > Retour** ou **Avancer** (`Sources/Pli/App/SideButtons.swift`). Retour referme d'abord ce qui est posé devant : carte, filtres, volet ou tiroir. Il remonte ensuite les écrans vus. Une carte qu'on remplit reste ouverte. Une vue qui se referme avec « retour » le dit avec `.goesBack`. Le chemin, dans `Sources/PliKit/Rules/Trail.swift`, saute une discussion rangée depuis. Quand une discussion occupe toute la fenêtre, on revient à ce qu'elle cachait ; à côté de la liste, à la discussion d'avant.
+
 ## E-mails et règles
 
 Dans la discussion, un e-mail mis en page n'est qu'un aperçu. Espace ouvre en grand celui qui est sous la souris, dans une carte posée sur la fenêtre (`Sources/Pli/Main/Modal.swift`), et Espace la referme, comme Coup d'œil. L'icône en haut à droite de l'e-mail fait pareil, un clic à côté ou Échap referme aussi. Libellés, raccourcis et règles utilisent la même carte.

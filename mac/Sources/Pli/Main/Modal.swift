@@ -24,6 +24,7 @@ struct Modal<Content: View>: View {
         .transition(.opacity)
         .accessibilityElement(children: .contain).accessibilityLabel(title).accessibilityAddTraits(.isModal).accessibilityAction(.escape, close)
         .onAppear { guardian.start(peeks: peeks, holds: holds, close) }
+        .goesBack { if !holds { close() } }
         .onDisappear { guardian.stop() }
     }
 }

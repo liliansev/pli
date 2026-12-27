@@ -106,6 +106,7 @@ import PliKit
             let flags: NSEvent.ModifierFlags = parts[0] == "cliccmd" ? .command : parts[0] == "clicmaj" ? .shift : []
             return await click(numbers, right: parts[0] == "clicdroit", choice: Array(rest.components(separatedBy: " > ").dropFirst()), count: parts[0] == "double" ? 2 : 1, flags: flags)
         case "contour": return outline(point(numbers))
+        case "souris": return side(rest == "retour" ? 3 : rest == "avancer" ? 4 : 2)
         case "vraimenu": return realMenu(point(numbers), rest.components(separatedBy: " > ").dropFirst().first)
         case "survol": return hover(point(numbers))
         case "defile":
@@ -227,6 +228,15 @@ import PliKit
         // Par la file et dans l'ordre, comme une vraie souris : les contrôles d'AppKit y cherchent eux-mêmes le relâchement.
         NSApp.postEvent(event, atStart: false)
         return true
+    }
+    /// Un bouton de plus sur la souris : `NSEvent` ne sait pas en choisir le numéro, il faut partir de l'événement du système.
+    private func side(_ button: UInt32) -> String {
+        guard let window, let raw = CGEvent(mouseEventSource: nil, mouseType: .otherMouseDown, mouseCursorPosition: .zero, mouseButton: CGMouseButton(rawValue: button)!) else { return "?" }
+        // La fenêtre visée, que le système remplit pour une vraie souris.
+        CGEventField(rawValue: 51).map { raw.setIntegerValueField($0, value: Int64(window.windowNumber)) }
+        guard let event = NSEvent(cgEvent: raw) else { return "?" }
+        NSApp.postEvent(event, atStart: false)
+        return "ok, bouton \(event.buttonNumber), fenêtre \(event.window?.identifier?.rawValue ?? "aucune")"
     }
     /// La vraie souris reste libre : on prévient nous-mêmes les zones de survol.
     private func hover(_ spot: CGPoint) -> String {

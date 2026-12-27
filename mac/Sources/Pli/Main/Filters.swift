@@ -242,6 +242,7 @@ struct FilterPanel: View {
                 return nil
             }
         }
+        .goesBack { app.showsFilters = false }
         .onDisappear {
             escape.map(NSEvent.removeMonitor)
             escape = nil

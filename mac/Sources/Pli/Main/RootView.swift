@@ -107,6 +107,7 @@ struct MailboxView: View {
                 // Demandés depuis l'accueil, les filtres s'ouvrent en arrivant dans la liste.
                 if old[0] != "" { app.showsFilters = false }
             }
+            .onChange(of: box.place, initial: true) { _, place in if let place { app.trail.visit(place, alone: place.isHome || room == .one) } }
             .onChange(of: box.openKey) { app.filesTopic = nil; if box.openKey != nil { app.showsFilters = false } }
             .onChange(of: box.sorting) { old, now in
                 guard let now, let old, now.steps.count > old.steps.count else { return }
@@ -218,6 +219,7 @@ struct MailboxView: View {
                                 .transition(still ? .opacity : .move(edge: .trailing))
                         }
                     }.animation(.snappy(duration: still ? 0.12 : 0.26), value: app.panel == nil)
+                        .goesBack(panel != nil && !beside) { app.closePanel() }
                 }
                 .overlay(alignment: .topLeading) { if room != .one, box.sorting == nil, !box.isHome { filters(area.size.height) } }
         }
@@ -297,6 +299,7 @@ private struct Drawer: View {
         }
         .accessibilityElement(children: .contain).accessibilityLabel("Barre latérale").accessibilityAddTraits(.isModal).accessibilityAction(.escape, close)
         .onAppear { guardian.start(close) }
+        .goesBack { close() }
         .onDisappear { guardian.stop() }
     }
 }

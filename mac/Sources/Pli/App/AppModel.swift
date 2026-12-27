@@ -89,6 +89,10 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// Une carte est posée sur la fenêtre : rien derrière elle ne doit réagir.
     var isCovered: Bool { reading != nil || labelling != nil || reminding != nil || planning != nil || cleaning != nil || ruling != nil || viewing != nil || recording != nil || showsShortcuts || showsDrawer }
     func uncover() { (reading, labelling, reminding, planning, cleaning, ruling, viewing, recording) = (nil, nil, nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
+    /// Ce que « retour » referme avant de changer d'écran, le dernier ouvert à la fin.
+    @ObservationIgnored var layers: [(id: UUID, close: @MainActor () -> Void)] = []
+    /// Les écrans vus dans cette boîte.
+    @ObservationIgnored var trail = Trail()
     var settingsTab = SettingsTab.general
     var ruleAsked: RuleAsked?
     /// E-mails dont on a demandé les couleurs d'origine.
@@ -223,7 +227,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     func closeAll() {
         openedComposers.forEach { dismissWindow?(id: "compose", value: $0) }
         openedComposers = []
-        (question, side, filesTopic) = (nil, nil, nil)
+        (question, side, filesTopic, trail) = (nil, nil, nil, Trail())
         uncover()
     }
 

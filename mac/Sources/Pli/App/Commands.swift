@@ -35,6 +35,9 @@ struct PliCommands: Commands {
         } }
         CommandGroup(before: .toolbar) { Live {
             let split = app.session.preferences.splitsInbox
+            Button("Retour") { app.goBack() }.keyboardShortcut("[").disabled(box == nil || !app.isFront)
+            Button("Avancer") { app.goForward() }.keyboardShortcut("]").disabled(box == nil || !app.isFront)
+            Divider()
             Button("Accueil") { app.showMain(); box?.goHome() }.keyboardShortcut("h", modifiers: [.command, .shift]).disabled(box == nil)
             ForEach(Folder.allCases, id: \.self) { folder in
                 // Le carnet, les rappels et les tâches sont arrivés après : les autres gardent leur chiffre.

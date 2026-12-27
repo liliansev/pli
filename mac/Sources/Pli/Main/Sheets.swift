@@ -162,7 +162,7 @@ struct ShortcutsView: View {
         VStack(spacing: 22) {
             group("Parcourir la boîte", [
                 ("↓ ou J", "Discussion suivante"), ("↑ ou K", "Discussion précédente"),
-                ("/ ou ⌘F", "Rechercher"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue…"),
+                ("Bouton retour", "Revenir en arrière, à la souris"), ("/ ou ⌘F", "Rechercher"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue…"),
                 ("Espace", "Voir un message en grand"), ("⌘I", "Infos de la discussion"), ("⇧⌘I", "Pièces jointes de la discussion"), ("⇧⌘N", "Relever le courrier"), ("? ou ⌘/", "Raccourcis clavier")
             ])
             group("Mettre en forme", [Format.bold, .italic, .strike, .title, .bullets, .numbers, .quote, .link, .code].map { ($0.keys, $0.title) })

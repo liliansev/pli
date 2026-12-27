@@ -37,6 +37,7 @@ struct RecordsCard: View {
             if let shown { BoastPreview(box: box, sitting: shown) } else if box.journal.isEmpty { nothing } else { all }
         }
         .frame(width: 420).animation(still ? nil : .easeOut(duration: 0.12), value: shown)
+        .goesBack(shown != nil && request.sitting == nil) { shown = nil }
     }
 
     private var nothing: some View {
