@@ -26,17 +26,17 @@ struct ChatPane: View {
             let covered = app.isCovered, isSorting = box.sorting != nil
             if let conversation = box.current {
                 let threads = box.scope(conversation), reminder = box.reminder(for: conversation)
-                if box.canArchive, !isSorting { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.help("Archiver (E)").disabled(covered) }
+                if box.canArchive, !isSorting { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.tip("Archiver (E)").disabled(covered) }
                 if !box.isElsewhere, !isSorting {
-                    Button("Me le rappeler", systemImage: reminder == nil ? "clock" : "clock.fill") { app.remind([conversation]) }.help(reminder == nil ? "Me le rappeler (B)" : "Modifier le rappel (B)").disabled(covered)
+                    Button("Me le rappeler", systemImage: reminder == nil ? "clock" : "clock.fill") { app.remind([conversation]) }.tip(reminder == nil ? "Me le rappeler (B)" : "Modifier le rappel (B)").disabled(covered)
                 }
-                if !box.isElsewhere, !isTight, !isSorting { Button("À faire", systemImage: "checklist") { app.plan(conversation) }.help("À faire (T)").disabled(covered) }
-                if !threads.isEmpty, !box.isElsewhere, !isTight { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.help("Libellés (L)").disabled(covered) }
-                Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).help("Autres actions").disabled(covered)
+                if !box.isElsewhere, !isTight, !isSorting { Button("À faire", systemImage: "checklist") { app.plan(conversation) }.tip("À faire (T)").disabled(covered) }
+                if !threads.isEmpty, !box.isElsewhere, !isTight { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.tip("Libellés (L)").disabled(covered) }
+                Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).tip("Autres actions").disabled(covered)
             }
             // Un seul bouton pour le volet : infos et pièces jointes y sont côte à côte.
             Button(app.panel == nil ? "Afficher le volet" : "Masquer le volet", systemImage: "sidebar.right") { app.togglePanel() }
-                .help(app.panel.map { "Masquer le volet (\($0.keys))" } ?? "Infos et pièces jointes (⌘I)").disabled(covered)
+                .tip(app.panel.map { "Masquer le volet (\($0.keys))" } ?? "Infos et pièces jointes (⌘I)").disabled(covered)
         }
     }
 }

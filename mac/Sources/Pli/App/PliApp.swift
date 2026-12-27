@@ -16,12 +16,12 @@ import SwiftUI
         .commands { PliCommands(app: app) }
 
         WindowGroup("Nouveau message", id: "compose", for: UUID.self) { $id in
-            ComposeWindow(id: id).environment(app).tint(Theme.primary)
+            ComposeWindow(id: id).mindsSheets().environment(app).tint(Theme.primary)
         }
         .defaultSize(width: 640, height: 560)
         .commandsRemoved()
 
-        Settings { SettingsView().environment(app).tint(Theme.primary) }
+        Settings { SettingsView().mindsSheets().environment(app).tint(Theme.primary) }
     }
 }
 

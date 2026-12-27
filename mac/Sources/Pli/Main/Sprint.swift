@@ -62,7 +62,7 @@ struct SprintButton: View {
             .background(verdict != nil || sprint != nil || isQuick ? Theme.primary.opacity(over ? 0.2 : 0.12) : over ? Theme.accent : .clear, in: .capsule)
             .contentShape(.capsule).contentShape(.focusEffect, .capsule)
         }
-        .buttonStyle(.plain).onHover { over = $0 }.help(help(isQuick))
+        .buttonStyle(.plain).pointed { over = $0 }.tip(help(isQuick))
         .animation(still ? nil : .snappy(duration: 0.2), value: verdict).animation(still ? nil : .snappy(duration: 0.2), value: sprint == nil)
     }
     private func help(_ isQuick: Bool) -> String {

@@ -120,6 +120,6 @@ private struct ExampleRow: View {
                 Spacer(minLength: 8)
                 Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted).opacity(over ? 1 : 0.6)
             }.padding(.horizontal, 10).frame(height: 32).background(over ? Theme.selection : .clear, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
-        }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 9)).onHover { over = $0 }.accessibilityLabel("Partir de l’exemple \(example.name)")
+        }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 9)).pointed { over = $0 }.accessibilityLabel("Partir de l’exemple \(example.name)")
     }
 }

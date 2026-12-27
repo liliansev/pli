@@ -44,13 +44,13 @@ struct VacationDates: View {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 14))
                         .foregroundStyle(Theme.muted).frame(width: 36, height: 48).contentShape(Rectangle())
                 }
-                .help(field == .start ? "Retirer la date de début" : "Retirer la date de fin")
+                .tip(field == .start ? "Retirer la date de début" : "Retirer la date de fin")
                 .accessibilityLabel(field == .start ? "Retirer la date de début" : "Retirer la date de fin")
             }
         }
         .buttonStyle(.pliTouch(10))
         .background(active ? Theme.selection : hovered == field ? Theme.accent : Theme.background, in: .rect(cornerRadius: 10, style: .continuous))
-        .onHover { hovered = $0 ? field : nil }
+        .pointed { hovered = $0 ? field : nil }
     }
 }
 
@@ -105,7 +105,7 @@ struct VacationMonth: View {
                     resetFocus()
                 } label: {
                     Text("Aujourd’hui")
-                }.buttonStyle(.pli).help("Revenir au mois en cours")
+                }.buttonStyle(.pli).tip("Revenir au mois en cours")
                 tool("chevron.left", "Mois précédent") { moveMonth(-1) }
                 tool("chevron.right", "Mois suivant") { moveMonth(1) }
             }
@@ -229,7 +229,7 @@ struct VacationDay: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
         }
         .buttonStyle(.plain).focusable(false).disabled(isOff).opacity(isOff ? Theme.off : 1)
-        .onHover { hovered = $0 && !isOff }
+        .pointed { hovered = $0 && !isOff }
         .accessibilityLabel(date.formatted(.dateTime.locale(.init(identifier: "fr_FR")).weekday(.wide).day().month(.wide).year()))
         .accessibilityValue(first && last ? "Jour unique" : first ? "Premier jour" : last ? "Dernier jour" : today ? "Aujourd’hui" : "")
         .accessibilityAddTraits(edge || between ? .isSelected : [])

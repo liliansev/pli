@@ -32,7 +32,7 @@ struct LabelSettings: View {
                 guard let saved else { return }
                 if !query.isEmpty && !saved.name.localizedStandardContains(query) { search = "" }
                 reveal = saved.id
-            }
+            }.inFront()
         }
     }
 }
@@ -131,7 +131,7 @@ private struct LabelEditor: View {
                             .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(on ? Color.primary : Color.clear, lineWidth: 1.5) }
                             .frame(maxWidth: .infinity, minHeight: 34).contentShape(.rect)
                     }
-                    .buttonStyle(.pliTouch(10)).help(choice.name)
+                    .buttonStyle(.pliTouch(10)).tip(choice.name)
                     .accessibilityLabel(choice.name).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }.padding(.horizontal, -6)

@@ -122,7 +122,7 @@ struct ReminderCard: View {
             }
             .padding(.horizontal, 10).frame(height: 38)
             .background(at == i ? Theme.selection : .clear, in: .rect(cornerRadius: 10, style: .continuous)).contentShape(.rect)
-        }.buttonStyle(.plain).focusable(false).onHover { if $0 { at = i } }
+        }.buttonStyle(.plain).focusable(false).pointed { if $0 { at = i } }
     }
 
     private func choose(_ date: Date) {

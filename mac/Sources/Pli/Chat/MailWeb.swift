@@ -106,6 +106,13 @@ private struct WebPage: NSViewRepresentable {
         /// Coupée, la page garde toute sa hauteur sous la bulle : un clic n'y atteint que ce qu'on voit.
         override func hitTest(_ point: NSPoint) -> NSView? { visibleRect.contains(convert(point, from: superview)) ? super.hitTest(point) : nil }
         override func keyDown(with event: NSEvent) { if !KeyReturn.give(event) { super.keyDown(with: event) } }
+        /// Recouverte, la page n'entend plus la souris : ses liens ne s'allument pas et le curseur reste une flèche.
+        var isBehind = false { didSet { if isBehind != oldValue { hush() } } }
+        private var hushed: [NSTrackingArea] = []
+        private func hush() {
+            if isBehind { hushed = trackingAreas; hushed.forEach(removeTrackingArea) }
+            else { hushed.filter { !trackingAreas.contains($0) }.forEach(addTrackingArea); hushed = [] }
+        }
         var onWidth: () -> Void = {}
         var onReady: () -> Void = {}
 
@@ -181,6 +188,7 @@ private struct WebPage: NSViewRepresentable {
     }
     func updateNSView(_ page: Page, context: Context) {
         context.coordinator.parent = self
+        page.isBehind = context.environment.cover?.isBehind == true
         let wanted = content
         guard context.coordinator.loaded != wanted else { return context.coordinator.fill() }
         context.coordinator.loaded = wanted
@@ -198,6 +206,7 @@ private struct WebPage: NSViewRepresentable {
         coordinator.task?.cancel()
         page.onWidth = {}
         page.onReady = {}
+        page.isBehind = false
         page.navigationDelegate = nil
         if let cache = coordinator.parent.cache, let content = coordinator.loaded,
            !page.isLoading, coordinator.measured.height > 0 {
@@ -448,7 +457,7 @@ struct MailWeb: View {
     }
     private func tool(_ title: String, _ symbol: String, keys: String = "", action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 30, height: 28).contentShape(.rect) }
-            .buttonStyle(.pliTouch(14)).help(title + keys).accessibilityLabel(title)
+            .buttonStyle(.pliTouch(14)).tip(title + keys).accessibilityLabel(title)
     }
 
     /// À l'étroit, le nom de l'expéditeur attend dans l'infobulle.
@@ -462,7 +471,7 @@ struct MailWeb: View {
             Label("Images bloquées", systemImage: "photo").foregroundStyle(Theme.muted).fixedSize()
             Spacer(minLength: 0)
             Button("Afficher") { showsImages = true }.fixedSize()
-            Button(always) { box.trustImages(sender) }.fixedSize().help("Toujours afficher les images de \(sender)")
+            Button(always) { box.trustImages(sender) }.fixedSize().tip("Toujours afficher les images de \(sender)")
         }.buttonStyle(.pliWord).padding(.horizontal, gap)
     }
 }

@@ -143,8 +143,8 @@ private struct HomeFace: View {
             }.padding(.top, 6).padding(.horizontal, 3).frame(width: side, height: Self.height, alignment: .top)
                 .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous)).contentShape(.rect)
         }
-        .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 12)).onHover { over = $0 }
-        .help("\(row.title)\n\(row.subject)").accessibilityLabel("\(row.title), \(row.unread > 0 ? "non lu, " : "")\(row.subject)")
+        .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 12)).pointed { over = $0 }
+        .tip("\(row.title)\n\(row.subject)").accessibilityLabel("\(row.title), \(row.unread > 0 ? "non lu, " : "")\(row.subject)")
     }
 
     struct More: View {
@@ -157,7 +157,7 @@ private struct HomeFace: View {
                     Circle().fill(over ? Theme.accent : Theme.fill).frame(width: 46, height: 46).overlay { Text("+\(count)").font(.pli(13.5, 700)).monospacedDigit() }
                     Text(isMore ? "et plus" : count > 1 ? "autres" : "autre").font(.pli(12, 500)).foregroundStyle(Theme.muted)
                 }.padding(.top, 6).frame(width: HomeFace.width, height: HomeFace.height, alignment: .top).contentShape(.rect)
-            }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 12)).onHover { over = $0 }.help("Voir tout Inbox").accessibilityLabel("Voir les \(count) autres dans Inbox")
+            }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 12)).pointed { over = $0 }.tip("Voir tout Inbox").accessibilityLabel("Voir les \(count) autres dans Inbox")
         }
     }
 }
@@ -191,7 +191,7 @@ struct WeekCard: View {
             .overlay { if over { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.foreground.opacity(0.025)).allowsHitTesting(false) } }
             .contentShape(.rect(cornerRadius: 18))
         }
-        .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 18, style: .continuous)).onHover { over = $0 }.help("Voir tes records")
+        .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 18, style: .continuous)).pointed { over = $0 }.tip("Voir tes records")
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
         .accessibilityLabel("Ta semaine : \(plural(week.replies, "réponse")), \(plural(week.treated, "discussion réglée", "discussions réglées"))")
         .accessibilityValue(days.filter { $0.replies + $0.treated > 0 }.map(Self.spoken).joined(separator: ". ")).accessibilityHint("Voir tes records")
@@ -227,7 +227,7 @@ struct WeekCard: View {
                 VStack(spacing: 6) {
                     HStack(alignment: .bottom, spacing: 3) { bar(day.replies, most, Self.answered); bar(day.treated, most, Self.sorted) }.frame(height: Self.tall, alignment: .bottom)
                     Text(Dates.weekdayName(day.date).prefix(1).uppercased()).font(.pli(11.5, isToday ? 750 : 500)).foregroundStyle(isToday ? Theme.foreground : Theme.muted)
-                }.frame(maxWidth: .infinity).contentShape(.rect).help(Self.spoken(day))
+                }.frame(maxWidth: .infinity).contentShape(.rect).tip(Self.spoken(day))
             }
         }.padding(.horizontal, 4)
     }
@@ -280,7 +280,7 @@ private struct FileTile: View {
                     Button(action: show) {
                         (over ? Theme.accent : Theme.fill).overlay { if busy { ProgressView().controlSize(.small) } else { FileBadge(name: piece.file.title, mime: piece.file.mime, size: 44) } }.contentShape(.rect)
                     }
-                    .buttonStyle(.plain).points(at: piece.file, $over, show: show).help("\(piece.file.title)\nAperçu (Espace)").accessibilityLabel("Aperçu de \(piece.file.title)")
+                    .buttonStyle(.plain).points(at: piece.file, $over, show: show).tip("\(piece.file.title)\nAperçu (Espace)").accessibilityLabel("Aperçu de \(piece.file.title)")
                     .onDrag { Files.provider(piece.file, box) }.contextMenu { EntryList(groups: Files.entries(piece.file, box, go: go)) }
                 }
             }.frame(height: min(124, max(100, side * 0.62))).clipShape(shape).overlay { shape.strokeBorder(Theme.border) }.contentShape(.focusEffect, shape)
@@ -289,7 +289,7 @@ private struct FileTile: View {
                     Text(piece.file.title).font(.pli(12.5, 600)).truncationMode(.middle)
                     Text("\(firstName(piece.from)), \(Dates.list(piece.date, now: box.clock()))").font(.pli(12)).foregroundStyle(Theme.muted)
                 }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-            }.buttonStyle(.pliTouch(7, spread: 5)).help("Aller au message").accessibilityLabel("\(piece.file.title), de \(displayName(piece.from)). Aller au message")
+            }.buttonStyle(.pliTouch(7, spread: 5)).tip("Aller au message").accessibilityLabel("\(piece.file.title), de \(displayName(piece.from)). Aller au message")
         }.quickLookPreview($preview)
     }
 
@@ -317,10 +317,10 @@ struct MessCard: View {
                 HStack(spacing: 6) {
                     ForEach(rows.prefix(max(1, Int((width - 190) / 36)))) { Avatar(kind: $0.kind, people: $0.people, isService: $0.isService, size: 30) }
                     Spacer(minLength: 8)
-                    Button("Faire le ménage") { app.clean(.clutter) }.buttonStyle(.pli).fixedSize().help("Les archiver d’un coup, ou s’en désabonner")
+                    Button("Faire le ménage") { app.clean(.clutter) }.buttonStyle(.pli).fixedSize().tip("Les archiver d’un coup, ou s’en désabonner")
                 }.padding(.horizontal, 10).padding(.bottom, 4)
             }
-            if box.isBehind { Button("Repartir à neuf…") { app.clean(.fresh) }.buttonStyle(.pliQuiet).fixedSize().help("Archiver d’un coup ce qui dort dans Inbox") }
+            if box.isBehind { Button("Repartir à neuf…") { app.clean(.fresh) }.buttonStyle(.pliQuiet).fixedSize().tip("Archiver d’un coup ce qui dort dans Inbox") }
         }
     }
 }

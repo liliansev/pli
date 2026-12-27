@@ -75,7 +75,7 @@ struct InfoPanel: View {
             } label: { VStack(alignment: .leading, spacing: 1) {
                 Text(subjectOf(thread)).font(.pli(13, 600))
                 Text([plural(thread.messages.count, "message"), thread.messages.last.map { Dates.list($0.date) }, inbox || box.isElsewhere ? nil : "archivé"].compactMap { $0 }.joined(separator: " · ")).font(.pli(11.5)).foregroundStyle(Theme.muted)
-            }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 3).contentShape(.rect) }.buttonStyle(.pliTouch(8, spread: 6)).padding(.vertical, -3).help("Aller à ce sujet dans la discussion")
+            }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 3).contentShape(.rect) }.buttonStyle(.pliTouch(8, spread: 6)).padding(.vertical, -3).tip("Aller à ce sujet dans la discussion")
             Menu { EntryList(groups: TopicTag.entries(app, box, thread)) } label: { Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(.rect) }
                 .menuStyle(.button).buttonStyle(.pliTouch(12)).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted).accessibilityLabel("Actions du sujet \(subjectOf(thread))")
         }

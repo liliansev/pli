@@ -27,7 +27,7 @@ struct PliButton: ButtonStyle {
                 .background(filled ? Theme.primary : kind == .quiet ? .clear : Theme.accent, in: shape)
                 .overlay { shape.fill(ink.opacity(!enabled ? 0 : configuration.isPressed ? 0.14 : over ? 0.07 : 0)) }
                 .opacity(enabled ? 1 : Theme.off).contentShape(shape).contentShape(.focusEffect, shape)
-                .onHover { over = $0 }
+                .pointed { over = $0 }
         }
     }
 }

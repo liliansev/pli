@@ -101,7 +101,7 @@ struct TodoCard: View {
             Pill("Sans date", on: due == nil, outlined: true) { pick(nil) }
             ForEach(choices) { choice in Pill(choice.title, on: due == choice.date, outlined: true) { pick(choice.date) } }
             Pill(own.map { let name = Dates.dueDay($0, now: now); return name.prefix(1).uppercased() + name.dropFirst() } ?? "Autre…", on: own != nil, outlined: true) { (day, picking) = (VacationCalendar(day: due, now: now), !picking) }
-                .help("Choisir un jour dans le mois")
+                .tip("Choisir un jour dans le mois")
         }.accessibilityElement(children: .contain).accessibilityLabel("Pour quand")
     }
     private func pick(_ date: Date?) { (due, picking, isTouched) = (date, false, true) }
@@ -130,8 +130,8 @@ struct TodoCheck: View {
                 Image(systemName: "checkmark").font(.system(size: size * 0.48, weight: .bold)).foregroundStyle(done ? Theme.onPrimary : Theme.primary).opacity(done || over ? 1 : 0)
             }.frame(width: size, height: size).padding(5).contentShape(.circle)
         }
-        .buttonStyle(.plain).focusable(false).onHover { over = $0 }.padding(-5)
-        .help(todo.done == nil ? "C’est fait" : "Remettre à faire").accessibilityLabel(todo.done == nil ? "C’est fait" : "Remettre à faire")
+        .buttonStyle(.plain).focusable(false).pointed { over = $0 }.padding(-5)
+        .tip(todo.done == nil ? "C’est fait" : "Remettre à faire").accessibilityLabel(todo.done == nil ? "C’est fait" : "Remettre à faire")
     }
     private func toggle() {
         guard todo.done == nil else { return box.check(todo, false) }
@@ -185,7 +185,7 @@ struct TodoList: View {
                             }.foregroundStyle(Theme.muted).padding(.leading, 12).frame(height: 34).contentShape(.rect)
                         }
                         .buttonStyle(.pliTouch(8)).listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden).selectionDisabled()
-                        .accessibilityLabel("Tâches faites, \(done.count)").accessibilityValue(showsDone ? "Affichées" : "Masquées").help("Gardées un mois, puis effacées")
+                        .accessibilityLabel("Tâches faites, \(done.count)").accessibilityValue(showsDone ? "Affichées" : "Masquées").tip("Gardées un mois, puis effacées")
                         if showsDone { ForEach(done, content: row) }
                     }
                 }
@@ -242,7 +242,7 @@ struct TodoList: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .background(NoSystemSelection()).contentShape(.rect)
-        .onHover { inside in if inside { hovered = id } else if hovered == id { hovered = nil } }
+        .pointed { inside in if inside { hovered = id } else if hovered == id { hovered = nil } }
         .onDisappear { if hovered == id { hovered = nil } }
         .tag(todo.id)
         .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
@@ -269,12 +269,12 @@ struct TodoRow: View {
                     Text(todo.title).font(.pli(13.5, 550)).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     todoDetail(box, todo).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, over ? 34 : 0).contentShape(.rect)
-            }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 8)).help("Ouvrir l’e-mail")
+            }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 8)).tip("Ouvrir l’e-mail")
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
         .overlay(alignment: .trailing) { if over { IconButton(title: "Modifier", symbol: "pencil", size: 30) { app.edit(todo) }.padding(.trailing, 8) } }
-        .onHover { over = $0 }
+        .pointed { over = $0 }
         .contextMenu {
             Button("C’est fait", systemImage: "checkmark") { box.check(todo) }
             Button("Modifier…", systemImage: "pencil") { app.edit(todo) }
@@ -293,7 +293,7 @@ struct TodoBar: View {
         // Répondre suffit souvent : c'est celle-là qu'on propose de cocher.
         let todo = list.first(where: box.isAnswered) ?? list[0], answered = box.isAnswered(todo)
         HStack(spacing: 14) {
-            Label { Text(answered ? "Tu as répondu. « \(todo.title) », c’est fait ?" : todo.title + (list.count > 1 ? " (+\(list.count - 1))" : "")).lineLimit(1) } icon: { Image(systemName: "checklist").foregroundStyle(Theme.primary) }.font(.pli(12.5, 550)).help(list.map(\.title).joined(separator: "\n"))
+            Label { Text(answered ? "Tu as répondu. « \(todo.title) », c’est fait ?" : todo.title + (list.count > 1 ? " (+\(list.count - 1))" : "")).lineLimit(1) } icon: { Image(systemName: "checklist").foregroundStyle(Theme.primary) }.font(.pli(12.5, 550)).tip(list.map(\.title).joined(separator: "\n"))
             Spacer(minLength: 0)
             Group {
                 if answered { Button("Pas encore") { box.keep(todo) } } else { Button("Modifier") { app.edit(todo) } }

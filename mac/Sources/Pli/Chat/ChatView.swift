@@ -5,6 +5,7 @@ import WebKit
 
 struct ChatView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.cover) private var cover
     private var textSize: Double { Look.shared.textSize }
     var box: Mailbox
     var conversationKey: String
@@ -33,14 +34,14 @@ struct ChatView: View {
             bottom.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { app.footing = $0 }.background { Theme.background.ignoresSafeArea() }.overlay(alignment: .top) { Theme.border.frame(height: 1) }
         }
         .background { Backdrop(seed: conversationKey).ignoresSafeArea() }
-        .overlay { if dropping { DropVeil() } }
+        .overlay { if dropping, cover?.isBehind != true { DropVeil() } }
         .overlay(alignment: .top) {
             GeometryReader { area in
                 let band = area.safeAreaInsets.top
                 heading.padding(.leading, headingStart).padding(.trailing, headingEnd).frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
             }
         }
-        .onDrop(of: canWrite ? [.fileURL] : [], isTargeted: $dropping, perform: drop)
+        .onDrop(of: canWrite ? [.fileURL] : [], isTargeted: $dropping) { cover?.isBehind != true && drop($0) }
         .onAppear {
             scroll.start(at: box.aim)
             scroll.firstNew = box.firstUnread
@@ -150,7 +151,7 @@ struct ChatView: View {
         }
         .overlay(alignment: .bottomTrailing) {
             Button { scroll.toBottom() } label: { Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36).background(Theme.background, in: .circle).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
-                .buttonStyle(.pliTouch(18)).help("Aller au dernier message").accessibilityLabel("Aller au dernier message").padding(16)
+                .buttonStyle(.pliTouch(18)).tip("Aller au dernier message").accessibilityLabel("Aller au dernier message").padding(16)
                 .opacity(scroll.isAway ? 1 : 0).disabled(!scroll.isAway).animation(.easeOut(duration: 0.15), value: scroll.isAway)
         }
     }
@@ -301,10 +302,10 @@ struct ChatView: View {
     }
     private var channelButtons: some View {
         HStack(spacing: 4) {
-            if let conversation = box.current, box.scope(conversation).contains(where: \.inInbox) { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.buttonStyle(.pli).help("Archiver (E)") }
-            if let leave = unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { app.askLeave(leave, box.identity?.title ?? "ce canal") }.help("Se désabonner…") }
-            if let sender = box.identity?.people.first { Button("Créer une règle…", systemImage: "wand.and.stars") { app.rule(for: sender) }.help("Ranger tout seul les e-mails de cet expéditeur") }
-            Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }.help("Répondre")
+            if let conversation = box.current, box.scope(conversation).contains(where: \.inInbox) { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.buttonStyle(.pli).tip("Archiver (E)") }
+            if let leave = unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { app.askLeave(leave, box.identity?.title ?? "ce canal") }.tip("Se désabonner…") }
+            if let sender = box.identity?.people.first { Button("Créer une règle…", systemImage: "wand.and.stars") { app.rule(for: sender) }.tip("Ranger tout seul les e-mails de cet expéditeur") }
+            Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }.tip("Répondre")
         }.buttonStyle(.pliQuiet).padding(.vertical, 10)
     }
     private var unsubscribe: Unsubscribe? {

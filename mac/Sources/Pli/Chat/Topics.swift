@@ -35,8 +35,8 @@ struct TopicTag: View {
                     // Un seul arrêt pour VoiceOver : sinon chaque morceau du titre redit tout.
                     .accessibilityElement(children: .combine)
                 }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).onHover { over = $0 }
-                .help("\(subjectOf(thread))\n\(plural(shown, "message"))")
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).pointed { over = $0 }
+                .tip("\(subjectOf(thread))\n\(plural(shown, "message"))")
                 .accessibilityLabel("Sujet : \(subjectOf(thread))\(resumes ? ", suite" : ""), \(plural(shown, "message"))").accessibilityAddTraits(.isHeader)
                 if files > 0 { clip(files, hue).fixedSize() }
             }
@@ -52,8 +52,8 @@ struct TopicTag: View {
                 .padding(.horizontal, 7).frame(height: 22)
                 .background(Theme.onBand(hue).opacity(overClip ? 0.2 : 0.1), in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect)
         }
-        .buttonStyle(.plain).onHover { overClip = $0 }.padding(.trailing, 4)
-        .help("Voir les pièces jointes de ce sujet").accessibilityLabel("\(plural(count, "pièce jointe", "pièces jointes")) dans ce sujet")
+        .buttonStyle(.plain).pointed { overClip = $0 }.padding(.trailing, 4)
+        .tip("Voir les pièces jointes de ce sujet").accessibilityLabel("\(plural(count, "pièce jointe", "pièces jointes")) dans ce sujet")
     }
 
     static func entries(_ app: AppModel, _ box: Mailbox, _ thread: ThreadSummary, _ reply: (() -> Void)? = nil) -> [[Entry]] {

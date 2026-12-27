@@ -31,6 +31,9 @@ struct WritingField: NSViewRepresentable {
         var inset = NSSize.zero
         var onFiles: ([LocalFile]) -> Void = { _ in }
         var onSend: () -> Void = {}
+        /// Recouvert, le texte ne change plus le curseur.
+        var isBehind = false { didSet { if isBehind != oldValue { enclosingScrollView?.documentCursor = isBehind ? .arrow : .iBeam; window?.invalidateCursorRects(for: self) } } }
+        override func resetCursorRects() { if !isBehind { super.resetCursorRects() } }
         private let ownUndo = UndoManager()
         override var undoManager: UndoManager? { ownUndo }
 
@@ -213,6 +216,7 @@ struct WritingField: NSViewRepresentable {
         guard let field = scroller.documentView as? Field else { return }
         context.coordinator.parent = self
         (field.placeholder, field.onFiles, field.onSend) = (placeholder, onFiles, onSend)
+        field.isBehind = context.environment.cover?.isBehind == true
         let ink = Theme.Ink.bubble
         if field.insertionPointColor !== ink || field.size != size {
             (field.insertionPointColor, field.size) = (ink, size)
@@ -332,6 +336,6 @@ struct SendButton: View {
             Image(systemName: "paperplane.fill").font(.system(size: 14)).frame(width: 34, height: 34)
                 .foregroundStyle(enabled ? Theme.onSignal : Theme.muted).background(enabled ? Theme.signal : Theme.fill, in: .circle)
                 .brightness(over && enabled ? -0.04 : 0).contentShape(.circle)
-        }.buttonStyle(.plain).disabled(!enabled).onHover { over = $0 }.help("Envoyer").accessibilityLabel("Envoyer")
+        }.buttonStyle(.plain).disabled(!enabled).pointed { over = $0 }.tip("Envoyer").accessibilityLabel("Envoyer")
     }
 }

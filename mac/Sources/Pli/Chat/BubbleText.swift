@@ -21,6 +21,9 @@ struct BubbleText: NSViewRepresentable {
             _ = storage.attribute(.link, at: index, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length))
             follow(url, (storage.string as NSString).substring(with: range))
         }
+        /// Recouvert, le texte ne change plus le curseur et ne montre plus l'adresse de ses liens.
+        var isBehind = false { didSet { if isBehind != oldValue { window?.invalidateCursorRects(for: self) } } }
+        override func resetCursorRects() { if !isBehind { super.resetCursorRects() } }
         private var measured: [CGFloat: CGSize] = [:]
 
         convenience init() {
@@ -95,6 +98,7 @@ struct BubbleText: NSViewRepresentable {
         field.entries = { entries }
         field.react = react
         field.follow = app.follow
+        field.isBehind = context.environment.cover?.isBehind == true
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: Field, context: Context) -> CGSize? {
         nsView.set(text)

@@ -57,7 +57,7 @@ struct RuleSettings: View {
                 guard let saved else { return }
                 if !Row(saved, labels: box.labels).matches(query) { search = "" }
                 reveal = saved.id
-            }
+            }.inFront()
         }
         .onChange(of: app.ruleAsked, initial: true) { _, asked in
             guard let asked else { return }
@@ -237,7 +237,7 @@ private struct RuleForm: View {
                     option("Transférer à") { forwarding }
                     } else {
                         Button { unfolded = true } label: { Label("Plus d’options", systemImage: "chevron.down").font(.pli(13, 600)).foregroundStyle(Theme.primary).frame(height: 24) }
-                            .buttonStyle(.pliWord).padding(.top, 6).help("Importance, catégorie Gmail, transfert et spam")
+                            .buttonStyle(.pliWord).padding(.top, 6).tip("Importance, catégorie Gmail, transfert et spam")
                     }
                 }
             }.padding(.vertical, 10)
@@ -261,7 +261,7 @@ private struct RuleForm: View {
         let known = forwards + (draft.forward.isEmpty || forwards.contains(draft.forward) ? [] : [draft.forward])
         if known.isEmpty {
             Link("Ajouter dans Gmail…", destination: URL(string: "https://mail.google.com/mail/#settings/fwdandpop")!)
-                .help("Google demande de valider l’adresse sur le site de Gmail.")
+                .tip("Google demande de valider l’adresse sur le site de Gmail.")
         } else {
             PliMenu("Transférer à", selection: $draft.forward, fills: true, [("Personne", "")] + known.map { ($0, $0) })
         }

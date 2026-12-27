@@ -28,6 +28,8 @@ struct ConversationList: View {
     @State private var searching = false
     @State private var pendingResult: String?
     @State private var hovered: String?
+    /// La souris est sur le message bref, posé au pied de la liste.
+    @State private var noticed = false
     @AppStorage("showsSidebar") private var showsSidebar = true
     @FocusState private var focused: Bool
 
@@ -48,11 +50,17 @@ struct ConversationList: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            if showsDrafts { DraftList(box: box, focused: $focused) } else if box.isDirectory { ContactList(box: box, focused: $focused) } else if box.isTodoList { TodoList(box: box, focused: $focused) } else { conversations }
+            VStack(spacing: 0) {
+                header
+                Group { if showsDrafts { DraftList(box: box, focused: $focused) } else if box.isDirectory { ContactList(box: box, focused: $focused) } else if box.isTodoList { TodoList(box: box, focused: $focused) } else { conversations } }
+                    // En une colonne, les filtres s'ouvrent sur la liste.
+                    .behind(noticed || app.isSingle && app.showsFilters)
+            }.overlay(alignment: .bottom) { NoticeBar(box: box).covers($noticed).padding(.bottom, 12) }
+                // Parti sous la souris, il rend la ligne qu'il cachait.
+                .onChange(of: box.notice == nil) { _, gone in if gone { noticed = false } }
+            // Sous la liste et non dessus : une ligne cachée derrière lui s'allumerait avec lui.
+            if callsToSort { foot }
         }
-        .overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if callsToSort { foot } }
         .background { Theme.background.ignoresSafeArea() }
         .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle((app.isNarrow ? app.showsDrawer : showsSidebar) ? "" : unread)
         .onChange(of: app.focusList) { focused = true }
@@ -115,7 +123,7 @@ struct ConversationList: View {
                 if !app.hasSidebar { IconButton(title: "Nouveau message (⌘N)", symbol: "square.and.pencil", size: 28) { app.compose() } }
                 Menu { EntryList(groups: folderEntries) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)).frame(width: 28, height: 28).contentShape(.rect) }
                     .menuStyle(.button).buttonStyle(.pliTouch(14)).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted)
-                    .help("Autres actions").accessibilityLabel("Autres actions")
+                    .tip("Autres actions").accessibilityLabel("Autres actions")
             }
             if box.isDirectory { ContactOrderBar(box: box) }
             else if searching, box.searchText.isEmpty, !box.isSearching {
@@ -182,7 +190,7 @@ struct ConversationList: View {
                     EmptyState(title: "Rien pour « \(box.search.count > 40 ? "\(box.search.prefix(40))…" : box.search) »", text: "Essaie un nom, ou un seul mot du message.", plain: true) {
                         HStack(spacing: 8) {
                             Button("Effacer") { box.searchText = "" }.buttonStyle(.pli)
-                            Button("Filtres…") { app.showsFilters = true }.buttonStyle(.pli).help("Chercher par personne, date ou pièce jointe (⌥⌘F)")
+                            Button("Filtres…") { app.showsFilters = true }.buttonStyle(.pli).tip("Chercher par personne, date ou pièce jointe (⌥⌘F)")
                         }.padding(.top, 12)
                     }
                 }
@@ -447,7 +455,7 @@ struct ConversationRow: View {
         let name = Text(marked(conversation.title, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, isLoud ? 700 : zen ? 500 : 560)).foregroundStyle(Theme.foreground.opacity(zen && !isLoud ? 0.8 : 1))
         // Un rappel dit quand il revient dans sa propre liste, et qu'il est revenu partout ailleurs.
         let stamp = reminder.flatMap { $0.landed ? "Rappel" : box.view == Folder.reminders.rawValue && !box.isSearching ? Dates.brief($0.due, now: box.clock()) : nil }
-        let time = Text(Dates.list(last.date)).font(.pli(11.5 * scale, loudDate ? 600 : 400)).monospacedDigit().foregroundStyle(loudDate ? Theme.foreground : Theme.muted).help(Dates.full(last.date))
+        let time = Text(Dates.list(last.date)).font(.pli(11.5 * scale, loudDate ? 600 : 400)).monospacedDigit().foregroundStyle(loudDate ? Theme.foreground : Theme.muted).tip(Dates.full(last.date))
         let date = HStack(spacing: 4) {
             if let stamp, let reminder {
                 Image(systemName: reminder.landed ? "clock.fill" : "clock").font(.system(size: 10 * scale))
@@ -457,13 +465,13 @@ struct ConversationRow: View {
         let topic = Text(marked(second, words))
         let ring = selected ? Theme.selection : over ? Theme.fill : Theme.background
         let archive = Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.primary).frame(width: 28, height: look.density == .compact ? 19 : 24).background(Theme.background, in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect) }
-            .buttonStyle(.pliTouch).help("Archiver (E)").accessibilityHidden(true)
-        let star = Image(systemName: "star.fill").font(.system(size: 9.5 * scale)).foregroundStyle(Theme.star).help("Favori")
+            .buttonStyle(.pliTouch).tip("Archiver (E)").accessibilityHidden(true)
+        let star = Image(systemName: "star.fill").font(.system(size: 9.5 * scale)).foregroundStyle(Theme.star).tip("Favori")
         let badge = Text(unread, format: .number).font(.pli(10.5 * scale, 700)).monospacedDigit().foregroundStyle(Theme.onSignal).padding(.horizontal, 5).frame(minWidth: 17 * scale, minHeight: 17 * scale).background(Theme.signal, in: .capsule).overlay { Capsule().strokeBorder(Theme.signalEdge) }
         let marks = HStack(spacing: 5) {
-            ForEach(labels) { LabelDot(label: $0, size: look.density == .compact ? 7 : 8).help($0.name) }
+            ForEach(labels) { LabelDot(label: $0, size: look.density == .compact ? 7 : 8).tip($0.name) }
             if conversation.starred { star }
-            if let reminder, stamp == nil { Image(systemName: "clock").font(.system(size: 10.5 * scale)).foregroundStyle(Theme.muted).help("Reviendra \(Dates.moment(reminder.due, now: box.clock()))") }
+            if let reminder, stamp == nil { Image(systemName: "clock").font(.system(size: 10.5 * scale)).foregroundStyle(Theme.muted).tip("Reviendra \(Dates.moment(reminder.due, now: box.clock()))") }
             if unread > 0 { badge }
         }
         // La place du bouton n'est prise qu'au survol : le reste du temps, elle revient au texte.
@@ -502,16 +510,16 @@ struct ConversationRow: View {
                         date.opacity(showArchive ? 0 : 1).overlay(alignment: .trailing) { if showArchive { archive } }
                     }
                 }
-                .help(["\(conversation.title)", unfinished.map { "Brouillon : \($0)" } ?? second, named].compactMap { $0 }.joined(separator: "\n"))
+                .tip(["\(conversation.title)", unfinished.map { "Brouillon : \($0)" } ?? second, named].compactMap { $0 }.joined(separator: "\n"))
             }
         }
         // Des points de couleur : leurs noms se lisent sous la souris.
-        .help(look.density == .zen ? "" : named ?? "")
+        .tip(look.density == .zen ? "" : named ?? "")
         .lineLimit(1).padding(.horizontal, 10).frame(height: look.density.row * scale)
         .background(NoSystemSelection())
         // Après un redimensionnement, l'entrée dans la nouvelle ligne peut précéder
         // la sortie de l'ancienne. Un seul bouton d'archive peut être visible.
-        .contentShape(.rect).onHover { inside in
+        .contentShape(.rect).pointed { inside in
             if inside { hovered = conversation.key }
             else if over { hovered = nil }
         }
@@ -599,7 +607,7 @@ private struct DraftList: View {
                     .listRowBackground(RowHighlight(selected: picked == draft.id, key: draft.id, hovered: $hovered))
                     .swipeActions(edge: .trailing) { Button("Supprimer", systemImage: "trash", role: .destructive) { delete(draft.id) } }
                     // Un clic ouvre le brouillon, comme une discussion. Les flèches ne font que le choisir.
-                    .contentShape(.rect).onHover { if $0 { hovered = draft.id } else if hovered == draft.id { hovered = nil } }.onTapGesture { picked = draft.id; open() }
+                    .contentShape(.rect).pointed { if $0 { hovered = draft.id } else if hovered == draft.id { hovered = nil } }.onTapGesture { picked = draft.id; open() }
                     .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction { picked = draft.id; open() }
                 }
                 if box.draftsNext != nil { Button("Voir les brouillons plus anciens") { Task { await box.loadMoreDrafts() } }.buttonStyle(.pli).frame(maxWidth: .infinity).frame(height: 56).listRowSeparator(.hidden) }

@@ -34,7 +34,8 @@ struct RootView: View {
             Button(question.action, role: question.destructive ? .destructive : nil, action: question.run)
             Button("Annuler", role: .cancel) {}
         } message: { Text($0.text) }
-        .overlay { cards.environment(\.trustsSenders, app.box?.view != "SPAM") }
+        .behind(app.showsCard).mindsSheets()
+        .overlay { cards.mindsSheets().environment(\.trustsSenders, app.box?.view != "SPAM") }
     }
 }
 
@@ -114,6 +115,7 @@ struct MailboxView: View {
                 guard let now, let old, now.steps.count > old.steps.count else { return }
                 Sounds.play(isEnd: now.at == nil)
             }
+            .behind(app.showsDrawer)
             .overlay(alignment: .leading) { drawer }
             .overlay(alignment: .bottom) { if !showsList { NoticeBar(box: box).padding(.bottom, footing) } }
             // La fenêtre d'abord, puis de quoi afficher sans délai le premier e-mail mis en page.
@@ -144,7 +146,7 @@ struct MailboxView: View {
                 HomeView(box: box).navigationTitle(app.showsDrawer ? "" : box.title)
                     .toolbar {
                         if !app.hasSidebar { ToolbarItem(placement: .navigation) { sidebarButton } }
-                        ToolbarItem(placement: .primaryAction) { Button("Rechercher", systemImage: "magnifyingglass") { app.search() }.help("Rechercher partout (/)").disabled(app.isCovered) }
+                        ToolbarItem(placement: .primaryAction) { Button("Rechercher", systemImage: "magnifyingglass") { app.search() }.tip("Rechercher partout (/)").disabled(app.isCovered) }
                     }
             } else { alone(leave: "Revenir à l’accueil (Échap)", "chevron.left") { box.close() } }
         }.slides(at: box.openKey == nil ? "accueil" : "discussion", place: box.openKey == nil ? 0 : 1)
@@ -154,11 +156,10 @@ struct MailboxView: View {
     @ViewBuilder private var single: some View {
         if box.isHome { home } else if box.openKey == nil {
             GeometryReader { area in
-                ConversationList(box: box)
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        if box.selection.count > 1 { SelectionBar(box: box) }
-                    }
-                    .overlay(alignment: .top) { filters(area.size.height) }
+                VStack(spacing: 0) {
+                    ConversationList(box: box)
+                    if box.selection.count > 1 { SelectionBar(box: box) }
+                }.overlay(alignment: .top) { filters(area.size.height) }
             }.toolbar { ToolbarItem(placement: .navigation) { sidebarButton } }
         } else { alone(leave: "Revenir à la liste", "chevron.left") { box.close() } }
     }
@@ -179,7 +180,7 @@ struct MailboxView: View {
             }
             .onChange(of: app.focusList) { reading = true }
             .navigationTitle("").toolbar { ToolbarItem(placement: .navigation) {
-                Button(action: leave) { Image(systemName: symbol) }.help(title).accessibilityLabel(title).disabled(app.isCovered)
+                Button(action: leave) { Image(systemName: symbol) }.tip(title).accessibilityLabel(title).disabled(app.isCovered)
             } }
     }
 
@@ -206,7 +207,7 @@ struct MailboxView: View {
             // Il en laisse voir un morceau sous un voile, ou prend toute la colonne plutôt que d'y laisser une bande illisible.
             let wide = beside || area.size.width >= SideView.width + 180 ? SideView.width : area.size.width
             // Les messages prennent leur largeur d'un coup, une seule fois : l'ancienne image s'efface pendant que le volet entre.
-            detail(inset).padding(.trailing, inset).melts(at: app.panel == nil ? "seule" : "volet")
+            detail(inset).behind(panel != nil && !beside).padding(.trailing, inset).melts(at: app.panel == nil ? "seule" : "volet")
                 .background { if panel != nil, let key = box.openKey { Backdrop(seed: key).ignoresSafeArea() } }
                 .onChange(of: area.size.width >= 680, initial: true) { app.fitsSide = $1 }
                 .overlay(alignment: .trailing) {
@@ -242,7 +243,7 @@ struct MailboxView: View {
     private var sidebarButton: some View {
         let title = (room == .three ? showsSidebar : app.showsDrawer) ? "Masquer la barre latérale" : "Afficher la barre latérale"
         let onInk = app.showsDrawer || (room == .three && showsSidebar)
-        return Button { app.toggleSidebar() } label: { Image(systemName: "sidebar.left").foregroundStyle(onInk ? Theme.Side.of(scheme).text : Theme.foreground) }.help("\(title) (⌃⌘S)").accessibilityLabel(title)
+        return Button { app.toggleSidebar() } label: { Image(systemName: "sidebar.left").foregroundStyle(onInk ? Theme.Side.of(scheme).text : Theme.foreground) }.tip("\(title) (⌃⌘S)").accessibilityLabel(title)
     }
 
     /// La liste est vide et le dit déjà : proposer d'ouvrir quelque chose n'aurait pas de sens.
@@ -322,10 +323,10 @@ private struct SelectionBar: View {
                         Label("Archiver", systemImage: "archivebox")
                         KeyHint("E")
                     }
-                }.buttonStyle(.pli).help("Archiver la sélection (E)")
+                }.buttonStyle(.pli).tip("Archiver la sélection (E)")
             }
             Menu { EntryList(groups: app.entries(rows)) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 17)).frame(width: 28, height: 28).contentShape(.rect) }
-                .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.pliTouch(14)).fixedSize().help("Autres actions").accessibilityLabel("Autres actions")
+                .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.pliTouch(14)).fixedSize().tip("Autres actions").accessibilityLabel("Autres actions")
         }
         .padding(.horizontal, 14).frame(height: 54).background(Theme.background)
         .overlay(alignment: .top) { Divider() }
@@ -368,8 +369,8 @@ private struct SelectionAction: View {
             .foregroundStyle(entry.destructive ? Theme.destructive : Theme.foreground)
             .padding(.horizontal, 10).frame(height: 34)
             .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
-        }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 9)).onHover { over = $0 }.accessibilityLabel(entry.title)
-            .help(entry.shortcut.map { "\(entry.title) (\($0))" } ?? entry.title)
+        }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 9)).pointed { over = $0 }.accessibilityLabel(entry.title)
+            .tip(entry.shortcut.map { "\(entry.title) (\($0))" } ?? entry.title)
     }
 }
 

@@ -101,7 +101,7 @@ struct SettingsList<Row: Identifiable, Content: View>: View where Row.ID == Stri
         }
         .buttonStyle(.plain).focused($focused, equals: row.id).focusEffectDisabled()
         .accessibilityLabel(accessibilityName(row))
-        .onHover { over in
+        .pointed { over in
             if over { picked = row.id }
             else if picked == row.id { picked = nil }
         }
@@ -122,14 +122,14 @@ struct SettingsList<Row: Identifiable, Content: View>: View where Row.ID == Stri
         HStack(spacing: 8) {
             Button(placeholder, systemImage: "magnifyingglass") { searching = true }
                 .labelStyle(IconLabel()).buttonStyle(.pliTouch(12)).foregroundStyle(Theme.muted).padding(.horizontal, -4)
-                .keyboardShortcut("f").help("\(placeholder) (⌘F)")
+                .keyboardShortcut("f").tip("\(placeholder) (⌘F)")
             TextField("", text: $search)
                 .textFieldStyle(.plain).focused($searching).autocorrectionDisabled().accessibilityLabel(placeholder)
                 .prompt(placeholder, when: search.isEmpty)
                 .onExitCommand { if search.isEmpty { searching = false } else { search = "" } }
             if !search.isEmpty {
                 Button("Effacer la recherche", systemImage: "xmark.circle.fill") { search = ""; searching = true }
-                    .labelStyle(IconLabel()).buttonStyle(.pliTouch(12)).foregroundStyle(Theme.muted).padding(.trailing, -5).help("Effacer la recherche (Échap)")
+                    .labelStyle(IconLabel()).buttonStyle(.pliTouch(12)).foregroundStyle(Theme.muted).padding(.trailing, -5).tip("Effacer la recherche (Échap)")
             }
         }.fieldFrame(focused: searching)
     }

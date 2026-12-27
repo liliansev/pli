@@ -38,7 +38,7 @@ struct ClutterCard: View {
             Theme.border.frame(height: 1)
             HStack(spacing: 10) {
                 if isLooking { ProgressView().controlSize(.small); Text("Je regarde plus loin…").font(.pli(12.5)).foregroundStyle(Theme.muted) }
-                else if canLookFurther { Button("Chercher plus loin") { looks += 1 }.buttonStyle(.pliQuiet).padding(.leading, -10).help("Lire des e-mails plus anciens d’Inbox") }
+                else if canLookFurther { Button("Chercher plus loin") { looks += 1 }.buttonStyle(.pliQuiet).padding(.leading, -10).tip("Lire des e-mails plus anciens d’Inbox") }
                 Spacer(minLength: 0)
                 if clutter.groups.isEmpty { Button("Fermer", action: close).buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction) }
                 else {
@@ -159,7 +159,7 @@ private struct ClutterLine: View {
             }.frame(width: 32, height: 32)
         }
         .padding(.leading, 10).padding(.trailing, 4).frame(maxHeight: .infinity)
-        .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 10, style: .continuous)).onHover { over = $0 }
+        .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 10, style: .continuous)).pointed { over = $0 }
     }
 }
 

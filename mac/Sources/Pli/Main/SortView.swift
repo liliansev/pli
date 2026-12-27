@@ -79,7 +79,7 @@ struct SortBar: View {
                 .contentTransition(still ? .identity : .numericText(countsDown: true)).animation(still ? nil : .snappy(duration: 0.22), value: rest)
                 .fixedSize() }
         }
-        .help("\(plural(sorting.steps.count, "discussion réglée", "discussions réglées")) sur \(sorting.queue.count)")
+        .tip("\(plural(sorting.steps.count, "discussion réglée", "discussions réglées")) sur \(sorting.queue.count)")
         .accessibilityElement(children: .ignore).accessibilityLabel(rest == 1 ? "La dernière discussion" : "Encore \(rest) discussions")
     }
     private func cheer() {
@@ -111,7 +111,7 @@ struct SortBar: View {
         }
         .buttonStyle(PliButton(kind: leads ? .primary : .secondary, isTight: room == .tight))
         .overlay { if hints { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.primary.opacity(0.75), lineWidth: 1.5).allowsHitTesting(false) } }
-        .help("\(help ?? title) (\(key))").accessibilityLabel(help ?? title)
+        .tip("\(help ?? title) (\(key))").accessibilityLabel(help ?? title)
     }
 }
 
@@ -172,7 +172,7 @@ struct SortEnd: View {
             for _ in 0..<12 where !Task.isCancelled && !hasKeys { hasKeys = true; try? await Task.sleep(for: .milliseconds(30)) }
         }
         // La même barre que pendant le tri : les boutons de la fenêtre ne bougent pas.
-        .navigationTitle("").toolbar { ToolbarItem(placement: .navigation) { Button(action: finish) { Image(systemName: "xmark") }.help("Terminer").accessibilityLabel("Terminer") } }
+        .navigationTitle("").toolbar { ToolbarItem(placement: .navigation) { Button(action: finish) { Image(systemName: "xmark") }.tip("Terminer").accessibilityLabel("Terminer") } }
         .task(id: "\(box.loaded) \(looks)") {
             guard isLooking else { return }
             await box.loadMore()

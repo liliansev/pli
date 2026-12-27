@@ -99,7 +99,7 @@ struct IconButton: View {
             Image(systemName: symbol).font(.system(size: size * 0.5, weight: isOn ? .bold : .regular)).frame(width: size, height: size)
                 .background { Circle().fill(isOn ? Theme.accent : .clear).overlay { Circle().fill(.primary).opacity(over && enabled ? 0.13 : 0) } }.contentShape(.circle)
         }
-        .buttonStyle(.plain).foregroundStyle(isOn ? Theme.foreground : Theme.muted).onHover { over = $0 }.help(title).accessibilityLabel(title)
+        .buttonStyle(.plain).foregroundStyle(isOn ? Theme.foreground : Theme.muted).pointed { over = $0 }.tip(title).accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

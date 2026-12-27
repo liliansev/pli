@@ -132,7 +132,7 @@ struct FilesPanel: View {
             ForEach(pieces) { piece in
                 Picture(box: box, file: piece.file, side: side, aside: aside, go: { go(piece) }) {
                     Task { do { preview = try await box.open(piece.file) } catch { box.say(explain(error)) } }
-                }.frame(width: side, height: side).clipShape(.rect(cornerRadius: 9, style: .continuous)).help("\(piece.file.title)\n\(subject(piece)), \(Dates.full(piece.date))")
+                }.frame(width: side, height: side).clipShape(.rect(cornerRadius: 9, style: .continuous)).tip("\(piece.file.title)\n\(subject(piece)), \(Dates.full(piece.date))")
             }
         }
     }

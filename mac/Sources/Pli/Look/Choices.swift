@@ -92,7 +92,7 @@ struct PliTouch: ButtonStyle {
             configuration.label.opacity(enabled ? 1 : Theme.off).contentShape(.rect)
                 // Par-dessus, pour se voir aussi quand le contenu a déjà un fond.
                 .overlay { shape.fill(.primary).opacity(!enabled ? 0 : configuration.isPressed ? 0.2 : over ? 0.11 : 0).padding(.horizontal, -style.spread).allowsHitTesting(false) }
-                .contentShape(.focusEffect, shape).onHover { over = $0 }
+                .contentShape(.focusEffect, shape).pointed { over = $0 }
         }
     }
 }
@@ -112,7 +112,7 @@ struct PliWord: ButtonStyle {
             let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
             configuration.label.lineLimit(1).padding(.horizontal, 7).frame(minHeight: 26)
                 .background { shape.fill(.primary).opacity(!enabled ? 0 : configuration.isPressed ? 0.18 : over ? 0.1 : 0) }
-                .opacity(enabled ? 1 : Theme.off).contentShape(shape).contentShape(.focusEffect, shape).onHover { over = $0 }
+                .opacity(enabled ? 1 : Theme.off).contentShape(shape).contentShape(.focusEffect, shape).pointed { over = $0 }
                 // Le fond déborde du texte : les mots gardent leur place dans la phrase.
                 .padding(.horizontal, -7).padding(.vertical, -4)
         }

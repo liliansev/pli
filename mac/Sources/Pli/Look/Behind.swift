@@ -1,0 +1,88 @@
+import AppKit
+import SwiftUI
+
+// macOS suit la souris zone par zone, sans regarder ce qui est posé par-dessus. Sous une carte, une ligne s'allumait
+// donc encore, et sa bulle d'aide sortait. Ici, ce qui est recouvert le sait et se tait.
+
+/// Ce qui est posé par-dessus un morceau d'écran : une carte, le tiroir, une question. Un objet et non une valeur :
+/// le changer ne réveille que ce qui le lit, au lieu de redessiner toute la fenêtre.
+@MainActor @Observable final class Cover {
+    fileprivate var isOn = false
+    @ObservationIgnored fileprivate var outer: Cover?
+    var isBehind: Bool { isOn || outer?.isBehind == true }
+}
+
+extension EnvironmentValues {
+    @Entry var cover: Cover?
+}
+
+extension View {
+    /// Ce qui est recouvert ne réagit plus à la souris : ni survol, ni bulle d'aide, ni curseur, ni dépôt de fichiers.
+    func behind(_ covered: Bool) -> some View { modifier(Behind(covered: covered)) }
+    /// Une feuille hérite de la fenêtre qu'elle recouvre : elle, elle est devant.
+    func inFront() -> some View { environment(\.cover, nil) }
+    /// Tant que la souris est sur ce morceau, posé sur une partie seulement de l'écran, ce qu'il recouvre se tait.
+    func covers(_ covered: Binding<Bool>) -> some View {
+        onHover { covered.wrappedValue = $0 }.onDisappear { covered.wrappedValue = false }
+    }
+    /// À poser sur le contenu d'une fenêtre : une question ou un choix de fichiers ouvert dessus le recouvre.
+    func mindsSheets() -> some View { modifier(MindsSheets()) }
+
+    /// Le survol de Pli, à la place de `onHover`.
+    func pointed(_ act: @escaping (Bool) -> Void) -> some View { modifier(Pointed(act: act)) }
+    /// La bulle d'aide de Pli, à la place de `help`.
+    func tip(_ text: String) -> some View { modifier(Tip(text: text)) }
+}
+
+private struct Behind: ViewModifier {
+    let covered: Bool
+    @Environment(\.cover) private var outer
+    @State private var cover = Cover()
+    func body(content: Content) -> some View {
+        cover.outer = outer
+        return content.environment(\.cover, cover).onChange(of: covered, initial: true) { cover.isOn = covered }
+    }
+}
+
+private struct Pointed: ViewModifier {
+    let act: (Bool) -> Void
+    @Environment(\.cover) private var cover
+    @State private var inside = false
+
+    func body(content: Content) -> some View {
+        content.onHover { inside = $0; if cover?.isBehind != true { act($0) } }
+            // Recouvert sous la souris, il s'éteint. Découvert sous la souris, il se rallume.
+            .onChange(of: cover?.isBehind == true) { _, behind in if inside { act(!behind) } }
+    }
+}
+
+private struct Tip: ViewModifier {
+    let text: String
+    @Environment(\.cover) private var cover
+    func body(content: Content) -> some View { content.help(cover?.isBehind == true ? "" : text) }
+}
+
+private struct MindsSheets: ViewModifier {
+    @State private var covered = false
+    func body(content: Content) -> some View { content.behind(covered).background { SheetWatch { covered = $0 } } }
+}
+
+private struct SheetWatch: NSViewRepresentable {
+    var tell: (Bool) -> Void
+    final class Probe: NSView {
+        var tell: (Bool) -> Void = { _ in }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            guard let window else { return }
+            NotificationCenter.default.addObserver(self, selector: #selector(opens), name: NSWindow.willBeginSheetNotification, object: window)
+            NotificationCenter.default.addObserver(self, selector: #selector(closes), name: NSWindow.didEndSheetNotification, object: window)
+        }
+        @objc private func opens() { tell(true) }
+        // Une question peut en suivre une autre : la fenêtre reste alors recouverte.
+        @objc private func closes() { tell(window?.attachedSheet != nil) }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    func makeNSView(context: Context) -> Probe { let probe = Probe(); probe.tell = tell; return probe }
+    func updateNSView(_ probe: Probe, context: Context) { probe.tell = tell }
+}

@@ -30,7 +30,7 @@ struct ReplyBar: View {
                         else if app.isSingle, box.sorting == nil { box.close() }
                         else { app.focusList += 1 }
                     } onReady: { ready in Task { field = ready } }
-                    .help("Répondre (R ou Entrée)")
+                    .tip("Répondre (R ou Entrée)")
                     EmojiButton { field }.padding(.bottom, 3)
                 }
                 .padding(.leading, 14).padding(.trailing, 4).background(Theme.fill, in: .rect(cornerRadius: 17))
@@ -91,7 +91,7 @@ struct ReplyBar: View {
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
                 }.padding(.horizontal, 6).frame(height: 24).contentShape(.rect).accessibilityElement(children: .combine)
             }
-                .menuStyle(.button).buttonStyle(.pliTouch(7)).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true).padding(.leading, -4).help("Choisir le sujet de ta réponse").accessibilityLabel("Sujet de la réponse").accessibilityValue(now.map(title) ?? "Nouveau sujet") }
+                .menuStyle(.button).buttonStyle(.pliTouch(7)).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true).padding(.leading, -4).tip("Choisir le sujet de ta réponse").accessibilityLabel("Sujet de la réponse").accessibilityValue(now.map(title) ?? "Nouveau sujet") }
             if now == nil {
                 TextField("Objet", text: Binding { box.reply(key).subject } set: { subject in update { $0.subject = subject } }).textFieldStyle(.plain).font(.pli(12.5, 500))
                     .padding(.horizontal, 9).frame(height: 26).background(Theme.fill, in: .rect(cornerRadius: 8)).accessibilityLabel("Objet du nouveau sujet")

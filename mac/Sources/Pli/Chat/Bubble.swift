@@ -99,7 +99,7 @@ struct Bubble: View {
             .brightness(isFlashing ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isFlashing)
             if !fromMe { chevron; Spacer(minLength: 0) }
         }
-        .padding(.bottom, item.reactions.isEmpty ? 0 : 20).contentShape(.rect).onHover { pointed = $0 }
+        .padding(.bottom, item.reactions.isEmpty ? 0 : 20).contentShape(.rect).pointed { pointed = $0 }
     }
 
     private func crop(_ space: CGFloat) -> Crop { isLast || stays ? .roomy(space) : .small }
@@ -127,7 +127,7 @@ struct Bubble: View {
             }
             if box.mine.usurped(item.meta) {
                 Label("Porte ton adresse, mais ne vient pas de ton compte", systemImage: "exclamationmark.shield").font(.pli(12, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 12).padding(.top, 8)
-                    .help("N’importe qui peut écrire ton adresse dans « De ». Un formulaire de ton site le fait aussi.")
+                    .tip("N’importe qui peut écrire ton adresse dans « De ». Un formulaire de ton site le fait aussi.")
             }
             if let quoted = item.quoted { quote(quoted) }
             if let message = item.message, let parsed { content(message, parsed, bare, words, isOpen ? nil : cut, most, pieces) } else {
@@ -197,7 +197,7 @@ struct Bubble: View {
         HStack(spacing: 4) {
             if case .text(let text) = parsed, text.hasMore, !text.forwarded, !fromMe, let message = item.message {
                 Button { app.view(message) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 9.5, weight: .semibold)).frame(width: 24, height: 24).contentShape(.rect) }
-                    .buttonStyle(.pliTouch).focused($reached).padding(.vertical, -5).opacity(over ? 1 : 0).help("Voir en grand, avec la signature").accessibilityLabel("Voir en grand")
+                    .buttonStyle(.pliTouch).focused($reached).padding(.vertical, -5).opacity(over ? 1 : 0).tip("Voir en grand, avec la signature").accessibilityLabel("Voir en grand")
             }
             stamp
         }
@@ -210,10 +210,10 @@ struct Bubble: View {
     /// En privé, en favori, à quelle heure.
     private var stamp: some View {
         HStack(spacing: 4) {
-            if isPrivate { Label("en privé", systemImage: "lock.fill").labelStyle(.titleAndIcon).font(.pli(11, 600)).help(fromMe ? "Seulement à \(others.map(displayName).joined(separator: ", "))" : "Seulement à toi") }
-            if starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(Theme.star).help("Favori").accessibilityLabel("Favori") }
-            Text(Dates.timeOf(item.meta.date)).font(.pli(11)).monospacedDigit().help(Dates.full(item.meta.date))
-            if fromMe { Image(systemName: "checkmark").font(.system(size: 8.5, weight: .bold)).help("Envoyé").accessibilityLabel("Envoyé") }
+            if isPrivate { Label("en privé", systemImage: "lock.fill").labelStyle(.titleAndIcon).font(.pli(11, 600)).tip(fromMe ? "Seulement à \(others.map(displayName).joined(separator: ", "))" : "Seulement à toi") }
+            if starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(Theme.star).tip("Favori").accessibilityLabel("Favori") }
+            Text(Dates.timeOf(item.meta.date)).font(.pli(11)).monospacedDigit().tip(Dates.full(item.meta.date))
+            if fromMe { Image(systemName: "checkmark").font(.system(size: 8.5, weight: .bold)).tip("Envoyé").accessibilityLabel("Envoyé") }
         }
     }
 
@@ -226,7 +226,7 @@ struct Bubble: View {
                         if reaction.names.count > 1 { Text(reaction.names.count, format: .number).font(.pli(11, 600)).foregroundStyle(Theme.foreground) }
                     }
                     .padding(.horizontal, 6).frame(height: 23).background(Theme.bubble, in: .capsule).bubbleShadow()
-                    .opacity(reaction.pending ? 0.6 : 1).help(reaction.names.joined(separator: ", ")).accessibilityElement(children: .ignore)
+                    .opacity(reaction.pending ? 0.6 : 1).tip(reaction.names.joined(separator: ", ")).accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(reaction.emoji) de \(reaction.names.joined(separator: ", "))")
                 }
             }.offset(x: fromMe ? -8 : 8, y: 18)
@@ -295,11 +295,11 @@ private struct FoldBar<Stamp: View>: View {
         HStack(alignment: .bottom, spacing: 0) {
             HStack(spacing: 0) {
                 Button(action: unfold) { Text(isOpen ? "Voir moins" : "Voir plus").font(.pli(13, 650)).padding(.leading, 12).padding(.trailing, enlarge == nil ? 12 : 10).frame(height: 28).contentShape(.rect) }
-                    .help(isOpen ? "Replier ce message" : "Lire la suite ici").accessibilityLabel(isOpen ? "Voir moins" : "Voir plus")
+                    .tip(isOpen ? "Replier ce message" : "Lire la suite ici").accessibilityLabel(isOpen ? "Voir moins" : "Voir plus")
                 if let enlarge {
                     ink.opacity(0.18).frame(width: 1, height: 14)
                     Button(action: enlarge) { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 11.5, weight: .semibold)).frame(width: 34, height: 28).contentShape(.rect) }
-                        .help("Voir en grand (Espace)").accessibilityLabel("Voir en grand")
+                        .tip("Voir en grand (Espace)").accessibilityLabel("Voir en grand")
                 }
             }
             .buttonStyle(.pliTouch(9)).foregroundStyle(ink).background(inked ? Theme.onMine.opacity(0.1) : Theme.accent, in: .rect(cornerRadius: 9, style: .continuous)).fixedSize()
@@ -379,7 +379,7 @@ struct PendingBubble: View {
     private var stamp: some View {
         HStack(spacing: 4) {
             Text(Dates.timeOf(pending.createdAt)).font(.pli(11)).monospacedDigit()
-            Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 9.5)).help(isFailed ? "Pas envoyé" : "Pas encore parti")
+            Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 9.5)).tip(isFailed ? "Pas envoyé" : "Pas encore parti")
         }
     }
     private var isFailed: Bool { if case .failed = pending.status { true } else { false } }

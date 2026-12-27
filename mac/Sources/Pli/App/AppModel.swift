@@ -86,8 +86,10 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         if remember, box?.isDirectory == true { opensInContacts = false }
     }
     var showsShortcuts = false
-    /// Une carte est posée sur la fenêtre : rien derrière elle ne doit réagir.
-    var isCovered: Bool { reading != nil || labelling != nil || reminding != nil || planning != nil || cleaning != nil || ruling != nil || viewing != nil || recording != nil || showsShortcuts || showsDrawer }
+    /// Une carte est posée sur la fenêtre.
+    var showsCard: Bool { reading != nil || labelling != nil || reminding != nil || planning != nil || cleaning != nil || ruling != nil || viewing != nil || recording != nil || showsShortcuts }
+    /// Une carte ou le tiroir : rien derrière ne doit réagir.
+    var isCovered: Bool { showsCard || showsDrawer }
     func uncover() { (reading, labelling, reminding, planning, cleaning, ruling, viewing, recording) = (nil, nil, nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
     /// Ce que « retour » referme avant de changer d'écran, le dernier ouvert à la fin.
     @ObservationIgnored var layers: [(id: UUID, close: @MainActor () -> Void)] = []

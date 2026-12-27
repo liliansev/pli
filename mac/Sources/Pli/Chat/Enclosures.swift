@@ -73,7 +73,7 @@ struct FileRow<Detail: View>: View {
             }.padding(.trailing, 6)
         }
         .points(at: file, $over, show: show)
-        .quickLookPreview($preview).help("\(file.title)\nAperçu (Espace)")
+        .quickLookPreview($preview).tip("\(file.title)\nAperçu (Espace)")
         .onDrag { Files.provider(file, box) }.contextMenu { EntryList(groups: Files.entries(file, box, go: go)) }
         .accessibilityElement(children: .contain).accessibilityLabel("Pièce jointe \(file.title), \(formatSize(file.size))")
     }
@@ -131,7 +131,7 @@ struct Picture: View {
             .foregroundStyle(Theme.muted).clipped().contentShape(.rect)
         }
         .buttonStyle(.plain).points(at: file, $over, show: open)
-        .help(failed ? "\(file.title)\nPhoto non chargée. Un clic la redemande." : "\(file.title)\nAperçu (Espace)").accessibilityLabel(failed ? "Photo non chargée, recharger \(file.title)" : "Agrandir \(file.title)")
+        .tip(failed ? "\(file.title)\nPhoto non chargée. Un clic la redemande." : "\(file.title)\nAperçu (Espace)").accessibilityLabel(failed ? "Photo non chargée, recharger \(file.title)" : "Agrandir \(file.title)")
         .onDrag { Files.provider(file, box) }.contextMenu { EntryList(groups: Files.entries(file, box, aside: aside, go: go)) }
         .task(id: attempt) {
             guard thumb == nil else { return }

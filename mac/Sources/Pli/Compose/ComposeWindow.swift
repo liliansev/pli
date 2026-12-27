@@ -40,7 +40,7 @@ private struct ComposeForm: View {
         VStack(spacing: 0) {
             line("À", rank: 3) {
                 RecipientField(list: $model.to, typed: $model.typedTo, contacts: contacts, label: "Destinataires", startsFocused: model.to.isEmpty)
-                if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.pliWord).foregroundStyle(Theme.muted).font(.pli(12, 500)).help("Ajouter des personnes en copie") }
+                if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.pliWord).foregroundStyle(Theme.muted).font(.pli(12, 500)).tip("Ajouter des personnes en copie") }
             }
             if copies {
                 line("Cc", rank: 2) { RecipientField(list: $model.cc, typed: $model.typedCc, contacts: contacts, label: "Copie") }
@@ -64,7 +64,7 @@ private struct ComposeForm: View {
                 Button(action: send) {
                     Label(model.isBusy ? "Envoi…" : "Envoyer", systemImage: "paperplane.fill").font(.pli(13, 700)).padding(.horizontal, 16).frame(height: 32)
                         .foregroundStyle(model.isBlank ? Theme.muted : Theme.onSignal).background(model.isBlank ? Theme.fill : Theme.signal, in: .capsule).contentShape(.capsule)
-                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).keyboardShortcut(.return, modifiers: .command).help("Envoyer (⌘↩)").fixedSize()
+                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).keyboardShortcut(.return, modifiers: .command).tip("Envoyer (⌘↩)").fixedSize()
             }.padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 10).overlay(alignment: .top) { Theme.border.frame(height: 1) }
         }
         .navigationTitle(model.title)

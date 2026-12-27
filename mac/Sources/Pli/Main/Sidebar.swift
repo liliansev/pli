@@ -67,7 +67,7 @@ struct Sidebar: View {
                     let views = box.shown(box.views, in: .views) { $0.id == selected }
                     ForEach(views) { view in
                         let count = box.viewCounts[view.id]
-                        row(view.id, view.name, count: count?.count ?? 0, more: count?.more ?? false) { icon(view.symbol) }.help("\(view.name) : \(view.criteria.parts(box.labels).map(\.text).joined(separator: ", "))")
+                        row(view.id, view.name, count: count?.count ?? 0, more: count?.more ?? false) { icon(view.symbol) }.tip("\(view.name) : \(view.criteria.parts(box.labels).map(\.text).joined(separator: ", "))")
                     }.onMove { if !box.isFolded(.views) { box.moveViews($0, $1) } }
                 } header: { heading(.views, "Vues", folds: box.folds(box.views) { $0.id == selected }) { headingButton("Nouvelle vue…", "plus") { app.newView() } } }
             }
@@ -108,7 +108,7 @@ struct Sidebar: View {
     @ViewBuilder private func labelRow(_ item: LabelRow) -> some View {
         let line = row(item.id, item.title, count: item.label.unread) { LabelDot(label: item.label) }
             .padding(.leading, CGFloat(min(item.depth, 4)) * 14)
-            .help(item.label.name)
+            .tip(item.label.name)
         // Groupe replié, il ne reste que cette ligne : rien à déplier dessous.
         if item.hasChildren, !box.isFolded(.labels) {
             foldable(line, isFolded: item.folded, hint: "\(item.folded ? "Déplier" : "Replier") les sous-libellés de \(item.title)", open: { box.setView(item.id) }, toggle: { box.toggleLabel(item.id) })
@@ -123,7 +123,7 @@ struct Sidebar: View {
             .overlay(alignment: .trailing) {
                 Button(action: toggle) {
                     SideChevron(isFolded: isFolded).frame(width: 22, height: 22).contentShape(.rect)
-                }.buttonStyle(.pliTouch).foregroundStyle(side.text).help(hint).accessibilityLabel(hint).opacity(folds ? 1 : 0).disabled(!folds).accessibilityHidden(!folds)
+                }.buttonStyle(.pliTouch).foregroundStyle(side.text).tip(hint).accessibilityLabel(hint).opacity(folds ? 1 : 0).disabled(!folds).accessibilityHidden(!folds)
             }
     }
     /// Le titre d'un groupe. Quand il cache ou montre quelque chose, il se clique ; sinon, c'est un simple titre.
@@ -134,7 +134,7 @@ struct Sidebar: View {
         }.foregroundStyle(side.text.opacity(0.75)).padding(.vertical, -3).padding(.trailing, 8)
     }
     private func headingButton(_ help: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Image(systemName: symbol).frame(width: 26, height: 24).contentShape(.rect) }.buttonStyle(.pliTouch).help(help).accessibilityLabel(help)
+        Button(action: run) { Image(systemName: symbol).frame(width: 26, height: 24).contentShape(.rect) }.buttonStyle(.pliTouch).tip(help).accessibilityLabel(help)
     }
     private func entries(_ id: String) -> [[Entry]] {
         if let view = box.views.first(where: { $0.id == id }) {
@@ -153,7 +153,7 @@ struct Sidebar: View {
             if count > 0 { Text("\(count)\(more ? "+" : "")").font(.pli(11.5, loud ? 700 : 500)).monospacedDigit().foregroundStyle(loud ? Theme.signal : side.text.opacity(0.8)) }
         }
         .foregroundStyle(active ? .white : side.text).frame(height: Look.shared.density.side).background(NoSystemSelection()).tag(id)
-        .onHover { inside in if inside { hovered = id } else if hovered == id { hovered = nil } }
+        .pointed { inside in if inside { hovered = id } else if hovered == id { hovered = nil } }
         .listRowBackground(SideHighlight(fill: active ? side.accent : nil, key: id, hovered: $hovered))
         .accessibilityElement(children: .ignore).accessibilityLabel(title)
         .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : id == "TODOS" ? plural(count, "tâche") : id == "REMINDERS" ? plural(count, "discussion") : (more ? "au moins " : "") + plural(count, "non lu", "non lus")) : "")
@@ -162,7 +162,7 @@ struct Sidebar: View {
 
     private var top: some View {
         Button { app.compose() } label: { Label("Écrire", systemImage: "square.and.pencil").font(.pli(13, 600)).frame(maxWidth: .infinity) }
-            .buttonStyle(SideButton(side: side)).help("Nouveau message (⌘N)")
+            .buttonStyle(SideButton(side: side)).tip("Nouveau message (⌘N)")
             .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 10).background { side.background.ignoresSafeArea() }
     }
 
@@ -187,7 +187,7 @@ struct Sidebar: View {
                 }
                 Spacer(minLength: 0)
                 Button { app.settings(.general) } label: { Image(systemName: "gearshape").font(.system(size: 14)).frame(width: 28, height: 28).contentShape(.rect) }
-                    .buttonStyle(.pliTouch(8)).foregroundStyle(side.text).help("Réglages (⌘,)").accessibilityLabel("Réglages")
+                    .buttonStyle(.pliTouch(8)).foregroundStyle(side.text).tip("Réglages (⌘,)").accessibilityLabel("Réglages")
             }
         }.padding(.horizontal, 12).padding(.vertical, 10).background { side.background.ignoresSafeArea() }
             // Un libellé à moitié caché s'efface au lieu d'être tranché.
@@ -224,9 +224,9 @@ private struct SideTitle: View {
         if folds {
             Button(action: toggle) { face.overlay(alignment: .trailing) { SideChevron(isFolded: isFolded).opacity(isFolded || over ? 1 : 0).offset(x: 17).accessibilityHidden(true) }.padding(.leading, 4).row }
                 // Le voile a la largeur des lignes, le mot garde sa marge.
-                .buttonStyle(.pliTouch(8)).padding(.leading, -4).onHover { over = $0 }
+                .buttonStyle(.pliTouch(8)).padding(.leading, -4).pointed { over = $0 }
                 .animation(still ? nil : .easeOut(duration: 0.14), value: over).animation(still ? nil : .snappy(duration: 0.18), value: isFolded)
-                .help(isFolded ? "Déplier \(title)" : "Replier \(title)").accessibilityLabel(title).accessibilityValue(isFolded ? "replié" : "déplié").accessibilityAddTraits(.isHeader)
+                .tip(isFolded ? "Déplier \(title)" : "Replier \(title)").accessibilityLabel(title).accessibilityValue(isFolded ? "replié" : "déplié").accessibilityAddTraits(.isHeader)
         } else { face.row.accessibilityAddTraits(.isHeader) }
     }
     private var face: some View { Text(title).font(.pli(11.5, 600)) }
@@ -247,7 +247,7 @@ private struct SideButton: ButtonStyle {
             let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
             configuration.label.foregroundStyle(.white).frame(height: 32).background(side.accent, in: shape)
                 .overlay { shape.fill(.white.opacity(configuration.isPressed ? 0.12 : over ? 0.06 : 0)) }
-                .contentShape(shape).contentShape(.focusEffect, shape).onHover { over = $0 }
+                .contentShape(shape).contentShape(.focusEffect, shape).pointed { over = $0 }
         }
     }
 }

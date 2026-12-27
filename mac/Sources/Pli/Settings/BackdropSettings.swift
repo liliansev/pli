@@ -79,7 +79,7 @@ private struct BackdropTile: View {
                 }
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain).onHover { hovering = $0 }.help(motif.title)
+        .buttonStyle(.plain).pointed { hovering = $0 }.tip(motif.title)
         .accessibilityLabel("Fond \(motif.title)").accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -125,7 +125,7 @@ private struct PaperDot: View {
                 .overlay { Circle().strokeBorder(selected ? Theme.primary : hovering ? Theme.muted : .clear, lineWidth: 2) }
                 .contentShape(.circle)
         }
-        .buttonStyle(.plain).onHover { hovering = $0 }.help(paper.title)
+        .buttonStyle(.plain).pointed { hovering = $0 }.tip(paper.title)
         .accessibilityLabel("Couleur \(paper.title)").accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }

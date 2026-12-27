@@ -26,6 +26,7 @@ struct SearchField: NSViewRepresentable {
     }
     func updateNSView(_ field: NSSearchField, context: Context) {
         context.coordinator.parent = self
+        (field as? Field)?.isBehind = context.environment.cover?.isBehind == true
         field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [.font: Typeface.font(13), .foregroundColor: Theme.Ink.muted])
         // C'est la cellule que VoiceOver lit.
         field.cell?.setAccessibilityLabel(prompt)
@@ -49,6 +50,9 @@ struct SearchField: NSViewRepresentable {
 
     final class Field: NSSearchField {
         override class var cellClass: AnyClass? { get { Cell.self } set {} }
+        /// Recouvert, le texte ne change plus le curseur.
+        var isBehind = false { didSet { if isBehind != oldValue { window?.invalidateCursorRects(for: self) } } }
+        override func resetCursorRects() { if !isBehind { super.resetCursorRects() } }
         var onFocus: () -> Void = {}
         override func becomeFirstResponder() -> Bool {
             let done = super.becomeFirstResponder()
@@ -95,7 +99,7 @@ struct SearchBar: View {
             SearchField(text: $text, prompt: prompt, focus: focus, onFocus: { focused = $0; onFocus($0) }, onDown: onDown, onEscape: onEscape)
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.muted).frame(width: 24, height: 24).contentShape(.rect) }
-                    .buttonStyle(.pliTouch(12)).help("Effacer la recherche").accessibilityLabel("Effacer la recherche")
+                    .buttonStyle(.pliTouch(12)).tip("Effacer la recherche").accessibilityLabel("Effacer la recherche")
             }
         }
         .padding(.horizontal, 6).frame(height: 30).background(Theme.fill, in: .capsule(style: .circular))

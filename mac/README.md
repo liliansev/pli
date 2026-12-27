@@ -43,6 +43,8 @@ Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de
 
 Tout ce qui se clique répond à la souris : `.pliTouch` (`Sources/Pli/Look/Choices.swift`) pose un voile sous une icône, une flèche ou une ligne sans fond, `.pliWord` sous un mot, et `IconButton` sous une icône ronde. Une icône qui ne se clique pas dit ce qu'elle signifie dans son infobulle. Une flèche qui ne changerait rien ne s'affiche pas.
 
+Ce qui est recouvert se tait. macOS suit la souris sans regarder ce qui est posé par-dessus : sous une carte, une ligne s'allumerait encore et sa bulle d'aide sortirait. On écrit donc `.pointed` et `.tip` à la place de `onHover` et `help`, et `.behind(…)` sur ce qu'une carte, un tiroir ou une question recouvre (`Sources/Pli/Look/Behind.swift`).
+
 Le fond des discussions se choisit dans **Réglages > Apparence** : un motif différent par discussion (« Varié », comme au départ), un seul motif partout, un fond uni ou une photo. Un motif prend la couleur du thème ou l'une des huit autres. `Look/Backdrop.swift` liste les fonds et `Look/Lining.swift` dessine les motifs. La photo est réduite, débarrassée du lieu et de la date, puis copiée dans le dossier de l'app (`Fond.jpg`) : elle ne quitte pas le Mac, et l'originale n'est pas touchée. En Zen, « Varié » reste uni.
 
 ## Inbox, Contacts et notifications

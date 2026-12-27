@@ -71,7 +71,7 @@ private struct Choice<Picture: View>: View {
                 }
             }.contentShape(.rect)
         }
-        .buttonStyle(.plain).onHover { hovering = $0 }
+        .buttonStyle(.plain).pointed { hovering = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(detail.map { "\(title), \($0)" } ?? title)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)

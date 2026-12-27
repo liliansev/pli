@@ -45,9 +45,9 @@ struct RecipientField: View {
             Avatar(kind: .person, people: [person], size: 18)
             Text(displayName(person)).font(.pli(12.5, 500)).lineLimit(1)
             Button { list.removeAll { $0.email == person.email } } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.muted).frame(width: 24, height: 24).contentShape(.rect) }
-                .buttonStyle(.pliTouch(12)).padding(.horizontal, -5).help("Retirer").focusable(false).accessibilityLabel("Retirer \(displayName(person))")
+                .buttonStyle(.pliTouch(12)).padding(.horizontal, -5).tip("Retirer").focusable(false).accessibilityLabel("Retirer \(displayName(person))")
         }
-        .padding(.leading, 3).padding(.trailing, 5).frame(height: 24).background(Theme.accent, in: .capsule).help(person.email)
+        .padding(.leading, 3).padding(.trailing, 5).frame(height: 24).background(Theme.accent, in: .capsule).tip(person.email)
         .contextMenu {
             Button("Copier \(person.email)") {
                 NSPasteboard.general.clearContents()
@@ -68,7 +68,7 @@ struct RecipientField: View {
                         }.lineLimit(1)
                         Spacer(minLength: 0)
                     }.padding(.horizontal, 7).frame(height: 40).background(i == picked ? Theme.accent : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
-                }.buttonStyle(.plain).focusable(false).onHover { if $0 { picked = i } }.accessibilityAddTraits(i == picked ? .isSelected : [])
+                }.buttonStyle(.plain).focusable(false).pointed { if $0 { picked = i } }.accessibilityAddTraits(i == picked ? .isSelected : [])
             }
         }
         .padding(5).frame(width: 300).background(Theme.bubble, in: .rect(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.border) }

@@ -87,7 +87,7 @@ struct ContactList: View {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Lecture de tes envois plus anciens…").foregroundStyle(Theme.muted) }
             } else if !box.scan.isOver, !box.isOffline {
                 Button(box.scan.hasFailed ? "Réessayer" : "Chercher d’autres contacts") { Task { await box.readContacts(asked: true) } }.buttonStyle(.pliQuiet)
-                    .help("Pli lit tes envois plus anciens dans Gmail pour y trouver d’autres personnes.")
+                    .tip("Pli lit tes envois plus anciens dans Gmail pour y trouver d’autres personnes.")
             } else { Text(plural(box.directory.count, "contact")).monospacedDigit().foregroundStyle(Theme.muted) }
         }.font(.pli(12)).frame(maxWidth: .infinity).frame(height: 50)
     }
@@ -120,9 +120,9 @@ private struct ContactRow: View {
         }
         .lineLimit(1).padding(.horizontal, 10).frame(height: size.row * scale)
         .background(NoSystemSelection()).contentShape(.rect)
-        .onHover { inside in if inside { hovered = contact.id } else if hovered == contact.id { hovered = nil } }
+        .pointed { inside in if inside { hovered = contact.id } else if hovered == contact.id { hovered = nil } }
         .onDisappear { if hovered == contact.id { hovered = nil } }
-        .help("\(contact.name)\n\(plural(contact.topics, "sujet")), le dernier \(Dates.full(contact.last))")
+        .tip("\(contact.name)\n\(plural(contact.topics, "sujet")), le dernier \(Dates.full(contact.last))")
         .accessibilityElement(children: .ignore).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel(contact.name).accessibilityValue("\(contact.address.email), dernier échange \(Dates.list(contact.last))")
     }

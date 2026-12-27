@@ -59,6 +59,6 @@ struct BigButton: View {
                 .foregroundStyle(prominent ? Theme.onSignal : Theme.foreground)
                 .background(prominent ? Theme.signal : Theme.secondary, in: .rect(cornerRadius: 12))
                 .brightness(over ? -0.04 : 0).contentShape(.rect(cornerRadius: 12))
-        }.buttonStyle(.plain).opacity(enabled ? 1 : Theme.off).onHover { over = $0 }
+        }.buttonStyle(.plain).opacity(enabled ? 1 : Theme.off).pointed { over = $0 }
     }
 }

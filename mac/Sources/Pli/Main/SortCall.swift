@@ -20,7 +20,7 @@ struct SortCall: View {
             }.padding(.horizontal, 6).frame(height: height).accessibilityElement(children: .combine)
         } else {
             Button { app.sort() } label: { Text("Faire le tri") }
-                .buttonStyle(Face(left: left, height: height, radius: isRow ? 8 : 10)).help("Traiter Inbox une discussion à la fois (⇧⌘T)")
+                .buttonStyle(Face(left: left, height: height, radius: isRow ? 8 : 10)).tip("Traiter Inbox une discussion à la fois (⇧⌘T)")
                 .accessibilityLabel(box.toSort.count > 0 ? "Faire le tri, \(plural(box.toSort.count, "discussion"))\(box.toSort.more ? " ou plus" : "")" : "Faire le tri")
         }
     }
@@ -58,7 +58,7 @@ struct SortCall: View {
                 // Sous le texte : le fond s'éclaire, les lettres restent nettes.
                 .background { shape.fill(Theme.signal).overlay { shape.fill(configuration.isPressed ? Theme.onSignal.opacity(0.14) : .white.opacity(over ? 0.22 : 0)) } }
                 .contentShape(shape).contentShape(.focusEffect, shape)
-                .onHover { over = $0 }.animation(still ? nil : .snappy(duration: 0.2), value: over)
+                .pointed { over = $0 }.animation(still ? nil : .snappy(duration: 0.2), value: over)
             }
         }
     }

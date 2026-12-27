@@ -180,7 +180,7 @@ struct HomeView: View {
         return Button { app.sort(only: box.quickKeys, paced: true) } label: {
             Label("\(count) rapides, environ \(Quick.minutes(count)) min", systemImage: "timer").font(.pli(12.5, 650)).foregroundStyle(Theme.primary)
                 .padding(.horizontal, 10).frame(height: 26).background(Theme.primary.opacity(0.12), in: .capsule).contentShape(.capsule)
-        }.buttonStyle(.pliTouch(13)).fixedSize().help("Les régler d’affilée, 2 minutes chacune")
+        }.buttonStyle(.pliTouch(13)).fixedSize().tip("Les régler d’affilée, 2 minutes chacune")
             .accessibilityLabel("Régler les \(count) mails rapides, environ \(Quick.minutes(count)) minutes")
     }
 
@@ -189,7 +189,7 @@ struct HomeView: View {
         return HomeCard {
             HomeTitle(text: "Rappels à venir", count: count)
             ForEach(home.planned) { HomeRow(box: box, item: $0) }
-            if count > home.planned.count { Button("Tout voir") { box.setView(Folder.reminders.rawValue) }.buttonStyle(.pliQuiet).help("Voir tous tes rappels") }
+            if count > home.planned.count { Button("Tout voir") { box.setView(Folder.reminders.rawValue) }.buttonStyle(.pliQuiet).tip("Voir tous tes rappels") }
         }
     }
 
@@ -225,7 +225,7 @@ private struct HomeRow: View {
     private var spoken: String { "\(item.conversation.title), \(date)" + (item.isQuick ? ", rapide" : "") }
     private var quickMark: some View {
         HStack(spacing: 3) { Image(systemName: "timer").font(.system(size: 9.5, weight: .semibold)); Text("Rapide") }.font(.pli(11, 650)).foregroundStyle(Theme.primary)
-            .padding(.horizontal, 6).frame(height: 17).background(Theme.primary.opacity(0.12), in: .capsule).fixedSize().help("Une question courte : 2 minutes devraient suffire")
+            .padding(.horizontal, 6).frame(height: 17).background(Theme.primary.opacity(0.12), in: .capsule).fixedSize().tip("Une question courte : 2 minutes devraient suffire")
     }
     private var done: String { item.reminder == nil ? "C’est bon, retirer d’ici" : isPlanned ? "Annuler ce rappel" : "C’est fait" }
     private var later: String { isPlanned ? "Changer la date" : "Me le rappeler" }
@@ -260,7 +260,7 @@ private struct HomeRow: View {
                 }.padding(.trailing, 8)
             }
         }
-        .onHover { over = $0 }
+        .pointed { over = $0 }
         .contextMenu {
             if !isChase { Button("À faire…", systemImage: "checklist") { plan() } }
             Button("\(later)…", systemImage: "clock") { remind() }
