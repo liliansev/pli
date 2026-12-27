@@ -6,18 +6,25 @@ extension Mailbox {
         get { preferences.todos[me.email] ?? [] }
         set { preferences.todos[me.email] = newValue.isEmpty ? nil : newValue; matchSoon() }
     }
-    /// Ce qui reste, dans l'ordre où s'y mettre : ce qui presse, puis ce qui n'a pas de date, du plus récent au plus ancien.
-    public var openTodos: [Todo] {
-        todos.filter { $0.done == nil }.sorted {
-            ($0.due ?? .distantFuture, -$0.made.timeIntervalSince1970, $0.id.uuidString) < ($1.due ?? .distantFuture, -$1.made.timeIntervalSince1970, $1.id.uuidString)
+    /// Ce qui se fait maintenant : ce qui presse, puis ce qui n'a pas de date, du plus récent au plus ancien.
+    public var dueTodos: [Todo] { lined { !isLater($0) } }
+    /// Ce qui attend son heure.
+    public var laterTodos: [Todo] { lined(isLater) }
+    public var openTodos: [Todo] { dueTodos + laterTodos }
+    private func lined(_ test: (Todo) -> Bool) -> [Todo] {
+        todos.filter { $0.done == nil && test($0) }.sorted {
+            ($0.moment ?? .distantFuture, -$0.made.timeIntervalSince1970, $0.id.uuidString) < ($1.moment ?? .distantFuture, -$1.made.timeIntervalSince1970, $1.id.uuidString)
         }
     }
+    public func isLater(_ todo: Todo) -> Bool { todo.done == nil && todo.moment.map { $0 > clock() } == true }
     public var doneTodos: [Todo] { todos.filter { $0.done != nil }.sorted { $0.done! > $1.done! } }
     /// Celles d'une discussion, encore à faire.
     public func todos(of conversation: Conversation) -> [Todo] {
         let ids = Set(conversation.threads.map(\.id))
-        return openTodos.filter { ids.contains($0.thread) }
+        return openTodos.filter { ids.contains($0.thread) || $0.reminder.map { !ids.isDisjoint(with: $0.threads) } == true }
     }
+    /// La plus pressée d'entre elles, pour la ligne d'une liste.
+    public func todo(of conversation: Conversation) -> Todo? { conversation.threads.lazy.compactMap { self.planned[$0.id] }.first }
     public func isLate(_ todo: Todo) -> Bool { todo.done == nil && todo.due.map { $0 < Calendar.current.startOfDay(for: clock()) } == true }
     /// J'ai écrit dans ce sujet depuis : c'est peut-être fait.
     public func isAnswered(_ todo: Todo) -> Bool { answeredTodos.contains(todo.id) }
@@ -30,23 +37,30 @@ extension Mailbox {
     /// De quoi remplir la carte : ce que le message demande, avant quand, et ce qui quittera Inbox.
     public struct TodoDraft: Sendable {
         public var title: String
+        /// Le moment où l'e-mail reviendrait.
         public var due: Date?
         public var message: MessageMeta
         public var who: String
         public var threads: [ThreadSummary]
+        /// Le dernier mot est de moi : c'est leur réponse que j'attends.
+        public var waits: Bool
         /// Jugé sur l'extrait : le message n'est pas encore sur ce Mac.
         public var isGuess: Bool
     }
     /// `message` : celui qu'on a montré du doigt. Sinon la dernière demande depuis que j'ai parlé.
     /// `only` : les sujets visés, quand ce n'est pas la liste affichée qui les dit.
     public func draftTodo(_ conversation: Conversation, message: MessageMeta? = nil, only: [ThreadSummary]? = nil) -> TodoDraft {
-        let picked = message ?? wanted(in: conversation)
-        let threads = message == nil ? only ?? remindable(conversation) : conversation.threads.filter { $0.id == picked.threadId }
+        let picked = message ?? wanted(in: conversation), rows = scope(conversation)
+        // Montré du doigt, ou hors de la liste : un seul sujet.
+        let threads = message == nil && !(only ?? rows).isEmpty ? only ?? rows : conversation.threads.filter { $0.id == picked.threadId }
         let (said, isGuess) = said(in: picked)
-        let isPerson = conversation.kind == .person && !conversation.isService
-        let name = mine.wrote(picked) ? conversation.title : isPerson || conversation.kind == .group ? firstName(picked.from) : displayName(picked.from)
-        return TodoDraft(title: TodoTitle.suggest(said, who: name, subject: stripSubjectPrefix(picked.subject)), due: said.flatMap { Due.find($0, sent: picked.date, now: clock()) },
-                         message: picked, who: conversation.title, threads: threads, isGuess: isGuess)
+        let isPerson = conversation.kind == .person && !conversation.isService, waits = mine.wrote(picked) && isWaiting(conversation)
+        let from = mine.wrote(picked) ? conversation.people.first ?? picked.from : picked.from
+        let name = conversation.kind == .group && mine.wrote(picked) ? conversation.title : isPerson || conversation.kind == .group ? firstName(from) : displayName(from)
+        let subject = stripSubjectPrefix(picked.subject)
+        return TodoDraft(title: waits ? TodoTitle.chase(conversation.title, subject: subject) : TodoTitle.suggest(said, who: name, subject: subject),
+                         due: said.flatMap { Due.find($0, sent: picked.date, now: clock()) }.flatMap { ReminderTime.on($0, now: clock()) },
+                         message: picked, who: conversation.title, threads: threads, waits: waits, isGuess: isGuess)
     }
     /// Le même, une fois le message lu. `nil` : Gmail ne répond pas, ou il n'y a rien de mieux à dire.
     public func rereadTodo(_ draft: TodoDraft, _ conversation: Conversation, only: [ThreadSummary]? = nil) async -> TodoDraft? {
@@ -59,7 +73,9 @@ extension Mailbox {
     /// Une tâche déjà notée, avec son e-mail et l'endroit où il se trouve. `nil` : il n'est plus sur ce Mac.
     public func savedTodo(_ todo: Todo) -> TodoDraft? {
         guard let thread = summaries[todo.thread], let message = thread.messages.first(where: { $0.id == todo.message }) else { return nil }
-        return TodoDraft(title: todo.title, due: todo.due, message: message, who: todo.who, threads: [thread], isGuess: false)
+        let threads = todo.reminder?.threads.compactMap { summaries[$0] } ?? []
+        return TodoDraft(title: todo.title, due: todo.moment, message: message, who: todo.who, threads: threads.isEmpty ? [thread] : threads,
+                         waits: todo.reminder?.unlessAnswered == true || mine.wrote(message) && subject(of: todo).map(isWaiting) == true, isGuess: false)
     }
     /// L'e-mail est arrivé chez moi, et n'est plus dans Inbox.
     public func isArchived(_ draft: TodoDraft) -> Bool {
@@ -83,57 +99,88 @@ extension Mailbox {
 
     /* --- Ajouter --- */
 
-    /// La demande devient une tâche, et l'e-mail quitte Inbox, ou y reste (`archives`). « Annuler » défait le tout. Déjà notée, elle est seulement mise à jour.
-    @discardableResult public func addTodo(_ draft: TodoDraft, title: String, due: Date?, archives: Bool = true) -> Todo? {
-        let text = title.trimmed
-        guard !text.isEmpty, !isElsewhere else { return nil }
-        let known = todos.first { $0.message == draft.message.id && $0.done == nil }
-        var todo = known ?? Todo(title: text, due: nil, message: draft.message.id, thread: draft.message.threadId, who: draft.who, made: clock())
-        (todo.title, todo.due) = (text, due.map { Calendar.current.startOfDay(for: $0) })
-        todos = todos.filter { $0.id != todo.id } + [todo]
-        let here = draft.threads.compactMap { summaries[$0.id] }.filter(\.inInbox), threads = archives ? here : []
+    @discardableResult public func addTodo(_ draft: TodoDraft, title: String, due: Date?, unlessAnswered: Bool = false, archives: Bool = true) -> Todo? {
+        addTodos([draft], title: title, due: due, unlessAnswered: unlessAnswered, archives: archives).first
+    }
+    /// Chaque demande devient une tâche, et son e-mail quitte Inbox, ou y reste (`archives`). Une date à venir l'y ramènera. « Annuler » défait le tout.
+    /// Déjà notée, elle est seulement mise à jour. Sans `title`, chacune garde celui que Pli propose.
+    @discardableResult public func addTodos(_ drafts: [TodoDraft], title: String? = nil, due: Date?, unlessAnswered: Bool = false, archives: Bool = true) -> [Todo] {
+        guard !isElsewhere else { return [] }
+        let now = clock(), old = todos
+        var (next, threads, news): ([Todo], [String], Int) = ([], [], 0)
+        for draft in drafts {
+            let known = old.first { $0.message == draft.message.id && $0.done == nil }
+            let text = (title ?? known?.title ?? draft.title).trimmed
+            guard !text.isEmpty else { continue }
+            if known == nil { news += 1 }
+            var todo = known ?? Todo(title: text, message: draft.message.id, thread: draft.message.threadId, who: draft.who, made: now)
+            // Ce qu'elle devait ramener revient toujours avec elle.
+            let own = (draft.threads.map(\.id) + (known?.reminder?.threads ?? [])).unique
+            todo.title = text
+            // Plusieurs d'un coup, sans date : celles qui en ont une la gardent.
+            if title != nil || due != nil || known == nil { todo.plan(due, own.compactMap { summaries[$0] }, unlessAnswered: unlessAnswered && draft.waits, now: now) }
+            // Revenu, et rangé d'ici sans autre date : la tâche reste, son e-mail n'a plus à revenir. Sinon, l'archiver la cocherait.
+            if archives, todo.reminder?.landed == true { todo.reminder = nil }
+            next.append(todo)
+            threads += own
+        }
+        guard !next.isEmpty else { return [] }
+        let ids = Set(next.map(\.id)), before = old.filter { ids.contains($0.id) }
+        todos = old.filter { !ids.contains($0.id) } + next
+        let here = threads.unique.compactMap { summaries[$0] }.filter(\.inInbox), goes = Set(here.map(\.id))
         // Dans le carnet et la liste « À faire », la discussion reste ouverte : c'est elle qu'on regarde.
         var passed: String?
-        if !isDirectory, !isTodoList, let row = shown.first(where: { row in selection.contains(row.key) && here.contains { thread in row.threads.contains { $0.id == thread.id } } }),
-           Set(scope(row).map(\.id)).isSubset(of: here.map(\.id)) {
+        if !isDirectory, !isTodoList {
+            let rows = shown.filter { row in selection.contains(row.key) && row.threads.contains { goes.contains($0.id) } && Set(scope(row).map(\.id)).isSubset(of: goes) }
             // Pendant le tri, la laisser dans Inbox, c'est aussi l'avoir vue : la suivante arrive.
-            if archives { leave([row.key], as: .todo) } else if sorting?.at == row.key { passed = row.key; passSorting() }
+            if archives { if !rows.isEmpty { leave(Set(rows.map(\.key)), as: .todo) } } else if let at = sorting?.at, rows.contains(where: { $0.key == at }) { passed = at; passSorting() }
         }
         // L'accueil ne redemande pas ce qui est déjà noté.
-        let wasSettled = preferences.settled[me.email]?[draft.message.id] != nil
-        mark(draft.message.id, settled: true)
-        let unshelve = shelve(threads)
+        let marked = next.map(\.message).filter { preferences.settled[me.email]?[$0] == nil }
+        marked.forEach { mark($0, settled: true) }
+        let unshelve = archives ? shelve(here) : nil
         rebuild()
         // Rouverte et refermée telle quelle : rien à annoncer.
-        if known == todo, unshelve == nil, passed == nil { return todo }
-        show((known == nil ? "Ajouté à ta liste" : "Tâche enregistrée") + (threads.isEmpty ? "" : ", e-mail archivé")) { [weak self] in
+        if before == next, unshelve == nil, passed == nil { return next }
+        show(told(next, news: news, archived: unshelve != nil)) { [weak self] in
             guard let self else { return }
-            // Sa copie a pu naître ou changer entre-temps : on repart de ce qu'elle dit maintenant.
-            let now = todos.first { $0.id == todo.id }
-            if known == nil, let now { tear(now) }
-            todos = todos.filter { $0.id != todo.id } + (known.map { var back = $0; back.copy = now?.copy; return [back] } ?? [])
-            if !wasSettled { mark(draft.message.id, settled: false) }
+            // Une copie a pu naître ou changer entre-temps : on repart de ce qu'elle dit maintenant.
+            let now = todos.filter { ids.contains($0.id) }
+            now.filter { one in !before.contains { $0.id == one.id } }.forEach(tear)
+            todos = todos.filter { !ids.contains($0.id) } + before.map { one in var back = one; back.copy = now.first { $0.id == one.id }?.copy; return back }
+            marked.forEach { mark($0, settled: false) }
             unshelve?()
             rebuild()
             if let passed { unpassSorting(passed) }
         }
-        return todo
+        return next
+    }
+    private func told(_ list: [Todo], news: Int, archived: Bool) -> String {
+        let one = list[0].reminder.flatMap { $0.landed ? nil : $0 }.map { Dates.moment($0.due, now: clock()) + ($0.unlessAnswered ? ", sauf réponse" : "") }
+        guard list.count == 1 else {
+            let what = one.map { "à faire \($0)" }
+            return archived ? "\(list.count) discussions archivées, \(what ?? "ajoutées à ta liste")" : what.map { "\(list.count) discussions \($0)" } ?? "\(list.count) tâches dans ta liste"
+        }
+        let what = one.map { "à faire \($0)" } ?? (news > 0 ? "ajouté à ta liste" : "tâche enregistrée")
+        return archived ? "Archivé, \(what)" : what.prefix(1).uppercased() + what.dropFirst()
     }
 
     /* --- Cocher, changer, retirer --- */
 
+    /// Les sujets que ramène cette tâche, tels qu'on les connaît.
+    func held(_ todo: Todo) -> [ThreadSummary] { (todo.reminder?.threads ?? [todo.thread]).compactMap { summaries[$0] } }
     public func check(_ todo: Todo, _ on: Bool = true) {
-        guard edit(todo.id, { $0.done = on ? self.clock() : nil }) else { return }
-        guard on else { return }
+        guard edit(todo.id, { $0.set(done: on ? self.clock() : nil, self.held(todo), now: self.clock()) }), on else { return }
         show("C’est fait") { [weak self] in self?.edit(todo.id) { $0.done = nil } }
     }
     /// « Pas encore » : la réponse est partie, la tâche reste.
     public func keep(_ todo: Todo) { edit(todo.id) { $0.heard = self.clock() } }
-    public func change(_ todo: Todo, title: String, due: Date?) {
+    /// Quand son e-mail n'est plus sur ce Mac : `addTodo` fait le reste du temps.
+    public func change(_ todo: Todo, title: String, due: Date?, unlessAnswered: Bool = false) {
         let text = title.trimmed
         edit(todo.id) {
             if !text.isEmpty { $0.title = text }
-            $0.due = due.map { Calendar.current.startOfDay(for: $0) }
+            $0.plan(due, unlessAnswered: unlessAnswered, now: self.clock())
         }
     }
     public func remove(_ todo: Todo) {
@@ -204,7 +251,7 @@ extension Mailbox {
     }
 
     func recallTodos() async {
-        let ids = todos.map(\.thread).unique
+        let ids = (todos.flatMap { [$0.thread] + ($0.reminder?.threads ?? []) } + (preferences.reminders[me.email] ?? []).flatMap(\.threads)).unique
         if !ids.isEmpty { meet(await library.take(ThreadSummary.self, from: .summaries, ids).values) }
         tidyTodos()
     }

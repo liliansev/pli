@@ -227,10 +227,10 @@ struct FreshCard: View {
                     if plan.stays > 0 { Text("Restent dans Inbox").font(.pli(12.5, 700)) }
                     stays(plan.questions, "questionmark.bubble", "question sans réponse", "questions sans réponse")
                     stays(plan.starred, "star", "favori", "favoris")
-                    stays(plan.reminded, "clock", "sujet avec un rappel", "sujets avec un rappel")
+                    stays(plan.planned, "checklist", "sujet noté à faire", "sujets notés à faire")
                     stays(plan.unread, "eye.slash", "sujet que je n’ai pas pu vérifier", "sujets que je n’ai pas pu vérifier")
                     if plan.topics > 0, plan.stays == 0 {
-                        Text("Les questions sans réponse, les favoris et les rappels restent toujours. Ici, il n’y en a pas.").font(.pli(13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                        Text("Les questions sans réponse, les favoris et les choses à faire restent toujours. Ici, il n’y en a pas.").font(.pli(13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }

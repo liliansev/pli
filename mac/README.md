@@ -71,33 +71,33 @@ Un avatar montre le logo de l'entreprise, sinon des initiales. Rond pour quelqu'
 - Dans le spam et dans un historique cité, pas de logo : il y aiderait surtout un imposteur.
 - Tout est redessiné en petit, gardé sur ce Mac pour s'afficher sans attendre, et effacé à la déconnexion.
 
-## Accueil, rappels et relances
+## Accueil et relances
 
-Pli s'ouvre sur l'**Accueil**, première ligne de la barre latérale. Il occupe tout l'écran, sans liste à côté, et montre ce qui t'attend : les rappels revenus, les choses à faire, les questions auxquelles tu n'as pas répondu depuis moins d'un mois, et les tiennes restées sans réponse depuis plus de trois jours. Il cite la question elle-même. `Ask.find` (`Rules/Reminder.swift`) la repère dans le texte avec des règles simples, sur ce Mac : aucun service extérieur, et une demande tournée autrement peut lui échapper. « C'est bon » retire une ligne jusqu'au prochain message. Une discussion ouverte de là glisse par-dessus, et la flèche ou Échap la referme. ⇧⌘H y revient à tout moment.
+Pli s'ouvre sur l'**Accueil**, première ligne de la barre latérale. Il occupe tout l'écran, sans liste à côté, et montre ce qui t'attend : les choses à faire, les questions auxquelles tu n'as pas répondu depuis moins d'un mois, et les tiennes restées sans réponse depuis plus de trois jours. Il cite la question elle-même. `Ask.find` (`Rules/Reminder.swift`) la repère dans le texte avec des règles simples, sur ce Mac : aucun service extérieur, et une demande tournée autrement peut lui échapper. « C'est bon » retire une ligne jusqu'au prochain message. Une discussion ouverte de là glisse par-dessus, et la flèche ou Échap la referme. ⇧⌘H y revient à tout moment.
 
 On **répond sans quitter l'Accueil**. La première personne qui attend est ouverte : son message, avec ce qu'elle demande en gras, et le champ pour lui écrire (R). Entrée envoie à tous ceux qui lisaient la question, « Annuler » rend le texte, et la personne suivante s'ouvre avec le champ prêt. Un clic sur une autre ligne l'ouvre à la place, y compris dans « À relancer ». Une réponse commencée dans la discussion avec un fichier ou un autre objet se finit là-bas, où tout se voit. Le code est dans `Main/HomeAnswer.swift`.
 
 À côté, deux cartes donnent l'état des lieux ; elles passent en tête quand personne n'attend. **Inbox** dit combien de discussions restent à trier, en combien de temps à ton rythme, et de qui elles viennent : passer sur un visage montre son dernier message, un clic ouvre la discussion. Vide, elle le fête. **Ta semaine** dessine tes réponses et tes tris jour par jour, donne les nombres du jour sous la souris, et ne compare à la semaine d'avant que quand c'est mieux ; elle disparaît si on éteint **Compter ma semaine** (Réglages > Général), où l'on peut aussi repartir de zéro. Pli ne garde que des nombres et des dates, compte par compte, sur ce Mac (`Rules/Journal.swift`). Le code est dans `Main/HomeView.swift` et `Main/HomeBoard.swift`.
 
-**Me le rappeler** (B, ⌃⌘R ou l'horloge) met une discussion de côté jusqu'à une date. Elle quitte Inbox et son compteur, reste trouvable partout ailleurs, et se retrouve dans **Rappels**. À l'heure dite, elle revient en tête d'Inbox. Un nouveau message la ramène plus tôt. Si le dernier mot est de toi, le rappel devient une **relance** : elle ne revient que si personne n'a répondu, ce que Pli vérifie chez Gmail au moment de la ramener.
-
-Gmail n'a pas de rappels accessibles aux autres apps. Ils sont donc gardés sur ce Mac, compte par compte, et rien ne change dans Gmail tant que la discussion dort : elle reste visible sur le téléphone. Seule une discussion archivée est remise dans Inbox, à son retour. Le Mac annonce les rappels même si Pli est fermé. Le code est dans `Mailbox+Reminders.swift` et `Mailbox+Home.swift`.
-
 ## Faire le tri
 
-La ligne jaune en bas de la barre latérale, ou ⇧⌘T, montre les discussions d'Inbox **une par une**, en plein écran, avec un compteur de ce qui reste. E archive, B rappelle plus tard, T en fait une tâche, → passe, ← revient, M laisse non lu, Échap quitte. Répondre fait avancer. À la fin, l'enveloppe se ferme et Pli dit ce qui a été fait. Au-delà de 25 discussions, il s'arrête et propose de continuer. Elle dit combien il en reste, et combien de temps ça te prend d'habitude (la moyenne de tes douze derniers tris, à partir de cinq discussions). Barre latérale masquée, elle passe sur l'accueil. Quand Inbox est vide, elle laisse la place à « Tout est trié ». Le petit son se coupe dans Réglages > Général. Le code est dans `Rules/Sorting.swift`, `Mailbox+Sorting.swift`, `Main/SortCall.swift` et `Main/SortView.swift`.
+La ligne jaune en bas de la barre latérale, ou ⇧⌘T, montre les discussions d'Inbox **une par une**, en plein écran, avec un compteur de ce qui reste. E archive, T en fait une tâche, B la remet à plus tard, → passe, ← revient, M laisse non lu, Échap quitte. Répondre fait avancer. À la fin, l'enveloppe se ferme et Pli dit ce qui a été fait. Au-delà de 25 discussions, il s'arrête et propose de continuer. Elle dit combien il en reste, et combien de temps ça te prend d'habitude (la moyenne de tes douze derniers tris, à partir de cinq discussions). Barre latérale masquée, elle passe sur l'accueil. Quand Inbox est vide, elle laisse la place à « Tout est trié ». Le petit son se coupe dans Réglages > Général. Le code est dans `Rules/Sorting.swift`, `Mailbox+Sorting.swift`, `Main/SortCall.swift` et `Main/SortView.swift`.
 
 ### Deux minutes
 
-Ce qui prend moins de deux minutes se règle tout de suite. Pendant le tri, **2** ou le bouton « 2 min » lance le compteur : un anneau se vide autour de l'avatar. Réglée à temps, Pli dit « Réglé en 1 min 12 ». Sinon rien ne sonne et rien ne se ferme : « Encore 2 min », « Sans compteur », ou À faire et Plus tard, mis en avant. Un second appui sur 2 arrête le compteur.
+Ce qui prend moins de deux minutes se règle tout de suite. Pendant le tri, **2** ou le bouton « 2 min » lance le compteur : un anneau se vide autour de l'avatar. Réglée à temps, Pli dit « Réglé en 1 min 12 ». Sinon rien ne sonne et rien ne se ferme : « Encore 2 min », « Sans compteur », ou À faire, mis en avant. Un second appui sur 2 arrête le compteur.
 
 Les **mails rapides** portent l'étiquette « Rapide » sur l'accueil : une question courte, sans pièce jointe à lire, sans devis ni document à préparer (`Rules/Quick.swift`, sur ce Mac). Dans le doute, Pli ne dit rien.
-
-Un rappel déjà repoussé deux fois propose d'en finir quand on veut le repousser encore : « À faire » ou « Archiver ». Les autres dates restent possibles.
 
 ## À faire
 
 **T** transforme un e-mail en tâche. Pli écrit le titre à partir de la demande (« Tu peux m'envoyer la facture ? » devient « Envoyer la facture »), et lit la date s'il y en a une. **Entrée** enregistre et archive l'e-mail, **⌘ Entrée** enregistre et le laisse dans Inbox ; pendant le tri, on passe alors à la discussion suivante. Ce qu'il ne sait pas tourner sans se tromper reste dans les mots de l'expéditeur. Tout se passe sur ce Mac, avec des règles simples (`Rules/Todo.swift`). La liste **À faire** et l'accueil gardent les tâches, un clic ramène à l'e-mail, et une réponse envoyée fait demander « c'est fait ? ». Les tâches cochées restent un mois.
+
+**Avec une date, l'e-mail revient.** Ce soir, demain, lundi, ou un jour et une heure choisis dans le mois : la tâche attend sous « Plus tard », puis l'e-mail remonte en tête d'Inbox à l'heure dite. ↑ et ↓ changent la date sans quitter le titre. **B** (ou ⌃⌘R) ouvre la même carte avec demain déjà choisi. Plusieurs discussions sélectionnées donnent une tâche chacune. Une tâche datée sans heure, depuis Rappels ou une ancienne version, ramène son e-mail à 9 h.
+
+Un e-mail revenu puis archivé ou jeté, ici ou sur le téléphone, coche sa tâche. Si l'échange a repris, il cesse seulement de rester en tête. Si le dernier mot est de toi, la tâche devient une **relance** : l'e-mail ne revient que si personne n'a répondu, ce que Pli vérifie chez Gmail au moment de le ramener.
+
+Gmail n'a pas de rappels accessibles aux autres apps. Les dates sont donc gardées sur ce Mac, compte par compte, et c'est Pli qui remet l'e-mail dans Inbox : il faut qu'il soit ouvert. La notification, elle, arrive même s'il est fermé. Les rappels d'avant cette version deviennent des tâches à la première ouverture. Le code est dans `Mailbox+Todos.swift`, `Mailbox+Reminders.swift` et `Main/Todos.swift`.
 
 **Réglages > Général > Copier mes tâches dans Rappels**, désactivé au départ, les recopie dans une liste « Pli » de l'app Rappels d'Apple. Cocher, renommer ou dater d'un côté suit de l'autre. Ce qu'on efface là-bas reste dans Pli ; effacer toute la liste arrête la copie. Pli ne lit et ne touche aucune autre liste. Chaque copie porte l'adresse `pli://tache/…` de sa tâche : elle ne sait qu'ouvrir une tâche déjà connue. La comparaison est dans `Mailbox+Mirror.swift`, le lien avec Apple dans `App/AppleReminders.swift`. La démo n'écrit jamais dans les vrais Rappels.
 
@@ -105,7 +105,7 @@ Un rappel déjà repoussé deux fois propose d'en finir quand on veut le repouss
 
 **Newsletters et notifications** réunit par expéditeur ce qui n'attend pas de réponse. **Faire le ménage…**, au pied de Notifications, l'ouvre. On décoche ce qu'on garde, un bouton archive le reste, et la cloche barrée se désabonne, toujours après une question.
 
-**Repartir à neuf** archive tout ce qui a plus d'une semaine, d'un mois ou de trois mois. Restent dans Inbox les questions sans réponse, les favoris et les rappels. Rien n'est supprimé ni marqué comme lu, ⌘Z annule, et « Tout remettre » reste possible quatre semaines. Le code est dans `Rules/FreshStart.swift`, `Mailbox+Cleaning.swift` et `Main/Cleaning.swift`.
+**Repartir à neuf** archive tout ce qui a plus d'une semaine, d'un mois ou de trois mois. Restent dans Inbox les questions sans réponse, les favoris et les choses à faire. Rien n'est supprimé ni marqué comme lu, ⌘Z annule, et « Tout remettre » reste possible quatre semaines. Le code est dans `Rules/FreshStart.swift`, `Mailbox+Cleaning.swift` et `Main/Cleaning.swift`.
 
 ## Vues et filtres
 
@@ -113,7 +113,7 @@ Un filtre combine état, réponse attendue, expéditeur, date, libellés et mots
 
 Gmail cherche message par message. `Sources/PliKit/Store/Hunt.swift` demande donc une liste par critère, puis garde les fils présents dans toutes. Avant d'afficher « À répondre », « En attente de réponse » ou « Plus d'un mois », `Mailbox+Hunt.swift` vérifie qu'aucun autre fil avec la même personne ne dit le contraire. Tant que tout n'est pas lu, l'app affiche « 12+ » et propose « Chercher plus loin ».
 
-La barre latérale montre d'abord ce qui sert tous les jours : Accueil, Inbox, À faire, Rappels, Contacts et Notifications. Les autres catégories se déplient sous Notifications, qui compte tous leurs non lus tant qu'elle est repliée. Favoris, Envoyés, Brouillons, Archives, Spam et Corbeille sont dans **Dossiers**, replié au départ. Un groupe replié garde visible la ligne où l'on se trouve. Le code est dans `Rules/SideGroup.swift` et `Main/Sidebar.swift`.
+La barre latérale montre d'abord ce qui sert tous les jours : Accueil, Inbox, À faire, Contacts et Notifications. Les autres catégories se déplient sous Notifications, qui compte tous leurs non lus tant qu'elle est repliée. Favoris, Envoyés, Brouillons, Archives, Spam et Corbeille sont dans **Dossiers**, replié au départ. Un groupe replié garde visible la ligne où l'on se trouve. Le code est dans `Rules/SideGroup.swift` et `Main/Sidebar.swift`.
 
 Une action groupée ne touche que les sujets que la liste montrait. Sur une petite fenêtre, la barre latérale devient un tiroir.
 
@@ -158,8 +158,8 @@ Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sél
 | M | Marquer la sélection comme lue, ou non lue si tout est déjà lu |
 | U | Marquer comme non lu |
 | L | Gérer les libellés de la sélection |
-| B | Se faire rappeler la sélection plus tard |
-| T | Transformer la discussion en tâche |
+| T | Faire une tâche de la discussion, ou une par discussion sélectionnée |
+| B | La même chose, avec une date : l'e-mail revient ce jour-là |
 | 2 | Pendant le tri, se donner 2 minutes |
 | ⌫ | Mettre à la corbeille |
 | Espace | Voir en grand l'e-mail sous la souris, puis revenir |
@@ -187,6 +187,6 @@ Dans la discussion, un e-mail mis en page n'est qu'un aperçu. Espace ouvre en g
 | `scripts/check.sh` | Compile et lance les essais. |
 | `scripts/build-app.sh debug` | Assemble l'app d'essai, avec ses propres réglages, dans `build/debug`. |
 | `scripts/pilote.sh` | Pilote l'app d'essai en arrière-plan et prend des photos. |
-| `scripts/pilote.sh dis "avance 2"` | Dans la démo, avance l'horloge des rappels de deux jours. |
+| `scripts/pilote.sh dis "avance 2"` | Dans la démo, avance l'horloge de deux jours, pour voir revenir un e-mail. |
 | `scripts/pilote.sh dis rappels` | Dans la démo, montre la fausse app Rappels. `rappels coche Titre`, `efface Titre` ou `humeur refuse` la changent. |
 | `scripts/pilote.sh dis "mesure 310 150"` | Dans la démo, clique à ces coordonnées et relève pendant 1,4 seconde la position et la hauteur du contenu, puis de chaque ligne visible, sans enregistrer le texte. |

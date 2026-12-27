@@ -9,8 +9,7 @@ private let searches: [(name: String, criteria: Criteria)] = [
 private func emptiness(_ view: String) -> (title: String, text: String) {
     switch Folder(rawValue: view) {
     case .inbox: ("Tout est trié", "Les nouveaux messages arriveront ici. Ce que tu as archivé reste dans Archives.")
-    case .todos: ("Rien à faire", "Transforme un e-mail en tâche avec T : il quitte Inbox, et ce qu’il demande s’écrit ici.")
-    case .reminders: ("Aucun rappel", "« Me le rappeler », ou B : la discussion revient dans Inbox au moment choisi.")
+    case .todos: ("Rien à faire", "Transforme un e-mail en tâche avec T. Avec une date, il revient dans Inbox ce jour-là.")
     case .contacts: ("Pas encore de contacts", "Les personnes avec qui tu échanges se rangeront ici.")
     case .starred: ("Aucun favori", "Ajoute un message aux favoris pour le retrouver ici.")
     case .sent: ("Rien d’envoyé", "Tes messages envoyés s’afficheront ici.")
@@ -336,8 +335,7 @@ struct DiscussionKeys: ViewModifier {
         case "k": box.step(-1)
         case "e" where !box.isElsewhere: box.dismiss(box.selected, .archive)
         case "#", "\u{7f}": if !box.isElsewhere { box.dismiss(box.selected, .trash) }
-        case "b" where !box.isElsewhere: app.remind(box.selected)
-        case "t" where !box.isElsewhere: if box.selection.count == 1, let one = box.current ?? box.selected.first { app.plan(one) } else { return .ignored }
+        case "t", "b": if box.isElsewhere { return .ignored }; app.plan(box.selected, dated: press.characters.lowercased() == "b")
         case "l" where !box.isElsewhere: app.label(box.selected)
         // Sur un clavier français, la touche 2 donne « é ».
         case "2", "é": if box.sorting != nil { box.sprint() } else { return .ignored }
@@ -459,17 +457,16 @@ struct ConversationRow: View {
         // Rangées par sujet, les discussions portent déjà leur sujet en titre : on montre avec qui.
         let second = conversation.key.hasPrefix("t:") && conversation.hit == nil ? Conversations.title(conversation.kind, conversation.people) : subject
         // Sur une seule ligne, l'objet dit ce qui est nouveau : ce qui est lu s'efface, et la date reste discrète.
-        let reminder = conversation.hit == nil ? box.reminder(for: conversation) : nil
-        let isLoud = unread > 0 || reminder?.isNew == true
+        let todo = conversation.hit == nil ? box.todo(of: conversation) : nil, isBack = todo?.reminder?.landed == true
+        let isLoud = unread > 0 || todo?.reminder?.isNew == true
         let zen = look.density == .zen, loudDate = isLoud && !zen
         let name = Text(marked(conversation.title, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, isLoud ? 700 : zen ? 500 : 560)).foregroundStyle(Theme.foreground.opacity(zen && !isLoud ? 0.8 : 1))
-        // Un rappel dit quand il revient dans sa propre liste, et qu'il est revenu partout ailleurs.
-        let stamp = reminder.flatMap { $0.landed ? "Rappel" : box.view == Folder.reminders.rawValue && !box.isSearching ? Dates.brief($0.due, now: box.clock()) : nil }
         let time = Text(Dates.list(last.date)).font(.pli(11.5 * scale, loudDate ? 600 : 400)).monospacedDigit().foregroundStyle(loudDate ? Theme.foreground : Theme.muted).tip(Dates.full(last.date))
         let date = HStack(spacing: 4) {
-            if let stamp, let reminder {
-                Image(systemName: reminder.landed ? "clock.fill" : "clock").font(.system(size: 10 * scale))
-                Text(stamp).font(.pli(11.5 * scale, reminder.isNew ? 700 : 600)).monospacedDigit()
+            // Revenu dans Inbox : ce n'est plus sa date qui compte, c'est ce qu'il y a à en faire.
+            if isBack {
+                Image(systemName: "checklist").font(.system(size: 10.5 * scale))
+                Text("À faire").font(.pli(11.5 * scale, todo?.reminder?.isNew == true ? 700 : 600))
             } else { time }
         }.foregroundStyle(Theme.primary)
         let topic = Text(marked(second, words))
@@ -481,7 +478,7 @@ struct ConversationRow: View {
         let marks = HStack(spacing: 5) {
             ForEach(labels) { LabelDot(label: $0, size: look.density == .compact ? 7 : 8).tip($0.name) }
             if conversation.starred { star }
-            if let reminder, stamp == nil { Image(systemName: "clock").font(.system(size: 10.5 * scale)).foregroundStyle(Theme.muted).tip("Reviendra \(Dates.moment(reminder.due, now: box.clock()))") }
+            if let todo, !isBack { Image(systemName: "checklist").font(.system(size: 10.5 * scale)).foregroundStyle(Theme.muted).tip(noted(todo)) }
             if unread > 0 { badge }
         }
         // La place du bouton n'est prise qu'au survol : le reste du temps, elle revient au texte.
@@ -544,10 +541,14 @@ struct ConversationRow: View {
             if let hit = conversation.hit, !words.isEmpty, !Excerpt.has("\(hit.snippet) \(hit.subject) \(hit.from.name) \(hit.from.email)", words) { await box.loadFound(hit.id) }
         }
         .accessibilityElement(children: .ignore).accessibilityAddTraits(box.selection.contains(conversation.key) ? [.isButton, .isSelected] : .isButton)
-        .accessibilityLabel([conversation.title, unread > 0 ? plural(unread, "non lu", "non lus") : nil, subject, conversation.starred ? "favori" : nil, reminder.map { $0.landed ? "rappel revenu" : "rappel \(Dates.moment($0.due, now: box.clock()))" }].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([conversation.title, unread > 0 ? plural(unread, "non lu", "non lus") : nil, subject, conversation.starred ? "favori" : nil, todo.map(noted)].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue("\(unfinished.map { "Brouillon : \($0)" } ?? said), \(Dates.list(last.date))\(labels.isEmpty ? "" : ", libellés : " + labels.map(\.name).joined(separator: ", "))")
         .accessibilityActions { if canArchive { Button("Archiver") { box.dismiss([conversation], .archive) } } }
     }
+}
+
+private extension ConversationRow {
+    func noted(_ todo: Todo) -> String { "À faire : \(todo.title)" + (todo.moment.map { box.isLater(todo) ? ", \(Dates.moment($0, now: box.clock()))" : "" } ?? "") }
 }
 
 private extension View {

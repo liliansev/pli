@@ -1,12 +1,11 @@
 import PliKit
 import SwiftUI
 
-/// L'accueil : ce qui m'attend, rangé par ce qu'il me demande. Les rappels revenus, les choses à faire, les réponses que je dois et celles qu'on me doit.
+/// L'accueil : ce qui m'attend, rangé par ce qu'il me demande. Les réponses que je dois, ce qu'il y a à faire, et les réponses qu'on me doit.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
-    @State private var opened: Set<String> = []
     @State private var late = false
     /// Monte pour écrire à la première personne qui attend.
     @State private var writes = 0
@@ -17,7 +16,7 @@ struct HomeView: View {
     private static let gap: CGFloat = 16
 
     var body: some View {
-        let home = box.home, todos = box.openTodos
+        let home = box.home, todos = box.dueTodos
         GeometryReader { area in
             let margin: CGFloat = area.size.width < 460 ? 14 : 32
             let isWide = area.size.width >= 760
@@ -87,7 +86,7 @@ struct HomeView: View {
     }
 
     /// Dans l'ordre où on les lit quand il n'y a qu'une colonne.
-    private enum Block: Int { case answers, inbox, reminders, tasks, chases, week; var rank: Int { rawValue } }
+    private enum Block: Int { case answers, inbox, tasks, chases, week; var rank: Int { rawValue } }
     /// Ce qu'on attend de moi à gauche, ce que je suis à droite. Les deux autres vont dans la colonne la plus courte.
     /// `even` : à peu près de la même hauteur, leurs dernières cartes finissent sur la même ligne.
     private func columns(_ home: Home, _ todos: [Todo]) -> (left: [Block], right: [Block], even: Bool) {
@@ -96,13 +95,12 @@ struct HomeView: View {
         let sizes: [(Block, CGFloat)] = [
             // Le premier est ouvert, avec son message et le champ.
             (.answers, leads ? height(home.answers.count) + 112 : 0), (.inbox, leads ? InboxCard.tall + Self.gap : 0), (.week, leads && box.preferences.countsWeek ? WeekCard.tall + Self.gap : 0),
-            (.reminders, home.reminders.isEmpty ? 0 : height(home.reminders.count)),
             (.tasks, todos.isEmpty ? 0 : height(todos.count)), (.chases, home.chases.isEmpty ? 0 : height(home.chases.count)),
         ].filter { $0.1 > 0 }
         var (left, right): ([Block], [Block]) = ([], []), (tall, other): (CGFloat, CGFloat) = (0, 0)
         for (block, size) in sizes {
             let goesLeft = switch block {
-            case .reminders, .answers: true
+            case .answers: true
             case .inbox, .week: false
             // Rien à gauche : la première des deux y va, plutôt qu'une colonne vide.
             case .tasks, .chases: leads ? tall < other : tall == 0
@@ -135,7 +133,6 @@ struct HomeView: View {
     }
     @ViewBuilder private func block(_ one: Block, _ home: Home, _ todos: [Todo], _ width: CGFloat) -> some View {
         switch one {
-        case .reminders: section("Rappels", home.reminders)
         case .inbox: InboxCard(box: box, width: width, aside: home.answers.first?.id, fills: false)
         case .week: WeekCard(box: box)
         case .answers: AnswersCard(box: box, title: "À répondre", items: home.answers, focus: writes)
@@ -155,24 +152,12 @@ struct HomeView: View {
             if isCut(home) { return "Gmail ne répond pas. Je regarderai ce qui t’attend dès son retour." }
             return home.isReady ? "Rien ne t’attend pour l’instant." : "Je regarde ce qui t’attend."
         }
-        let (back, answers, chases) = (home.reminders.count, home.answers.count, home.chases.count)
+        let (answers, chases) = (home.answers.count, home.chases.count)
         return [
             todos.isEmpty ? nil : todos.count == 1 ? "Une chose à faire." : "\(todos.count) choses à faire.",
-            back == 0 ? nil : back == 1 ? "Un rappel est revenu." : "\(back) rappels sont revenus.",
             answers == 0 ? nil : answers == 1 ? "Une personne attend ta réponse." : "\(answers) personnes attendent ta réponse.",
             chases == 0 ? nil : chases == 1 ? "Une \(answers > 0 ? "autre" : "personne") ne t’a pas répondu." : "\(chases) \(answers > 0 ? "autres" : "personnes") ne t’ont pas répondu.",
         ].compactMap { $0 }.joined(separator: " ")
-    }
-
-    @ViewBuilder private func section(_ title: String, _ items: [Home.Item]) -> some View {
-        if !items.isEmpty {
-            let all = opened.contains(title) || items.count <= Self.few + 1
-            HomeCard {
-                HomeTitle(text: title, count: items.count)
-                ForEach(all ? items : Array(items.prefix(Self.few))) { HomeRow(box: box, item: $0) }
-                if !all { Button("Voir les \(items.count - Self.few) autres") { opened.insert(title) }.buttonStyle(.pliQuiet) }
-            }
-        }
     }
 
     @ViewBuilder private func tasks(_ todos: [Todo]) -> some View {
@@ -192,7 +177,7 @@ struct HomeView: View {
             OpenEnvelope(seed: "pli", width: 104).padding(.vertical, 14)
             hint("Passer d’une discussion à l’autre", "↑ ↓") { box.step(1) }
             hint("Transformer un e-mail en tâche", "T")
-            hint("Me rappeler une discussion plus tard", "B")
+            hint("Faire revenir un e-mail plus tard", "B")
             hint("Écrire un message", "N") { app.compose() }
             hint("Voir tous les raccourcis", "?") { app.showsShortcuts = true }
         }.frame(maxWidth: 300).frame(maxWidth: .infinity)
@@ -207,18 +192,15 @@ struct HomeRow: View {
     var answer: (() -> Void)?
     @State private var over = false
 
-    private var isChase: Bool { item.reminder == nil && box.mine.wrote(item.message) }
+    private var isChase: Bool { box.mine.wrote(item.message) }
     private var text: String {
-        if let reminder = item.reminder { return reminder.unlessAnswered ? "Toujours pas de réponse : \(item.text)" : item.text }
-        return item.conversation.kind == .group && !isChase ? "\(firstName(item.message.from)) : \(item.text)" : item.text
+        item.conversation.kind == .group && !isChase ? "\(firstName(item.message.from)) : \(item.text)" : item.text
     }
     private var date: String {
-        if let reminder = item.reminder { return Dates.list(reminder.due, now: box.clock()) }
-        return isChase ? "il y a \(Dates.span(item.message.date, now: box.clock()))" : Dates.list(item.message.date)
+        isChase ? "il y a \(Dates.span(item.message.date, now: box.clock()))" : Dates.list(item.message.date)
     }
     private var spoken: String { "\(item.conversation.title), \(date)" + (item.isQuick ? ", rapide" : "") }
-    private var done: String { item.reminder == nil ? "C’est bon, retirer d’ici" : "C’est fait" }
-    private let later = "Me le rappeler"
+    private let done = "C’est bon, retirer d’ici"
 
     var body: some View {
         let conversation = item.conversation
@@ -233,7 +215,7 @@ struct HomeRow: View {
                         Text(date).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1).fixedSize().opacity(over ? 0 : 1)
                     }
                     Text(text).font(.pli(13)).foregroundStyle(Theme.foreground.opacity(0.86)).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, over ? 94 : 0)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, over ? 62 : 0)
                 }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
@@ -244,8 +226,7 @@ struct HomeRow: View {
         .overlay(alignment: .trailing) {
             if over {
                 HStack(spacing: 2) {
-                    if !isChase { IconButton(title: "À faire", symbol: "checklist", size: 30) { plan() } }
-                    IconButton(title: later, symbol: "clock", size: 30) { remind() }
+                    IconButton(title: "À faire", symbol: "checklist", size: 30) { plan() }
                     IconButton(title: done, symbol: "checkmark", size: 30) { box.settle(item) }
                 }.padding(.trailing, 8)
             }
@@ -253,20 +234,17 @@ struct HomeRow: View {
         .pointed { over = $0 }
         .contextMenu {
             if answer != nil { Button("Ouvrir la discussion", systemImage: "bubble.left.and.bubble.right") { box.open(item.conversation.key) } }
-            if !isChase { Button("À faire…", systemImage: "checklist") { plan() } }
-            Button("\(later)…", systemImage: "clock") { remind() }
+            Button("À faire…", systemImage: "checklist") { plan() }
             Button(done, systemImage: "checkmark") { box.settle(item) }
         }
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
         .accessibilityLabel(spoken).accessibilityValue(text)
         .accessibilityAction(.default, open)
         .accessibilityAction(named: "À faire") { plan() }
-        .accessibilityAction(named: Text(later)) { remind() }
         .accessibilityAction(named: Text(done)) { box.settle(item) }
     }
 
-    private func plan() { app.plan(item.conversation, message: item.message, only: item.threads) }
-    private func remind() { app.remind([item.conversation], only: item.threads) }
+    private func plan() { app.plan([item.conversation], message: item.message, dated: isChase) }
     private func open() {
         if let answer { return answer() }
         box.open(item.conversation.key)

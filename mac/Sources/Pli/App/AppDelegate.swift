@@ -81,11 +81,11 @@ import UserNotifications
         center.add(UNNotificationRequest(identifier: message.id, content: content, trigger: nil)) { @Sendable _ in }
     }
 
-    /* --- Rappels --- */
+    /* --- Les tâches datées --- */
 
     /// Le Mac les annonce à l'heure dite, même si Pli est fermé.
     private func watchReminders() {
-        let list = withObservationTracking { app.box.flatMap { $0.me.demo ? nil : $0.pendingReminders } } onChange: { [weak self] in
+        let list = withObservationTracking { app.box.flatMap { $0.me.demo ? nil : $0.pendingTodos } } onChange: { [weak self] in
             Task { @MainActor in self?.watchReminders() }
         }
         guard let list else { return }
@@ -107,20 +107,20 @@ import UserNotifications
             let kept = app.session.preferences.reminderIDs
             return center?.removePendingNotificationRequests(withIdentifiers: known.filter { !kept.contains($0.split(separator: ":").dropFirst().first.map(String.init) ?? "") }) ?? ()
         }
-        let list = box.me.demo ? [] : box.pendingReminders
-        let wanted = Dictionary(list.map { ("rappel:\($0.id.uuidString):\(Int($0.due.timeIntervalSince1970))", $0) }, uniquingKeysWith: { a, _ in a })
+        let list = box.me.demo ? [] : box.pendingTodos.compactMap { todo in todo.reminder.map { (todo, $0.due) } }
+        let wanted = Dictionary(list.map { ("rappel:\($0.id.uuidString):\(Int($1.timeIntervalSince1970)):\($0.title)", ($0, $1)) }, uniquingKeysWith: { a, _ in a })
         center?.removePendingNotificationRequests(withIdentifiers: known.filter { wanted[$0] == nil })
-        for (id, reminder) in wanted where !known.contains(id) && reminder.due > Date() { program(reminder, id) }
+        for (id, (todo, due)) in wanted where !known.contains(id) && due > Date() { program(todo, due, id) }
     }
-    private func program(_ reminder: Reminder, _ id: String) {
-        guard let center, let conversation = app.box?.subject(of: reminder) else { return }
+    private func program(_ todo: Todo, _ due: Date, _ id: String) {
+        guard let center, let conversation = app.box?.subject(of: todo) else { return }
         let content = UNMutableNotificationContent()
-        content.title = "\(reminder.unlessAnswered ? "Relance" : "Rappel") : \(conversation.title)"
-        content.body = reminder.unlessAnswered ? "Toujours rien sur « \(conversation.subject) » ?" : conversation.subject
+        content.title = todo.title
+        content.body = todo.reminder?.unlessAnswered == true ? "Toujours pas de réponse de \(conversation.title) ?" : "\(conversation.title) · \(conversation.subject)"
         content.sound = .default
         content.threadIdentifier = conversation.key
         content.userInfo = ["key": conversation.key]
-        let date = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.due)
+        let date = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: date, repeats: false))) { @Sendable _ in }
     }
 

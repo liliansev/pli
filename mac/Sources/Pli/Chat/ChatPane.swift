@@ -25,12 +25,9 @@ struct ChatPane: View {
             // Barre du haut : elle passe au-dessus du voile d'une carte ouverte, on l'éteint donc avec le reste.
             let covered = app.isCovered, isSorting = box.sorting != nil
             if let conversation = box.current {
-                let threads = box.scope(conversation), reminder = box.reminder(for: conversation)
+                let threads = box.scope(conversation)
                 if box.canArchive, !isSorting { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.tip("Archiver (E)").disabled(covered) }
-                if !box.isElsewhere, !isSorting {
-                    Button("Me le rappeler", systemImage: reminder == nil ? "clock" : "clock.fill") { app.remind([conversation]) }.tip(reminder == nil ? "Me le rappeler (B)" : "Modifier le rappel (B)").disabled(covered)
-                }
-                if !box.isElsewhere, !isTight, !isSorting { Button("À faire", systemImage: "checklist") { app.plan(conversation) }.tip("À faire (T)").disabled(covered) }
+                if !box.isElsewhere, !isSorting { Button("À faire", systemImage: "checklist") { app.plan([conversation]) }.tip("À faire (T)").disabled(covered) }
                 if !threads.isEmpty, !box.isElsewhere, !isTight { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.tip("Libellés (L)").disabled(covered) }
                 Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).tip("Autres actions").disabled(covered)
             }

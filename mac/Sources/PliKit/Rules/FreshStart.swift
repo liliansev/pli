@@ -28,9 +28,9 @@ public struct FreshStart: Equatable, Sendable {
     /// Ce qui reste, et pourquoi.
     public var questions = 0
     public var starred = 0
-    public var reminded = 0
+    public var planned = 0
     public var unread = 0
-    public var stays: Int { questions + starred + reminded + unread }
+    public var stays: Int { questions + starred + planned + unread }
     public init(age: Age) { self.age = age }
 }
 

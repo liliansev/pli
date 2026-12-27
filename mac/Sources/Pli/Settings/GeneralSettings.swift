@@ -67,7 +67,7 @@ struct GeneralSettings: View {
             SettingsGroup(title: "Confidentialité et alertes") {
                 SettingsToggle(title: "Bloquer les images distantes", detail: "Limite le suivi des ouvertures par les expéditeurs.", isOn: $preferences.blockImages)
                 Divider()
-                SettingsToggle(title: "Notifications du Mac", detail: "Pour les nouveaux messages, tant que Pli est ouvert, même sans fenêtre. Tes rappels s’annoncent toujours, même Pli fermé.",
+                SettingsToggle(title: "Notifications du Mac", detail: "Pour les nouveaux messages, tant que Pli est ouvert, même sans fenêtre. Tes tâches datées s’annoncent toujours, même Pli fermé.",
                                isOn: Binding { preferences.notifications } set: { setNotifications($0) })
                     .disabled(asking)
                 if refused {
@@ -92,7 +92,7 @@ struct GeneralSettings: View {
         }
     }
 
-    /// Refusées par le Mac : ni les nouveaux messages ni les rappels ne s'annonceront.
+    /// Refusées par le Mac : ni les nouveaux messages ni les tâches datées ne s'annonceront.
     private func check() async { if await AppDelegate.shared?.notificationsAreRefused() == true { refused = true } }
 
     private var categories: some View {

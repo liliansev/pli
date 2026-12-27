@@ -96,8 +96,7 @@ struct SortBar: View {
         let late = sorting.sprint?.isOver == true && !SprintOver.isWriting(box)
         return HStack(spacing: room == .tight ? 4 : 6) {
             action("Répondre", "arrowshape.turn.up.left", "R", room, leads: asks && !late) { app.focusReply += 1 }
-            action("À faire", "checklist", "T", room, hints: late) { if let row { app.plan(row) } }
-            action("Me le rappeler", "clock", "B", room, hints: late) { app.remind(box.selected) }
+            action("À faire", "checklist", "T", room, hints: late) { app.plan(box.selected) }
             action("Archiver", "archivebox", "E", room, leads: !asks && !late) { box.dismiss(box.selected, .archive) }
         }
     }
@@ -182,7 +181,7 @@ struct SortEnd: View {
 
     private var kinds: [(name: String, count: Int)] {
         func one(_ move: Sorting.Move, _ one: String, _ many: String) -> (String, Int)? { let count = sorting.count(move); return count == 0 ? nil : (count > 1 ? many : one, count) }
-        return [one(.reply, "réponse", "réponses"), one(.todo, "à faire", "à faire"), one(.later, "rappel", "rappels"), one(.archive, "archivée", "archivées"), one(.trash, "jetée", "jetées")].compactMap { $0 }
+        return [one(.reply, "réponse", "réponses"), one(.todo, "à faire", "à faire"), one(.archive, "archivée", "archivées"), one(.trash, "jetée", "jetées")].compactMap { $0 }
     }
     private var tally: some View {
         HStack(spacing: 0) {

@@ -38,10 +38,10 @@ import Observation
     var foldedLabels: [String: [String]] { didSet { defaults.set(foldedLabels, forKey: "foldedLabels") } }
     /// Les groupes repliés de la barre latérale, les mêmes d'un compte à l'autre.
     var foldedGroups: Set<SideGroup> { didSet { defaults.set(foldedGroups.map(\.rawValue).sorted(), forKey: "foldedGroups") } }
-    /// Les discussions mises de côté, par compte. `Mailbox.reminders` donne celles du compte ouvert.
+    /// Les rappels d'une ancienne version, par compte. Chacun devient une tâche dès que son e-mail est connu.
     var reminders: [String: [Reminder]] { didSet { defaults.set(try? JSONEncoder().encode(reminders), forKey: "reminders") } }
     /// Tous comptes confondus : ce que le Mac peut encore annoncer quand aucune boîte n'est ouverte.
-    public var reminderIDs: Set<String> { Set(reminders.values.joined().map(\.id.uuidString)) }
+    public var reminderIDs: Set<String> { Set((reminders.values.joined().map(\.id) + todos.values.joined().filter { $0.done == nil && $0.reminder != nil }.map(\.id)).map(\.uuidString)) }
     /// Les choses à faire, par compte. `Mailbox.todos` donne celles du compte ouvert.
     var todos: [String: [Todo]] { didSet { defaults.set(try? JSONEncoder().encode(todos), forKey: "todos") } }
     /// Les tâches sont recopiées dans l'app Rappels, dans la liste de ce nom.

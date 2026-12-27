@@ -35,7 +35,6 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     let session: Session
     var question: Question?
     var labelling: LabelRequest?
-    var reminding: ReminderRequest?
     var planning: TodoRequest?
     /// La carte de ménage ouverte.
     var cleaning: Cleaning?
@@ -85,10 +84,10 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     }
     var showsShortcuts = false
     /// Une carte est posée sur la fenêtre.
-    var showsCard: Bool { reading != nil || labelling != nil || reminding != nil || planning != nil || cleaning != nil || ruling != nil || viewing != nil || showsShortcuts }
+    var showsCard: Bool { reading != nil || labelling != nil || planning != nil || cleaning != nil || ruling != nil || viewing != nil || showsShortcuts }
     /// Une carte ou le tiroir : rien derrière ne doit réagir.
     var isCovered: Bool { showsCard || showsDrawer }
-    func uncover() { (reading, labelling, reminding, planning, cleaning, ruling, viewing) = (nil, nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
+    func uncover() { (reading, labelling, planning, cleaning, ruling, viewing) = (nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
     /// Ce que « retour » referme avant de changer d'écran, le dernier ouvert à la fin.
     @ObservationIgnored var layers: [(id: UUID, close: @MainActor () -> Void)] = []
     /// Les écrans vus dans cette boîte.
@@ -347,9 +346,9 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         }
         let unread = threads.contains(where: \.isUnread)
         return [
-            !sorts ? tasks(list) + reminders(list) : [
+            !sorts ? tasks(list) : [
                 threads.contains(where: \.inInbox) ? Entry("Archiver", "archivebox", shortcut: "E") { box.dismiss(list, .archive) } : Entry("Remettre dans Inbox", "tray.and.arrow.down") { box.unarchive(threads) },
-            ] + tasks(list) + reminders(list) + [
+            ] + tasks(list) + [
                 unread ? Entry("Marquer comme lu", "envelope.open", shortcut: "M") { box.markRead(threads) } : Entry("Marquer comme non lu", "envelope.badge", shortcut: "M") { box.markUnread(list) },
                 Entry("Libellés…", "tag", shortcut: "L") { [weak self] in self?.label(list) },
             ],
@@ -364,31 +363,21 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         ].filter { !$0.isEmpty }
     }
     private func tasks(_ list: [Conversation]) -> [Entry] {
-        guard list.count == 1 else { return [] }
-        return [Entry("À faire…", "checklist", shortcut: "T") { [weak self] in self?.plan(list[0]) }]
+        let todo = list.count == 1 ? box?.todo(of: list[0]) : nil
+        return [Entry(todo == nil ? "À faire…" : "Modifier la tâche…", "checklist", shortcut: "T") { [weak self] in self?.plan(list) }]
+            + (todo.map { todo in [Entry("C’est fait", "checkmark.circle") { [weak self] in self?.box?.check(todo) }] } ?? [])
     }
-    /// Fait une tâche de cette discussion, ou d'un de ses messages. Si elle existe déjà, c'est elle qu'on rouvre.
-    func plan(_ conversation: Conversation, message: MessageMeta? = nil, only: [ThreadSummary]? = nil) {
-        guard let box, !box.isElsewhere else { return }
-        let draft = box.draftTodo(conversation, message: message, only: only)
-        let known = box.todos(of: conversation).first { $0.message == draft.message.id }
-        planning = TodoRequest(draft: draft, conversation: conversation, only: only, current: known)
+    /// Fait une tâche de cette discussion, ou d'un de ses messages. Plusieurs discussions : une tâche chacune. Déjà notée ou revenue, c'est elle qu'on rouvre.
+    /// `only` : les sujets visés, quand ce n'est pas la liste affichée qui les dit. `dated` : une date est déjà choisie, pour que l'e-mail revienne.
+    func plan(_ list: [Conversation], message: MessageMeta? = nil, only: [ThreadSummary]? = nil, dated: Bool = false) {
+        guard let box, !box.isElsewhere, let first = list.first else { return }
+        guard list.count == 1 else { return planning = TodoRequest(drafts: list.map { box.draftTodo($0) }, isDated: dated) }
+        let draft = box.draftTodo(first, message: message, only: only), open = box.todos(of: first)
+        let known = open.first { $0.message == draft.message.id }
+        if known == nil, message == nil, let back = open.first(where: { $0.reminder != nil }) { return edit(back, dated: dated) }
+        planning = TodoRequest(drafts: [draft], conversation: first, only: only, current: known, isDated: dated)
     }
-    func edit(_ todo: Todo) { planning = TodoRequest(draft: box?.savedTodo(todo), current: todo) }
-    private func reminders(_ list: [Conversation]) -> [Entry] {
-        guard let box, let first = list.first, list.contains(where: { !box.remindable($0).isEmpty }) else { return [] }
-        let ask: @MainActor () -> Void = { [weak self] in self?.remind(list) }
-        guard list.count == 1, let one = box.reminder(for: first) else { return [Entry("Me le rappeler…", "clock", shortcut: "B", ask)] }
-        return [Entry(one.landed ? "Me le rappeler…" : "Modifier le rappel…", "clock", shortcut: "B", ask),
-                Entry(one.landed ? "Terminer le rappel" : "Annuler le rappel", one.landed ? "checkmark.circle" : "xmark.circle") { box.finish(one) }]
-    }
-    /// `only` : les sujets visés, quand ce n'est pas la liste affichée qui les dit.
-    func remind(_ list: [Conversation], only: [ThreadSummary]? = nil) {
-        guard let box, !box.isElsewhere else { return }
-        let rows = only == nil ? list.filter { !box.remindable($0).isEmpty } : list
-        guard !rows.isEmpty else { return }
-        reminding = ReminderRequest(list: rows, waits: rows.allSatisfy(box.isWaiting), current: rows.count == 1 ? box.reminder(for: rows[0]) : nil, only: only)
-    }
+    func edit(_ todo: Todo, dated: Bool = false) { planning = TodoRequest(drafts: box?.savedTodo(todo).map { [$0] } ?? [], current: todo, isDated: dated) }
     func label(_ list: [Conversation]) {
         let threads = list.flatMap { box?.scope($0) ?? [] }
         if !threads.isEmpty { labelling = LabelRequest(threads: threads) }

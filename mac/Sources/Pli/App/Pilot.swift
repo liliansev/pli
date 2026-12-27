@@ -74,13 +74,13 @@ import PliKit
             frame.size = CGSize(width: numbers[0], height: numbers[1])
             window.setFrame(frame, display: true)
             return "\(window.frame.size)"
-        // Fait passer les jours, pour voir revenir un rappel.
+        // Fait passer les jours, pour voir revenir un e-mail.
         case "avance":
             let days = numbers.first ?? 1
             app?.box?.clock = { Date().addingTimeInterval(days * 86_400) }
             if let one = app?.box?.sorting?.sprint, let now = app?.box?.clock(), one.ends < now { app?.box?.lapse() }
             await app?.box?.landReminders()
-            return "\(app?.box?.reminders.count ?? 0) rappels, \(app?.box?.pendingReminders.count ?? 0) à venir"
+            return "\(app?.box?.openTodos.count ?? 0) tâches, \(app?.box?.pendingTodos.count ?? 0) à venir"
         case "reseau": CutTransport.isCut = rest == "coupe"; return CutTransport.isCut ? "coupé" : "rétabli"
         case "apparence": UserDefaults.standard.set(rest, forKey: "appearance"); return "ok"
         case "reglage":

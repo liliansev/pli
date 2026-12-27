@@ -97,8 +97,7 @@ private struct AnswerBox: View {
                 }.padding(.vertical, 4).contentShape(.rect)
             }.buttonStyle(.pliTouch(10, spread: 6)).tip("Ouvrir la discussion").accessibilityLabel("Ouvrir la discussion avec \(item.conversation.title)")
             HStack(spacing: 2) {
-                if !isChase { IconButton(title: "À faire", symbol: "checklist", size: 30) { app.plan(item.conversation, message: item.message, only: item.threads) } }
-                IconButton(title: "Me le rappeler", symbol: "clock", size: 30) { app.remind([item.conversation], only: item.threads) }
+                IconButton(title: "À faire", symbol: "checklist", size: 30) { app.plan([item.conversation], message: item.message, dated: isChase) }
                 IconButton(title: "C’est bon, retirer d’ici", symbol: "checkmark", size: 30) { box.settle(item) }
             }
         }

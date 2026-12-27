@@ -31,21 +31,23 @@ extension Mailbox {
     }
 
     public func archive(_ threads: [ThreadSummary]) {
-        let threads = threads.filter(\.inInbox)
+        let threads = threads.filter(\.inInbox), ends = ending(with: threads).count
         guard let undo = shelve(threads) else { return }
-        show(words(threads, "Archivé", "# sujets archivés"), undo: undo)
+        show(words(threads, "Archivé", "# sujets archivés") + checked(ends), undo: undo)
     }
+    /// Ranger un e-mail revenu coche sa tâche : autant le dire.
+    private func checked(_ count: Int) -> String { count == 0 ? "" : count == 1 ? ", tâche faite" : ", \(count) tâches faites" }
     /// Archive sans rien annoncer. Rend de quoi revenir en arrière, ou rien s'il n'y avait rien à archiver.
     func shelve(_ threads: [ThreadSummary]) -> (() -> Void)? {
         let threads = threads.filter(\.inInbox)
         let inbox = carrying(threads, "INBOX")
         guard !inbox.isEmpty else { return nil }
-        let remindAgain = dropReminders(threads)
+        let reopen = end(ending(with: threads))
         // À partir de cinq sujets, un lot de mille messages coûte au plus autant que
         // les modifications séparées. La même liste d'identifiants sert à annuler.
         if threads.count >= 5 { change(messages: inbox, remove: ["INBOX"]) }
         else { change(threads: threads, remove: ["INBOX"]) }
-        return { [weak self] in self?.change(messages: inbox, add: ["INBOX"]); remindAgain() }
+        return { [weak self] in self?.change(messages: inbox, add: ["INBOX"]); reopen() }
     }
     public func unarchive(_ threads: [ThreadSummary]) {
         let away = lacking(threads, "INBOX")
@@ -64,12 +66,12 @@ extension Mailbox {
         // Ce qui y était déjà y restera si on annule.
         let (inbox, moved) = (carrying(threads, "INBOX"), lacking(threads, "TRASH"))
         guard !moved.isEmpty else { return }
-        let remindAgain = dropReminders(threads)
+        let ends = ending(with: threads), reopen = end(ends)
         move(threads, moved, .trash)
-        show(words(threads, "Mis à la corbeille", "# sujets mis à la corbeille")) { [weak self] in
+        show(words(threads, "Mis à la corbeille", "# sujets mis à la corbeille") + checked(ends.count)) { [weak self] in
             self?.move(threads, moved, .untrash)
             if !inbox.isEmpty { self?.change(messages: inbox, add: ["INBOX"]) }
-            remindAgain()
+            reopen()
         }
     }
     public func untrash(_ threads: [ThreadSummary]) {
@@ -82,12 +84,12 @@ extension Mailbox {
     public func spam(_ threads: [ThreadSummary]) {
         let (inbox, moved) = (carrying(threads, "INBOX"), lacking(threads, "SPAM"))
         guard !moved.isEmpty else { return }
-        let remindAgain = dropReminders(threads)
+        let ends = ending(with: threads), reopen = end(ends)
         change(threads: threads, add: ["SPAM"], remove: ["INBOX"])
-        show("Signalé comme spam") { [weak self] in
+        show("Signalé comme spam" + checked(ends.count)) { [weak self] in
             self?.change(messages: moved, remove: ["SPAM"])
             if !inbox.isEmpty { self?.change(messages: inbox, add: ["INBOX"]) }
-            remindAgain()
+            reopen()
         }
     }
     public func notSpam(_ threads: [ThreadSummary]) {
@@ -137,12 +139,16 @@ extension Mailbox {
 
     public func trashMessage(_ id: String, restore: Bool = false) {
         let inInbox = summaries.values.contains { $0.messages.contains { $0.id == id && $0.has("INBOX") } }
+        let open = Set(todos.filter { $0.done == nil }.map(\.id))
         perform(Deed(messages: [id], restore ? .untrash : .trash))
         guard !restore else { return }
+        // C'était tout ce qui restait d'un e-mail revenu : sa tâche vient de se cocher.
+        let ended = todos.filter { $0.done != nil && open.contains($0.id) }.map(\.id)
         show("Message mis à la corbeille") { [weak self] in
             self?.perform(Deed(messages: [id], .untrash))
             // Gmail le retire aussi de la boîte de réception.
             if inInbox { self?.change(messages: [id], add: ["INBOX"]) }
+            ended.forEach { self?.edit($0) { $0.done = nil } }
         }
     }
 

@@ -54,11 +54,6 @@ private func at(_ day: Int, _ hour: Int = 10, month: Int = 12, year: Int = 2026)
         #expect(Due.find("pour demain", sent: at(14), now: at(21), calendar) == nil)
         #expect(Due.find("le 12 janvier", sent: at(21), now: at(21), calendar) == calendar.startOfDay(for: at(12, month: 1, year: 2027)))
     }
-    @Test func offersThreeDays() {
-        #expect(TodoDay.choices(now: at(22), calendar).map(\.title) == ["Aujourd’hui", "Demain", "Lundi"])
-        #expect(TodoDay.choices(now: at(27), calendar).map(\.title) == ["Aujourd’hui", "Demain"])
-        #expect(TodoDay.choices(now: at(21), calendar).last?.date == calendar.startOfDay(for: at(28)))
-    }
 }
 
 private let ana = "ana@exemple.example", A = "p:ana@exemple.example"
@@ -225,8 +220,8 @@ private let ana = "ana@exemple.example", A = "p:ana@exemple.example"
             let row = try #require(box.shown.first { $0.key == "p:p\(i)@exemple.example" })
             box.addTodo(box.draftTodo(row), title: "\(i)", due: due)
         }
-        #expect(box.openTodos.map(\.title) == ["2", "1", "3", "0"])
-        #expect(box.isLate(box.openTodos[0]) && !box.isLate(box.openTodos[1]))
+        #expect(box.openTodos.map(\.title) == ["2", "3", "0", "1"])
+        #expect(box.isLate(box.openTodos[0]) && !box.isLate(box.openTodos[1]) && box.laterTodos.map(\.title) == ["1"])
     }
 
     /// Mon propre message demande quelque chose aux autres : ce n'est pas à moi de le faire.

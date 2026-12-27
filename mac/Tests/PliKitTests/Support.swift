@@ -28,3 +28,10 @@ extension DemoServer {
     for _ in 0..<300 where box.status != .ready { try await Task.sleep(for: .milliseconds(5)) }
     await box.settle()
 }
+extension Mailbox {
+    /// Une tâche datée, comme depuis la carte. `archives` : Entrée, sinon ⌘ Entrée.
+    @discardableResult func plan(_ row: Conversation?, at date: Date, unlessAnswered: Bool = false, message: MessageMeta? = nil, only: [ThreadSummary]? = nil, archives: Bool = true) throws -> Todo {
+        let draft = draftTodo(try #require(row), message: message, only: only)
+        return try #require(addTodo(draft, title: draft.title, due: date, unlessAnswered: unlessAnswered, archives: archives))
+    }
+}

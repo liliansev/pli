@@ -17,7 +17,6 @@ struct ChatView: View {
     @State private var dropping = false
     @State private var flash: String?
     @State private var peek: Any?
-    private var reminder: Reminder? { box.current.flatMap(box.reminder) }
 
     private var kind: ConversationKind { box.identity?.kind ?? .person }
     /// Pendant le tri, le champ ne s'ouvre qu'une fois « Répondre » choisi.
@@ -270,22 +269,18 @@ struct ChatView: View {
         } else if canWrite {
             VStack(spacing: 0) {
                 if box.isOffline { offline }
-                reminding
                 planning
                 if let conversation = box.current, let draft = box.draft(for: conversation) ?? box.draft(key: conversationKey) { DraftBar(draft: draft) }
                 ReplyBar(box: box, key: conversationKey, focus: focus, size: textSize) { scroll.leave() }.frame(maxWidth: .infinity)
             }
-        } else if box.sorting != nil { VStack(spacing: 0) { reminding; planning }.padding(.bottom, reminder == nil && !isPlanned ? 0 : 8).frame(maxWidth: .infinity) }
-        else { VStack(spacing: 0) { reminding; planning; channelBar } }
+        } else if box.sorting != nil { planning.padding(.bottom, isPlanned ? 8 : 0).frame(maxWidth: .infinity) }
+        else { VStack(spacing: 0) { planning; channelBar } }
     }
     /// Écrire reste possible : ce qu'on envoie attend sur ce Mac.
     private var offline: some View {
         Label { Text("Hors connexion. Ta réponse partira au retour du réseau.").lineLimit(1).minimumScaleFactor(0.85) } icon: { Image(systemName: "wifi.slash") }
             .font(.pli(12.5, 550)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12).frame(height: 32).background(Theme.fill, in: .rect(cornerRadius: 10)).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
-    }
-    @ViewBuilder private var reminding: some View {
-        if let conversation = box.current, let reminder { ReminderBar(box: box, conversation: conversation, reminder: reminder) }
     }
     private var isPlanned: Bool { box.current.map { !box.todos(of: $0).isEmpty } == true }
     @ViewBuilder private var planning: some View {

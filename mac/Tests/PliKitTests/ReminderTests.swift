@@ -11,15 +11,20 @@ private let day: TimeInterval = 86_400
     /// Le 21 décembre 2026 est un lundi.
     @Test func offersTheRightMoments() {
         func names(_ now: Date, waits: Bool = false) -> [String] { ReminderTime.choices(now: now, waits: waits, calendar).map { "\($0.title) \(calendar.component(.day, from: $0.date)) à \(calendar.component(.hour, from: $0.date))" } }
-        #expect(names(at(22, 10)) == ["Ce soir 22 à 18", "Demain matin 23 à 9", "Samedi 26 à 9", "Lundi prochain 28 à 9", "Dans une semaine 29 à 9"])
-        // Passé 17 h, « ce soir » serait tout de suite. Le lundi, « lundi prochain » et « dans une semaine » se confondent.
-        #expect(names(at(21, 17, 5)) == ["Demain matin 22 à 9", "Samedi 26 à 9", "Lundi prochain 28 à 9"])
-        // Le vendredi, demain est samedi ; le dimanche, demain est lundi.
-        #expect(names(at(25, 20)) == ["Demain matin 26 à 9", "Lundi prochain 28 à 9", "Dans une semaine 1 à 9"])
-        #expect(names(at(27, 20)) == ["Demain matin 28 à 9", "Dans une semaine 3 à 9"])
-        #expect(names(at(23, 2)) == ["Ce matin 23 à 9", "Ce soir 23 à 18", "Demain matin 24 à 9", "Samedi 26 à 9", "Lundi prochain 28 à 9", "Dans une semaine 30 à 9"])
-        #expect(names(at(22, 10), waits: true) == ["Demain matin 23 à 9", "Dans trois jours 25 à 9", "Lundi prochain 28 à 9", "Dans une semaine 29 à 9"])
+        #expect(names(at(22, 10)) == ["Ce soir 22 à 18", "Demain 23 à 9", "Lundi 28 à 9"])
+        // Passé 17 h, « ce soir » serait tout de suite.
+        #expect(names(at(21, 17, 5)) == ["Demain 22 à 9", "Lundi 28 à 9"])
+        // Le dimanche, demain est déjà lundi.
+        #expect(names(at(27, 20)) == ["Demain 28 à 9"])
+        #expect(names(at(23, 2)) == ["Ce matin 23 à 9", "Demain 24 à 9", "Lundi 28 à 9"])
+        #expect(names(at(22, 10), waits: true) == ["Demain 23 à 9", "Dans 3 jours 25 à 9", "Lundi 28 à 9"])
+        #expect(names(at(25, 10), waits: true) == ["Demain 26 à 9", "Dans 3 jours 28 à 9"])
         for hour in 0..<240 { let now = at(21, 0).addingTimeInterval(Double(hour) * 3600); #expect(ReminderTime.choices(now: now, calendar).allSatisfy { $0.date > now }) }
+        // Sans choisir : demain, ou trois jours si j'attends une réponse.
+        #expect(ReminderTime.usual(now: at(22, 10), calendar) == at(23, 9) && ReminderTime.usual(now: at(25, 10), waits: true, calendar) == at(28, 9))
+        // Un jour sans heure revient le matin, ou ce soir si c'est aujourd'hui.
+        #expect(ReminderTime.on(at(24, 0), now: at(22, 10), calendar) == at(24, 9) && ReminderTime.on(at(22, 0), now: at(22, 10), calendar) == at(22, 18))
+        #expect(ReminderTime.on(at(22, 0), now: at(22, 19), calendar) == nil && ReminderTime.on(at(20, 0), now: at(22, 10), calendar) == nil)
     }
 
     @Test(arguments: [
@@ -82,67 +87,59 @@ private extension DemoServer {
     private func row(_ box: Mailbox, _ key: String) -> Conversation? { box.shown.first { $0.key == key } }
     private func later(_ box: Mailbox, _ days: Double) async { box.clock = { Date().addingTimeInterval(days * day) }; await box.landReminders() }
 
-    /// La discussion quitte Inbox et ses compteurs sans que Gmail n'en sache rien, puis revient en tête, à l'heure dite.
+    /// L'e-mail est archivé pour de bon, puis revient en tête d'Inbox à l'heure dite.
     @Test func leavesThenComesBack() async throws {
         let (box, server) = try await plain()
-        let (before, unread) = (await server.kept(), box.alerting)
+        let unread = box.alerting
         #expect(unread >= 1)
-        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(2 * day))
+        let todo = try box.plan(row(box, Z), at: Date().addingTimeInterval(2 * day))
         #expect(row(box, Z) == nil && row(box, A) != nil && box.alerting == unread - 1)
-        #expect(box.notice?.text.hasPrefix("Reviendra") == true && box.pendingReminders.count == 1)
+        #expect(box.notice?.text.hasPrefix("Archivé, à faire ") == true)
+        // Pas encore à faire : elle attend sous « Plus tard ».
+        #expect(box.dueTodos.isEmpty && box.laterTodos.map(\.id) == [todo.id] && box.pendingTodos.count == 1)
         await box.landReminders()
+        await box.settle()
         await box.sync()
         #expect(row(box, Z) == nil)
-        #expect(await server.kept() == before)
+        #expect(await server.kept()["z1"]?.contains("INBOX") == false)
 
         await later(box, 2.1)
-        #expect(box.shown.first?.key == Z && box.pendingReminders.isEmpty && box.reminder(for: box.shown[0])?.landed == true)
+        await box.settle()
+        #expect(await server.kept()["z1"]?.contains("INBOX") == true)
+        #expect(box.shown.first?.key == Z && box.pendingTodos.isEmpty && box.todo(of: box.shown[0])?.reminder?.landed == true)
+        #expect(box.dueTodos.map(\.id) == [todo.id] && box.laterTodos.isEmpty)
         // Le message était non lu : il ne compte pas deux fois.
         #expect(box.alerting == unread)
-        #expect(await server.kept() == before)
-        // L'ouvrir suffit à éteindre la pastille, pas à terminer le rappel.
+        // L'ouvrir suffit à éteindre la pastille, pas à terminer la tâche.
         box.isActive = true
         box.open(Z)
         await box.settle()
         try await wait("pastille éteinte") { box.alerting == unread - 1 }
-        #expect(box.reminders.count == 1 && box.reminders.first?.seen == true)
-        box.finish(box.reminders[0])
-        #expect(box.reminders.isEmpty && row(box, Z) != nil)
+        #expect(box.openTodos.count == 1 && box.reminders.first?.seen == true)
+        box.check(todo)
+        #expect(box.openTodos.isEmpty && row(box, Z) != nil)
         box.undoLast()
-        #expect(box.reminders.count == 1)
+        #expect(box.openTodos.count == 1 && box.reminders.count == 1)
     }
 
-    /// Elle reste trouvable ailleurs, et la vue Rappels la montre avec les autres, la plus proche d'abord.
-    /// Seul un rappel revenu puis repoussé compte. Changer la date d'un rappel qui dort, non.
-    @Test func countsPostponements() async throws {
-        let (box, _) = try await plain()
-        func row() throws -> Conversation { try #require(box.shown.first { $0.key == Z }) }
-        let start = Date()
-        box.remind([try row()], at: start.addingTimeInterval(day))
-        #expect(box.reminders.map(\.postponed) == [1])
-        // Au réveil, deux jours de suite.
+    /// Enregistrée sans archiver : l'e-mail reste où il est, et remonte en tête le moment venu.
+    @Test func canStayThenComesUp() async throws {
+        let (box, server) = try await plain()
+        let before = await server.kept()
+        try box.plan(row(box, A), at: Date().addingTimeInterval(day), archives: false)
+        #expect(row(box, A) != nil && box.shown.first?.key != A && box.notice?.text.hasPrefix("À faire ") == true)
         await later(box, 1.1)
-        #expect(box.reminders.first?.landed == true && box.reminders.first?.postponed == 1)
-        box.remind([try row()], at: start.addingTimeInterval(2 * day))
-        #expect(box.reminders.map(\.postponed) == [2])
-        box.setView(Folder.reminders.rawValue)
-        box.remind([try row()], at: start.addingTimeInterval(3 * day))
-        #expect(box.reminders.map(\.postponed) == [2])
-        box.setView(Folder.inbox.rawValue)
-        await later(box, 3.1)
-        #expect(box.reminders.first?.landed == true && box.reminders.first?.postponed == 2)
-        // Un rappel posé par une ancienne version ne le disait pas.
-        let old = Data(#"{"id":"6F1B7C1E-3C1C-4B0A-9B49-0D3C5C0E9A11","threads":["z"],"known":[],"made":0,"due":0,"unlessAnswered":false,"landed":true,"seen":false}"#.utf8)
-        #expect(try JSONDecoder().decode(Reminder.self, from: old).postponed == 1)
+        #expect(box.shown.first?.key == A && box.dueTodos.count == 1)
+        await box.settle()
+        #expect(await server.kept() == before)
     }
 
+    /// L'e-mail reste trouvable ailleurs, et la liste montre ce qui attend, le plus proche d'abord.
     @Test func staysFindable() async throws {
         let (box, _) = try await plain()
-        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(5 * day))
-        box.remind([try #require(row(box, A))], at: Date().addingTimeInterval(2 * day))
-        box.setView(Folder.reminders.rawValue)
-        try await quiet(box)
-        #expect(box.shown.map(\.key) == [A, Z] && !box.canFilter)
+        try box.plan(row(box, Z), at: Date().addingTimeInterval(5 * day))
+        try box.plan(row(box, A), at: Date().addingTimeInterval(2 * day))
+        #expect(box.laterTodos.map(\.thread) == ["TA", "TZ"])
         box.setView(Folder.contacts.rawValue)
         try await quiet(box)
         #expect(box.directory.contains { $0.address.email == zoe })
@@ -155,32 +152,35 @@ private extension DemoServer {
     @Test func undoPutsItBack() async throws {
         let (box, _) = try await plain()
         let order = box.shown.map(\.key)
-        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day))
+        try box.plan(row(box, Z), at: Date().addingTimeInterval(day))
         box.undoLast()
-        #expect(box.shown.map(\.key) == order && box.reminders.isEmpty)
+        #expect(box.shown.map(\.key) == order && box.todos.isEmpty)
         // Changer d'heure remplace, et l'annulation rend la première heure.
         let (first, second) = (Date().addingTimeInterval(day), Date().addingTimeInterval(3 * day))
-        let zed = try #require(row(box, Z))
-        box.remind([zed], at: first)
-        box.remind([zed], at: second)
-        #expect(box.reminders.map(\.due) == [second])
+        let todo = try box.plan(row(box, Z), at: first)
+        box.addTodo(try #require(box.savedTodo(todo)), title: todo.title, due: second)
+        #expect(box.openTodos.map(\.moment) == [second] && box.reminders.map(\.due) == [second])
         box.undoLast()
-        #expect(box.reminders.map(\.due) == [first])
+        #expect(box.openTodos.map(\.moment) == [first] && box.reminders.map(\.due) == [first])
+        // Sans date, plus rien ne revient. L'e-mail, lui, reste archivé.
+        box.addTodo(try #require(box.savedTodo(todo)), title: todo.title, due: nil)
+        #expect(box.reminders.isEmpty && box.dueTodos.map(\.id) == [todo.id] && row(box, Z) == nil)
     }
 
-    /// Un message reçu entre-temps ramène la discussion tout de suite, sans perdre le rappel.
+    /// Un message reçu entre-temps ramène la discussion tout de suite, sans perdre la date.
     @Test func newMessageWakes() async throws {
         let (box, server) = try await plain()
-        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(2 * day))
+        let todo = try box.plan(row(box, Z), at: Date().addingTimeInterval(2 * day))
+        await box.settle()
         await server.put("z2", "TZ", from: zoe, to: box.me.email, days: 0, ["INBOX", "UNREAD"], "Finalement non")
         await box.sync()
-        #expect(row(box, Z) != nil && box.pendingReminders.count == 1)
+        #expect(row(box, Z) != nil && box.pendingTodos.count == 1)
         await later(box, 2.1)
         #expect(box.reminders.count == 1 && box.reminders[0].landed)
-        // Ma réponse termine le rappel revenu.
+        // Ma réponse suffit à ne plus la garder en tête. La tâche, elle, demande si c'est fait.
         await server.put("z3", "TZ", from: box.me.email, to: zoe, days: 0, ["SENT"], "C'est noté")
         await box.sync()
-        #expect(box.reminders.isEmpty)
+        #expect(box.reminders.isEmpty && box.dueTodos.map(\.id) == [todo.id] && box.isAnswered(todo))
     }
 
     /// Une relance ne revient que si personne n'a répondu, dans ce sujet ou dans un autre.
@@ -192,7 +192,8 @@ private extension DemoServer {
         box.archive(zed.threads)
         box.setView("SENT")
         try await quiet(box)
-        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(3 * day), unlessAnswered: true)
+        let todo = try box.plan(row(box, Z), at: Date().addingTimeInterval(3 * day), unlessAnswered: true)
+        #expect(todo.title == "Relancer zoe : S-TZ" && todo.reminder?.unlessAnswered == true)
         let me = box.me.email
         switch what {
         case "ici": await server.put("z3", "TZ", from: zoe, to: me, days: 0, ["INBOX", "UNREAD"], "Le voilà")
@@ -205,7 +206,8 @@ private extension DemoServer {
         await later(box, 3.1)
         await box.settle()
         let comes = what != "ici" && what != "ailleurs"
-        #expect(box.reminders.count == (comes ? 1 : 0), "\(what)")
+        // On m'a répondu : la relance est faite, sans que rien ne revienne.
+        #expect(box.reminders.count == (comes ? 1 : 0) && box.openTodos.count == (comes ? 1 : 0) && box.doneTodos.count == (comes ? 0 : 1), "\(what)")
         box.setView("INBOX")
         await box.sync()
         try await quiet(box)
@@ -214,14 +216,14 @@ private extension DemoServer {
         #expect(row(box, Z) != nil)
     }
 
-    /// Réagir d'un emoji n'attend rien : ce sera un simple rappel.
+    /// Réagir d'un emoji n'attend rien : ce sera un simple retour.
     @Test func reactionExpectsNothing() async throws {
         let (box, _) = try await plain { s, me in await s.put("z2", "TZ", from: me, to: zoe, days: 0.5, ["SENT"], "👍 Camille a réagi", emoji: "👍") }
         box.open(Z)
         try await wait("messages lus") { box.bodies["z2"] != nil }
         let zed = try #require(row(box, Z))
         #expect(!box.isWaiting(zed))
-        box.remind([zed], at: Date().addingTimeInterval(day), unlessAnswered: true)
+        try box.plan(zed, at: Date().addingTimeInterval(day), unlessAnswered: true)
         #expect(box.reminders.first?.unlessAnswered == false)
     }
 
@@ -232,40 +234,168 @@ private extension DemoServer {
         let box = try await open(transport)
         box.setView("SENT")
         try await quiet(box)
-        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day), unlessAnswered: true)
+        try box.plan(row(box, Z), at: Date().addingTimeInterval(day), unlessAnswered: true)
         transport.isCut = true
         await later(box, 1.1)
-        #expect(box.pendingReminders.count == 1)
+        #expect(box.pendingTodos.count == 1)
         transport.isCut = false
         await box.landReminders()
-        #expect(box.pendingReminders.isEmpty && box.reminders.count == 1)
+        #expect(box.pendingTodos.isEmpty && box.reminders.count == 1)
     }
 
-    /// Ranger ou jeter, c'est en avoir fini. Annuler remet tout.
+    /// Ranger ou jeter un e-mail revenu, c'est en avoir fini. Annuler remet tout.
     @Test func filingEndsIt() async throws {
         let (box, server) = try await plain()
-        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day))
+        let todo = try box.plan(row(box, Z), at: Date().addingTimeInterval(day))
         await later(box, 1.1)
         await box.sync()
-        box.dismiss([try #require(row(box, Z))], .archive)
-        #expect(box.reminders.isEmpty && row(box, Z) == nil)
-        box.undoLast()
-        #expect(box.reminders.count == 1 && row(box, Z) != nil)
+        for (move, text) in [(Mailbox.Dismissal.archive, "Archivé, tâche faite"), (.trash, "Mis à la corbeille, tâche faite")] {
+            box.dismiss([try #require(row(box, Z))], move)
+            #expect(box.openTodos.isEmpty && box.doneTodos.map(\.id) == [todo.id] && row(box, Z) == nil && box.notice?.text == text)
+            box.undoLast()
+            #expect(box.openTodos.count == 1 && box.reminders.count == 1 && row(box, Z) != nil)
+        }
         await box.settle()
-        // Archivée sur le téléphone : le rappel revenu n'a plus rien à dire.
+        // Archivée sur le téléphone : pareil.
         await server.shelve("z1")
         await box.sync()
-        #expect(box.reminders.isEmpty)
+        #expect(box.openTodos.isEmpty && box.doneTodos.map(\.id) == [todo.id])
     }
 
-    /// Archivée puis rappelée : elle revient vraiment dans Inbox.
+    /// Un e-mail revenu se range aussi depuis la carte : la tâche reste, elle.
+    @Test func filingFromTheCardKeepsTheTask() async throws {
+        let (box, _) = try await plain()
+        let todo = try box.plan(row(box, Z), at: Date().addingTimeInterval(day))
+        await later(box, 1.1)
+        let back = try #require(box.openTodos.first)
+        // Sans archiver, elle change de titre et l'e-mail reste en tête.
+        box.addTodo(try #require(box.savedTodo(back)), title: "Confirmer lundi", due: back.moment, archives: false)
+        #expect(box.reminders.first?.landed == true && box.dueTodos.map(\.title) == ["Confirmer lundi"] && box.notice?.text == "Tâche enregistrée")
+        box.addTodo(try #require(box.savedTodo(back)), title: "Confirmer mardi", due: back.moment)
+        #expect(box.dueTodos.map(\.title) == ["Confirmer mardi"] && box.doneTodos.isEmpty && row(box, Z) == nil && box.notice?.text == "Archivé, tâche enregistrée")
+        await box.settle()
+        await box.sync()
+        #expect(box.dueTodos.map(\.id) == [todo.id] && row(box, Z) == nil)
+        box.undoLast()
+        #expect(box.reminders.first?.landed == true && box.dueTodos.map(\.title) == ["Confirmer lundi"] && row(box, Z) != nil)
+    }
+
+    /// Le seul message d'un e-mail revenu, jeté depuis sa bulle, puis repris.
+    @Test func undoingABinnedMessageReopensTheTask() async throws {
+        let (box, _) = try await plain()
+        let todo = try box.plan(row(box, Z), at: Date().addingTimeInterval(day))
+        await later(box, 1.1)
+        await box.sync()
+        box.trashMessage("z1")
+        #expect(box.doneTodos.map(\.id) == [todo.id])
+        box.undoLast()
+        #expect(box.dueTodos.map(\.id) == [todo.id] && box.reminders.count == 1 && row(box, Z) != nil)
+    }
+
+    /// Cochée par erreur, une relance retrouve sa date et sa condition. La réponse déjà reçue ne la recoche pas, la suivante si.
+    @Test func reopeningAChaseKeepsItsDate() async throws {
+        let (box, server) = try await plain { s, me in await s.put("z2", "TZ", from: me, to: zoe, days: 0.5, ["SENT"], "Peux-tu m'envoyer le devis ?") }
+        let todo = try box.plan(row(box, Z), at: Date().addingTimeInterval(3 * day), unlessAnswered: true)
+        box.check(todo)
+        box.check(todo, false)
+        #expect(box.reminders.map(\.due) == [todo.reminder?.due] && box.reminders.first?.unlessAnswered == true)
+        await box.settle()
+        await server.put("z3", "TZ", from: zoe, to: box.me.email, days: 0, ["INBOX", "UNREAD"], "Je regarde")
+        await box.sync()
+        #expect(box.doneTodos.map(\.id) == [todo.id])
+        box.check(todo, false)
+        await box.sync()
+        #expect(box.laterTodos.map(\.id) == [todo.id])
+        await server.put("z4", "TZ", from: zoe, to: box.me.email, days: -0.001, ["INBOX", "UNREAD"], "Le voilà")
+        await box.sync()
+        #expect(box.doneTodos.map(\.id) == [todo.id])
+    }
+
+    /// Redatée quand son e-mail n'est pas sur ce Mac : ses vieux messages ne passent pas pour une réponse.
+    @Test func redatingBlindKeepsWhatWasKnown() throws {
+        let now = Date()
+        var todo = Todo(title: "Relancer", message: "z2", thread: "TZ", who: "Zoé", made: now)
+        todo.reminder = Reminder(id: todo.id, threads: ["TZ", "TY"], known: ["z1", "z2"], made: now, due: now.addingTimeInterval(day), unlessAnswered: true, stays: true)
+        todo.plan(now.addingTimeInterval(3 * day), unlessAnswered: true, now: now.addingTimeInterval(60))
+        #expect(todo.reminder?.known == ["z1", "z2"] && todo.reminder?.threads == ["TZ", "TY"] && todo.reminder?.made == now && todo.reminder?.due == now.addingTimeInterval(3 * day))
+    }
+
+    /// Jeté avant l'heure : rien ne revient de la corbeille, mais la tâche reste.
+    @Test func binnedBeforehandStaysThere() async throws {
+        let (box, server) = try await plain()
+        let todo = try box.plan(row(box, Z), at: Date().addingTimeInterval(day), archives: false)
+        box.dismiss([try #require(row(box, Z))], .trash)
+        #expect(box.laterTodos.map(\.id) == [todo.id] && box.notice?.text == "Mis à la corbeille")
+        await box.settle()
+        await later(box, 1.1)
+        await box.settle()
+        #expect(box.dueTodos.map(\.id) == [todo.id] && box.reminders.isEmpty && row(box, Z) == nil)
+        #expect(await server.kept()["z1"]?.contains("TRASH") == true)
+    }
+
+    /// Datée depuis l'app d'Apple, ou par une ancienne version : son e-mail revient aussi, le matin de ce jour-là.
+    @Test func aBareDateBringsItBack() async throws {
+        let (box, _) = try await plain()
+        let zed = try #require(row(box, Z)), todo = try #require(box.addTodo(box.draftTodo(zed), title: "Confirmer", due: nil))
+        #expect(box.reminders.isEmpty)
+        let morning = Calendar.current.startOfDay(for: Date().addingTimeInterval(3 * day))
+        box.edit(todo.id) { $0.move(to: morning) }
+        #expect(box.reminders.map(\.due) == [ReminderTime.on(morning)] && box.laterTodos.map(\.id) == [todo.id])
+        await later(box, 4)
+        #expect(box.shown.first?.key == Z && box.dueTodos.map(\.id) == [todo.id])
+        // Un autre jour garde l'heure choisie ici.
+        let evening = try #require(Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: Date().addingTimeInterval(6 * day)))
+        box.addTodo(try #require(box.savedTodo(todo)), title: "Confirmer", due: evening)
+        box.edit(todo.id) { $0.move(to: Calendar.current.startOfDay(for: evening.addingTimeInterval(day))) }
+        #expect(box.reminders.map { Calendar.current.dateComponents([.day, .hour], from: $0.due) } == [Calendar.current.dateComponents([.day, .hour], from: evening.addingTimeInterval(day))])
+    }
+
+    /// Les rappels d'une ancienne version : chacun devient une tâche, avec son heure. Leur e-mail, jamais archivé, reste caché d'ici là.
+    @Test func adoptsOldReminders() async throws {
+        let (box, server) = try await plain { s, me in await s.put("b1", "TB", from: "bob@exemple.example", to: me, days: 3, ["INBOX", "CATEGORY_PERSONAL"], "Voilà.") }
+        let (before, due) = (await server.kept(), Date().addingTimeInterval(2 * day))
+        func old(_ id: String, _ thread: String, _ due: Date, landed: Bool) throws -> Reminder {
+            let text = #"{"id":"\#(id)","threads":["\#(thread)"],"known":["z1","b1"],"made":0,"due":\#(due.timeIntervalSinceReferenceDate),"times":2,"unlessAnswered":false,"landed":\#(landed),"seen":\#(landed)}"#
+            return try JSONDecoder().decode(Reminder.self, from: Data(text.utf8))
+        }
+        box.preferences.reminders[box.me.email] = [
+            try old("6F1B7C1E-3C1C-4B0A-9B49-0D3C5C0E9A11", "TZ", due, landed: false), try old("6F1B7C1E-3C1C-4B0A-9B49-0D3C5C0E9A12", "TB", Date().addingTimeInterval(-60), landed: true),
+        ]
+        await box.sync()
+        box.rebuild()
+        #expect(box.preferences.reminders[box.me.email] == nil)
+        #expect(box.laterTodos.map(\.title) == ["Confirmer la date"] && box.laterTodos.first?.moment.map { abs($0.timeIntervalSince(due)) < 1 } == true)
+        #expect(box.dueTodos.map(\.thread) == ["TB"] && box.shown.first?.key == "p:bob@exemple.example")
+        #expect(row(box, Z) == nil)
+        #expect(await server.kept() == before)
+        await later(box, 2.1)
+        #expect(row(box, Z) != nil && box.dueTodos.count == 2 && box.laterTodos.isEmpty)
+    }
+
+    /// Plusieurs discussions d'un coup : une tâche chacune, et une seule annulation.
+    @Test func plansSeveralAtOnce() async throws {
+        let (box, _) = try await plain()
+        let rows = [try #require(row(box, Z)), try #require(row(box, A))], order = box.shown.map(\.key)
+        box.addTodos(rows.map { box.draftTodo($0) }, due: Date().addingTimeInterval(day))
+        #expect(box.laterTodos.count == 2 && Set(box.laterTodos.map(\.title)).count == 2 && row(box, Z) == nil && row(box, A) == nil)
+        #expect(box.notice?.text.hasPrefix("2 discussions archivées, à faire ") == true)
+        box.undoLast()
+        #expect(box.todos.isEmpty && box.shown.map(\.key) == order)
+        // L'une a déjà son titre et sa date : la reprendre parmi d'autres, sans date, n'y touche pas.
+        let monday = Date().addingTimeInterval(4 * day)
+        box.addTodo(box.draftTodo(rows[0]), title: "Mon titre", due: monday, archives: false)
+        box.addTodos(rows.map { box.draftTodo($0) }, due: nil)
+        #expect(box.openTodos.count == 2 && box.laterTodos.map(\.title) == ["Mon titre"] && box.laterTodos.map(\.moment) == [monday])
+    }
+
+    /// Déjà archivée : elle revient vraiment dans Inbox.
     @Test func bringsBackArchived() async throws {
         let (box, server) = try await plain()
         box.archive(try #require(row(box, A)).threads)
         await box.settle()
         box.setView(Folder.archive.rawValue)
         try await quiet(box)
-        box.remind([try #require(row(box, A))], at: Date().addingTimeInterval(day))
+        try box.plan(row(box, A), at: Date().addingTimeInterval(day))
         // Elle n'a pas bougé d'Archives.
         #expect(row(box, A) != nil)
         await later(box, 1.1)
@@ -276,7 +406,7 @@ private extension DemoServer {
         #expect(box.shown.first?.key == A)
     }
 
-    /// Fermer Pli ne perd aucun rappel, même si l'heure passe entre-temps et sans réseau.
+    /// Fermer Pli ne perd aucune date, même si l'heure passe entre-temps et sans réseau.
     @Test func survivesQuitting() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "pli-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -284,22 +414,28 @@ private extension DemoServer {
         await transport.demo.put("z1", "TZ", from: zoe, to: "camille@atelier-roche.example", days: 1, ["INBOX", "CATEGORY_PERSONAL"], "Coucou")
         let box = try await open(transport, library: Library(url: url))
         try await quiet(box)
-        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day))
+        try box.plan(row(box, Z), at: Date().addingTimeInterval(day))
         await box.settle()
         box.stop()
-        let saved = try JSONEncoder().encode(box.preferences.reminders)
-        #expect(try JSONDecoder().decode([String: [Reminder]].self, from: saved) == box.preferences.reminders)
+        let saved = try JSONEncoder().encode(box.preferences.todos)
+        #expect(try JSONDecoder().decode([String: [Todo]].self, from: saved) == box.preferences.todos)
 
         let next = Mailbox(me: box.me, api: GmailAPI(transport: transport, pace: Pace(unlimited: true)), library: Library(url: url), preferences: box.preferences)
         await next.restore()
-        #expect(!next.shown.contains { $0.key == Z } && next.pendingReminders.count == 1)
+        #expect(!next.shown.contains { $0.key == Z } && next.pendingTodos.count == 1)
         next.clock = { Date().addingTimeInterval(1.1 * day) }
         transport.isCut = true
+        // Sans réseau, on ne sait pas encore à qui est cette boîte : la tâche presse déjà, l'e-mail suivra.
         await next.landReminders()
-        #expect(next.shown.first?.key == Z)
+        #expect(next.dueTodos.count == 1 && next.pendingTodos.count == 1)
+        transport.isCut = false
+        await next.start()
+        try await quiet(next)
+        #expect(next.shown.first?.key == Z && next.pendingTodos.isEmpty)
+        next.stop()
     }
 
-    /// Trop ancien pour la première page, le rappel revenu reste en tête à chaque relecture, et seulement là où il a sa place.
+    /// Trop ancien pour la première page, l'e-mail revenu reste en tête à chaque relecture, et seulement là où il a sa place.
     @Test func staysOnTopAfterReading() async throws {
         let (box, _) = try await mailbox { s, me in
             await s.put("z1", "TZ", from: zoe, to: me, days: 200, ["INBOX", "CATEGORY_PERSONAL"], "Le devis")
@@ -309,7 +445,7 @@ private extension DemoServer {
         #expect(row(box, Z) == nil)
         box.searchText = "devis"
         for _ in 0..<200 where row(box, Z) == nil { try await Task.sleep(for: .milliseconds(10)) }
-        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day))
+        try box.plan(row(box, Z), at: Date().addingTimeInterval(day))
         box.searchText = ""
         await later(box, 1.1)
         try await quiet(box)
@@ -336,7 +472,7 @@ private extension DemoServer {
         let box = try await open(transport, library: Library(url: url))
         box.searchText = "devis"
         for _ in 0..<200 where row(box, Z) == nil { try await Task.sleep(for: .milliseconds(10)) }
-        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(what == "nouveau" ? 9 * day : day))
+        try box.plan(row(box, Z), at: Date().addingTimeInterval(what == "nouveau" ? 9 * day : day))
         if what != "nouveau" { await later(box, 1.1) }
         #expect(box.reminders.first?.landed == (what != "nouveau"))
         await box.settle()
@@ -352,7 +488,9 @@ private extension DemoServer {
         await next.restore()
         await next.start()
         try await quiet(next)
-        if what == "nouveau" { #expect(next.pendingReminders.count == 1 && row(next, Z) != nil) } else { #expect(next.reminders.isEmpty, "\(what)") }
+        if what == "nouveau" { #expect(next.pendingTodos.count == 1 && row(next, Z) != nil) } else { #expect(next.reminders.isEmpty, "\(what)") }
+        // Répondre ne dit pas que c'est fait : la tâche le demande.
+        #expect(next.openTodos.count == (what == "répondu" || what == "nouveau" ? 1 : 0), "\(what)")
         next.stop()
     }
 
@@ -362,7 +500,7 @@ private extension DemoServer {
         await transport.demo.put("z1", "TZ", from: zoe, to: "camille@atelier-roche.example", days: 1, ["INBOX", "CATEGORY_PERSONAL"], "Le devis")
         let box = try await open(transport)
         try await quiet(box)
-        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day))
+        try box.plan(row(box, Z), at: Date().addingTimeInterval(day), archives: false)
         box.areRemindersRead = false
         await transport.demo.shelve("z1")
         transport.isCut = true
@@ -380,10 +518,10 @@ private extension DemoServer {
         let (box, server) = try await plain { s, me in await s.put("a2", "TA", from: me, to: ana, days: 1, ["SENT"], "Peux-tu m'envoyer le devis ?") }
         box.archive(try #require(row(box, Z)).threads)
         await box.settle()
-        box.remind([try #require(row(box, A))], at: Date().addingTimeInterval(9 * day), unlessAnswered: true)
+        try box.plan(row(box, A), at: Date().addingTimeInterval(9 * day), unlessAnswered: true)
         box.setView(Folder.archive.rawValue)
         try await quiet(box)
-        box.remind([try #require(row(box, Z))], at: Date().addingTimeInterval(day))
+        try box.plan(row(box, Z), at: Date().addingTimeInterval(day))
         #expect(box.reminders.map(\.threads) == [["TA"], ["TZ"]])
         // Ana a répondu, et l'écran ne le sait pas encore : c'est le retour de Zoé qui le fera voir.
         await server.put("a3", "TA", from: ana, to: box.me.email, days: 0, ["INBOX", "UNREAD"], "Le voilà")
@@ -392,13 +530,13 @@ private extension DemoServer {
         #expect(box.reminders.map(\.threads) == [["TZ"]] && box.reminders[0].landed)
     }
 
-    /// Une même personne, deux rappels revenus : ouvrir la discussion les a vus tous les deux.
+    /// Une même personne, deux e-mails revenus : ouvrir la discussion les a vus tous les deux.
     @Test func seesThemAll() async throws {
         let (box, _) = try await plain { s, me in await s.put("z2", "TZ2", from: zoe, to: me, days: 2, ["INBOX", "CATEGORY_PERSONAL"], "Autre chose") }
         let zed = try #require(row(box, Z)), threads = zed.threads
         #expect(threads.count == 2)
-        for thread in threads { box.remind([zed], at: Date().addingTimeInterval(day), only: [thread]) }
-        #expect(box.pendingReminders.count == 2)
+        for thread in threads { try box.plan(zed, at: Date().addingTimeInterval(day), message: thread.messages.last) }
+        #expect(box.pendingTodos.count == 2)
         box.isActive = false
         await later(box, 1.1)
         box.open(Z)
@@ -408,18 +546,17 @@ private extension DemoServer {
         #expect(box.reminders.count == 2 && box.reminders.allSatisfy(\.seen))
     }
 
-    /// Changer un rappel depuis le carnet change celui-là, pas le dernier sujet de la personne.
+    /// Deux sujets avec la même personne : dater l'un laisse l'autre, et la tâche retrouve le sien.
     @Test func changesTheRightOne() async throws {
         let (box, _) = try await plain { s, me in await s.put("z2", "TZ2", from: zoe, to: me, days: 0.2, ["INBOX", "CATEGORY_PERSONAL"], "Autre chose") }
-        let zed = try #require(row(box, Z))
-        box.remind([zed], at: Date().addingTimeInterval(day), only: zed.threads.filter { $0.id == "TZ" })
-        // Il reste une ligne, avec l'autre sujet seulement : B y pose un second rappel.
-        #expect(row(box, Z).map { box.remindable($0).map(\.id) } == ["TZ2"])
+        let zed = try #require(row(box, Z)), todo = try box.plan(zed, at: Date().addingTimeInterval(day), message: zed.threads.first { $0.id == "TZ" }?.messages.last)
+        #expect(row(box, Z).map { box.draftTodo($0).threads.map(\.id) } == ["TZ2"])
         box.setView(Folder.contacts.rawValue)
         try await quiet(box)
         box.open(Z)
         try await wait("échange ouvert") { box.current?.threads.count == 2 }
-        #expect(box.remindable(try #require(box.current)).map(\.id) == ["TZ"])
+        #expect(box.todos(of: try #require(box.current)).map(\.id) == [todo.id])
+        #expect(box.savedTodo(todo)?.threads.map(\.id) == ["TZ"])
     }
 }
 
@@ -476,12 +613,12 @@ private extension DemoServer {
         #expect(box.showsHome)
     }
 
-    /// Mise de côté, une question ne se compte plus parmi celles qui attendent. Le rappel retiré, elle revient.
+    /// Mise de côté, une question ne se compte plus parmi celles qui attendent. Annuler la rend.
     @Test func hidesWhatIsPlanned() async throws {
         let box = try await asked()
-        box.remind([try #require(box.home.answers.first { $0.id == A }).conversation], at: box.clock().addingTimeInterval(86_400))
+        try box.plan(try #require(box.home.answers.first { $0.id == A }).conversation, at: box.clock().addingTimeInterval(86_400))
         #expect(!box.home.answers.contains { $0.id == A } && !box.home.keys.contains(A))
-        box.finish(try #require(box.reminders.first))
+        box.undoLast()
         #expect(box.home.answers.contains { $0.id == A })
     }
 
@@ -554,7 +691,7 @@ private extension DemoServer {
         box.setView("ARCHIVE")
         try await quiet(box)
         #expect(box.toSort.count == all - 1)
-        box.remind([try #require(box.conversations.first { $0.key == Z })], at: Date().addingTimeInterval(86_400))
+        try box.plan(box.conversations.first { $0.key == Z }, at: Date().addingTimeInterval(86_400))
         #expect(box.toSort.count == all - 1)
         box.split(false)
         box.setView("INBOX")
@@ -586,13 +723,13 @@ private extension DemoServer {
         }
         let keys = box.home.chases.map(\.id)
         #expect(keys.contains(Z) && !keys.contains(A) && !keys.contains("p:bob@exemple.example"))
-        // Mise de côté, elle quitte l'accueil ; revenue, elle y passe en rappel.
+        // Mise de côté, elle quitte l'accueil ; revenue, elle y passe parmi les choses à faire.
         let item = try #require(box.home.chases.first { $0.id == Z })
-        box.remind([item.conversation], at: Date().addingTimeInterval(day), unlessAnswered: true)
+        try box.plan(item.conversation, at: Date().addingTimeInterval(day), unlessAnswered: true, message: item.message)
         #expect(!box.home.chases.contains { $0.id == Z })
         box.clock = { Date().addingTimeInterval(1.1 * day) }
         await box.landReminders()
-        #expect(box.home.reminders.map(\.id) == [Z] && !box.home.chases.contains { $0.id == Z })
+        #expect(box.dueTodos.map(\.thread) == ["TZ"] && !box.home.chases.contains { $0.id == Z })
     }
 
     /// Répondre sans ouvrir la discussion : dans le sujet de la question, à tous ceux qui la lisaient, et sans revenir tant que c'est en route.
@@ -656,13 +793,13 @@ private extension DemoServer {
     @Test func doneIsDone() async throws {
         let (box, _) = try await home { s, me in await s.put("z1", "TZ", from: me, to: zoe, days: 5, ["SENT"], "Peux-tu m'envoyer le devis ?") }
         let item = try #require(box.home.chases.first { $0.id == Z })
-        box.remind([item.conversation], at: Date().addingTimeInterval(day), unlessAnswered: true, only: item.threads)
+        try box.plan(item.conversation, at: Date().addingTimeInterval(day), unlessAnswered: true, message: item.message)
         box.clock = { Date().addingTimeInterval(1.1 * day) }
         await box.landReminders()
-        box.settle(try #require(box.home.reminders.first))
-        #expect(!box.home.reminders.contains { $0.id == Z } && !box.home.chases.contains { $0.id == Z })
+        box.check(try #require(box.dueTodos.first))
+        #expect(box.dueTodos.isEmpty && !box.home.chases.contains { $0.id == Z })
         box.undoLast()
-        #expect(box.home.reminders.contains { $0.id == Z })
+        #expect(box.dueTodos.map(\.thread) == ["TZ"] && !box.home.chases.contains { $0.id == Z })
     }
 
     /// Une relance posée d'ici n'emporte que la question, pas les vieux sujets archivés avec la même personne.
@@ -673,7 +810,7 @@ private extension DemoServer {
         }
         let item = try #require(box.home.chases.first { $0.id == Z })
         #expect(item.threads.map(\.id) == ["TZ"])
-        box.remind([item.conversation], at: Date().addingTimeInterval(day), unlessAnswered: true, only: item.threads)
+        try box.plan(item.conversation, at: Date().addingTimeInterval(day), unlessAnswered: true, message: item.message)
         #expect(!box.home.chases.contains { $0.id == Z })
         box.clock = { Date().addingTimeInterval(1.1 * day) }
         await box.landReminders()

@@ -20,7 +20,6 @@ private extension Folder {
         switch self {
         case .inbox: "tray"
         case .todos: "checklist"
-        case .reminders: "clock"
         case .contacts: "person.crop.circle"
         case .starred: "star"
         case .sent: "paperplane"
@@ -53,8 +52,7 @@ struct Sidebar: View {
                 // Déjà choisie, la ligne ne dit plus rien à la liste : un clic doit pourtant refermer la discussion.
                 .contentShape(.rect).onTapGesture { box.goHome() }
             row(Folder.inbox.rawValue, Folder.inbox.title, count: box.unread(Folder.inbox.rawValue), more: box.preferences.splitsInbox && box.waitsForMore, loud: true) { icon(Folder.inbox.symbol) }
-            row(Folder.todos.rawValue, Folder.todos.title, count: box.openTodos.count) { icon(Folder.todos.symbol) }
-            row(Folder.reminders.rawValue, Folder.reminders.title, count: box.reminderCount) { icon(Folder.reminders.symbol) }
+            row(Folder.todos.rawValue, Folder.todos.title, count: box.dueTodos.count) { icon(Folder.todos.symbol) }
             row(Folder.contacts.rawValue, Folder.contacts.title, count: 0) { icon(Folder.contacts.symbol) }
             news
             Section {
@@ -156,7 +154,7 @@ struct Sidebar: View {
         .pointed { inside in if inside { hovered = id } else if hovered == id { hovered = nil } }
         .listRowBackground(SideHighlight(fill: active ? side.accent : nil, key: id, hovered: $hovered))
         .accessibilityElement(children: .ignore).accessibilityLabel(title)
-        .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : id == "TODOS" ? plural(count, "tâche") : id == "REMINDERS" ? plural(count, "discussion") : (more ? "au moins " : "") + plural(count, "non lu", "non lus")) : "")
+        .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : id == "TODOS" ? plural(count, "tâche") : (more ? "au moins " : "") + plural(count, "non lu", "non lus")) : "")
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
     }
 

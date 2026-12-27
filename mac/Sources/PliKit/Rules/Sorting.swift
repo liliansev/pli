@@ -2,7 +2,7 @@ import Foundation
 
 /// « Faire le tri » : une discussion à la fois, avec un début, une fin, et rien qui s'ajoute en route.
 public struct Sorting: Equatable, Sendable {
-    public enum Move: Sendable, CaseIterable { case reply, todo, later, archive, trash }
+    public enum Move: Sendable, CaseIterable { case reply, todo, archive, trash }
     public struct Step: Equatable, Sendable {
         public let key: String
         public let move: Move

@@ -1,7 +1,8 @@
 import Foundation
 
-/// Une discussion mise de côté jusqu'à une date. Rien ne change dans Gmail : Pli la cache dans Inbox, puis la ramène.
+/// Le retour d'un e-mail dans Inbox : quand, et à quelle condition. Une tâche datée porte le sien.
 public struct Reminder: Codable, Hashable, Sendable, Identifiable {
+    /// Celui de sa tâche.
     public var id = UUID()
     public var threads: [String]
     /// Les messages déjà là quand on l'a posé, ou quand il est revenu : tout autre est une nouveauté.
@@ -10,14 +11,13 @@ public struct Reminder: Codable, Hashable, Sendable, Identifiable {
     public internal(set) var due: Date
     /// Une relance : elle n'a plus lieu d'être si on m'a répondu.
     public internal(set) var unlessAnswered = false
-    /// C'est l'heure : la discussion est revenue, et attend qu'on s'en occupe.
+    /// C'est l'heure : l'e-mail est revenu, et attend qu'on s'en occupe.
     public internal(set) var landed = false
-    /// On l'a rouverte depuis son retour.
+    /// On l'a rouvert depuis son retour.
     var seen = false
-    /// Combien de fois on a repoussé cette discussion. Absent des rappels posés par une ancienne version.
-    var times: Int?
-    public var postponed: Int { times ?? 1 }
-    /// Revenue, et pas encore rouverte.
+    /// Absent des rappels d'une ancienne version : ils cachaient l'e-mail d'Inbox sans l'archiver.
+    var stays: Bool?
+    /// Revenu, et pas encore rouvert.
     public var isNew: Bool { landed && !seen }
 }
 
@@ -34,19 +34,24 @@ public enum ReminderTime {
     public static func choices(now: Date = Date(), waits: Bool = false, _ calendar: Calendar = .current) -> [Choice] {
         func at(_ days: Int, _ hour: Int) -> Date? { calendar.date(byAdding: .day, value: days, to: now).flatMap { calendar.date(bySettingHour: hour, minute: 0, second: 0, of: $0) } }
         let (hour, weekday) = (calendar.component(.hour, from: now), calendar.component(.weekday, from: now))
-        // Le prochain lundi, jamais aujourd'hui.
-        let monday = (9 - weekday) % 7 == 0 ? 7 : (9 - weekday) % 7
         var list: [(String, Date?)] = []
-        // En pleine nuit, « demain matin » serait dans plus de vingt-quatre heures.
-        if hour < 5 { list.append(("Ce matin", at(0, 9))) }
-        if !waits, hour < 17 { list.append(("Ce soir", at(0, 18))) }
-        list.append(("Demain matin", at(1, 9)))
-        if waits { list.append(("Dans trois jours", at(3, 9))) } else if (2...5).contains(weekday) { list.append(("Samedi", at(7 - weekday, 9))) }
-        list.append(("Lundi prochain", at(monday, 9)))
-        list.append(("Dans une semaine", at(7, 9)))
+        // En pleine nuit, « demain » serait dans plus de vingt-quatre heures.
+        if !waits, hour < 5 { list.append(("Ce matin", at(0, 9))) } else if !waits, hour < 17 { list.append(("Ce soir", at(0, 18))) }
+        list.append(("Demain", at(1, 9)))
+        if waits { list.append(("Dans 3 jours", at(3, 9))) }
+        // Le prochain, jamais aujourd'hui.
+        list.append(("Lundi", at((9 - weekday) % 7 == 0 ? 7 : (9 - weekday) % 7, 9)))
         // Deux noms pour le même moment : le premier suffit.
         var taken: Set<Date> = []
         return list.compactMap { title, date in date.flatMap { taken.insert($0).inserted ? Choice(title: title, date: $0) : nil } }.sorted { $0.date < $1.date }
+    }
+    /// Celui qu'on prend sans choisir : demain, ou dans trois jours s'il faut laisser le temps de répondre.
+    public static func usual(now: Date = Date(), waits: Bool = false, _ calendar: Calendar = .current) -> Date? {
+        choices(now: now, waits: waits, calendar).first { $0.title == (waits ? "Dans 3 jours" : "Demain") }?.date
+    }
+    /// Un jour sans heure : le matin, ou ce soir si c'est aujourd'hui. `nil` : il est trop tard pour ce jour-là.
+    public static func on(_ day: Date, now: Date = Date(), _ calendar: Calendar = .current) -> Date? {
+        calendar.date(bySettingHour: calendar.isDate(day, inSameDayAs: now) ? 18 : 9, minute: 0, second: 0, of: day).flatMap { $0 > now ? $0 : nil }
     }
 }
 

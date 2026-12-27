@@ -56,8 +56,9 @@ extension Mailbox {
                 return next
             }
             let both = todo.matched(with: there)
-            (next.title, next.due) = (both.title, both.due)
-            if both.isDone != (todo.done != nil) { next.done = both.isDone ? clock() : nil }
+            next.title = both.title
+            next.move(to: both.due)
+            if both.isDone != (todo.done != nil) { next.set(done: both.isDone ? clock() : nil, held(todo), now: clock()) }
             // Refusée, la copie garde ce qu'elle dit vraiment : la différence sera réécrite la prochaine fois.
             let told = both == there ? there : write(both, todo).map { var one = both; one.id = $0; return one } ?? there
             next.copy = Todo.Copy(id: told.id, title: told.title, due: told.due, isDone: told.isDone)

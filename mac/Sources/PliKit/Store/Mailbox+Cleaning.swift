@@ -13,9 +13,9 @@ extension Mailbox {
     public func deepenInbox() async -> Bool {
         await deepen(ListKey(view: Folder.inbox.rawValue))
     }
-    /// `rows` : Inbox entière. Les favoris et ce qui attend une date ne sont pas du bruit, quel que soit l'expéditeur.
+    /// `rows` : Inbox entière. Les favoris et ce qu'on a noté à faire ne sont pas du bruit, quel que soit l'expéditeur.
     func sweep(_ rows: [Conversation], more: Bool) -> Clutter {
-        let busy = Set(todos.filter { $0.done == nil }.map(\.thread)).union(reminded.keys)
+        let busy = Set(planned.keys)
         var sides: [Shelf: [Conversation]] = [:]
         for row in rows {
             let kept = row.threads.filter { $0.inInbox && !busy.contains($0.id) && !$0.messages.contains { $0.has("STARRED") } }
@@ -61,7 +61,7 @@ extension Mailbox {
         let alive = Set(try await (lately + sent).map(\.thread)), starred = Set(try await stars.map(\.thread))
         let candidates = try await old.filter { !alive.contains($0.thread) }
         let topics = Set(candidates.map(\.thread))
-        let kept = topics.intersection(starred), held = topics.intersection(reminded.keys).subtracting(kept)
+        let kept = topics.intersection(starred), held = topics.intersection(planned.keys).subtracting(kept)
         let (asking, unread) = try await questions(before: edge)
         let waiting = asking.intersection(topics).subtracting(kept).subtracting(held)
         let unsure = unread.intersection(topics).subtracting(kept).subtracting(held)
@@ -69,7 +69,7 @@ extension Mailbox {
         var plan = FreshStart(age: age)
         plan.messages = candidates.filter { !staying.contains($0.thread) }.map(\.id)
         plan.topics = topics.subtracting(staying).count
-        (plan.starred, plan.reminded, plan.questions, plan.unread) = (kept.count, held.count, waiting.count, unsure.count)
+        (plan.starred, plan.planned, plan.questions, plan.unread) = (kept.count, held.count, waiting.count, unsure.count)
         return plan
     }
 

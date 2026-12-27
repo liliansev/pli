@@ -6,6 +6,8 @@ public struct Todo: Codable, Hashable, Sendable, Identifiable {
     public internal(set) var title: String
     /// Un jour, sans heure.
     public internal(set) var due: Date?
+    /// À venir, cette date ramène l'e-mail dans Inbox.
+    public internal(set) var reminder: Reminder?
     /// Le message qui la demande, et son sujet.
     public let message: String
     public let thread: String
@@ -25,10 +27,46 @@ public struct Todo: Codable, Hashable, Sendable, Identifiable {
         /// Effacée là-bas : on ne la refait pas.
         var isGone = false
     }
+
+    /// Avec son heure si l'e-mail revient, sinon le jour.
+    public var moment: Date? { reminder?.due ?? due }
+}
+
+extension Todo {
+    /// Fixe la date. À venir, elle ramènera ces sujets ; passée ou absente, rien ne revient.
+    mutating func plan(_ moment: Date?, _ threads: [ThreadSummary] = [], unlessAnswered: Bool = false, now: Date) {
+        guard moment != self.moment || unlessAnswered != (reminder?.unlessAnswered == true) else { return }
+        let old = reminder
+        due = moment.map(Calendar.current.startOfDay)
+        reminder = nil
+        guard let moment, moment > now else { return }
+        var next = Reminder(id: id, threads: threads.isEmpty ? [thread] : threads.map(\.id), known: Set(threads.flatMap(\.messages).map(\.id)), made: now, due: moment, unlessAnswered: unlessAnswered, stays: true)
+        // Son e-mail n'est pas sur ce Mac : ce qu'on en savait vaut toujours, sinon un vieux message passerait pour une réponse.
+        if threads.isEmpty, let old { (next.threads, next.known, next.made) = (old.threads, old.known, old.made) }
+        reminder = next
+    }
+    /// Un autre jour, choisi dans une autre app : l'heure du retour reste la même.
+    mutating func move(to day: Date?) {
+        guard day != due else { return }
+        due = day
+        guard let one = reminder else { return }
+        let hour = Calendar.current.dateComponents([.hour, .minute], from: one.due)
+        if !one.landed, let day, let next = Calendar.current.date(bySettingHour: hour.hour ?? 9, minute: hour.minute ?? 0, second: 0, of: day) { reminder?.due = next } else { reminder = nil }
+    }
+    /// Faite, ou de nouveau à faire. Un retour déjà passé ne se rejoue pas ; une relance n'attend plus que ce qui s'écrira après.
+    mutating func set(done date: Date?, _ threads: [ThreadSummary] = [], now: Date) {
+        done = date
+        guard date == nil, var one = reminder else { return }
+        guard !one.landed, one.due > now else { return reminder = nil }
+        if one.unlessAnswered { (one.known, one.made) = (one.known.union(threads.flatMap(\.messages).map(\.id)), now) }
+        reminder = one
+    }
 }
 
 /// Une demande reçue, dite du côté de celui qui va la faire.
 public enum TodoTitle {
+    /// Le dernier mot est de moi : c'est une relance.
+    public static func chase(_ who: String, subject: String) -> String { cut("Relancer \(who)" + (subject.isEmpty || subject == "Sans objet" ? "" : " : \(subject)")) }
     /// « Tu peux m'envoyer la facture ? » devient « Envoyer la facture ». Ce qu'on ne sait pas tourner reste dans ses mots.
     /// `who` : la personne qui demande. `ask` : sa phrase, si elle en a une.
     public static func suggest(_ ask: String?, who: String, subject: String) -> String {
@@ -165,16 +203,5 @@ public enum Due {
             if date >= start || year != nil { return date }
         }
         return nil
-    }
-}
-
-/// Les jours qu'on propose d'un geste.
-public enum TodoDay {
-    public static func choices(now: Date = Date(), _ calendar: Calendar = .current) -> [ReminderTime.Choice] {
-        let today = calendar.startOfDay(for: now), weekday = calendar.component(.weekday, from: now)
-        let monday = (9 - weekday) % 7 == 0 ? 7 : (9 - weekday) % 7
-        // Le dimanche, demain est lundi : le nommer deux fois n'aide personne.
-        return [("Aujourd’hui", 0), ("Demain", 1), ("Lundi", monday)].filter { $0.0 != "Lundi" || $0.1 > 1 }
-            .compactMap { title, days in calendar.date(byAdding: .day, value: days, to: today).map { ReminderTime.Choice(title: title, date: $0) } }
     }
 }

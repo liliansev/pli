@@ -1,23 +1,21 @@
 import Foundation
 
-/// Ce qui m'attend : les rappels revenus, ce qu'on me demande, et ce qu'on ne m'a pas répondu.
+/// Ce qui m'attend : ce qu'on me demande, et ce qu'on ne m'a pas répondu.
 public struct Home: Equatable, Sendable {
     public struct Item: Identifiable, Equatable, Sendable {
         public var conversation: Conversation
         /// Le message qui demande quelque chose, et ce qu'il demande.
         public var message: MessageMeta
         public var text: String
-        public var reminder: Reminder?
         /// Une question courte, sans rien à lire à côté : deux minutes suffisent.
         public var isQuick = false
         public var id: String { conversation.key }
-        /// Ce qu'un rappel posé d'ici emporte : la question, et ce que la discussion a dans Inbox. Pas ses vieux sujets archivés.
+        /// Ce qu'une tâche notée d'ici emporte : la question, et ce que la discussion a dans Inbox. Pas ses vieux sujets archivés.
         public var threads: [ThreadSummary] {
             let own = conversation.threads.filter { $0.inInbox || $0.id == message.threadId }
             return own.isEmpty ? conversation.threads : own
         }
     }
-    public var reminders: [Item] = []
     public var answers: [Item] = []
     public var chases: [Item] = []
     /// Tout est lu : s'il n'y a rien, c'est qu'il n'y a rien.
@@ -25,8 +23,8 @@ public struct Home: Equatable, Sendable {
     /// Gmail n'a pas répondu : on ne peut rien affirmer.
     public var isCut = false
     /// Dans l'ordre de l'écran, pour passer de l'une à l'autre.
-    var keys: [String] { (reminders + answers + chases).map(\.id).unique }
-    public var isEmpty: Bool { reminders.isEmpty && answers.isEmpty && chases.isEmpty }
+    var keys: [String] { (answers + chases).map(\.id).unique }
+    public var isEmpty: Bool { answers.isEmpty && chases.isEmpty }
     public init() {}
 }
 
@@ -74,7 +72,6 @@ extension Mailbox {
 
     /// « C'est bon » : ce message n'attend rien. Le suivant pourra revenir ici.
     public func settle(_ item: Home.Item) {
-        if let reminder = item.reminder { return finish(reminder) }
         let id = item.message.id
         mark(id, settled: true)
         rebuild()
@@ -151,23 +148,13 @@ extension Mailbox {
             for message in run {
                 light = light && brisk.contains(message.id)
                 guard let text = asks[message.id] else { unread.append(message.id); continue }
-                // Mise de côté : elle reviendra en rappel.
-                if !text.isEmpty { return asleep.contains(message.threadId) || leaving.contains(message.threadId) ? nil : Home.Item(conversation: row, message: message, text: text, isQuick: light) }
+                if !text.isEmpty { return leaving.contains(message.threadId) ? nil : Home.Item(conversation: row, message: message, text: text, isQuick: light) }
             }
             return nil
         }
         var next = Home()
-        let back = Dictionary(grouping: summaries.values.filter { raised.contains($0.id) }) { reminded[$0.id]?.id }
-        func row(_ threads: [ThreadSummary]?, _ view: String) -> Conversation? { Conversations.group(threads ?? [], mine: mine, grouping: preferences.grouping, view: view, knows: knows).first }
-        next.reminders = reminders.filter(\.landed).compactMap { one in
-            guard let row = row(back[one.id], "INBOX") else { return nil }
-            // Ce qu'il y avait à faire se dit mieux avec la question qu'avec l'objet.
-            let asked = item(row, mineLast: isWaiting(row))
-            return Home.Item(conversation: row, message: row.last, text: asked?.text ?? row.subject, reminder: one, isQuick: asked?.isQuick ?? false)
-        }.sorted { ($0.reminder?.due ?? now) > ($1.reminder?.due ?? now) }
-        let taken = Set(next.reminders.map(\.id))
-        next.answers = answers.filter { !taken.contains($0.key) }.compactMap { item($0, mineLast: false) }
-        next.chases = chases.filter { !taken.contains($0.key) }.compactMap { item($0, mineLast: true) }.filter { $0.message.date < now.addingTimeInterval(-Self.patience) }
+        next.answers = answers.compactMap { item($0, mineLast: false) }
+        next.chases = chases.compactMap { item($0, mineLast: true) }.filter { $0.message.date < now.addingTimeInterval(-Self.patience) }
         next.isReady = unread.isEmpty && Self.homeKeys.allSatisfy(isRead)
         next.isCut = !next.isReady && homeFailedAt != nil
         if next != home { home = next }

@@ -36,10 +36,10 @@ private let list = ["List-Unsubscribe": "<https://lettre.example/stop>, <mailto:
         }
         try await quiet(box)
         let row = try #require(box.shown.first { $0.key == "p:hal@amis.example" })
-        box.remind([row], at: Date().addingTimeInterval(86_400))
+        try box.plan(row, at: Date().addingTimeInterval(86_400), archives: false)
         let plan = try await box.measure(.month)
         #expect(Set(plan.messages) == ["info", "ad", "said", "past"] && plan.topics == 4)
-        #expect((plan.questions, plan.starred, plan.reminded, plan.unread) == (2, 1, 1, 0))
+        #expect((plan.questions, plan.starred, plan.planned, plan.unread) == (2, 1, 1, 0))
         // Compter ne touche à rien.
         #expect(await left(transport).count == 10)
         let week = try await box.measure(.week), season = try await box.measure(.season)
@@ -191,7 +191,7 @@ private let list = ["List-Unsubscribe": "<https://lettre.example/stop>, <mailto:
         // Ce qu'on a noté à faire n'est pas du bruit.
         let row = try #require(box.shown.first { $0.key == "c:bonjour@boutique.example" })
         let one = try #require(row.threads.first { $0.id == "p2" })
-        box.remind([row], at: Date().addingTimeInterval(86_400), only: [one])
+        try box.plan(row, at: Date().addingTimeInterval(86_400), message: one.messages.last, archives: false)
         #expect(box.clutter.groups.map(\.shelf) == [.newsletters, .promotions])
     }
 

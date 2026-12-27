@@ -142,7 +142,7 @@ struct ShortcutsView: View {
                 ("⌘A", "Tout sélectionner dans la liste"), ("Échap", "Refermer la discussion")
             ])
             group("Trier une ou plusieurs discussions", [
-                ("E ou ⌃⌘A", "Archiver"), ("T ou ⌃⌘T", "À faire : en tirer une tâche"), ("B ou ⌃⌘R", "Me le rappeler"), ("⌘Z", "Annuler la dernière action"),
+                ("E ou ⌃⌘A", "Archiver"), ("T ou ⌃⌘T", "À faire"), ("B ou ⌃⌘R", "À faire plus tard : l’e-mail revient"), ("⌘Z", "Annuler la dernière action"),
                 ("M", "Basculer entre lu et non lu"), ("U", "Marquer comme non lu"),
                 ("L ou ⌘L", "Libellés"), ("⌫", "Mettre à la corbeille"), ("⇧⌘J", "Signaler comme spam")
             ])
@@ -165,7 +165,7 @@ struct ShortcutsView: View {
                 ("Bouton retour", "Revenir en arrière, à la souris"), ("/ ou ⌘F", "Rechercher"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue…"),
                 ("Espace", "Voir un message en grand"), ("⌘I", "Infos de la discussion"), ("⇧⌘I", "Pièces jointes de la discussion"), ("⇧⌘N", "Relever le courrier"), ("? ou ⌘/", "Raccourcis clavier")
             ])
-            group("Sur la carte « À faire »", [("↩", "Enregistrer et archiver l’e-mail"), ("⌘↩", "Enregistrer, l’e-mail reste dans Inbox")])
+            group("Sur la carte « À faire »", [("↩", "Enregistrer et archiver l’e-mail"), ("⌘↩", "Enregistrer, l’e-mail reste dans Inbox"), ("↑ ou ↓", "Changer la date")])
             group("Mettre en forme", [Format.bold, .italic, .strike, .title, .bullets, .numbers, .quote, .link, .code].map { ($0.keys, $0.title) })
         }
     }
