@@ -19,6 +19,7 @@ import PliKit
     func start(_ app: AppModel) {
         guard UserDefaults.standard.bool(forKey: "pilote") else { return }
         self.app = app
+        Logo.admitsExamples = UserDefaults.standard.bool(forKey: "logos")
         // SwiftUI ne construit ce que lit VoiceOver que si quelqu'un écoute.
         NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
         setvbuf(stdout, nil, _IOLBF, 0)
@@ -121,6 +122,14 @@ import PliKit
             NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroller)
             return "ok"
         case "rappels": return DemoReminders.shared.run(rest)
+        case "visage":  // « visage adresse fichier » : une photo, comme si Google venait de la donner
+            let words = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            guard words.count == 2, let data = FileManager.default.contents(atPath: words[1]) else { return "fichier illisible" }
+            app?.session.preferences.pretendPhotos()
+            return Faces.shared.put(data, for: words[0]) ? "ok" : "refusée"
+        case "logo":  // « logo domaine-de-la-démo site-public »
+            let words = rest.split(separator: " ").map(String.init)
+            return words.count == 2 ? await Faces.shared.borrow(words[1], for: words[0]) : "logo domaine site"
         case "touche": return key(rest)
         case "annule":  // la fenêtre de fichiers de macOS n'écoute pas les touches du pilote
             guard let panel = NSApp.windows.lazy.compactMap({ $0 as? NSSavePanel }).first(where: \.isVisible) else { return "aucune fenêtre de fichiers" }

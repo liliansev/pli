@@ -125,7 +125,7 @@ public enum LinkCheck {
 
     /// Le nom de domaine, sous sa forme sans déguisement : une lettre cyrillique y devient « xn-- ».
     public static func host(_ url: URL) -> String { (url.host(percentEncoded: true) ?? "").lowercased() }
-    private static func company(_ host: String) -> String {
+    static func company(_ host: String) -> String {
         let parts = host.split(separator: ".")
         return parts.suffix(parts.count > 2 && parts[parts.count - 1].count == 2 && shared.contains(String(parts[parts.count - 2])) ? 3 : 2).joined(separator: ".")
     }

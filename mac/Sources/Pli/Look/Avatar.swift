@@ -1,6 +1,12 @@
 import PliKit
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Faux dans le spam et dans un historique cité, où n'importe qui peut écrire n'importe quel nom :
+    /// la photo d'un proche ou le logo d'une banque y aiderait surtout un imposteur.
+    @Entry var trustsSenders = true
+}
+
 /// Rond pour une personne, carré arrondi pour un service, deux pastilles pour un groupe.
 struct Avatar: View {
     var kind: ConversationKind
@@ -26,10 +32,34 @@ struct Avatar: View {
     }
 
     private func disc(_ person: Address, _ side: CGFloat, letters: Int) -> some View {
-        let hue = Hue.of(person.email)
-        return RoundedRectangle(cornerRadius: isService ? side * 0.28 : side / 2, style: isService ? .continuous : .circular)
-            .fill(Theme.tint(hue)).frame(width: side, height: side)
-            .overlay { Text(initials(person).prefix(letters)).font(.pli(letters == 1 ? max(side * 0.42, 10.5) : side * 0.35, 600)).foregroundStyle(Theme.onTint(hue)) }
+        Disc(person: person, isService: isService, side: side, letters: letters)
+    }
+}
+
+/// La photo de quelqu'un ou le logo d'une entreprise ; ses initiales tant qu'il n'y en a pas.
+private struct Disc: View {
+    let person: Address
+    let isService: Bool
+    let side: CGFloat
+    let letters: Int
+    @Environment(\.trustsSenders) private var trustsSenders
+
+    var body: some View {
+        let isFirm = isService || Faces.shared.firm(person, isService: isService) != nil
+        let shape = RoundedRectangle(cornerRadius: isFirm ? side * 0.28 : side / 2, style: isFirm ? .continuous : .circular)
+        let image = trustsSenders ? Faces.shared.image(person, isService: isService) : nil
+        ZStack {
+            if let image {
+                Image(decorative: image, scale: 1).resizable().interpolation(.high).clipShape(shape)
+                    .overlay { shape.strokeBorder(Theme.foreground.opacity(0.1), lineWidth: 0.5) }.transition(.opacity)
+            } else {
+                let hue = Hue.of(person.email)
+                shape.fill(Theme.tint(hue))
+                    .overlay { Text(initials(person).prefix(letters)).font(.pli(letters == 1 ? max(side * 0.42, 10.5) : side * 0.35, 600)).foregroundStyle(Theme.onTint(hue)) }
+            }
+        }
+        .frame(width: side, height: side)
+        .animation(.easeOut(duration: 0.2), value: image == nil)
     }
 }
 

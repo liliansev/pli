@@ -317,19 +317,21 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
             MainActor.assumeIsolated { NSApp.keyWindow ?? NSApp.windows.first ?? ASPresentationAnchor() }
         }
     }
-    func connect() async {
-        await session.connect { [weak self] page, scheme in
-            try await withCheckedThrowingContinuation { (done: CheckedContinuation<URL, any Error>) in
-                // Le système répond depuis son propre fil : la réponse ne doit rien supposer du fil principal.
-                let web = ASWebAuthenticationSession(url: page, callbackURLScheme: scheme) { @Sendable answer, error in
-                    if let answer { done.resume(returning: answer) }
-                    else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin { done.resume(throwing: CancellationError()) }
-                    else { done.resume(throwing: error ?? CancellationError()) }
-                }
-                web.presentationContextProvider = self?.anchor
-                self?.web = web
-                web.start()
+    func connect() async { await session.connect(browse) }
+    func allowPhotos() async { await session.allowPhotos(browse) }
+
+    /// Ouvre une page de Google dans le navigateur et attend sa réponse.
+    private func browse(_ page: URL, _ scheme: String) async throws -> URL {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<URL, any Error>) in
+            // Le système répond depuis son propre fil : la réponse ne doit rien supposer du fil principal.
+            let web = ASWebAuthenticationSession(url: page, callbackURLScheme: scheme) { @Sendable answer, error in
+                if let answer { done.resume(returning: answer) }
+                else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin { done.resume(throwing: CancellationError()) }
+                else { done.resume(throwing: error ?? CancellationError()) }
             }
+            web.presentationContextProvider = anchor
+            self.web = web
+            web.start()
         }
     }
 

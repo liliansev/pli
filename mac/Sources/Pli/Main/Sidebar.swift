@@ -180,7 +180,7 @@ struct Sidebar: View {
                 }.buttonStyle(.pliTouch(10))
             }
             HStack(spacing: 9) {
-                Avatar(kind: .person, people: [Address(name: box.me.name, email: box.me.email)], size: 26)
+                Avatar(kind: .person, people: [Address(name: box.me.name, email: box.me.email)], size: 26).environment(\.trustsSenders, true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(box.me.name.isEmpty ? box.me.email : box.me.name).font(.pli(12.5, 600)).foregroundStyle(.white).lineLimit(1)
                     if !box.me.name.isEmpty { Text(box.me.email).font(.pli(11)).foregroundStyle(side.text.opacity(0.85)).lineLimit(1).truncationMode(.middle) }

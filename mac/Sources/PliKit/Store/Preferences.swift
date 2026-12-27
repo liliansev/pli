@@ -20,6 +20,15 @@ import Observation
     public var blockImages: Bool { didSet { defaults.set(blockImages, forKey: "blocksImages") } }
     /// Expéditeurs dont on montre toujours les images.
     public var imageSenders: Set<String> { didSet { defaults.set(imageSenders.sorted(), forKey: "imageSenders") } }
+    /// Google a donné l'accès aux contacts, d'où viennent les photos de profil.
+    public internal(set) var allowsPhotos: Bool { didSet { if allowsPhotos != oldValue { defaults.set(allowsPhotos, forKey: "allowsPhotos") } } }
+    public var showsPhotos: Bool { didSet { defaults.set(showsPhotos, forKey: "showsPhotos") } }
+    var usesPhotos: Bool { allowsPhotos && showsPhotos }
+    #if DEBUG
+    /// L'accord de Google, pour les essais dans la démo.
+    public func pretendPhotos() { allowsPhotos = true }
+    #endif
+    public var showsLogos: Bool { didSet { defaults.set(showsLogos, forKey: "showsLogos") } }
     /// Les images que la personne a reconnues elle-même : vrai, c'est une signature.
     var pieceMarks: [String: Bool] { didSet { defaults.set(pieceMarks, forKey: "pieceMarks") } }
     /// Les messages gardés sur ce Mac. Se change avec `Mailbox.keepOffline`.
@@ -75,7 +84,7 @@ import Observation
 
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5, "blocksImages": true, "keepsRecords": true, "foldedGroups": SideGroup.foldedAtFirst.map(\.rawValue)])
+        defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5, "blocksImages": true, "keepsRecords": true, "showsPhotos": true, "showsLogos": true, "foldedGroups": SideGroup.foldedAtFirst.map(\.rawValue)])
         grouping = Grouping(rawValue: defaults.string(forKey: "grouping") ?? "") ?? .person
         splitsInbox = defaults.bool(forKey: "splitsInbox")
         extraShelves = Set((defaults.stringArray(forKey: "extraShelves") ?? []).compactMap(Shelf.init(rawValue:))).intersection(Shelf.optional)
@@ -84,6 +93,9 @@ import Observation
         enterSends = defaults.bool(forKey: "enterSends")
         undoSeconds = defaults.integer(forKey: "undoSeconds")
         blockImages = defaults.bool(forKey: "blocksImages")
+        allowsPhotos = defaults.bool(forKey: "allowsPhotos")
+        showsPhotos = defaults.bool(forKey: "showsPhotos")
+        showsLogos = defaults.bool(forKey: "showsLogos")
         imageSenders = Set(defaults.stringArray(forKey: "imageSenders") ?? [])
         pieceMarks = defaults.dictionary(forKey: "pieceMarks") as? [String: Bool] ?? [:]
         offline = Offline(rawValue: defaults.string(forKey: "offline") ?? "") ?? .quarter

@@ -135,7 +135,7 @@ struct FullEmail: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if !quoted.who.isEmpty || !quoted.when.isEmpty {
                         HStack(spacing: 9) {
-                            if !quoted.who.isEmpty, !fromMe { Avatar(kind: .person, people: [author], size: 28) }
+                            if !quoted.who.isEmpty, !fromMe { Avatar(kind: .person, people: [author], size: 28).environment(\.trustsSenders, false) }
                             VStack(alignment: .leading, spacing: 0) {
                                 if !quoted.who.isEmpty { Text(fromMe ? "Toi" : displayName(author)).font(.pli(12.5, 700)).foregroundStyle(fromMe ? Theme.onMine : Theme.name(Hue.of(author.email))) }
                                 if !quoted.when.isEmpty { Text(quoted.when.prefix(1).uppercased() + quoted.when.dropFirst()).font(.pli(12)).foregroundStyle(fromMe ? Theme.mineMuted : Theme.muted) }

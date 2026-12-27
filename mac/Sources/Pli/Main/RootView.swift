@@ -34,7 +34,7 @@ struct RootView: View {
             Button(question.action, role: question.destructive ? .destructive : nil, action: question.run)
             Button("Annuler", role: .cancel) {}
         } message: { Text($0.text) }
-        .overlay { cards }
+        .overlay { cards.environment(\.trustsSenders, app.box?.view != "SPAM") }
     }
 }
 
@@ -91,6 +91,7 @@ struct MailboxView: View {
     var body: some View {
         Group { if let sorting = box.sorting { sort(sorting) } else if room == .one { single } else { split } }
             .toolbarBackground(.hidden, for: .windowToolbar)
+            .environment(\.trustsSenders, box.view != "SPAM")
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = Room($0) }
             .onChange(of: room, initial: true) {
                 (app.isNarrow, app.isSingle, app.hasSidebar) = (room != .three, room == .one, room == .three && showsSidebar)

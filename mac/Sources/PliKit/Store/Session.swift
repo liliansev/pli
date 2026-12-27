@@ -41,6 +41,8 @@ public struct CutTransport: GmailTransport {
     public private(set) var phase = Phase.starting
     public private(set) var isConnecting = false
     public var error: String?
+    /// Pourquoi les photos n'ont pas pu être activées.
+    public private(set) var photosError: String?
     /// Ce qui attendait encore de partir quand l'accès a expiré : un autre compte l'effacerait.
     public private(set) var leftBehind: String?
     public let preferences: Preferences
@@ -54,6 +56,7 @@ public struct CutTransport: GmailTransport {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let readsOnly: Bool
     @ObservationIgnored private let opened: OpenedFiles
+    public let faces: Faces
     @ObservationIgnored private var pulse: Task<Void, Never>?
     @ObservationIgnored private var network: NWPathMonitor?
     /// Change à chaque boîte ouverte ou fermée : une réponse de Google arrivée après ne rouvre rien.
@@ -68,10 +71,11 @@ public struct CutTransport: GmailTransport {
         set { defaults.set(newValue?.rawValue, forKey: "account") }
     }
 
-    public init(client: GoogleClient? = .bundled, defaults: UserDefaults = .standard, readsOnly: Bool = false, opened: OpenedFiles = .standard) {
-        (self.client, self.defaults, self.readsOnly, self.opened) = (client, defaults, readsOnly, opened)
+    public init(client: GoogleClient? = .bundled, defaults: UserDefaults = .standard, readsOnly: Bool = false, opened: OpenedFiles = .standard, faces: Faces? = nil) {
+        (self.client, self.defaults, self.readsOnly, self.opened, self.faces) = (client, defaults, readsOnly, opened, faces ?? .shared)
         auth = client.map { GoogleAuth(client: $0) }
         preferences = Preferences(defaults)
+        self.faces.preferences = preferences
     }
 
     public var canConnect: Bool { client != nil }
@@ -105,12 +109,31 @@ public struct CutTransport: GmailTransport {
         (isConnecting, error) = (true, nil)
         defer { isConnecting = false }
         do {
-            let signIn = SignIn(client: client)
-            try await auth.finish(signIn, answer: try await browser(signIn.url, client.scheme))
+            // Un accès expiré se redemande tel qu'il était, photos comprises.
+            let signIn = SignIn(client: client, photos: preferences.allowsPhotos)
+            preferences.allowsPhotos = try await auth.finish(signIn, answer: try await browser(signIn.url, client.scheme))
             account = .google
             await openGmail()
         } catch is CancellationError {
         } catch { self.error = explain(error) }
+    }
+
+    /// Demande à Google les photos de profil, en plus de la boîte déjà ouverte. Refusé ou interrompu, rien ne change.
+    public func allowPhotos(_ browser: Browser) async {
+        guard let client, let auth, !isConnecting, let me = mailbox?.me, !me.demo else { return }
+        let asked = visit
+        (isConnecting, photosError) = (true, nil)
+        defer { isConnecting = false }
+        do {
+            let signIn = SignIn(client: client, photos: true, account: me.email)
+            let answer = try await browser(signIn.url, client.scheme)
+            guard asked == visit else { return }
+            let photos = try await auth.finish(signIn, answer: answer)
+            guard asked == visit else { return }
+            (preferences.allowsPhotos, preferences.showsPhotos) = (photos, true)
+            await faces.readContacts()
+        } catch is CancellationError {
+        } catch { photosError = explain(error) }
     }
 
     private func openGmail() async {
@@ -153,11 +176,13 @@ public struct CutTransport: GmailTransport {
             }
             if await library.claim(me.email) {
                 opened.erase()
+                faces.erase()
                 // Ce qu'on tapait et ce qu'on avait réglé pour les correspondants du compte d'avant ne passe pas au suivant.
                 if !me.demo { preferences.forgetTexts(nil) }
             }
             await library.setState(me, "me")
             guard asked == visit else { return }
+            faces.open(me.email, tokens: me.demo ? nil : auth)
             if isSame, let box = mailbox { await box.start(me) }
             else {
                 let box = Mailbox(me: me, api: api, library: library, preferences: preferences, opened: opened)
@@ -176,6 +201,7 @@ public struct CutTransport: GmailTransport {
     /// Le battement de l'app : relever le courrier, ou retrouver Google si le lancement s'est fait sans réseau.
     func beat() async {
         guard let box = mailbox else { return }
+        Task { await faces.beat() }
         if box.isConfirmed { await box.sync() } else { await confirm(again: true); await mailbox?.landReminders() }
     }
 
@@ -199,8 +225,10 @@ public struct CutTransport: GmailTransport {
         // Une boîte d'exemple sans aucun passé ne montrerait rien de l'accueil.
         if box.me.demo, box.journal.week(Date()).isEmpty { box.journal = .sample(Date()) }
         box.goHome()
+        faces.open(box.me.email, tokens: box.me.demo ? nil : auth)
         onOpen?(box)
         phase = .ready(box)
+        Task { await faces.beat() }
         pulse?.cancel()
         pulse = Task { [weak self, weak box] in
             while !Task.isCancelled {
@@ -226,6 +254,7 @@ public struct CutTransport: GmailTransport {
         network = nil
         pulse?.cancel()
         mailbox?.stop()
+        faces.close()
         onClose?()
     }
 
@@ -240,8 +269,10 @@ public struct CutTransport: GmailTransport {
         account = nil
         preferences.forgetTexts(known)
         opened.erase()
+        faces.erase()
         phase = .welcome(expired: false)
         if wasGoogle {
+            (preferences.allowsPhotos, photosError) = (false, nil)
             await Library(url: Library.standard).erase()
             if await auth?.signOut() == false {
                 error = "Ce Mac a tout effacé, mais Google n’a pas répondu. Pour lui retirer l’accès de Pli, va sur myaccount.google.com/permissions."

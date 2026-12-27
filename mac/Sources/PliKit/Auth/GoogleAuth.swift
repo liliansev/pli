@@ -29,6 +29,10 @@ struct SignIn: Sendable {
     static let scopes = [mail, "https://www.googleapis.com/auth/gmail.settings.basic"]
 
     let client: GoogleClient
+    /// Demande aussi les contacts, d'où viennent les photos. Google remplace l'accord d'avant : on redemande tout d'un coup.
+    var photos = false
+    /// Le compte déjà ouvert, que Google propose alors en premier.
+    var account: String?
     let verifier = Self.random(48)
     let state = Self.random(18)
 
@@ -40,10 +44,12 @@ struct SignIn: Sendable {
 
     var url: URL {
         var parts = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
-        parts.queryItems = [
-            "client_id": client.id, "redirect_uri": client.redirect, "response_type": "code", "scope": Self.scopes.joined(separator: " "),
+        var items = [
+            "client_id": client.id, "redirect_uri": client.redirect, "response_type": "code", "scope": (Self.scopes + (photos ? PeopleAPI.scopes : [])).joined(separator: " "),
             "code_challenge": challenge, "code_challenge_method": "S256", "state": state, "prompt": "consent",
-        ].sorted { $0.key < $1.key }.map(URLQueryItem.init)
+        ]
+        items["login_hint"] = account
+        parts.queryItems = items.sorted { $0.key < $1.key }.map(URLQueryItem.init)
         return parts.url!
     }
     /// Lit la réponse de Google. `state` écarte toute réponse qui ne vient pas de cette demande.
@@ -51,7 +57,7 @@ struct SignIn: Sendable {
         let items = URLComponents(url: answer, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
         guard value("state") == state else { throw SignInError("La réponse de Google n’est pas celle attendue. Recommence la connexion.") }
-        if value("error") == "access_denied" { throw SignInError("Tu n’as pas autorisé Pli à ouvrir ta boîte.") }
+        if value("error") == "access_denied" { throw SignInError(photos ? "Tu n’as pas autorisé Pli à lire tes contacts." : "Tu n’as pas autorisé Pli à ouvrir ta boîte.") }
         guard let code = value("code") else { throw SignInError("Google n’a pas terminé la connexion. Recommence.") }
         return code
     }
@@ -67,6 +73,8 @@ actor GoogleAuth: TokenSource {
     private let session: URLSession
     private var access: (token: String, until: Date)?
     private var renewal: Task<String, any Error>?
+    /// Compte les déconnexions : un accord obtenu pendant l'une d'elles ne doit rien réécrire.
+    private var exits = 0
 
     init(client: GoogleClient, keychain: Keychain = Keychain(), session: URLSession = URLSession(configuration: .ephemeral)) {
         (self.client, self.keychain, self.session) = (client, keychain, session)
@@ -87,7 +95,9 @@ actor GoogleAuth: TokenSource {
         throw SignInError("Google ne répond pas comme prévu (\(status)). Réessaie.")
     }
 
-    func finish(_ signIn: SignIn, answer: URL) async throws {
+    /// Vrai : l'accord couvre aussi les contacts. Avec un compte déjà ouvert, rien ne change tant que la réponse n'est pas la sienne.
+    @discardableResult func finish(_ signIn: SignIn, answer: URL) async throws -> Bool {
+        let asked = exits
         let data = try await ask("token", [
             "client_id": client.id, "code": try signIn.code(from: answer), "code_verifier": signIn.verifier,
             "grant_type": "authorization_code", "redirect_uri": client.redirect,
@@ -97,8 +107,29 @@ actor GoogleAuth: TokenSource {
         guard answer.scope?.split(separator: " ").contains(Substring(SignIn.mail)) ?? true, let refresh = answer.refresh_token else {
             throw SignInError("Il manque l’accès à Gmail. Recommence et coche toutes les cases.")
         }
+        let photos = !Set(PeopleAPI.scopes).isDisjoint(with: (answer.scope ?? "").split(separator: " ").map(String.init))
+        if let account = signIn.account {
+            guard photos else { throw SignInError("Il manque l’accès à tes contacts. Recommence et coche toutes les cases.") }
+            guard try await owner(answer.access_token) == account else { throw SignInError("Ce n’est pas le compte ouvert dans Pli. Recommence avec \(account).") }
+        }
+        guard asked == exits else {
+            _ = try? await ask("revoke", ["token": refresh])
+            throw CancellationError()
+        }
         try keychain.write(refresh)
         keep(answer)
+        return photos
+    }
+    /// À qui est ce jeton.
+    private func owner(_ token: String) async throws -> String {
+        struct Profile: Decodable { var emailAddress: String }
+        var request = URLRequest(url: URL(string: "https://gmail.googleapis.com/gmail/v1/users/me/profile")!)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let data: Data
+        do { data = try await session.data(for: request).0 }
+        catch let error as URLError { throw error.code == .cancelled ? CancellationError() : GmailError.offline }
+        guard let profile = try? JSONDecoder().decode(Profile.self, from: data) else { throw SignInError("Google n’a pas terminé la connexion. Recommence.") }
+        return profile.emailAddress.lowercased()
     }
     private func keep(_ answer: Answer) { access = (answer.access_token, Date().addingTimeInterval(answer.expires_in - 60)) }
 
@@ -120,6 +151,7 @@ actor GoogleAuth: TokenSource {
     /// Retire l'accès de ce Mac, et le retire aussi chez Google quand le réseau le permet.
     /// Faux : Google ne l'a pas su.
     func signOut() async -> Bool {
+        exits += 1
         let refresh = keychain.read()
         keychain.erase()
         access = nil
