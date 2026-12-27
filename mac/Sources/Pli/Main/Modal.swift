@@ -34,6 +34,8 @@ struct Modal<Content: View>: View {
     private var monitor: Any?
     private weak var previous: NSResponder?
     private static weak var last: ModalGuard?
+    /// La carte ouverte dans cette fenêtre.
+    static func card(in window: NSWindow) -> NSView? { last?.card.flatMap { $0.window === window ? $0 : nil } }
     /// La barre du haut est dessinée au-dessus du voile : elle s'efface avec le reste.
     private weak var bar: NSView?
     private static var veils = 0

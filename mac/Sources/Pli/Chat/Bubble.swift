@@ -55,7 +55,10 @@ struct Bubble: View {
     var isFlashing: Bool
     var reply: (Message, Bool) -> Void
     var jump: (String) -> Void
-    @State private var over = false
+    @State private var pointed = false
+    /// Tab est arrivé sur l'un de ses boutons : ils se montrent comme sous la souris. Un clic dans le texte n'y change rien.
+    @FocusState private var reached: Bool
+    private var over: Bool { pointed || reached }
     /// Le fond de l'e-mail, prolongé jusqu'au pied de la bulle.
     @State private var sheet: Color?
     @Environment(\.colorScheme) private var scheme
@@ -88,7 +91,7 @@ struct Bubble: View {
             .brightness(isFlashing ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isFlashing)
             if !fromMe { chevron; Spacer(minLength: 0) }
         }
-        .padding(.bottom, item.reactions.isEmpty ? 0 : 20).contentShape(.rect).onHover { over = $0 }
+        .padding(.bottom, item.reactions.isEmpty ? 0 : 20).contentShape(.rect).onHover { pointed = $0 }
     }
 
     /// Un message qui n'apporte que des fichiers n'a pas de bulle vide au-dessus d'eux.
@@ -173,7 +176,7 @@ struct Bubble: View {
         HStack(spacing: 4) {
             if case .text(let text) = parsed, text.hasMore, !text.forwarded, !fromMe, let message = item.message {
                 Button { app.view(message) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 9.5, weight: .semibold)).frame(width: 24, height: 24).contentShape(.rect) }
-                    .buttonStyle(.plain).padding(.vertical, -5).opacity(over ? 1 : 0).help("Voir en grand, avec la signature").accessibilityLabel("Voir en grand")
+                    .buttonStyle(.plain).focused($reached).padding(.vertical, -5).opacity(over ? 1 : 0).help("Voir en grand, avec la signature").accessibilityLabel("Voir en grand")
             }
             stamp
         }
@@ -211,7 +214,7 @@ struct Bubble: View {
         Menu {
             if let message = item.message { reactMenu(message); EntryList(groups: entries(message)) }
         } label: { Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted).frame(width: 24, height: 24).background(Theme.background.opacity(0.85), in: .circle) }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().opacity(over && item.message != nil ? 1 : 0).padding(.bottom, 4)
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).focused($reached).fixedSize().opacity(over && item.message != nil ? 1 : 0).padding(.bottom, 4)
             .accessibilityHidden(true)
     }
 

@@ -338,6 +338,8 @@ struct MailWeb: View {
     var previewWidth: CGFloat = 0
     /// Le pointeur est sur le message : tous les outils se montrent.
     var over = false
+    /// Tab est arrivé sur ses outils : ils se montrent comme sous la souris.
+    @FocusState private var reached: Bool
     /// Le dernier message de la discussion : il se lit sur place autant que possible.
     var isLast = false
     /// La hauteur que la discussion peut lui laisser, titre et heure compris dans ce qui reste visible.
@@ -443,7 +445,7 @@ struct MailWeb: View {
     /// Les outils de l'e-mail, dans son coin en haut à droite.
     private var tools: some View {
         HStack(spacing: 0) {
-            if over {
+            if over || reached {
                 if !box.mine.contains(sender), !box.isElsewhere { tool("Créer une règle", "wand.and.stars") { app.rule(for: message.from) } }
                 if scheme == .dark, Look.shared.darkensMail {
                     tool(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d’origine", "circle.lefthalf.filled") { app.toggleColors(message.id) }
@@ -452,7 +454,7 @@ struct MailWeb: View {
             tool("Voir en grand", "arrow.up.left.and.arrow.down.right", keys: " (Espace)") { app.view(message) }
         }
         .background(Theme.background.opacity(0.94), in: .capsule).overlay { Capsule(style: .circular).stroke(Theme.border, lineWidth: 1) }
-        .shadow(color: .black.opacity(0.14), radius: 5, y: 1).opacity(over ? 1 : 0).padding(8)
+        .shadow(color: .black.opacity(0.14), radius: 5, y: 1).focused($reached).opacity(over || reached ? 1 : 0).padding(8)
     }
     private func tool(_ title: String, _ symbol: String, keys: String = "", action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 30, height: 28).contentShape(.rect) }

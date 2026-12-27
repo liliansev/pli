@@ -151,8 +151,8 @@ extension NSAttributedString.Key { static let quoteBar = NSAttributedString.Key(
     static var toList: () -> Bool = { false }
     private static var given: TimeInterval = 0
     static func give(_ event: NSEvent) -> Bool {
-        // Maj + flèche étend la sélection du texte ; une touche déjà rendue ne tourne pas en rond.
-        guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]), !(event.modifierFlags.contains(.shift) && (123...126).contains(event.keyCode)), event.timestamp > given, toList() else { return false }
+        // Maj + flèche étend la sélection du texte ; une touche déjà rendue ne tourne pas en rond. Tab continue d'ici, sans repartir de la liste.
+        guard event.keyCode != 48, event.modifierFlags.isDisjoint(with: [.command, .control, .option]), !(event.modifierFlags.contains(.shift) && (123...126).contains(event.keyCode)), event.timestamp > given, toList() else { return false }
         given = event.timestamp
         Task {
             try? await Task.sleep(for: .milliseconds(40))
