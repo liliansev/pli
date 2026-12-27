@@ -221,6 +221,8 @@ private let ana = "ana@exemple.example", A = "p:ana@exemple.example"
             box.addTodo(box.draftTodo(row), title: "\(i)", due: due)
         }
         #expect(box.openTodos.map(\.title) == ["2", "3", "0", "1"])
+        // L’accueil montre les échéances, puis complète avec ce qui n’en a pas.
+        #expect(box.urgentTodos.map(\.title) == ["2", "1", "3"])
         #expect(box.isLate(box.openTodos[0]) && !box.isLate(box.openTodos[1]) && box.laterTodos.map(\.title) == ["1"])
     }
 

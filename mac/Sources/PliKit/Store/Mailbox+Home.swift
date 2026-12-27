@@ -44,6 +44,7 @@ extension Mailbox {
         guard showsHome else { return }
         rebuild()
         homeTask = Task { await loadHome() }
+        Task { await countFlow() }
     }
     func loadHome() async {
         for key in Self.homeKeys where showsHome { await prefill(key) }

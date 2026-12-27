@@ -355,36 +355,6 @@ struct TodoList: View {
     }
 }
 
-/// Une tâche sur l'accueil.
-struct TodoRow: View {
-    @Environment(AppModel.self) private var app
-    var box: Mailbox
-    var todo: Todo
-    @State private var over = false
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 11) {
-            // Au milieu de la colonne des avatars : les textes restent alignés d'une section à l'autre.
-            TodoCheck(box: box, todo: todo).frame(width: 34).padding(.top, 1)
-            Button { box.open(todo) } label: {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(todo.title).font(.pli(13.5, 550)).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    todoDetail(box, todo).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, over ? 34 : 0).contentShape(.rect)
-            }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 8)).tip("Ouvrir l’e-mail")
-        }
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
-        .overlay(alignment: .trailing) { if over { IconButton(title: "Modifier", symbol: "pencil", size: 30) { app.edit(todo) }.padding(.trailing, 8) } }
-        .pointed { over = $0 }
-        .contextMenu {
-            Button("C’est fait", systemImage: "checkmark") { box.check(todo) }
-            Button("Modifier…", systemImage: "pencil") { app.edit(todo) }
-            Button("Retirer de la liste", systemImage: "trash", role: .destructive) { box.remove(todo) }
-        }
-    }
-}
-
 /// Au-dessus de la réponse : ce que cette discussion me demande encore, et quand.
 struct TodoBar: View {
     @Environment(AppModel.self) private var app

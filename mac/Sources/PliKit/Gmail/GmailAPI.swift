@@ -107,6 +107,21 @@ struct GmailAPI: Sendable {
         return found
     }
 
+    /// Combien de messages répondent à une recherche. L'estimation que Gmail donne est trop fausse pour se montrer.
+    func count(_ q: String, everywhere: Bool = false, priority: Pace.Priority) async throws -> Int {
+        struct List: Decodable { struct Ref: Decodable {}; var messages: [Ref]?; var nextPageToken: String? }
+        var (total, next): (Int, String?) = (0, nil)
+        repeat {
+            let token = next
+            let list = try await paced(5, priority) {
+                try await fetch(List.self, GmailRequest(.get, "messages", query: [("q", q), ("maxResults", "500"), ("pageToken", token), ("includeSpamTrash", everywhere ? "true" : nil), ("fields", "messages/id,nextPageToken")]))
+            }
+            total += list.messages?.count ?? 0
+            next = list.nextPageToken
+        } while next != nil
+        return total
+    }
+
     /// Lit une série d'éléments. Un élément supprimé entre-temps est ignoré.
     private func each<T: Sendable>(_ ids: [String], cost: Int, _ priority: Pace.Priority, _ read: @escaping @Sendable (String) async throws -> T) async throws -> [T] {
         try await pool(ids, 10) { id in

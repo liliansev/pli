@@ -56,6 +56,7 @@ extension NSColor {
     static var border: Color { now.border }
     static var primary: Color { now.primary }
     static var onPrimary: Color { now.onPrimary }
+    static var vivid: Color { now.vivid }
 
     static var chat: Color { Look.shared.ground.chat }
     static var lining: Color { Look.shared.ground.lining }

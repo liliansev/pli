@@ -47,7 +47,7 @@ struct GeneralSettings: View {
             SettingsGroup(title: "Faire le tri") {
                 SettingsToggle(title: "Sons", detail: "Un petit son à chaque discussion réglée, un autre quand tout est traité.", isOn: $sounds)
                 Divider()
-                SettingsToggle(title: "Compter ma semaine", detail: "Tes réponses et tes discussions réglées, sur l’Accueil. Rien que des nombres, gardés sur ce Mac.", isOn: $preferences.countsWeek)
+                SettingsToggle(title: "Montrer mes chiffres", detail: "La courbe de tes mails et ta semaine, sur l’Accueil. Rien que des nombres, gardés sur ce Mac.", isOn: $preferences.countsWeek)
                 if let box = app.box, !box.journal.isEmpty {
                     Button("Repartir de zéro…") { forgets = true }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary).padding(.bottom, 10)
                         .alert("Repartir de zéro ?", isPresented: $forgets) {

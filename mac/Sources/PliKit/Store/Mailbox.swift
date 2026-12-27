@@ -153,9 +153,7 @@ public struct Notice: Identifiable, Sendable {
     public internal(set) var sorting: Sorting? { didSet { sortingChanged(from: oldValue) } }
     /// Ce que le tri trouverait dans Inbox : le bouton de la barre latérale le dit partout.
     public private(set) var toSort = Found(count: 0, more: false)
-    /// Inbox a pris du retard : « Repartir à neuf » se propose.
-    public private(set) var isBehind = false
-    /// Les envois automatiques d'Inbox, par expéditeur. Pour l'accueil et leur carte.
+    /// Les envois automatiques d'Inbox, par expéditeur.
     public private(set) var clutter = Clutter()
     /// Ce que « Repartir à neuf » a archivé et qu'on peut encore remettre.
     public internal(set) var freshRecord: FreshRecord?
@@ -165,6 +163,13 @@ public struct Notice: Identifiable, Sendable {
     public private(set) var planned: [String: Todo] = [:]
     /// Ce qui m'attend, sur l'accueil.
     public internal(set) var home = Home()
+    /// Les mails reçus et traités, pour la courbe de l'accueil.
+    public internal(set) var flow = Flow()
+    /// Gmail n'a pas répondu avant la fin du compte.
+    public internal(set) var isFlowCut = false
+    @ObservationIgnored var isCounting = false
+    /// La boîte de démonstration est trop petite pour avoir une année derrière elle.
+    @ObservationIgnored var hasSampleFlow = false
     /// Les réponses annulées depuis l'accueil, revenues dans leur champ. La dernière est à la fin.
     public internal(set) var givenBack: [String] = []
 
@@ -268,6 +273,11 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var blind: [UUID: Reminder] = [:]
     /// L'heure qu'il est pour les rappels et l'accueil. Les essais la font avancer.
     @ObservationIgnored public var clock: () -> Date = { Date() }
+    /// Le jour qu'il est. À minuit, ce qui s'affiche à la date d'aujourd'hui se redessine.
+    private var day = Calendar.current.startOfDay(for: Date())
+    /// La même heure, pour ce qui s'affiche.
+    public var now: Date { _ = day; return clock() }
+    func turnDay() { let today = Calendar.current.startOfDay(for: clock()); if today != day { day = today } }
     @ObservationIgnored var showsHome = false
     @ObservationIgnored var homeScreens = 0
     /// Combien d'écrans les montrent : l'écran de fin du tri reste sous la carte.
@@ -348,6 +358,7 @@ public struct Notice: Identifiable, Sendable {
         await recallWaiting()
         await recallAcquaintances()
         await recallTodos()
+        await recallFlow()
         fillContacts()
         Task(priority: .utility) { [library] in await library.fillIndex() }
         guard let saved = await library.state(SavedList.self, "list:\(view)"), !saved.ids.isEmpty else { return }
@@ -383,7 +394,7 @@ public struct Notice: Identifiable, Sendable {
         downloads.start(preferences.offline, first: ahead)
         if draftCount > 0 { await loadDrafts() }
         await landReminders()
-        if showsHome { homeTask = Task { await loadHome() } }
+        if showsHome { homeTask = Task { await loadHome() }; Task { await countFlow() } }
         await loadUnread()
         await loadViewCounts()
         Task { await resumeContacts() }
@@ -1264,15 +1275,10 @@ public struct Notice: Identifiable, Sendable {
             func rows(_ key: ListKey) -> [Conversation] { arrange(key).filter { fits($0, key.criteria, trusts: isOffline) } }
             arrangeHome(rows(Self.answerKey), rows(Self.chaseKey), known)
         }
-        if showsHome || showsClutter > 0 {
+        if showsClutter > 0 {
             let inbox = ListKey(view: Folder.inbox.rawValue)
-            let all = arrange(inbox)
-            let mess = sweep(all, more: lists[inbox]?.isOpen ?? false)
+            let mess = sweep(arrange(inbox), more: lists[inbox]?.isOpen ?? false)
             if mess != clutter { clutter = mess }
-            // Une seule page suffit à l'Inbox de tous les jours.
-            let old = clock().addingTimeInterval(-Double(FreshStart.Age.month.rawValue) * 86_400)
-            let behind = toSort.more || all.reduce(0) { $0 + $1.threads.count { ($0.messages.last?.date ?? .now) < old } } >= FreshStart.behind
-            if behind != isBehind { isBehind = behind }
         }
         if loaded != listing.steps { loaded = listing.steps }
         if inbox.counts != waiting { waiting = inbox.counts }
@@ -1483,7 +1489,7 @@ public struct Notice: Identifiable, Sendable {
     public func sync() async {
         let isFresh = await pull()
         await landReminders()
-        if isFresh { retryHome() }
+        if isFresh { retryHome(); Task { await countFlow() } }
     }
     /// Ce Mac sait tout ce qui a changé chez Gmail, à l'instant.
     var isUpToDate: Bool { pulledAt.timeIntervalSinceNow > -10 }

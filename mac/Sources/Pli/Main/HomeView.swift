@@ -1,7 +1,7 @@
 import PliKit
 import SwiftUI
 
-/// L'accueil : ce qui m'attend, rangé par ce qu'il me demande. Les réponses que je dois, ce qu'il y a à faire, et les réponses qu'on me doit.
+/// L'accueil : le plus pressé d'abord, puis où j'en suis, puis les gens qui attendent un mot.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
@@ -11,25 +11,31 @@ struct HomeView: View {
     @State private var writes = 0
     @State private var chases = 0
     @FocusState private var hasKeys: Bool
-    /// Au-delà, la liste dépasserait ce qu'on lit d'un coup d'œil.
-    private static let few = 4
     private static let gap: CGFloat = 16
+    private static let answersID = "answers", chasesID = "chases"
 
     var body: some View {
-        let home = box.home, todos = box.dueTodos
+        let home = box.home, todos = box.urgentTodos, keeps = box.preferences.countsWeek
+        // Rien à faire, mais quelqu'un attend : c'est lui, le plus pressé.
+        let leads = todos.isEmpty && !home.answers.isEmpty
         GeometryReader { area in
             let margin: CGFloat = area.size.width < 460 ? 14 : 32
             let isWide = area.size.width >= 760
             let full = min(area.size.width - 2 * margin, isWide ? 1080 : 620)
-            ScrollView {
-                VStack(alignment: .leading, spacing: Self.gap) {
-                    header(home, todos).padding(.bottom, 8)
-                    // Quelqu'un attend une réponse : c'est la première chose à voir. Sinon, Inbox et la semaine ouvrent l'écran.
-                    if home.answers.isEmpty { top(full, isWide) }
-                    lists(home, todos, full, isWide)
-                }
-                .frame(width: full).padding(.top, 28).padding(.bottom, 32).frame(maxWidth: .infinity)
-            }.scrollBounceBehavior(.basedOnSize)
+            ScrollViewReader { scroller in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Self.gap) {
+                        header(home, isWide).padding(.bottom, 8)
+                        if !todos.isEmpty { UrgentCards(box: box, todos: todos, isWide: isWide) } else if leads { answers(home) } else if keeps || !home.isEmpty { nothing }
+                        if keeps { charts(full, isWide) }
+                        people(home, leads, full, isWide)
+                    }
+                    .frame(width: full).padding(.top, 28).padding(.bottom, 32).frame(maxWidth: .infinity)
+                }.scrollBounceBehavior(.basedOnSize)
+                    // R écrit au premier : on l'amène sous les yeux.
+                    .onChange(of: writes) { withAnimation(still ? nil : .snappy(duration: 0.25)) { scroller.scrollTo(Self.answersID) } }
+                    .onChange(of: chases) { withAnimation(still ? nil : .snappy(duration: 0.25)) { scroller.scrollTo(Self.chasesID) } }
+            }
             // La bande du titre reste pleine : les cartes passent dessous sans la brouiller.
             .overlay(alignment: .top) {
                 let band = area.safeAreaInsets.top
@@ -39,6 +45,7 @@ struct HomeView: View {
         .background { Theme.chat.ignoresSafeArea() }
         .animation(still ? nil : .snappy(duration: 0.22), value: home)
         .animation(still ? nil : .snappy(duration: 0.22), value: todos.map(\.id))
+        .onChange(of: keeps) { Task { await box.countFlow() } }
         // Les touches de la liste marchent d'ici aussi : N écrit, / cherche, J ouvre la première.
         .holdsKeys($hasKeys)
         .onKeyPress(characters: ["r", "R"], phases: .down) { press in
@@ -59,86 +66,61 @@ struct HomeView: View {
         }
     }
 
-    private func header(_ home: Home, _ todos: [Todo]) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func header(_ home: Home, _ isWide: Bool) -> some View {
+        // Barre latérale à l'écran, le tri y est déjà.
+        let sorts = !app.hasSidebar && box.toSort.count > 0
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 Text(hello).font(.pli(28, 700)).lineLimit(1).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                Text(Dates.today(box.clock())).font(.pli(14)).foregroundStyle(Theme.muted).lineLimit(1).layoutPriority(-1)
+                if sorts, isWide { SortCall(box: box, isRow: false).fixedSize() } else {
+                    // Une date coupée ne dit plus rien : en étroit, elle s'écrit plus court.
+                    ViewThatFits(in: .horizontal) { ForEach([Dates.today(box.now), Dates.tick(box.now, isMonth: false)], id: \.self) { Text($0).fixedSize() } }.font(.pli(14)).foregroundStyle(Theme.muted).layoutPriority(-1)
+                }
             }
-            Text(summary(home, todos)).font(.pli(14.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(summary(home)).font(.pli(14.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            if sorts, !isWide { SortCall(box: box, isRow: false).padding(.top, 10) }
         }
     }
 
-    /// Une seule grille pour tout l'écran : la colonne de gauche, un peu plus large, porte ce qu'on attend de moi.
-    private static func main(_ full: CGFloat) -> CGFloat { ((full - gap) * 0.56).rounded() }
-
-    /// Inbox et la semaine, côte à côte et de la même hauteur.
-    @ViewBuilder private func top(_ full: CGFloat, _ isWide: Bool) -> some View {
-        let keeps = box.preferences.countsWeek
-        if isWide, keeps {
-            let inbox = Self.main(full)
-            HStack(spacing: Self.gap) { InboxCard(box: box, width: inbox).frame(width: inbox); WeekCard(box: box) }.fixedSize(horizontal: false, vertical: true)
+    /// Où j'en suis : l'année ou les semaines d'un côté, les jours de l'autre.
+    @ViewBuilder private func charts(_ full: CGFloat, _ isWide: Bool) -> some View {
+        if isWide {
+            HStack(spacing: Self.gap) { FlowCard(box: box).frame(width: ((full - Self.gap) * 0.62).rounded()); WeekCard(box: box) }.fixedSize(horizontal: false, vertical: true)
         } else {
-            InboxCard(box: box, width: full)
-            if keeps { WeekCard(box: box) }
+            FlowCard(box: box).fixedSize(horizontal: false, vertical: true)
+            WeekCard(box: box).fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    /// Dans l'ordre où on les lit quand il n'y a qu'une colonne.
-    private enum Block: Int { case answers, inbox, tasks, chases, week; var rank: Int { rawValue } }
-    /// Ce qu'on attend de moi à gauche, ce que je suis à droite. Les deux autres vont dans la colonne la plus courte.
-    /// `even` : à peu près de la même hauteur, leurs dernières cartes finissent sur la même ligne.
-    private func columns(_ home: Home, _ todos: [Todo]) -> (left: [Block], right: [Block], even: Bool) {
-        func height(_ rows: Int, _ each: CGFloat = 56) -> CGFloat { 48 + CGFloat(min(rows, Self.few + 1)) * each + Self.gap }
-        let leads = !home.answers.isEmpty
-        let sizes: [(Block, CGFloat)] = [
-            // Le premier est ouvert, avec son message et le champ.
-            (.answers, leads ? height(home.answers.count) + 112 : 0), (.inbox, leads ? InboxCard.tall + Self.gap : 0), (.week, leads && box.preferences.countsWeek ? WeekCard.tall + Self.gap : 0),
-            (.tasks, todos.isEmpty ? 0 : height(todos.count)), (.chases, home.chases.isEmpty ? 0 : height(home.chases.count)),
-        ].filter { $0.1 > 0 }
-        var (left, right): ([Block], [Block]) = ([], []), (tall, other): (CGFloat, CGFloat) = (0, 0)
-        for (block, size) in sizes {
-            let goesLeft = switch block {
-            case .answers: true
-            case .inbox, .week: false
-            // Rien à gauche : la première des deux y va, plutôt qu'une colonne vide.
-            case .tasks, .chases: leads ? tall < other : tall == 0
-            }
-            if goesLeft { left.append(block); tall += size } else { right.append(block); other += size }
-        }
-        if right.isEmpty, left.count > 1 {
-            let last = left.removeLast(), size = sizes.first { $0.0 == last }?.1 ?? 0
-            right.append(last)
-            (tall, other) = (tall - size, size)
-        }
-        // La semaine étire ses barres. Les autres cartes n'auraient que du vide à montrer.
-        let last = tall < other ? left.last : right.last
-        return (left, right, abs(tall - other) <= (last == .week ? 170 : 90))
-    }
-    @ViewBuilder private func lists(_ home: Home, _ todos: [Todo], _ full: CGFloat, _ isWide: Bool) -> some View {
-        let sides = columns(home, todos), all = sides.left + sides.right
+    /// Ceux à qui je dois une réponse, et ceux qui m'en doivent une.
+    @ViewBuilder private func people(_ home: Home, _ leads: Bool, _ full: CGFloat, _ isWide: Bool) -> some View {
+        let owes = !leads && !home.answers.isEmpty
         if home.isEmpty, !home.isReady, !isCut(home) {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 56).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend")
         }
-        if isWide, all.count > 1 {
-            let left = Self.main(full), right = full - Self.gap - left
-            HStack(alignment: .top, spacing: Self.gap) {
-                VStack(spacing: Self.gap) { ForEach(sides.left, id: \.self) { block($0, home, todos, left).environment(\.endsColumn, sides.even && $0 == sides.left.last) } }.frame(width: left)
-                VStack(spacing: Self.gap) { ForEach(sides.right, id: \.self) { block($0, home, todos, right).environment(\.endsColumn, sides.even && $0 == sides.right.last) } }.frame(width: right)
-            }.fixedSize(horizontal: false, vertical: true)
-        } else if all.isEmpty {
-            if home.isReady || isCut(home) { HomeCard { calm } }
-        } else { ForEach(all.sorted { $0.rank < $1.rank }, id: \.self) { block($0, home, todos, full) } }
-    }
-    @ViewBuilder private func block(_ one: Block, _ home: Home, _ todos: [Todo], _ width: CGFloat) -> some View {
-        switch one {
-        case .inbox: InboxCard(box: box, width: width, aside: home.answers.first?.id, fills: false)
-        case .week: WeekCard(box: box)
-        case .answers: AnswersCard(box: box, title: "À répondre", items: home.answers, focus: writes)
-        case .tasks: tasks(todos)
-        case .chases: AnswersCard(box: box, title: "À relancer", items: home.chases, opensFirst: false, focus: chases)
+        if isWide, owes, !home.chases.isEmpty {
+            HStack(alignment: .top, spacing: Self.gap) { answers(home).frame(width: ((full - Self.gap) * 0.56).rounded()); relances(home) }
+        } else {
+            if owes { answers(home) }
+            if !home.chases.isEmpty { relances(home) }
         }
+        if home.isEmpty, box.urgentTodos.isEmpty, !box.preferences.countsWeek, home.isReady || isCut(home) { HomeCard { calm } }
+    }
+    private func answers(_ home: Home) -> some View { AnswersCard(box: box, title: "À répondre", items: home.answers, focus: writes).id(Self.answersID) }
+    private func relances(_ home: Home) -> some View { AnswersCard(box: box, title: "À relancer", items: home.chases, opensFirst: false, focus: chases).id(Self.chasesID) }
+
+    /// Une ligne suffit à dire que rien ne presse, et comment y mettre quelque chose.
+    private var nothing: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.circle").font(.system(size: 16)).foregroundStyle(Theme.vivid)
+            Text("Rien ne presse. Tes trois tâches les plus proches s’afficheront ici.").font(.pli(13.5)).lineLimit(2)
+            Spacer(minLength: 8)
+            Text("Noter un e-mail à faire").font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1).layoutPriority(-1)
+            KeyHint("T")
+        }
+        .padding(.horizontal, 18).frame(minHeight: 50).background(Theme.background, in: .rect(cornerRadius: 18, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.border) }.accessibilityElement(children: .combine)
     }
 
     private var hello: String {
@@ -147,29 +129,19 @@ struct HomeView: View {
         return ((5..<18).contains(hour) ? "Bonjour" : "Bonsoir") + name
     }
     private func isCut(_ home: Home) -> Bool { !home.isReady && (home.isCut || box.isOffline) }
-    private func summary(_ home: Home, _ todos: [Todo]) -> String {
-        if home.isEmpty, todos.isEmpty {
+    private func summary(_ home: Home) -> String {
+        let (due, later) = (box.dueTodos.count, box.laterTodos.count)
+        if home.isEmpty, due + later == 0 {
             if isCut(home) { return "Gmail ne répond pas. Je regarderai ce qui t’attend dès son retour." }
             return home.isReady ? "Rien ne t’attend pour l’instant." : "Je regarde ce qui t’attend."
         }
         let (answers, chases) = (home.answers.count, home.chases.count)
+        let tasks = due == 1 ? "Une chose à faire" : due > 1 ? "\(due) choses à faire" : later == 1 ? "Une chose à faire bientôt" : "\(later) choses à faire bientôt"
         return [
-            todos.isEmpty ? nil : todos.count == 1 ? "Une chose à faire." : "\(todos.count) choses à faire.",
+            due + later == 0 ? nil : tasks + (due > 0 && later > 0 ? ", \(later == 1 ? "une autre" : "\(later) autres") bientôt." : "."),
             answers == 0 ? nil : answers == 1 ? "Une personne attend ta réponse." : "\(answers) personnes attendent ta réponse.",
             chases == 0 ? nil : chases == 1 ? "Une \(answers > 0 ? "autre" : "personne") ne t’a pas répondu." : "\(chases) \(answers > 0 ? "autres" : "personnes") ne t’ont pas répondu.",
         ].compactMap { $0 }.joined(separator: " ")
-    }
-
-    @ViewBuilder private func tasks(_ todos: [Todo]) -> some View {
-        if !todos.isEmpty {
-            let all = todos.count <= Self.few + 1
-            HomeCard {
-                HomeTitle(text: "À faire", count: todos.count)
-                ForEach(all ? todos : Array(todos.prefix(Self.few))) { TodoRow(box: box, todo: $0) }
-                // La suite a sa propre liste, dans la barre latérale.
-                if !all { Button("Voir les \(todos.count - Self.few) autres") { box.setView(Folder.todos.rawValue) }.buttonStyle(.pliQuiet) }
-            }
-        }
     }
 
     private var calm: some View {
@@ -197,7 +169,7 @@ struct HomeRow: View {
         item.conversation.kind == .group && !isChase ? "\(firstName(item.message.from)) : \(item.text)" : item.text
     }
     private var date: String {
-        isChase ? "il y a \(Dates.span(item.message.date, now: box.clock()))" : Dates.list(item.message.date)
+        isChase ? "il y a \(Dates.span(item.message.date, now: box.now))" : Dates.list(item.message.date, now: box.now)
     }
     private var spoken: String { "\(item.conversation.title), \(date)" + (item.isQuick ? ", rapide" : "") }
     private let done = "C’est bon, retirer d’ici"

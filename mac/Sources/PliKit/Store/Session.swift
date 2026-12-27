@@ -203,6 +203,7 @@ public struct CutTransport: GmailTransport {
         box.onSignedOut = { [weak self] in self?.expire() }
         // Une boîte d'exemple sans aucun passé ne montrerait rien de l'accueil.
         if box.me.demo, box.journal.week(Date()).isEmpty { box.journal = .sample(Date()) }
+        if box.me.demo { (box.flow, box.hasSampleFlow) = (.sample(Date()), true) }
         box.goHome()
         faces.open(box.me.email, isLive: !box.me.demo)
         onOpen?(box)

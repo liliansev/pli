@@ -11,6 +11,8 @@ extension Mailbox {
     /// Ce qui attend son heure.
     public var laterTodos: [Todo] { lined(isLater) }
     public var openTodos: [Todo] { dueTodos + laterTodos }
+    /// Les échéances les plus proches, en retard d'abord. Ce qui n'a pas de date complète.
+    public var urgentTodos: [Todo] { Array(lined { _ in true }.prefix(3)) }
     private func lined(_ test: (Todo) -> Bool) -> [Todo] {
         todos.filter { $0.done == nil && test($0) }.sorted {
             ($0.moment ?? .distantFuture, -$0.made.timeIntervalSince1970, $0.id.uuidString) < ($1.moment ?? .distantFuture, -$1.made.timeIntervalSince1970, $1.id.uuidString)

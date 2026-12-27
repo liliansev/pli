@@ -137,6 +137,8 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
 struct Palette {
     let background, foreground, muted, fill, accent, selection, secondary, border, primary, onPrimary: Color
     let chat, lining, bubble, mine, onMine, mineMuted, signal, signalEdge, onSignal, shadow: Color
+    /// La couleur du thème, franche : ce que j'ai traité, sur les graphiques.
+    let vivid: Color
     let day, night: Theme.Side
     let mineInk, bubbleInk, mutedInk, linkInk: NSColor
     /// Encre foncée posée sur du blanc, même en sombre : le bas d'un e-mail, un message bref.
@@ -161,6 +163,8 @@ struct Palette {
         border = pair(.init(0.905, 0.014, h), .init(0.31, n, h))
         primary = pair(.init(0.36, c, h), .init(0.86, 0.035, h))
         onPrimary = pair(.init(0.99, 0.004, h), .init(0.22, 0.01, h))
+
+        vivid = pair(.init(0.55, 0.16, h), .init(0.73, 0.13, h))
 
         chat = pair(.init(0.935, 0.02, h - 4), .init(0.195, n, h))
         lining = pair(.init(0.8, 0.055, h - 4, 0.42), .init(0.34, n, h, 0.32))

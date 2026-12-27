@@ -132,6 +132,7 @@ extension Mailbox {
 
     /// Ramène ce dont c'est l'heure. Une relance vérifie d'abord chez Gmail que personne n'a répondu.
     public func landReminders() async {
+        turnDay()
         guard !isLanding, !isClosed else { return }
         isLanding = true
         defer { isLanding = false }

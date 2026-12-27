@@ -11,6 +11,8 @@ public enum Dates {
     private static let time = formatter("HH:mm")
     private static let weekday = formatter("EEEE")
     private static let short = formatter("d MMM")
+    private static let shortMonth = formatter("LLL")
+    private static let plainDay = formatter("d MMMM")
     private static let digits = formatter("dd/MM/yyyy")
     private static let day = formatter("EEEE d MMMM")
     private static let dayYear = formatter("d MMMM yyyy")
@@ -56,6 +58,17 @@ public enum Dates {
     public static func month(_ date: Date, now: Date = Date()) -> String {
         let name = (sameYear(date, now) ? monthName : monthYear).string(from: date)
         return name.prefix(1).uppercased() + name.dropFirst()
+    }
+
+    /// Sous une courbe : « déc. », « 21 déc. ».
+    public static func tick(_ date: Date, isMonth: Bool) -> String { (isMonth ? shortMonth : short).string(from: date) }
+    /// « Cette semaine », « Semaine du 14 décembre ».
+    public static func week(_ monday: Date, now: Date = Date()) -> String {
+        switch daysAgo(monday, now) {
+        case ..<7: "Cette semaine"
+        case ..<14: "La semaine dernière"
+        default: "Semaine du \(plainDay.string(from: monday))"
+        }
     }
 
     /// Un moment à venir ou qui vient de passer : « demain à 09:00 », « lundi à 09:00 », « jeudi 14 janvier à 09:00 ».

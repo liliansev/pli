@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 @testable import PliKit
 
@@ -86,6 +87,18 @@ private extension DemoServer {
     }
     private func row(_ box: Mailbox, _ key: String) -> Conversation? { box.shown.first { $0.key == key } }
     private func later(_ box: Mailbox, _ days: Double) async { box.clock = { Date().addingTimeInterval(days * day) }; await box.landReminders() }
+
+    /// Laissé ouvert la nuit, l'accueil passe au lendemain sans attendre un e-mail.
+    @Test func turnsTheDay() async throws {
+        let (box, _) = try await plain()
+        let changes = Changes()
+        withObservationTracking { _ = box.now } onChange: { changes.count += 1 }
+        await box.landReminders()
+        #expect(changes.count == 0)
+        await later(box, 1)
+        #expect(changes.count == 1 && Calendar.current.isDateInTomorrow(box.now))
+    }
+    private final class Changes: @unchecked Sendable { var count = 0 }
 
     /// L'e-mail est archivé pour de bon, puis revient en tête d'Inbox à l'heure dite.
     @Test func leavesThenComesBack() async throws {

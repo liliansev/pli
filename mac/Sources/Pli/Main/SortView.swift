@@ -245,7 +245,6 @@ struct ClosingEnvelope: View {
             }
     }
 
-    static var closed: some View { Drawing(letter: 1, flap: 1, seal: 1) }
 
     /// Redessinée à chaque image : le rabat passe devant la lettre au milieu de sa course.
     private struct Drawing: View, @MainActor Animatable {
