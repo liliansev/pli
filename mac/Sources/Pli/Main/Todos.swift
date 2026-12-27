@@ -86,7 +86,7 @@ struct TodoCard: View {
             if next != title { isTouched = true }
             title = next
         }, axis: .vertical)
-            .textFieldStyle(.plain).labelsHidden().font(.pli(14.5, 550)).lineLimit(1...4).focused($writing)
+            .textFieldStyle(.plain).labelsHidden().accessibilityLabel("Ce qu’il y a à faire").font(.pli(14.5, 550)).lineLimit(1...4).focused($writing)
             .padding(.horizontal, 12).padding(.vertical, 10)
             .background(Theme.fill, in: .rect(cornerRadius: 10, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(writing ? Theme.primary.opacity(0.6) : Theme.border) }

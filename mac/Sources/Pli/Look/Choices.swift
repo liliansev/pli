@@ -49,7 +49,7 @@ struct PliMenu<Value: Hashable>: View {
                 Text(now).lineLimit(1).truncationMode(.middle)
                 if fills { Spacer(minLength: 0) }
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
-            }
+            }.accessibilityElement(children: .combine)
         }
         .menuStyle(.button).buttonStyle(.pli).menuIndicator(.hidden).fixedSize(horizontal: !fills, vertical: true)
         .accessibilityLabel(title).accessibilityValue(now)

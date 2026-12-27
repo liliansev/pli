@@ -69,7 +69,7 @@ struct ViewCard: View {
                         }
                     }
                     FormGroup(title: "Nom") { 
-                        TextField("Nom", text: Binding { name } set: { typed = String($0.prefix(60)) }, prompt: Text("")).textFieldStyle(.plain).labelsHidden().focused($naming)
+                        TextField("Nom", text: Binding { name } set: { typed = String($0.prefix(60)) }, prompt: Text("")).textFieldStyle(.plain).labelsHidden().accessibilityLabel("Nom").focused($naming)
                             .prompt("Ex. Clients à relancer", when: name.isEmpty).fieldFrame(focused: naming)
                     }
                     FormGroup(title: "Rechercher dans") {

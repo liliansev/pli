@@ -26,6 +26,8 @@ struct TopicTag: View {
                 .lineLimit(1).foregroundStyle(Theme.onBand(hue)).padding(.leading, 10).padding(.trailing, 13)
                 .frame(height: Self.height)
                 .background(Theme.band(hue), in: .rect(cornerRadius: 12, style: .continuous)).contentShape(.rect(cornerRadius: 12, style: .continuous))
+                // Un seul arrêt pour VoiceOver : sinon chaque morceau du titre redit tout.
+                .accessibilityElement(children: .combine)
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         }
@@ -125,6 +127,7 @@ struct TopicBand: View {
             }
             .lineLimit(1).foregroundStyle(Theme.onBand(hue)).padding(.leading, 14).padding(.trailing, hasFiles ? 9 : 14)
             .frame(maxWidth: .infinity).frame(height: Self.height(resumes: resumes)).contentShape(.rect)
+            .accessibilityElement(children: .combine)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).onHover { over = $0 }
         .help("Actions sur ce sujet")

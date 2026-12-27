@@ -187,7 +187,7 @@ private struct RuleForm: View {
                     TextField("Taille", text: Binding {
                         draft.size == 0 ? "" : String(draft.size)
                     } set: { draft.size = Int($0) ?? 0 })
-                        .labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing).padding(.horizontal, 8).frame(width: 56, height: 28).focused($fieldName, equals: "Taille")
+                        .labelsHidden().accessibilityLabel("Taille").textFieldStyle(.plain).multilineTextAlignment(.trailing).padding(.horizontal, 8).frame(width: 56, height: 28).focused($fieldName, equals: "Taille")
                         .background { FieldBox(focused: fieldName == "Taille") }
                     PliMenu("Unité", selection: $draft.unit, RuleDraft.Unit.allCases.reversed().map { ($0.title, $0) })
                 }

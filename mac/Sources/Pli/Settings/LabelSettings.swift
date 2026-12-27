@@ -73,7 +73,7 @@ private struct LabelEditor: View {
                     if let problem { Text(problem).font(.pli(12.5)).foregroundStyle(Theme.destructive) }
                 }
                 TextField("Nom du libellé", text: $draft.name, prompt: Text(""))
-                    .textFieldStyle(.plain).labelsHidden().autocorrectionDisabled().focused($naming).onSubmit(save)
+                    .textFieldStyle(.plain).labelsHidden().accessibilityLabel("Nom du libellé").autocorrectionDisabled().focused($naming).onSubmit(save)
                     .prompt("Ex. Factures", when: draft.name.isEmpty).fieldFrame(focused: naming)
             }
             if !parents.isEmpty || !draft.parent.isEmpty {
