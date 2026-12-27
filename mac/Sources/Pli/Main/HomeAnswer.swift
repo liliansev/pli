@@ -12,6 +12,8 @@ struct AnswersCard: View {
     var opensFirst = true
     /// Monte pour écrire au premier.
     var focus = 0
+    /// Descend aussi bas que sa voisine.
+    var fills = false
     @State private var chosen: String?
     @State private var all = false
     @State private var writes = 0
@@ -26,7 +28,7 @@ struct AnswersCard: View {
 
     var body: some View {
         let isWhole = all || items.count <= Self.few + 1, now = current
-        HomeCard {
+        HomeCard(fills: fills) {
             HomeTitle(text: title, count: items.count)
             ForEach(isWhole ? items : Array(items.prefix(Self.few))) { item in
                 if item.id == now { AnswerBox(box: box, item: item, focus: writes, onSent: next).id(item.id).transition(.opacity) }
@@ -104,7 +106,8 @@ private struct AnswerBox: View {
     }
     private var about: String {
         let now = box.now, subject = stripSubjectPrefix(item.message.subject)
-        return [isChase ? "Sans réponse depuis \(Dates.span(item.message.date, now: now))" : Dates.list(item.message.date, now: now), subject.isEmpty ? nil : subject,
+        let date = Dates.list(item.message.date, now: now)
+        return [isChase ? "Sans réponse depuis \(Dates.span(item.message.date, now: now))" : date.prefix(1).uppercased() + date.dropFirst(), subject.isEmpty ? nil : subject,
                 question.flatMap { $0.files == 0 ? nil : plural($0.files, "fichier") }].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -130,7 +133,8 @@ private struct AnswerBox: View {
                 } onSend: { send() } onEscape: { app.focusList += 1 } onReady: { ready in Task { field = ready } }
                 EmojiButton { field }.padding(.bottom, 3)
             }
-            .padding(.leading, 14).padding(.trailing, 4).overlay { RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(Theme.border) }
+            // Sur une seule ligne, l'arrondi fait toute la hauteur : « continuous » y laisserait un trait à chaque bout.
+            .padding(.leading, 14).padding(.trailing, 4).overlay { RoundedRectangle(cornerRadius: 17, style: .circular).strokeBorder(Theme.border) }
             SendButton(enabled: box.hasAnswer(item)) { send() }
         }
         .tip(others.isEmpty ? "" : "Lue aussi par \(others)")

@@ -43,8 +43,11 @@ struct UrgentCards: View {
     var todos: [Todo]
     var isWide: Bool
     var body: some View {
-        if isWide { HStack(spacing: 16) { ForEach(todos) { UrgentCard(box: box, todo: $0, isTall: todos.count > 1) } }.fixedSize(horizontal: false, vertical: true) }
-        else { VStack(spacing: 10) { ForEach(todos) { UrgentCard(box: box, todo: $0) } } }
+        VStack(alignment: .leading, spacing: 2) {
+            HomeTitle(text: "À faire").padding(.horizontal, 8)
+            if isWide { HStack(spacing: 16) { ForEach(todos) { UrgentCard(box: box, todo: $0, isTall: todos.count > 1) } }.fixedSize(horizontal: false, vertical: true) }
+            else { VStack(spacing: 10) { ForEach(todos) { UrgentCard(box: box, todo: $0) } } }
+        }
     }
 }
 

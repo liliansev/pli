@@ -1,7 +1,7 @@
 import PliKit
 import SwiftUI
 
-/// L'accueil : le plus pressé d'abord, puis où j'en suis, puis les gens qui attendent un mot.
+/// L'accueil : où j'en suis, puis les gens qui attendent un mot, puis ce que j'ai à faire.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
@@ -16,8 +16,6 @@ struct HomeView: View {
 
     var body: some View {
         let home = box.home, todos = box.urgentTodos, keeps = box.preferences.countsWeek
-        // Rien à faire, mais quelqu'un attend : c'est lui, le plus pressé.
-        let leads = todos.isEmpty && !home.answers.isEmpty
         GeometryReader { area in
             let margin: CGFloat = area.size.width < 460 ? 14 : 32
             let isWide = area.size.width >= 760
@@ -26,9 +24,9 @@ struct HomeView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Self.gap) {
                         header(home, isWide).padding(.bottom, 8)
-                        if !todos.isEmpty { UrgentCards(box: box, todos: todos, isWide: isWide) } else if leads { answers(home) } else if keeps || !home.isEmpty { nothing }
                         if keeps { charts(full, isWide) }
-                        people(home, leads, full, isWide)
+                        people(home, full, isWide)
+                        if !todos.isEmpty { UrgentCards(box: box, todos: todos, isWide: isWide) } else if keeps || !home.isEmpty { nothing }
                     }
                     .frame(width: full).padding(.top, 28).padding(.bottom, 32).frame(maxWidth: .infinity)
                 }.scrollBounceBehavior(.basedOnSize)
@@ -94,21 +92,21 @@ struct HomeView: View {
     }
 
     /// Ceux à qui je dois une réponse, et ceux qui m'en doivent une.
-    @ViewBuilder private func people(_ home: Home, _ leads: Bool, _ full: CGFloat, _ isWide: Bool) -> some View {
-        let owes = !leads && !home.answers.isEmpty
+    @ViewBuilder private func people(_ home: Home, _ full: CGFloat, _ isWide: Bool) -> some View {
+        let owes = !home.answers.isEmpty
         if home.isEmpty, !home.isReady, !isCut(home) {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 56).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend")
         }
         if isWide, owes, !home.chases.isEmpty {
-            HStack(alignment: .top, spacing: Self.gap) { answers(home).frame(width: ((full - Self.gap) * 0.56).rounded()); relances(home) }
+            HStack(alignment: .top, spacing: Self.gap) { answers(home, fills: true).frame(width: ((full - Self.gap) * 0.56).rounded()); relances(home, fills: true) }.fixedSize(horizontal: false, vertical: true)
         } else {
             if owes { answers(home) }
             if !home.chases.isEmpty { relances(home) }
         }
         if home.isEmpty, box.urgentTodos.isEmpty, !box.preferences.countsWeek, home.isReady || isCut(home) { HomeCard { calm } }
     }
-    private func answers(_ home: Home) -> some View { AnswersCard(box: box, title: "À répondre", items: home.answers, focus: writes).id(Self.answersID) }
-    private func relances(_ home: Home) -> some View { AnswersCard(box: box, title: "À relancer", items: home.chases, opensFirst: false, focus: chases).id(Self.chasesID) }
+    private func answers(_ home: Home, fills: Bool = false) -> some View { AnswersCard(box: box, title: "À répondre", items: home.answers, focus: writes, fills: fills).id(Self.answersID) }
+    private func relances(_ home: Home, fills: Bool = false) -> some View { AnswersCard(box: box, title: "À relancer", items: home.chases, opensFirst: false, focus: chases, fills: fills).id(Self.chasesID) }
 
     /// Une ligne suffit à dire que rien ne presse, et comment y mettre quelque chose.
     private var nothing: some View {
