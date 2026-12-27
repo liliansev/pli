@@ -7,8 +7,10 @@ extension Library {
         // Une ligne sans adresse par échange : elle dit qu'on l'a déjà regardé.
         run(db, """
             CREATE TABLE IF NOT EXISTS faces (thread TEXT NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL, date REAL NOT NULL, tie INTEGER NOT NULL,
-            PRIMARY KEY (thread, email)) WITHOUT ROWID
+            mails INTEGER NOT NULL DEFAULT -1, PRIMARY KEY (thread, email)) WITHOUT ROWID
             """)
+        // Un carnet d'avant ce compte : -1 vaut un e-mail, le temps de relire l'échange.
+        if !run(db, "SELECT mails FROM faces LIMIT 0") { run(db, "ALTER TABLE faces ADD COLUMN mails INTEGER NOT NULL DEFAULT -1") }
         run(db, "CREATE INDEX IF NOT EXISTS met ON faces (email, date)")
     }
 
@@ -20,10 +22,10 @@ extension Library {
             for thread in threads {
                 let id = Value.text(thread.id)
                 if !isGuess { run("DELETE FROM faces WHERE thread = ?", [id]) }
-                run("INSERT OR \(how) INTO faces (thread, email, name, date, tie) VALUES (?, '', '', 0, 0)", [id])
+                run("INSERT OR \(how) INTO faces (thread, email, name, date, tie, mails) VALUES (?, '', '', 0, 0, 0)", [id])
                 for face in Contacts.faces(of: thread, mine: mine) {
-                    run("INSERT OR \(how) INTO faces (thread, email, name, date, tie) VALUES (?, ?, ?, ?, ?)",
-                        [id, .text(face.person.email), .text(face.person.name), .real(face.date.timeIntervalSince1970), .whole(face.tie.rawValue)])
+                    run("INSERT OR \(how) INTO faces (thread, email, name, date, tie, mails) VALUES (?, ?, ?, ?, ?, ?)",
+                        [id, .text(face.person.email), .text(face.person.name), .real(face.date.timeIntervalSince1970), .whole(face.tie.rawValue), .whole(face.mails)])
                 }
             }
         }
@@ -33,12 +35,13 @@ extension Library {
     func contacts() -> [Contact] {
         rows("""
             SELECT email, MAX(date), COUNT(*), MAX(tie),
-            (SELECT name FROM faces f WHERE f.email = faces.email AND name != '' ORDER BY tie = \(Contacts.Tie.author.rawValue) DESC, date DESC LIMIT 1)
+            (SELECT name FROM faces f WHERE f.email = faces.email AND name != '' ORDER BY tie = \(Contacts.Tie.author.rawValue) DESC, date DESC LIMIT 1),
+            SUM(CASE WHEN tie > \(Contacts.Tie.automatic.rawValue) THEN ABS(mails) ELSE 0 END)
             FROM faces WHERE email != '' GROUP BY email
             """) { row in
             guard let email = Self.name(row, 0) else { return nil }
             return Contact(address: Address(name: Self.name(row, 4) ?? "", email: email), last: Date(timeIntervalSince1970: sqlite3_column_double(row, 1)),
-                           topics: Int(sqlite3_column_int64(row, 2)), isReal: Int(sqlite3_column_int64(row, 3)) > Contacts.Tie.automatic.rawValue)
+                           topics: Int(sqlite3_column_int64(row, 2)), mails: Int(sqlite3_column_int64(row, 5)), isReal: Int(sqlite3_column_int64(row, 3)) > Contacts.Tie.automatic.rawValue)
         }
     }
 
@@ -58,7 +61,7 @@ extension Library {
         return (threads, threads.map(\.id).filter(unsure.contains))
     }
 
-    /// Regarde les échanges que ce Mac gardait déjà. Par petits lots : rien d'autre n'attend.
+    /// Regarde les échanges que ce Mac gardait déjà, et ceux dont on n'a pas compté les e-mails. Par petits lots : rien d'autre n'attend.
     nonisolated func fillContacts(mine: Set<String>) async {
         while !Task.isCancelled {
             let batch = await strangers()
@@ -71,12 +74,12 @@ extension Library {
         }
     }
     private func strangers() -> [(id: String, data: Data)] {
-        rows("SELECT id, json FROM summaries WHERE id NOT IN (SELECT thread FROM faces) LIMIT 200") { row in
+        rows("SELECT id, json FROM summaries WHERE NOT EXISTS (SELECT 1 FROM faces WHERE thread = summaries.id AND email = '' AND mails = 0) LIMIT 200") { row in
             guard let id = Self.name(row, 0), let data = Self.data(row, 1) else { return nil }
             return (id, data)
         }
     }
-    private func skip(_ ids: [String]) { write("INSERT OR IGNORE INTO faces (thread, email, name, date, tie) VALUES (?, '', '', 0, 0)", ids.map { [.text($0)] }) }
+    private func skip(_ ids: [String]) { write("INSERT OR REPLACE INTO faces (thread, email, name, date, tie, mails) VALUES (?, '', '', 0, 0, 0)", ids.map { [.text($0)] }) }
 
     func forgetFaces(of threads: [String]) { write("DELETE FROM faces WHERE thread = ?", threads.map { [.text($0)] }) }
     /// Mes adresses ont changé : on ne sait plus qui est moi et qui ne l'est pas.

@@ -65,8 +65,26 @@ import Testing
     @Test func sortsAndCutsByLetter() {
         let list = [contact("Zoé", "z@b.example", 3), contact("élodie", "e@b.example", 1), contact("Eric", "er@b.example", 2), contact("42 rue", "q@b.example", 9)]
         #expect(Contacts.sorted(list, .recent).map(\.address.email) == ["q@b.example", "z@b.example", "er@b.example", "e@b.example"])
-        let groups = Contacts.groups(Contacts.sorted(list, .name))
+        let groups = Contacts.groups(Contacts.sorted(list, .name), .name)
         #expect(groups.map(\.letter) == ["E", "Z", "#"] && groups[0].contacts.map(\.name) == ["élodie", "Eric"])
+    }
+
+    @Test func sortsByAddressAndByMails() {
+        func one(_ email: String, _ mails: Int, _ day: Double) -> Contact { Contact(address: Address(name: "Zoé", email: email), last: Date(timeIntervalSince1970: day), topics: 1, mails: mails) }
+        let list = [one("b@b.example", 2, 1), one("4@b.example", 9, 1), one("a@b.example", 2, 5), one("c@b.example", 0, 9)]
+        let byAddress = Contacts.sorted(list, .email)
+        #expect(byAddress.map(\.address.email) == ["a@b.example", "b@b.example", "c@b.example", "4@b.example"])
+        #expect(Contacts.groups(byAddress, .email).map(\.letter) == ["A", "B", "C", "#"])
+        // À égalité, le dernier échange d'abord.
+        #expect(Contacts.sorted(list, .mails).map(\.address.email) == ["4@b.example", "a@b.example", "b@b.example", "c@b.example"])
+    }
+
+    /// On compte ce qu'on s'écrit, dans les deux sens. Un envoi automatique n'est pas un échange.
+    @Test func countsWhatPeopleWrite() {
+        var receipt = meta("4", from: lea, to: [me])
+        receipt.bulk = true
+        let thread = ThreadSummary(id: "t", messages: [meta("1", from: lea, to: [me]), meta("2", from: me, to: [lea], cc: [tom]), meta("3", from: lea, to: [me]), receipt])
+        #expect(Contacts.faces(of: thread, mine: mine).map { [$0.person.email: $0.mails] } == [["lea@b.example": 3], ["tom@b.example": 1]])
     }
 }
 
@@ -249,6 +267,85 @@ import Testing
         #expect(!box.directory.contains { $0.address.email.hasPrefix("no-reply") })
     }
 
+    /// Vingt contacts, puis vingt de plus à la demande. Une seule visite lit tout ce que j'ai envoyé.
+    @Test func showsTwentyAtATime() async throws {
+        let (box, _) = try await mailbox { server, me in
+            for i in 10..<80 { await server.put("m\(i)", "s\(i)", from: me, to: "p\(i)@exemple.example", days: Double(i), ["SENT"]) }
+            for i in 0..<3 { await server.put("n\(i)", "s70", from: "P <p70@exemple.example>", to: me, days: 69 - Double(i), ["INBOX"]) }
+        }
+        func rows() -> [String] { box.shownContacts.map(\.address.email) }
+        try await ready(box)
+        try await wait("tout lu") { box.scan.isOver && box.directory.count >= 70 }
+        #expect(rows().count == 20 && box.hiddenContacts == box.listedContacts.count - 20)
+        box.showMoreContacts()
+        #expect(rows().count == 40)
+        // Changer l'ordre ou chercher repart du début.
+        box.contactOrder = .mails
+        let counts = box.listedContacts.map(\.mails)
+        #expect(rows().count == 20 && counts == counts.sorted(by: >) && box.listedContacts.first { $0.id == "p:p70@exemple.example" }?.mails == 4)
+        box.showMoreContacts()
+        box.contactText = "exemple"
+        #expect(rows().count == 20)
+        box.contactText = "p7"
+        #expect(Set(rows()) == Set((70..<80).map { "p\($0)@exemple.example" }) && box.hiddenContacts == 0)
+        box.contactText = ""
+        // La personne ouverte reste dans la liste, à sa place, sans ramener toutes celles d'avant.
+        box.contactOrder = .email
+        box.open("p:p79@exemple.example")
+        #expect(rows().count == 21 && rows().last == "p79@exemple.example" && rows() == rows().sorted())
+        // Au bout de la page, « suivant » amène la suite.
+        let edge = box.listedContacts[19].id
+        box.open(edge)
+        box.step(1)
+        #expect(rows().count == 40 && box.openKey == box.listedContacts[20].id)
+        box.showAllContacts()
+        box.showMoreContacts()
+        #expect(rows().count == box.listedContacts.count && box.hiddenContacts == 0)
+        box.setView("INBOX")
+        box.setView(Folder.contacts.rawValue)
+        #expect(rows().count == 20)
+    }
+
+    /// Le carnet est lu d'avance, et une lecture commencée se termine au lancement suivant sans le rouvrir.
+    @Test func theDirectoryIsReadyBeforeItOpens() async throws {
+        let library = Library(url: nil), transport = Flaky()
+        for i in 0..<120 { await transport.demo.put("m\(i)", "s\(i)", from: "camille@atelier-roche.example", to: "p\(i)@exemple.example", days: Double(i + 1), ["SENT"]) }
+        let first = try await open(transport, library: library)
+        try await quiet(first)
+        #expect(!first.scan.hasStarted)
+        // Le réseau tombe après la première page.
+        transport.meanwhile = { request in if request.query.contains(where: { $0.0 == "pageToken" && $0.1 != nil }) { transport.isCut = true } }
+        first.setView(Folder.contacts.rawValue)
+        try await wait("coupée") { first.scan.hasFailed && !first.scan.isReading }
+        await first.settle()
+        (transport.meanwhile, transport.isCut) = (nil, false)
+
+        let second = try await open(transport, library: library)
+        await second.restore()
+        try await wait("terminée") { second.scan.isOver && second.directory.count >= 120 }
+        #expect(!second.isDirectory && second.directoryStatus == .ready)
+    }
+
+    /// Un carnet d'avant le compte des e-mails : personne ne disparaît, et ce que ce Mac garde encore se recompte.
+    @Test func countsAnOlderDirectory() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "pli-\(UUID().uuidString)/boite.sqlite")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let mine: Set<String> = ["moi@a.example"], me = Address(name: "", email: "moi@a.example"), person = Address(name: "Zoé", email: zoe)
+        func meta(_ i: Int, _ from: Address, _ to: Address) -> MessageMeta {
+            MessageMeta(id: "m\(i)", threadId: "t", labelIds: ["INBOX"], date: Date(timeIntervalSince1970: Double(i)), from: from, to: [to], cc: [], subject: "S", snippet: "", bulk: false)
+        }
+        do {
+            let library = Library(url: url)
+            await library.keep([ThreadSummary(id: "t", messages: [meta(1, person, me), meta(2, me, person), meta(3, person, me)])], mine: mine)
+            await library.ageContacts()
+        }
+        let library = Library(url: url)
+        // « perdu » n'est plus sur ce Mac : il compte pour un e-mail.
+        #expect(Dictionary(uniqueKeysWithValues: await library.contacts().map { ($0.address.email, $0.mails) }) == [zoe: 1, tom: 1])
+        await library.fillContacts(mine: mine)
+        #expect(Dictionary(uniqueKeysWithValues: await library.contacts().map { ($0.address.email, $0.mails) }) == [zoe: 3, tom: 1])
+    }
+
     /// Une réponse d'absence arrive dans Notifications : la personne y garde son avatar rond, dès l'ouverture suivante aussi.
     @Test func someoneIKnowIsNotAService() async throws {
         let library = Library(url: nil)
@@ -376,5 +473,14 @@ import Testing
         try await wait("recherche") { !box.isDirectory }
         box.searchText = ""
         try await wait("retour au carnet") { box.isDirectory }
+    }
+}
+
+extension Library {
+    /// Remet le carnet tel que l'écrivaient les versions sans compte, avec un échange dont le résumé n'est plus là.
+    fileprivate func ageContacts() {
+        for sql in ["ALTER TABLE faces DROP COLUMN mails", "INSERT INTO faces VALUES ('perdu', '', '', 0, 0)", "INSERT INTO faces VALUES ('perdu', 'tom@exemple.example', 'Tom', 5, 1)"] {
+            #expect(Self.run(db, sql), "\(sql)")
+        }
     }
 }

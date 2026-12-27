@@ -138,6 +138,8 @@ public struct Notice: Identifiable, Sendable {
     public internal(set) var directory: [Contact] = []
     public internal(set) var listedContacts: [Contact] = []
     public internal(set) var directoryStatus = LoadStatus.loading
+    /// Combien de contacts la liste montre : une page, puis une de plus à chaque demande.
+    var contactLimit = Mailbox.pageOfContacts
     public internal(set) var scan = ContactScan()
     public var contactText = "" { didSet { if contactText != oldValue { contactTextChanged() } } }
     /// La couleur de chaque sujet de la discussion ouverte.
@@ -368,9 +370,8 @@ public struct Notice: Identifiable, Sendable {
         Task(priority: .utility) {
             await library.fillContacts(mine: mine)
             isFillingContacts = false
-            let known = acquaintances
-            await recallAcquaintances()
-            if isDirectory { refreshDirectory() } else if acquaintances != known, !isClosed { rebuild() }
+            // Lu d'avance : le carnet s'ouvre sans attendre.
+            refreshDirectory()
         }
     }
 
@@ -392,6 +393,7 @@ public struct Notice: Identifiable, Sendable {
         if showsHome { homeTask = Task { await loadHome() } }
         await loadUnread()
         await loadViewCounts()
+        Task { await resumeContacts() }
     }
 
     /// Les fils à l'écran, les premiers à garder d'avance.
@@ -448,6 +450,7 @@ public struct Notice: Identifiable, Sendable {
         searchTask?.cancel()
         shelf = side
         (view, searchText, search, roams, selection, contactText, pickedTodo) = (next, "", "", false, [], "", nil)
+        contactLimit = Self.pageOfContacts
         criteria = saved?.criteria ?? Criteria()
         rebuild()
         refreshIfOld()
@@ -912,6 +915,7 @@ public struct Notice: Identifiable, Sendable {
             : rows.lastIndex(where: selection.contains)
         let next = at.map { $0 + offset } ?? 0
         guard rows.indices.contains(next) else { return }
+        if isDirectory, next == contactLimit { showMoreContacts() }
         // Le carnet et l'accueil s'ouvrent sur une personne à la fois.
         if extending, at != nil, !isDirectory, !isHome { selection.insert(rows[next]); return }
         selection = [rows[next]]

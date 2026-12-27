@@ -179,9 +179,9 @@ public enum Offline: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Un partage de connexion se paie souvent au volume : on attend un vrai réseau.
+    var isMetered: Bool { !api.transport.isDemo && (network.currentPath.isExpensive || network.currentPath.isConstrained) }
     private func waitForNetwork() async throws {
-        guard !api.transport.isDemo else { return }
-        while network.currentPath.isExpensive || network.currentPath.isConstrained {
+        while isMetered {
             state = .waiting
             try await Task.sleep(for: .seconds(20))
         }
