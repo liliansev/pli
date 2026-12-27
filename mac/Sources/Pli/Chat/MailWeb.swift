@@ -296,7 +296,7 @@ private struct WebPage: NSViewRepresentable {
                 \(MailPaint.hollow)
                 // Ne pas réduire l'aperçu tant que les images peuvent encore le remplir.
                 if (!late && [...document.images].some(img => !img.complete || img.src.includes('#pli-'))
-                    && height * (1 - hollow[0] - hollow[1]) <= \(MailWeb.long)) return 0;
+                    && height * (1 - hollow[0] - hollow[1]) <= \(Crop.small.most)) return 0;
                 \(MailPaint.sheet)
                 \(MailPaint.lines)
                 return [height, hollow[0] * height, hollow[1] * height, ...sheet, ...lines];
@@ -322,6 +322,12 @@ struct MailMeasured: PreferenceKey {
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
+/// L'e-mail dépasse la taille d'une bulle, qu'il soit déplié ou non.
+struct MailTall: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 /// Le fond de l'e-mail, quand ce n'est pas celui de la bulle : elle le prolonge jusqu'à son pied.
 struct MailPaper: PreferenceKey {
     static let defaultValue: Color? = nil
@@ -340,23 +346,15 @@ struct MailWeb: View {
     var over = false
     /// Tab est arrivé sur ses outils : ils se montrent comme sous la souris.
     @FocusState private var reached: Bool
-    /// Le dernier message de la discussion : il se lit sur place autant que possible.
-    var isLast = false
-    /// La hauteur que la discussion peut lui laisser, titre et heure compris dans ce qui reste visible.
-    var space: CGFloat = 480
-    /// L'heure suit directement l'e-mail : « Lire l'e-mail » se pose sur sa ligne.
+    /// Dans la discussion, un e-mail long n'est qu'un aperçu, tant qu'on ne demande pas la suite.
+    var crop = Crop.small
+    var isOpen = false
+    var open: () -> Void = {}
     /// Le haut de l'e-mail suit celui de la bulle.
     var rounding: CGFloat = 0
     @State private var size = MailSize()
     @State private var pictures: [Int: String] = [:]
     @State private var showsImages = false
-    /// Il était le dernier à l'ouverture : l'arrivée d'une réponse ne le replie pas sous les yeux.
-    @State private var stays = false
-    private var roomy: Bool { isLast || stays }
-    /// Dans la discussion, un e-mail n'est qu'un aperçu : de quoi savoir de quoi il parle. Le reste se lit en grand.
-    private var folded: CGFloat { roomy ? min(480, max(250, space - 34)) : 250 }
-    fileprivate static let long: CGFloat = 330
-    private var limit: CGFloat { roomy ? min(560, max(Self.long, space)) : Self.long }
 
     private var sender: String { message.from.email }
     private var images: Bool { !box.preferences.blockImages || showsImages || box.preferences.imageSenders.contains(sender) }
@@ -393,15 +391,15 @@ struct MailWeb: View {
 
     var body: some View {
         let top = full ? 0 : size.top
-        let estimate = pages?.height(message.id, width: previewWidth) ?? folded
+        let estimate = pages?.height(message.id, width: previewWidth) ?? crop.kept
         let height = full ? size.height : (size.height > 0 ? size.shown : estimate)
-        let long = !full && height > limit
+        let tall = !full && height > crop.most, long = tall && !isOpen
         let paint = paint
         let sheet = full || paint != nil ? nil : self.sheet
         let paper = paint == nil ? sheet ?? .white : full ? Theme.background : Theme.bubble
         // Une page blanche posée dans la bulle a ses coins ; une page de la couleur de la bulle n'en montre pas.
         let foot: CGFloat = !full && paint == nil && sheet == nil ? 12 : 0
-        let shown = long ? size.cut(folded).rounded() : max(height, full ? 120 : 40)
+        let shown = long ? size.cut(crop.kept).rounded() : max(height, full ? 120 : 40)
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 if !images, hasRemote { blocked }
@@ -413,16 +411,14 @@ struct MailWeb: View {
                     if size.height == 0 { ProgressView().controlSize(.small).environment(\.colorScheme, paint == nil ? .light : .dark).frame(height: shown) }
                 }
                 .frame(height: shown, alignment: .top).clipped()
-                // La suite se devine sous un voile court : il ne cache pas ce qu'on peut déjà lire.
-                .overlay(alignment: .bottom) { if long { LinearGradient(colors: [paper.opacity(0), paper], startPoint: .top, endPoint: .bottom).frame(height: 44).contentShape(.rect).onTapGesture { app.view(message) }.accessibilityHidden(true) } }
-                .overlay(alignment: .topTrailing) { if !full, size.height > 0 { tools } }
+                .overlay(alignment: .bottom) { if long { Veil(color: paper, height: 44).contentShape(.rect).onTapGesture(perform: open) } }
+                .overlay(alignment: .topTrailing) { if !full, size.height > 0 { tools(tall: tall) } }
             }
             .clipShape(.rect(topLeadingRadius: rounding, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: rounding, style: .continuous))
-            if long, size.height > 0 { readOn }
         }
         .preference(key: MailMeasured.self, value: size.height > 0)
         .preference(key: MailPaper.self, value: sheet)
-        .onChange(of: isLast, initial: true) { if isLast { stays = true } }
+        .preference(key: MailTall.self, value: tall && size.height > 0)
         .task { await readPictures() }
         .accessibilityElement(children: .contain).accessibilityLabel("E-mail : \(message.subject.isEmpty ? "sans objet" : message.subject)")
     }
@@ -433,28 +429,20 @@ struct MailWeb: View {
         return Color(.sRGB, red: size.paper[0] / 255, green: size.paper[1] / 255, blue: size.paper[2] / 255)
     }
 
-    /// Sur la même ligne que l'heure, posée en dessous par la bulle.
-    private var readOn: some View {
-        Button { app.view(message) } label: {
-            Text("Lire l’e-mail").font(.pli(13, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 12).frame(height: 28)
-                .background(Theme.accent, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
-        }
-        .buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12).padding(.top, 6).padding(.bottom, -14)
-    }
-
-    /// Les outils de l'e-mail, dans son coin en haut à droite.
-    private var tools: some View {
-        HStack(spacing: 0) {
+    /// Les outils de l'e-mail, dans son coin en haut à droite. Trop long, il a déjà « Voir en grand » à son pied.
+    @ViewBuilder private func tools(tall: Bool) -> some View {
+        let rules = !box.mine.contains(sender) && !box.isElsewhere, darkens = scheme == .dark && Look.shared.darkensMail
+        if !tall || rules || darkens { HStack(spacing: 0) {
             if over || reached {
-                if !box.mine.contains(sender), !box.isElsewhere { tool("Créer une règle", "wand.and.stars") { app.rule(for: message.from) } }
-                if scheme == .dark, Look.shared.darkensMail {
+                if rules { tool("Créer une règle", "wand.and.stars") { app.rule(for: message.from) } }
+                if darkens {
                     tool(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d’origine", "circle.lefthalf.filled") { app.toggleColors(message.id) }
                 }
             }
-            tool("Voir en grand", "arrow.up.left.and.arrow.down.right", keys: " (Espace)") { app.view(message) }
+            if !tall { tool("Voir en grand", "arrow.up.left.and.arrow.down.right", keys: " (Espace)") { app.view(message) } }
         }
         .background(Theme.background.opacity(0.94), in: .capsule).overlay { Capsule(style: .circular).stroke(Theme.border, lineWidth: 1) }
-        .shadow(color: .black.opacity(0.14), radius: 5, y: 1).focused($reached).opacity(over || reached ? 1 : 0).padding(8)
+        .shadow(color: .black.opacity(0.14), radius: 5, y: 1).focused($reached).opacity(over || reached ? 1 : 0).padding(8) }
     }
     private func tool(_ title: String, _ symbol: String, keys: String = "", action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 30, height: 28).contentShape(.rect) }

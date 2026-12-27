@@ -103,7 +103,13 @@ extension Mailbox {
         preferences.foldedLabels[me.email] = folded.sorted()
     }
 
-    public func expandCurrentLabel(_ expand: Bool) -> Bool {
+    /// Flèche droite déplie la ligne choisie, flèche gauche la replie.
+    public func expandCurrent(_ expand: Bool) -> Bool {
+        if !isHome, splits, shelf == .news, sideShelves.count > 1 {
+            guard isFolded(.news) == expand else { return false }
+            toggle(.news)
+            return true
+        }
         guard !isSearching, let item = labelRows.first(where: { $0.id == view }),
               item.hasChildren, item.folded == expand else { return false }
         toggleLabel(item.id)

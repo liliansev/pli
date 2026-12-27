@@ -81,9 +81,9 @@ private let lea = "p:lea.marchand@courriel.example"
         #expect(copy().preferences.foldedLabels == ["autre@example.org": ["Label_6"]])
         #expect(transport.reads == before && first.labels == box.labels)
         box.setView("Label_1")
-        #expect(box.expandCurrentLabel(false))
-        #expect(!box.expandCurrentLabel(false))
-        #expect(box.expandCurrentLabel(true))
+        #expect(box.expandCurrent(false))
+        #expect(!box.expandCurrent(false))
+        #expect(box.expandCurrent(true))
     }
 
     @Test func splitsPeopleAndNews() async throws {

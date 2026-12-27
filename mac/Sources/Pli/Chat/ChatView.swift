@@ -47,7 +47,6 @@ struct ChatView: View {
             peek = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in MainActor.assumeIsolated { opens(event) } ? nil : event }
         }
         .onDisappear { peek.map(NSEvent.removeMonitor); peek = nil }
-        .onChange(of: isAlone, initial: true) { _, alone in scroll.rest = alone ? 8 : 0; scroll.settle() }
         .onChange(of: box.firstUnread) { _, id in scroll.firstNew = id; scroll.settle() }
         .onChange(of: app.focusReply) { write() }
         .onChange(of: app.focusList) { if box.sorting != nil { writing = false } }
@@ -83,12 +82,15 @@ struct ChatView: View {
         }
     }
 
-    /// Espace ouvre en grand le message sous la souris, comme Coup d'œil. Dans un texte commencé, c'est une espace ; la carte ouverte se referme de la même touche.
+    /// Espace ouvre en grand le message sous la souris, comme Coup d'œil, ou le dernier quand elle est ailleurs. Dans un texte commencé, c'est une espace ; la carte ouverte se referme de la même touche.
     private func opens(_ event: NSEvent) -> Bool {
         guard event.isBareSpace, app.isFront, !app.isCovered, !app.showsFilters, app.question == nil, box.openKey == conversationKey else { return false }
         if let field = event.window?.firstResponder as? NSTextView, field.isEditable, !field.string.isEmpty || field.hasMarkedText() { return false }
         if let file = Files.pointed { if !event.isARepeat { file.show() }; return true }
-        guard let id = scroll.pointed(besides: app.panel == nil ? 0 : SideView.width), let message = box.displayTimeline.first(where: { $0.id == id })?.message else { return false }
+        // Au clavier seul, sans voler l'espace d'un champ vide ni celle d'un bouton que Tab a atteint.
+        let keys = event.window?.firstResponder, atRest = keys is NSTableView || keys is NSWindow || keys === event.window?.contentView || (keys as? NSTextView)?.isEditable == false
+        guard let id = scroll.pointed(besides: app.panel == nil ? 0 : SideView.width) ?? (atRest ? box.displayTimeline.last?.id : nil),
+              let message = box.displayTimeline.first(where: { $0.id == id })?.message else { return false }
         if !event.isARepeat { app.view(message) }
         return true
     }
@@ -165,16 +167,15 @@ struct ChatView: View {
                 }
                 let last = box.timeline.last?.id
                 let leaving = outgoing
-                let next = leaving.first.flatMap(topic)?.id
                 // Une fois pour toute la discussion, pas à chaque message.
                 let alone = isAlone
                 let openers = items.reduce(into: [String]()) { $0.append($1.opens ? $1.id : $0.last ?? $1.id) }
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                    row(item, room: room, isAlone: alone, isFirst: i == 0, isLast: item.id == last, closes: item.closes && !(i == items.count - 1 && next == item.thread.id), height: height)
+                    row(item, room: room, isAlone: alone, isFirst: i == 0, isLast: item.id == last, height: height)
                         .background { if item.closes { ScrollMark(scroll: scroll, id: openers[i], role: .end) } }
                 }
                 if loading, items.last?.id != box.timeline.last?.id { ChatLoading().frame(height: 32) }
-                departing(leaving, after: items.last?.thread.id, room: room, isAlone: alone)
+                departing(leaving, after: items.last?.thread.id, room: room, space: height - 80, isAlone: alone)
                 if box.hasFailedBodies {
                     HStack(spacing: 10) { Text("Certains messages ne se chargent pas."); Button("Réessayer") { box.retryConversation() }.buttonStyle(.pliWord).fontWeight(.bold) }.font(.pli(12.5)).chip().padding(.top, 12)
                 }
@@ -182,34 +183,28 @@ struct ChatView: View {
         }
     }
 
-    private func row(_ item: TimelineItem, room: CGFloat, isAlone: Bool, isFirst: Bool, isLast: Bool, closes: Bool, height: CGFloat) -> some View {
+    private func row(_ item: TimelineItem, room: CGFloat, isAlone: Bool, isFirst: Bool, isLast: Bool, height: CGFloat) -> some View {
         let parsed = item.message.map(Reader.body)
         // Le jour, le sujet et l'heure se lisent avec le début de l'e-mail, sans défiler.
-        let above: CGFloat = (item.day == nil ? 0 : 42) + (item.id == box.firstUnread ? 42 : 0) + (item.opens ? (isAlone ? TopicTag.height : TopicBand.height(resumes: item.resumes)) + (isFirst ? 0 : Self.gap) : 0) + 10
+        let above: CGFloat = (item.day == nil ? 0 : 42) + (item.id == box.firstUnread ? 42 : 0) + (item.opens ? TopicTag.height + (isFirst ? 0 : Self.gap) : 0) + 10
         return VStack(spacing: 0) {
             if item.opens {
                 if !isFirst { Color.clear.frame(height: Self.gap) }
                 marks(item)
             }
-            VStack(spacing: 0) {
-                if item.opens {
-                    if isAlone { PlacedTopic(box: box, item: item, scroll: scroll, onReply: answer(item.thread)) }
-                    else { TopicBand(box: box, thread: item.thread, resumes: item.resumes, onReply: answer(item.thread)).background(ScrollMark(scroll: scroll, id: item.id, role: .band)).padding(.horizontal, -Chapter.overhang) }
-                } else { marks(item) }
-                Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
-                    var reply = box.reply(conversationKey)
-                    (reply.target, reply.toAll) = (message, all)
-                    box.setReply(reply, conversationKey)
-                    write()
-                } jump: { id in scroll.show(id); Task { await blink(id) } }
-                    .padding(.top, item.head || item.opens ? 10 : 2)
-            }
-            .modifier(Chapter(hue: isAlone ? nil : box.hues[item.thread.id], opens: item.opens, closes: closes))
+            if item.opens { PlacedTopic(box: box, item: item, scroll: scroll, isAlone: isAlone, onReply: answer(item.thread)) } else { marks(item) }
+            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
+                var reply = box.reply(conversationKey)
+                (reply.target, reply.toAll) = (message, all)
+                box.setReply(reply, conversationKey)
+                write()
+            } jump: { id in scroll.show(id); Task { await blink(id) } } hold: { scroll.hold(item.id, folding: $0) }
+                .padding(.top, item.head || item.opens ? 10 : 2)
         }
         .modifier(ShowMessage(scroll: scroll, id: item.id, rich: parsed == .rich))
     }
     /// Le blanc entre deux sujets.
-    private static let gap: CGFloat = 26
+    private static let gap: CGFloat = 32
 
     /// Le jour et le début des nouveautés. Ils passent devant le titre d'un sujet qui commence avec eux.
     @ViewBuilder private func marks(_ item: TimelineItem) -> some View {
@@ -233,18 +228,16 @@ struct ChatView: View {
         }
     }
 
-    /// Un message en partance s'écrit déjà dans le cadre de son sujet.
-    private func departing(_ list: [Pending], after: String?, room: CGFloat, isAlone: Bool) -> some View {
+    /// Un message en partance s'écrit déjà sous le titre de son sujet.
+    private func departing(_ list: [Pending], after: String?, room: CGFloat, space: CGFloat, isAlone: Bool) -> some View {
         let topics = list.map(topic)
         return ForEach(Array(list.enumerated()), id: \.element.id) { i, pending in
             let thread = topics[i]
             let opens = i == 0 ? thread?.id != after || thread == nil : thread?.id != topics[i - 1]?.id
-            let closes = i == list.count - 1 || topics[i + 1]?.id != thread?.id
             VStack(spacing: 0) {
-                if opens, let thread, !isAlone { TopicBand(box: box, thread: thread, resumes: true, onReply: answer(thread)).padding(.horizontal, -Chapter.overhang) }
-                PendingBubble(box: box, pending: pending, room: room, size: textSize) { if box.recallToReply(pending.id) { write() } }.padding(.top, 10)
+                if opens, let thread, !isAlone { TopicTag(box: box, thread: thread, resumes: true, isAlone: false, onReply: answer(thread)) }
+                PendingBubble(box: box, pending: pending, room: room, space: space, size: textSize) { if box.recallToReply(pending.id) { write() } }.padding(.top, 10)
             }
-            .modifier(Chapter(hue: isAlone ? nil : thread.flatMap { box.hues[$0.id] }, opens: opens, closes: closes))
             .padding(.top, opens && (i > 0 || after != nil) ? Self.gap : 0)
         }
     }

@@ -33,6 +33,8 @@ import Observation
     var views: [String: [SavedView]] { didSet { defaults.set(try? JSONEncoder().encode(views), forKey: "views") } }
     /// Les identifiants de libellés sont propres à chaque boîte.
     var foldedLabels: [String: [String]] { didSet { defaults.set(foldedLabels, forKey: "foldedLabels") } }
+    /// Les groupes repliés de la barre latérale, les mêmes d'un compte à l'autre.
+    var foldedGroups: Set<SideGroup> { didSet { defaults.set(foldedGroups.map(\.rawValue).sorted(), forKey: "foldedGroups") } }
     /// Les discussions mises de côté, par compte. `Mailbox.reminders` donne celles du compte ouvert.
     var reminders: [String: [Reminder]] { didSet { defaults.set(try? JSONEncoder().encode(reminders), forKey: "reminders") } }
     /// Tous comptes confondus : ce que le Mac peut encore annoncer quand aucune boîte n'est ouverte.
@@ -73,7 +75,7 @@ import Observation
 
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5, "blocksImages": true, "keepsRecords": true])
+        defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5, "blocksImages": true, "keepsRecords": true, "foldedGroups": SideGroup.foldedAtFirst.map(\.rawValue)])
         grouping = Grouping(rawValue: defaults.string(forKey: "grouping") ?? "") ?? .person
         splitsInbox = defaults.bool(forKey: "splitsInbox")
         extraShelves = Set((defaults.stringArray(forKey: "extraShelves") ?? []).compactMap(Shelf.init(rawValue:))).intersection(Shelf.optional)
@@ -98,6 +100,7 @@ import Observation
         kept = defaults.dictionary(forKey: "kept") as? [String: [String: Date]] ?? [:]
         settled = defaults.dictionary(forKey: "settled") as? [String: [String: Date]] ?? [:]
         foldedLabels = defaults.dictionary(forKey: "foldedLabels") as? [String: [String]] ?? [:]
+        foldedGroups = Set((defaults.stringArray(forKey: "foldedGroups") ?? []).compactMap(SideGroup.init(rawValue:)))
         unsent = defaults.dictionary(forKey: "unsent") as? [String: String] ?? [:]
     }
 }

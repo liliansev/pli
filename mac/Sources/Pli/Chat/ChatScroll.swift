@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// SwiftUI ne sait pas rester sur un message précis quand tout grandit autour : on parle directement au défilement du Mac.
 @MainActor @Observable final class ChatScroll {
-    enum Pin: Equatable { case start, message(String), bottom, free, fromBottom(CGFloat) }
+    enum Pin: Equatable { case start, message(String), bottom, free, fromBottom(CGFloat), held(String, CGFloat) }
 
     /// Loin du dernier message : le bouton pour y revenir apparaît.
     private(set) var isAway = false
@@ -15,8 +15,8 @@ import SwiftUI
     private(set) var stuck: Stuck?
     /// Celle qui flotte, à part : sa vraie place ne se redessine pas à chaque pas du défilement.
     private(set) var floating: String?
-    /// Le blanc au-dessus de ce qui reste en haut : une étiquette flotte, le titre d'un cadre touche le bord.
-    @ObservationIgnored var rest: CGFloat = 0
+    /// Le blanc au-dessus de l'étiquette qui flotte.
+    static let rest: CGFloat = 8
     @ObservationIgnored private(set) var pin = Pin.start
     /// Le premier message non lu, s'il y en a un.
     @ObservationIgnored var firstNew: String?
@@ -74,7 +74,7 @@ import SwiftUI
         stick()
     }
     private func stick() {
-        let line = y + rest
+        let line = y + Self.rest
         let gutter = scroller.map { $0.frame.width - $0.contentView.frame.width } ?? 0
         var (above, below): ((id: String, frame: CGRect)?, CGFloat) = (nil, .infinity)
         for (id, band) in bands {
@@ -99,7 +99,8 @@ import SwiftUI
 
     private func frame(_ id: String) -> CGRect? { frame(marks[id]?.view) }
     private func frame(_ view: NSView?) -> CGRect? {
-        guard let view, let document = scroller?.documentView, view.isDescendant(of: document) else { return nil }
+        // L'enveloppe que SwiftUI pose autour du repère prend sa taille avant lui.
+        guard let view = view?.superview, let document = scroller?.documentView, view.isDescendant(of: document) else { return nil }
         return view.convert(view.bounds, to: document)
     }
     /// Le message sous la souris, cherché au moment où on le demande : un défilement ou une carte qui se ferme n'annoncent aucun survol.
@@ -112,7 +113,7 @@ import SwiftUI
         let spot = document.convert(mouse, from: nil)
         guard mouse.x < window.frame.width - panel, scroller.documentVisibleRect.contains(spot) else { return nil }
         // Le titre d'un sujet a ses propres actions, à sa place comme en haut.
-        if let stuck, var band = frame(bands[stuck.id]?.view) { band.origin.y = y + rest + stuck.push; if band.contains(spot) { return nil } }
+        if let stuck, var band = frame(bands[stuck.id]?.view) { band.origin.y = y + Self.rest + stuck.push; if band.contains(spot) { return nil } }
         return marks.keys.first { frame($0)?.contains(spot) == true && frame(bands[$0]?.view)?.contains(spot) != true }
     }
     private func center(_ frame: CGRect) -> CGFloat { frame.minY - max(60, (sizes.height - frame.height) / 2) }
@@ -126,6 +127,7 @@ import SwiftUI
         case .start: firstNew.flatMap(frame).map { $0.minY >= room ? room : $0.minY - 84 } ?? room
         case .message(let id): frame(id).map(center)
         case .fromBottom(let distance): sizes.width - distance
+        case .held(let id, let top): frame(id).map { $0.minY - top }
         }
         defer { carry() }
         guard let target else { return stick() }
@@ -182,6 +184,11 @@ import SwiftUI
     func start(at aim: String?) { pin = aim.map(Pin.message) ?? .start }
     /// Avant d'ajouter des messages au-dessus : ce qu'on lit ne doit pas bouger.
     func holdPlace() { pin = .fromBottom(sizes.width - y) }
+    /// Avant qu'un message ne se déplie ou ne se replie : son début reste à sa hauteur, et la lecture continue où elle en était. Replié alors que son début était passé, il revient sous l'étiquette du sujet.
+    func hold(_ id: String, folding: Bool) {
+        guard let frame = frame(id) else { return }
+        pin = .held(id, folding ? max(frame.minY - y, Self.rest + TopicTag.height + 6) : frame.minY - y)
+    }
 }
 
 /// Repère posé derrière un message, ou derrière tout le contenu.

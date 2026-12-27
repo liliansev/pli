@@ -8,6 +8,8 @@ struct BubbleText: NSViewRepresentable {
     var text: NSAttributedString
     var entries: [[Entry]] = []
     var react: ((String) -> Void)?
+    /// La hauteur à ne pas dépasser. Le reste du texte est là, mais ne se voit pas.
+    var cut: CGFloat?
 
     final class Field: NSTextView {
         var entries: () -> [[Entry]] = { [] }
@@ -32,6 +34,7 @@ struct BubbleText: NSViewRepresentable {
             self.init(frame: .zero, textContainer: container)
             (isEditable, drawsBackground, textContainerInset) = (false, false, .zero)
             isVerticallyResizable = false
+            clipsToBounds = true
             linkTextAttributes = [.underlineStyle: NSUnderlineStyle.single.rawValue, .cursor: NSCursor.pointingHand]
         }
         func set(_ text: NSAttributedString) {
@@ -96,7 +99,9 @@ struct BubbleText: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: Field, context: Context) -> CGSize? {
         nsView.set(text)
         let width = proposal.width ?? 10_000
-        return width > 0 ? nsView.size(for: min(width, 10_000)) : CGSize(width: 1, height: 1)
+        guard width > 0 else { return CGSize(width: 1, height: 1) }
+        let whole = nsView.size(for: min(width, 10_000))
+        return CGSize(width: whole.width, height: min(whole.height, cut ?? whole.height))
     }
 
     private static let emptyLine = try! NSRegularExpression(pattern: "(?<=\\n)[ \\t\\u00A0]*\\n")

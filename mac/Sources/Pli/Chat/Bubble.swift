@@ -55,7 +55,15 @@ struct Bubble: View {
     var isFlashing: Bool
     var reply: (Message, Bool) -> Void
     var jump: (String) -> Void
+    /// La bulle va changer de hauteur ; vrai quand elle se replie.
+    var hold: (Bool) -> Void
     @State private var pointed = false
+    /// « Voir plus » a été choisi.
+    @State private var isOpen = false
+    /// Un e-mail mis en page dit lui-même s'il dépasse : seule sa page connaît sa hauteur.
+    @State private var isTall = false
+    /// Le dernier à l'ouverture : l'arrivée d'une réponse ne le replie pas sous les yeux.
+    @State private var stays = false
     /// Tab est arrivé sur l'un de ses boutons : ils se montrent comme sous la souris. Un clic dans le texte n'y change rien.
     @FocusState private var reached: Bool
     private var over: Bool { pointed || reached }
@@ -94,6 +102,8 @@ struct Bubble: View {
         .padding(.bottom, item.reactions.isEmpty ? 0 : 20).contentShape(.rect).onHover { pointed = $0 }
     }
 
+    private func crop(_ space: CGFloat) -> Crop { isLast || stays ? .roomy(space) : .small }
+
     /// Un message qui n'apporte que des fichiers n'a pas de bulle vide au-dessus d'eux.
     private func speaks(_ pieces: Pieces) -> Bool {
         guard !pieces.isEmpty, case .text(let text) = parsed else { return true }
@@ -106,6 +116,8 @@ struct Bubble: View {
         let isRich = parsed == .rich
         let bare: String? = if case .text(let text) = parsed, text.emojiOnly, pieces.isEmpty, item.quoted == nil { text.plain } else { nil }
         let most = isRich ? min(room * 0.94, 660) : min(Self.share(room), 560)
+        let words = words(parsed)
+        let cut = bare == nil ? words.flatMap { crop(space - 34).cut(item.id, $0, width: most - 24, size: size) } : nil
         BubbleLayout(most: most) {
             if isGroup, !fromMe, item.head {
                 Text(displayName(item.meta.from)).font(.pli(12.5, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 7)
@@ -115,16 +127,18 @@ struct Bubble: View {
                     .help("N’importe qui peut écrire ton adresse dans « De ». Un formulaire de ton site le fait aussi.")
             }
             if let quoted = item.quoted { quote(quoted) }
-            if let message = item.message, let parsed { content(message, parsed, bare, most, pieces) } else {
+            if let message = item.message, let parsed { content(message, parsed, bare, words, isOpen ? nil : cut, most, pieces) } else {
                 Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet)
                     .font(.pli(size)).lineLimit(3).padding(.horizontal, 12).padding(.top, 8)
             }
-            footer(parsed, bare != nil).trailingInBubble()
+            if cut != nil || isRich && isTall, let message = item.message { more(message).fillsBubble() }
+            else { footer(parsed, bare != nil).trailingInBubble() }
         }
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(inked && bare == nil ? Theme.onMine : Theme.foreground).onPaper(inked && bare == nil)
         .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: item.tail && pieces.isEmpty).fill(inked ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
-        .onPreferenceChange(MailPaper.self) { sheet = $0 }
+        .onPreferenceChange(MailPaper.self) { sheet = $0 }.onPreferenceChange(MailTall.self) { isTall = $0 }
+        .onChange(of: isLast, initial: true) { if isLast { stays = true } }
         .contextMenu { if let message = item.message { reactMenu(message); EntryList(groups: entries(message)) } }
         .accessibilityElement(children: .contain).accessibilityLabel("\(fromMe ? "Toi" : displayName(item.meta.from)), \(Dates.full(item.meta.date))")
         .accessibilityActions { if let message = item.message {
@@ -142,18 +156,24 @@ struct Bubble: View {
         }.buttonStyle(.plain).frame(minWidth: 170).padding([.horizontal, .top], 6).fillsBubble().accessibilityLabel("Répond à \(displayName(quoted.from)) : \(quoted.snippet)")
     }
 
-    @ViewBuilder private func content(_ message: Message, _ parsed: MessageBody, _ bare: String?, _ most: CGFloat, _ pieces: Pieces) -> some View {
+    private func words(_ parsed: MessageBody?) -> NSAttributedString? {
+        guard case .text(let text) = parsed, !text.plain.isEmpty else { return nil }
+        return BubbleText.render(text.segments, size: size, color: fromMe ? Theme.Ink.mine : Theme.Ink.bubble, link: fromMe ? nil : Theme.Ink.link)
+    }
+
+    @ViewBuilder private func content(_ message: Message, _ parsed: MessageBody, _ bare: String?, _ words: NSAttributedString?, _ cut: CGFloat?, _ most: CGFloat, _ pieces: Pieces) -> some View {
         switch parsed {
         case .rich:
             // L'e-mail est la bulle : il va d'un bord à l'autre.
             let first = item.quoted == nil && !(isGroup && !fromMe && item.head)
             // Une pièce jointe se voit elle aussi sans défiler.
             let below = space - min(EnclosureCard<EmptyView>.height(pieces, most), 230)
-            MailWeb(box: box, message: message, previewWidth: most, over: over, isLast: isLast, space: below, rounding: first ? 18 : 0).frame(width: most)
+            MailWeb(box: box, message: message, previewWidth: most, over: over, crop: crop(below), isOpen: isOpen, open: unfold, rounding: first ? 18 : 0).frame(width: most)
         case .text(let text):
             if let bare { Text(bare).font(.system(size: 44)).padding(.horizontal, 4) }
-            else if !text.plain.isEmpty {
-                BubbleText(text: BubbleText.render(text.segments, size: size, color: fromMe ? Theme.Ink.mine : Theme.Ink.bubble, link: fromMe ? nil : Theme.Ink.link), entries: entries(message), react: canReact(message) ? { box.react(message, $0) } : nil)
+            else if let words {
+                BubbleText(text: words, entries: entries(message), react: canReact(message) ? { box.react(message, $0) } : nil, cut: cut)
+                    .overlay(alignment: .bottom) { if cut != nil { Veil(color: inked ? Theme.mine : Theme.bubble).environment(\.colorScheme, scheme).allowsHitTesting(false) } }
                     .padding(.horizontal, 12).padding(.top, 8)
             } else if pieces.isEmpty, !text.forwarded { Text("Message sans texte").font(.pli(size)).italic().opacity(0.75).padding(.horizontal, 12).padding(.top, 8) }
             if text.forwarded {
@@ -181,6 +201,26 @@ struct Bubble: View {
             stamp
         }
         .foregroundStyle(bare ? Theme.foreground : inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6)
+    }
+    /// Sous un message coupé : la suite sur place, ou le tout en grand. L'heure garde son coin.
+    private func more(_ message: Message) -> some View {
+        let ink = inked ? Theme.onMine : Theme.primary
+        return HStack(alignment: .bottom, spacing: 0) {
+            HStack(spacing: 0) {
+                Button(action: unfold) { Text(isOpen ? "Voir moins" : "Voir plus").font(.pli(13, 650)).padding(.leading, 12).padding(.trailing, 10).frame(height: 28).contentShape(.rect) }
+                    .help(isOpen ? "Replier ce message" : "Lire la suite ici").accessibilityLabel(isOpen ? "Voir moins" : "Voir plus")
+                ink.opacity(0.18).frame(width: 1, height: 14)
+                Button { app.view(message) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 11.5, weight: .semibold)).frame(width: 34, height: 28).contentShape(.rect) }
+                    .help("Voir en grand (Espace)").accessibilityLabel("Voir en grand")
+            }
+            .buttonStyle(.plain).foregroundStyle(ink).background(inked ? Theme.onMine.opacity(0.1) : Theme.accent, in: .rect(cornerRadius: 9, style: .continuous)).fixedSize()
+            Spacer(minLength: 14)
+            stamp.foregroundStyle(inked ? Theme.mineMuted : Theme.muted).fixedSize()
+        }.padding(.leading, 12).padding(.trailing, 12).padding(.top, 6).padding(.bottom, 8)
+    }
+    private func unfold() {
+        hold(isOpen)
+        isOpen.toggle()
     }
     /// En privé, en favori, à quelle heure.
     private var stamp: some View {
@@ -255,11 +295,21 @@ struct Bubble: View {
     }
 }
 
+/// La suite se devine sous un voile court : il ne cache pas ce qu'on peut déjà lire. Dans mes messages, écrits aux couleurs du jour, il prend celle de la bulle.
+struct Veil: View {
+    var color: Color
+    var height: CGFloat = 36
+    var body: some View { LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom).frame(height: height).accessibilityHidden(true) }
+}
+
 /// Message en partance : on peut encore l'arrêter, ou le relancer s'il n'est pas passé.
 struct PendingBubble: View {
     var box: Mailbox
     var pending: Pending
     var room: CGFloat
+    /// Ce que la discussion montre d'un coup.
+    var space: CGFloat
+    @Environment(\.colorScheme) private var scheme
     var size: CGFloat
     var recall: () -> Void
 
@@ -267,8 +317,15 @@ struct PendingBubble: View {
         VStack(alignment: .trailing, spacing: 5) {
             let speaks = !pending.input.text.isEmpty || pending.files.isEmpty
             if speaks {
-                BubbleLayout(most: min(Bubble.share(room), 560)) {
-                    if !pending.input.text.isEmpty { BubbleText(text: BubbleText.render(Reader.written(pending.input.text), size: size, color: Theme.Ink.mine)).padding(.horizontal, 12).padding(.top, 8) }
+                let most = min(Bubble.share(room), 560)
+                BubbleLayout(most: most) {
+                    if !pending.input.text.isEmpty {
+                        let words = BubbleText.render(Reader.written(pending.input.text), size: size, color: Theme.Ink.mine)
+                        // Déjà à la taille qu'il aura une fois parti.
+                        let cut = Crop.roomy(space).cut("\(pending.id)", words, width: most - 24, size: size)
+                        BubbleText(text: words, cut: cut).overlay(alignment: .bottom) { if cut != nil { Veil(color: Theme.mine).environment(\.colorScheme, scheme).allowsHitTesting(false) } }
+                            .padding(.horizontal, 12).padding(.top, 8)
+                    }
                     stamp.foregroundStyle(Theme.mineMuted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6).trailingInBubble()
                 }
                 .fixedSize(horizontal: false, vertical: true).foregroundStyle(Theme.onMine).onPaper()

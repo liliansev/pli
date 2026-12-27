@@ -90,8 +90,6 @@ extension NSColor {
     /// Le titre d'un sujet : en sombre, une encre teintée plutôt qu'un aplat clair.
     static func band(_ hue: Double) -> Color { color(.init(0.87, 0.075, hue), .init(0.37, 0.055, hue)) }
     static func onBand(_ hue: Double) -> Color { color(.init(0.36, 0.1, hue), .init(0.88, 0.08, hue)) }
-    /// L'intérieur d'un cadre : la même teinte, à peine posée derrière ses messages. En sombre elle deviendrait boueuse : la couleur reste au titre.
-    static func sheet(_ hue: Double) -> Color { color(.init(0.962, 0.022, hue), .init(0.235, 0.002, hue)) }
     static func name(_ hue: Double) -> Color { color(.init(0.46, 0.12, hue), .init(0.82, 0.09, hue)) }
 }
 

@@ -41,59 +41,45 @@ struct Sidebar: View {
     private var selected: String? { box.isHome ? Self.home : box.isSearching ? nil : box.splits ? box.shelf.sidebarID : box.view }
 
     var body: some View {
-        let labels = box.labelRows
         List(selection: Binding { selected } set: { view in
             guard let view else { return }
             if view == Self.home { box.goHome() }
             else if let shelf = Shelf.allCases.first(where: { $0.sidebarID == view }) { box.setView("INBOX", shelf) }
             else { box.setView(view) }
         }) {
-            row(Self.home, "Accueil", count: 0, loud: false) { Image(systemName: "house").font(.system(size: 13)) }
+            // Ce qui sert tous les jours. Vides ou pas, ces lignes restent : une qui apparaît ferait descendre les autres sous la souris.
+            row(Self.home, "Accueil", count: 0) { icon("house") }
                 // Déjà choisie, la ligne ne dit plus rien à la liste : un clic doit pourtant refermer la discussion.
                 .contentShape(.rect).onTapGesture { box.goHome() }
-            ForEach(Folder.allCases, id: \.rawValue) { folder in
-                if folder == .inbox, box.preferences.splitsInbox {
-                    ForEach(box.preferences.inboxShelves, id: \.self) { shelf in
-                        row(shelf.sidebarID, shelf.title, count: box.unread(folder.rawValue, shelf), more: box.waitsForMore, loud: shelf == .people) {
-                            Image(systemName: shelf.symbol).font(.system(size: 13))
-                        }
-                        // Le carnet suit Inbox : les autres catégories viennent après.
-                        if shelf == .people { todos; reminders; contacts }
-                    }
-                } else if folder == .contacts || folder == .reminders || folder == .todos {
-                    if folder == .contacts, !box.preferences.splitsInbox { todos; reminders; contacts }
-                } else {
-                    row(folder.rawValue, folder.title, count: folder == .draft ? box.draftCount : folder == .trash || folder == .sent ? 0 : box.unread(folder.rawValue), loud: folder == .inbox) {
-                        Image(systemName: folder.symbol).font(.system(size: 13))
-                    }
+            row(Folder.inbox.rawValue, Folder.inbox.title, count: box.unread(Folder.inbox.rawValue), more: box.preferences.splitsInbox && box.waitsForMore, loud: true) { icon(Folder.inbox.symbol) }
+            row(Folder.todos.rawValue, Folder.todos.title, count: box.openTodos.count) { icon(Folder.todos.symbol) }
+            row(Folder.reminders.rawValue, Folder.reminders.title, count: box.reminderCount) { icon(Folder.reminders.symbol) }
+            row(Folder.contacts.rawValue, Folder.contacts.title, count: 0) { icon(Folder.contacts.symbol) }
+            news
+            Section {
+                ForEach(box.shown(Folder.tidy, in: .folders) { $0.rawValue == selected }, id: \.rawValue) { folder in
+                    row(folder.rawValue, folder.title, count: folder == .draft ? box.draftCount : folder == .trash || folder == .sent ? 0 : box.unread(folder.rawValue)) { icon(folder.symbol) }
                 }
+            } header: { heading(.folders, "Dossiers") }
+            if !box.views.isEmpty {
+                Section {
+                    let views = box.shown(box.views, in: .views) { $0.id == selected }
+                    ForEach(views) { view in
+                        let count = box.viewCounts[view.id]
+                        row(view.id, view.name, count: count?.count ?? 0, more: count?.more ?? false) { icon(view.symbol) }.help("\(view.name) : \(view.criteria.parts(box.labels).map(\.text).joined(separator: ", "))")
+                    }.onMove { if !box.isFolded(.views) { box.moveViews($0, $1) } }
+                } header: { heading(.views, "Vues") { headingButton("Nouvelle vue…", "plus") { app.newView() } } }
             }
             Section {
-                ForEach(box.views) { view in
-                    let count = box.viewCounts[view.id]
-                    row(view.id, view.name, count: count?.count ?? 0, more: count?.more ?? false, loud: false) { Image(systemName: view.symbol).font(.system(size: 13)) }.help("\(view.name) : \(view.criteria.parts(box.labels).map(\.text).joined(separator: ", "))")
-                }.onMove { box.moveViews($0, $1) }
-                if box.views.isEmpty {
-                    Button { app.newView() } label: {
-                        HStack(spacing: 9) { Image(systemName: "plus").font(.system(size: 12)).frame(width: 18); Text("Nouvelle vue…").font(.pli(13, 500)); Spacer(minLength: 0) }
-                            .foregroundStyle(side.text.opacity(0.8)).frame(height: Look.shared.density.side).contentShape(.rect)
-                    }.buttonStyle(.plain)
-                }
-            } header: {
-                // Sans aucune vue, la ligne du dessous dit déjà comment en créer une.
-                if box.views.isEmpty { Text("Vues").font(.pli(11.5, 600)).foregroundStyle(side.text.opacity(0.75)) }
-                else { heading("Vues", "Nouvelle vue…") { app.newView() } }
-            }
-            Section {
-                ForEach(labels) { item in labelRow(item) }
-            } header: { heading("Libellés", "Gérer les libellés", "slider.horizontal.3") { app.settings(.labels) } }
+                ForEach(box.shown(box.labelRows, in: .labels) { $0.id == selected }) { labelRow($0) }
+            } header: { heading(.labels, "Libellés") { headingButton("Gérer les libellés", "slider.horizontal.3") { app.settings(.labels) } } }
         }
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, ids.count == 1 { EntryList(groups: entries(id)) }
         }
         .listStyle(.sidebar).scrollContentBackground(.hidden).scrollIndicators(.never)
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { key in
-            box.expandCurrentLabel(key.key == .rightArrow) ? .handled : .ignored
+            box.expandCurrent(key.key == .rightArrow) ? .handled : .ignored
         }
         .safeAreaInset(edge: .top, spacing: 0) { top }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
@@ -101,47 +87,57 @@ struct Sidebar: View {
         .background { side.background.ignoresSafeArea() }
     }
 
-    // Vides ou pas, toujours là : une ligne qui apparaît ferait descendre toutes les autres sous la souris.
-    private var todos: some View {
-        row(Folder.todos.rawValue, Folder.todos.title, count: box.openTodos.count, loud: false) { Image(systemName: Folder.todos.symbol).font(.system(size: 13)) }
-    }
-    private var reminders: some View {
-        row(Folder.reminders.rawValue, Folder.reminders.title, count: box.reminderCount, loud: false) { Image(systemName: Folder.reminders.symbol).font(.system(size: 13)) }
-    }
-    private var contacts: some View {
-        row(Folder.contacts.rawValue, Folder.contacts.title, count: 0, loud: false) { Image(systemName: Folder.contacts.symbol).font(.system(size: 13)) }
+    private func icon(_ symbol: String) -> some View { Image(systemName: symbol).font(.system(size: 13)) }
+
+    /// Notifications, et sous elle les catégories choisies dans les réglages.
+    @ViewBuilder private var news: some View {
+        let shelves = box.sideShelves, folded = box.isFolded(.news)
+        if shelves.count > 1 {
+            let title = Shelf.news.title
+            foldable(row(Shelf.news.sidebarID, title, count: box.foldedNews, more: box.waitsForMore) { icon(Shelf.news.symbol) }, isFolded: folded,
+                     hint: "\(folded ? "Déplier" : "Replier") les autres catégories", open: { box.setView("INBOX", .news) }, toggle: { box.toggle(.news) })
+            ForEach(box.shown(Array(shelves.dropFirst()), in: .news) { $0.sidebarID == selected }, id: \.self) { shelf in
+                row(shelf.sidebarID, shelf.title, count: box.unread(Folder.inbox.rawValue, shelf), more: box.waitsForMore) { icon(shelf.symbol) }.padding(.leading, 14)
+            }
+        } else if let shelf = shelves.first {
+            row(shelf.sidebarID, shelf.title, count: box.unread(Folder.inbox.rawValue, shelf), more: box.waitsForMore) { icon(shelf.symbol) }
+        }
     }
 
     @ViewBuilder private func labelRow(_ item: LabelRow) -> some View {
-        let line = row(item.id, item.title, count: item.label.unread, loud: false) { LabelDot(label: item.label) }
+        let line = row(item.id, item.title, count: item.label.unread) { LabelDot(label: item.label) }
             .padding(.leading, CGFloat(min(item.depth, 4)) * 14)
             .help(item.label.name)
         if item.hasChildren {
-            let action = item.folded ? "Déplier" : "Replier"
-            let hint = "\(action) les sous-libellés de \(item.title)"
-            line.padding(.trailing, 22).contentShape(.rect)
-                .onTapGesture {
-                    box.setView(item.id)
-                    box.toggleLabel(item.id)
-                }
-                .accessibilityAction(named: Text(hint)) { box.toggleLabel(item.id) }
-                // Le chevron seul permet de parcourir les libellés sans quitter la discussion.
-                .overlay(alignment: .trailing) {
-                    Button { box.toggleLabel(item.id) } label: {
-                        Image(systemName: item.folded ? "chevron.right" : "chevron.down")
-                            .font(.system(size: 10, weight: .semibold)).foregroundStyle(side.text)
-                            .frame(width: 24, height: Look.shared.density.side).contentShape(.rect)
-                    }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
-                }
+            foldable(line, isFolded: item.folded, hint: "\(item.folded ? "Déplier" : "Replier") les sous-libellés de \(item.title)", open: { box.setView(item.id) }, toggle: { box.toggleLabel(item.id) })
         } else { line }
     }
 
-    private func heading(_ title: String, _ help: String, _ symbol: String = "plus", _ add: @escaping () -> Void) -> some View {
-        HStack {
-            Text(title).font(.pli(11.5, 600)).foregroundStyle(side.text.opacity(0.75))
-            Spacer()
-            Button(action: add) { Image(systemName: symbol).frame(width: 26, height: 24).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(side.text.opacity(0.75)).padding(.vertical, -3).help(help).accessibilityLabel(help)
-        }.padding(.trailing, 4)
+    /// Un clic ouvre la ligne et montre ce qu'elle contient. Le chevron seul permet de regarder dedans sans quitter la discussion.
+    private func foldable(_ line: some View, isFolded: Bool, hint: String, open: @escaping () -> Void, toggle: @escaping () -> Void) -> some View {
+        line.padding(.trailing, 22).contentShape(.rect)
+            .onTapGesture { open(); toggle() }
+            .accessibilityAction(named: Text(hint), toggle)
+            .overlay(alignment: .trailing) {
+                Button(action: toggle) {
+                    chevron(isFolded).foregroundStyle(side.text).frame(width: 24, height: Look.shared.density.side).contentShape(.rect)
+                }.buttonStyle(.plain).help(hint).accessibilityLabel(hint)
+            }
+    }
+    private func chevron(_ isFolded: Bool) -> some View { Image(systemName: isFolded ? "chevron.right" : "chevron.down").font(.system(size: 10, weight: .semibold)) }
+
+    /// Le titre d'un groupe le replie et le déplie.
+    private func heading(_ group: SideGroup, _ title: String, @ViewBuilder _ action: () -> some View = { EmptyView() }) -> some View {
+        let folded = box.isFolded(group)
+        return HStack(spacing: 0) {
+            Button { box.toggle(group) } label: {
+                HStack(spacing: 5) { Text(title).font(.pli(11.5, 600)); chevron(folded).scaleEffect(0.85); Spacer(minLength: 0) }.frame(height: 24).contentShape(.rect)
+            }.help(folded ? "Déplier \(title)" : "Replier \(title)").accessibilityLabel(title).accessibilityValue(folded ? "replié" : "déplié").accessibilityAddTraits(.isHeader)
+            action()
+        }.buttonStyle(.plain).foregroundStyle(side.text.opacity(0.75)).padding(.vertical, -3).padding(.trailing, 4)
+    }
+    private func headingButton(_ help: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { Image(systemName: symbol).frame(width: 26, height: 24).contentShape(.rect) }.help(help).accessibilityLabel(help)
     }
     private func entries(_ id: String) -> [[Entry]] {
         if let view = box.views.first(where: { $0.id == id }) {
@@ -151,7 +147,7 @@ struct Sidebar: View {
         return [[Entry("Nouvelle vue…", "plus") { app.newView(SavedView(scope: label.id)) }, Entry("Gérer les libellés…", "tag") { app.settings(.labels) }]]
     }
 
-    private func row(_ id: String, _ title: String, count: Int, more: Bool = false, loud: Bool, @ViewBuilder icon: () -> some View) -> some View {
+    private func row(_ id: String, _ title: String, count: Int, more: Bool = false, loud: Bool = false, @ViewBuilder icon: () -> some View) -> some View {
         let active = id == selected
         return HStack(spacing: 9) {
             icon().frame(width: 18)

@@ -51,7 +51,7 @@ Un contact est une personne qui t'a écrit elle-même, ou à qui tu as écrit. �
 
 L'avatar est **rond** pour une personne, **carré** pour un service, et fait de deux pastilles pour un groupe. Tout ce qui arrive dans Inbox est rond. Ailleurs, un envoi automatique est carré, sauf s'il vient de quelqu'un que tu connais : une réponse d'absence garde l'avatar rond de la personne. Les adresses d'accueil (`contact@`, `support@`…) restent des services. La règle est dans `Conversations.isService`.
 
-Dans une discussion, chaque sujet a son cadre de couleur : son titre en haut, ses messages dedans. S'il n'y a qu'un sujet, une petite étiquette suffit. Dans les deux cas, le titre reste en haut pendant qu'on lit la suite. `Topics.swift` choisit les couleurs : deux sujets voisins n'ont jamais la même, et un sujet garde la sienne.
+Dans une discussion, chaque sujet commence par une étiquette à sa couleur, et ses messages suivent sans rien autour. L'étiquette reste en haut pendant qu'on lit la suite, jusqu'à ce que le sujet suivant la pousse dehors. `Topics.swift` choisit les couleurs : deux sujets voisins n'ont jamais la même, et un sujet garde la sienne.
 
 Dans **Réglages > Général**, coche **Réseaux sociaux**, **Publicités** ou **Newsletters** pour les afficher à part. Les catégories décochées restent dans **Notifications**. Désactive « Séparer Inbox et Notifications » pour retrouver une seule liste. La pastille du Dock et les alertes du Mac suivent Inbox quand le tri est activé.
 
@@ -105,6 +105,8 @@ Un filtre combine état, réponse attendue, expéditeur, date, libellés et mots
 
 Gmail cherche message par message. `Sources/PliKit/Store/Hunt.swift` demande donc une liste par critère, puis garde les fils présents dans toutes. Avant d'afficher « À répondre », « En attente de réponse » ou « Plus d'un mois », `Mailbox+Hunt.swift` vérifie qu'aucun autre fil avec la même personne ne dit le contraire. Tant que tout n'est pas lu, l'app affiche « 12+ » et propose « Chercher plus loin ».
 
+La barre latérale montre d'abord ce qui sert tous les jours : Accueil, Inbox, À faire, Rappels, Contacts et Notifications. Les autres catégories se déplient sous Notifications, qui compte tous leurs non lus tant qu'elle est repliée. Favoris, Envoyés, Brouillons, Archives, Spam et Corbeille sont dans **Dossiers**, replié au départ. Un groupe replié garde visible la ligne où l'on se trouve. Le code est dans `Rules/SideGroup.swift` et `Main/Sidebar.swift`.
+
 Une action groupée ne touche que les sujets que la liste montrait. Sur une petite fenêtre, la barre latérale devient un tiroir.
 
 ## Mettre en forme
@@ -116,6 +118,8 @@ On écrit en Markdown, dans un nouveau message comme dans une réponse : `**gras
 Un message dont la fenêtre se ferme est d'abord écrit sur ce Mac, puis rangé dans les brouillons Gmail. Sans réseau, après une expiration de l'accès ou un arrêt brutal, il attend dans **Brouillons** et rejoint Gmail dès que possible (`Store/Unsaved.swift`). Annuler un envoi rouvre la fenêtre où il a été écrit, avec ses copies cachées et le message transféré.
 
 ## Pièces jointes
+
+Une bulle a une taille maximale : environ une demi-page, un peu plus pour le dernier message. Au-delà, **Voir plus** déplie la suite sur place et **Voir moins** la replie ; l'icône d'à côté, ou Espace, ouvre le message en grand. Espace prend le message sous la souris, ou le dernier de la discussion quand elle est ailleurs. La mesure est dans `Chat/Crop.swift`.
 
 Les fichiers et les photos d'un message se posent sous sa bulle, dans leur propre carte. **Tout enregistrer** les range d'un coup dans un dossier, sans rien remplacer. Espace, la souris sur un fichier, en montre l'aperçu.
 

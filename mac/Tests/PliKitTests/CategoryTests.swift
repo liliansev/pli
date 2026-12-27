@@ -36,6 +36,35 @@ import Testing
         #expect(await transport.demo.kept() == before)
     }
 
+    @Test func foldedGroupsKeepTheChosenRowAndEveryUnread() async throws {
+        let box = try await open()
+        defer { box.stop() }
+        let defaults = UserDefaults(suiteName: "pli.groups.\(UUID().uuidString)")!
+        #expect(Preferences(defaults).foldedGroups == [.news, .folders])
+        #expect(box.sideShelves.isEmpty)
+        box.split(true)
+        #expect(box.sideShelves == [.news] && box.foldedNews == box.unread("INBOX", .news))
+        for side in Shelf.optional { box.separate(side, true) }
+        #expect(box.sideShelves == [.news, .social, .promotions, .newsletters])
+        // Repliée, la ligne compte toutes les catégories ; dépliée, seulement la sienne.
+        let each = box.sideShelves.map { box.unread("INBOX", $0) }
+        #expect(each.dropFirst().contains { $0 > 0 } && box.foldedNews == each.reduce(0, +))
+        box.setView("INBOX", .news)
+        #expect(!box.expandCurrent(false))
+        #expect(box.expandCurrent(true) && !box.isFolded(.news) && box.foldedNews == each[0])
+        #expect(box.expandCurrent(false) && box.isFolded(.news))
+        // Un dossier ouvert au clavier se voit, même replié.
+        #expect(box.shown(Folder.tidy, in: .folders) { $0.rawValue == box.view }.isEmpty)
+        box.setView("SENT")
+        #expect(box.shown(Folder.tidy, in: .folders) { $0.rawValue == box.view } == [.sent])
+        #expect(!box.expandCurrent(true))
+        box.toggle(.folders)
+        #expect(box.shown(Folder.tidy, in: .folders) { $0.rawValue == box.view } == Folder.tidy)
+        let kept = Preferences(defaults)
+        kept.foldedGroups = []
+        #expect(Preferences(defaults).foldedGroups.isEmpty)
+    }
+
     @Test func sameSenderDifferentCategoriesProtectsOtherSubjects() async throws {
         let sender = "info@magasin.example"
         let (box, server) = try await mailbox { server, me in
