@@ -13,9 +13,19 @@ struct ContactList: View {
     }
 
     private var isSearching: Bool { !box.contactText.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// L'ordre ou le filtre change : la liste repart du haut.
+    private struct Page: Hashable { var order: ContactOrder; var unread: Bool }
 
     @ViewBuilder private var empty: some View {
-        if isSearching {
+        if box.asksUnread, !box.directory.isEmpty {
+            if box.unreadScan.isReading || isSearching && box.scan.isSeeking { ProgressView().controlSize(.small).accessibilityLabel("Recherche des non lus dans Gmail") }
+            else if isSearching {
+                EmptyState(title: "Aucun non lu à ce nom", text: "Le filtre « Non lus » est actif.", plain: true) { Button("Chercher dans tous les contacts") { box.askUnread(false) }.buttonStyle(.pli).padding(.top, 12) }
+            } else if box.isOffline { EmptyState(title: "Aucun non lu sur ce Mac", text: "Pli vérifiera dans Gmail au retour du réseau.") }
+            else if box.unreadScan.hasFailed {
+                EmptyState(title: "Aucun non lu sur ce Mac", text: "Gmail n’a pas répondu : il en reste peut-être.") { Button("Réessayer") { box.checkUnread() }.buttonStyle(.pli).padding(.top, 12) }
+            } else { EmptyState(title: "Tout est lu", text: "Aucun e-mail de tes contacts n’attend d’être lu.") { Button("Voir tous les contacts") { box.askUnread(false) }.buttonStyle(.pli).padding(.top, 12) } }
+        } else if isSearching {
             if box.scan.isSeeking { ProgressView().controlSize(.small).accessibilityLabel("Recherche dans Gmail") }
             else {
                 EmptyState(title: "Aucun contact à ce nom", text: "Essaie son adresse, ou cherche ces mots dans tes messages.", plain: true) {
@@ -46,7 +56,7 @@ struct ContactList: View {
             }
             .listStyle(.inset).scrollContentBackground(.hidden).focused(focused)
             .contextMenu(forSelectionType: String.self) { keys in
-                if let contact = box.listedContacts.first(where: { keys.contains($0.id) }) { EntryList(groups: entries(contact)) }
+                if let contact = box.listedContacts.first(where: { keys.contains($0.id) }) { EntryList(groups: app.entries(contact)) }
             } primaryAction: { _ in app.focusReply += 1 }
             .modifier(DiscussionKeys(box: box))
             // Au bout de la page, la flèche du bas amène la suite.
@@ -66,7 +76,7 @@ struct ContactList: View {
                 await Task.yield()
                 if !Task.isCancelled, box.openKey == key { scroller.scrollTo(key) }
             }
-            .id(box.contactOrder)
+            .id(Page(order: box.contactOrder, unread: box.asksUnread))
         }
     }
 
@@ -75,14 +85,6 @@ struct ContactList: View {
         return ContactRow(contact: contact, order: box.contactOrder, selected: selected, words: isSearching ? Excerpt.words(box.contactText) : [], hovered: $hovered).tag(contact.id)
             .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
             .listRowBackground(RowHighlight(selected: selected, key: contact.id, hovered: $hovered))
-    }
-
-    private func entries(_ contact: Contact) -> [[Entry]] {
-        [[Entry("Nouveau message à \(contact.name)", "square.and.pencil") { app.compose(to: [contact.address]) }], [Entry("Copier l’adresse", "doc.on.doc") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(contact.address.email, forType: .string)
-            box.say("Adresse copiée")
-        }]]
     }
 
     /// La suite vient quand on la demande. Le carnet, lui, se remplit en remontant mes envois : on dit où il en est.
@@ -102,6 +104,11 @@ struct ContactList: View {
         Group {
             if isSearching {
                 if box.scan.isSeeking { ProgressView().controlSize(.small).accessibilityLabel("Recherche dans Gmail") }
+            } else if box.asksUnread {
+                if box.unreadScan.isReading { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Recherche d’autres non lus dans Gmail…").foregroundStyle(Theme.muted) } }
+                else if box.isOffline { Text("Hors connexion : les non lus que ce Mac connaît").foregroundStyle(Theme.muted) }
+                else if box.unreadScan.hasFailed { Button("Gmail n’a pas répondu. Réessayer") { box.checkUnread() }.buttonStyle(.pliQuiet) }
+                else { Text(plural(box.unreadContacts, "contact") + " avec un non lu").monospacedDigit().foregroundStyle(Theme.muted) }
             } else if box.scan.isReading {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Lecture de tes envois plus anciens…").foregroundStyle(Theme.muted) }
             } else if !box.scan.isOver, !box.isOffline {
@@ -122,19 +129,22 @@ private struct ContactRow: View {
 
     var body: some View {
         let scale = look.scale
-        let name = Text(marked(contact.name, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, look.density == .zen ? 500 : 600)).foregroundStyle(Theme.foreground)
+        let zen = look.density == .zen, waits = contact.unread > 0
+        // Rien n'est gras tant que rien n'attend : le poids du nom dit la même chose que dans Inbox.
+        let name = Text(marked(contact.name, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, waits ? 700 : zen ? 500 : 560)).foregroundStyle(Theme.foreground)
         let email = Text(marked(contact.address.email, words)).font(.pli((look.density == .comfort ? 12.5 : 12) * scale)).foregroundStyle(Theme.muted)
         // À droite, ce qui range la liste : le nombre d'e-mails, ou la date du dernier.
         let date = Text(order == .mails ? count ?? "" : Dates.list(contact.last)).font(.pli(11.5 * scale)).monospacedDigit().foregroundStyle(Theme.muted)
         Group {
-            if look.density == .zen {
-                HStack(spacing: 9) { name.layoutPriority(1); email.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading); date.fixedSize() }.padding(.leading, 8)
+            if zen {
+                HStack(spacing: 9) { name.layoutPriority(1); email.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading); date.fixedSize() }
+                    .overlay(alignment: .leading) { if waits { UnreadDot() } }.padding(.leading, 8)
             } else {
                 HStack(spacing: look.density == .comfort ? 12 : 9) {
                     Avatar(kind: .person, people: [contact.address], size: size.avatar * scale)
                     VStack(alignment: .leading, spacing: look.density == .comfort ? 2 : 0) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) { name; Spacer(minLength: 4); date.layoutPriority(1) }
-                        email.truncationMode(.middle)
+                        HStack(spacing: 6) { email.truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading); if waits { UnreadBadge(count: contact.unread) } }.frame(height: (look.density == .comfort ? 18 : 17) * scale)
                     }
                 }
             }
@@ -143,11 +153,12 @@ private struct ContactRow: View {
         .background(NoSystemSelection()).contentShape(.rect)
         .pointed { inside in if inside { hovered = contact.id } else if hovered == contact.id { hovered = nil } }
         .onDisappear { if hovered == contact.id { hovered = nil } }
-        .tip("\(contact.name)\n\([plural(contact.topics, "sujet"), count].compactMap { $0 }.joined(separator: ", ")), le dernier \(Dates.full(contact.last))")
+        .tip("\(contact.name)\n\([plural(contact.topics, "sujet"), count, unread].compactMap { $0 }.joined(separator: ", ")), le dernier \(Dates.full(contact.last))")
         .accessibilityElement(children: .ignore).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityLabel(contact.name).accessibilityValue("\(contact.address.email), \(order == .mails ? count.map { "\($0), " } ?? "" : "")dernier échange \(Dates.list(contact.last))")
+        .accessibilityLabel([contact.name, unread].compactMap { $0 }.joined(separator: ", ")).accessibilityValue("\(contact.address.email), \(order == .mails ? count.map { "\($0), " } ?? "" : "")dernier échange \(Dates.list(contact.last))")
     }
     private var count: String? { contact.mails > 0 ? plural(contact.mails, "e-mail") : nil }
+    private var unread: String? { contact.unread > 0 ? plural(contact.unread, "non lu", "non lus") : nil }
 
     /// Deux lignes au lieu de trois : plus serré que la liste des discussions.
     private var size: (row: Double, avatar: Double) {
@@ -159,15 +170,18 @@ private struct ContactRow: View {
     }
 }
 
-/// L'ordre du carnet, à la place des filtres.
+/// Le filtre du carnet, puis son ordre.
 struct ContactOrderBar: View {
     var box: Mailbox
     var body: some View {
         PillStrip {
             HStack(spacing: 4) {
+                Pill("Non lus", on: box.asksUnread) { box.askUnread(!box.asksUnread) }.tip(box.asksUnread ? "Revoir tous les contacts" : "Seulement les contacts dont un e-mail attend d’être lu")
+                // À gauche ce qu'on voit, à droite dans quel ordre.
+                Capsule().fill(Theme.border).frame(width: 1, height: 14).padding(.horizontal, 1).accessibilityHidden(true)
                 ForEach(ContactOrder.allCases, id: \.self) { order in Pill(order.title, on: box.contactOrder == order) { box.contactOrder = order }.tip(tip(order)) }
             }
-        }.accessibilityElement(children: .contain).accessibilityLabel("Ranger les contacts")
+        }.accessibilityElement(children: .contain).accessibilityLabel("Filtrer et ranger les contacts")
     }
     private func tip(_ order: ContactOrder) -> String {
         switch order {

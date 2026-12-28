@@ -16,6 +16,8 @@ extension Library {
             """)
         run(db, "CREATE INDEX IF NOT EXISTS topics ON entries (thread)")
         run(db, "CREATE INDEX IF NOT EXISTS recent ON entries (date)")
+        // Peu de messages sont non lus, et le carnet les compte souvent.
+        run(db, "CREATE INDEX IF NOT EXISTS unread ON entries (date) WHERE instr(labels, ' UNREAD ') > 0")
         run(db, "CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(sender, recipients, copies, subject, body, files, tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3')")
     }
 
@@ -151,7 +153,7 @@ extension Library {
         }
     }
 
-    private static let shown = "instr(e.labels, ' TRASH ') = 0 AND instr(e.labels, ' SPAM ') = 0 AND instr(e.labels, ' DRAFT ') = 0"
+    static let shown = "instr(e.labels, ' TRASH ') = 0 AND instr(e.labels, ' SPAM ') = 0 AND instr(e.labels, ' DRAFT ') = 0"
 
     private static func clause(_ query: Query, _ values: inout [Value]) -> String {
         func inWords(_ match: String) -> String {

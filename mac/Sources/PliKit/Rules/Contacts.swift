@@ -9,6 +9,10 @@ public struct Contact: Identifiable, Hashable, Sendable {
     public var topics: Int
     /// Combien d'e-mails on s'est écrits, sans compter les envois automatiques.
     public var mails: Int
+    /// Combien de ses e-mails attendent d'être lus, pour ce que ce Mac en connaît.
+    public var unread = 0
+    /// Le plus récent d'entre eux, quand il se cache derrière des sujets plus récents et déjà lus.
+    var buried: String?
     /// Le nom tel qu'on le cherche et qu'on le range : préparé une fois, il sert à chaque lettre tapée.
     let key: String
     /// Elle m'a écrit elle-même, ou je lui ai écrit. Sinon, seul un choix fait dans Pli en fait un contact.

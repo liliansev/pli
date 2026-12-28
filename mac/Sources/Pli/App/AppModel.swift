@@ -322,18 +322,62 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /* --- Actions d'une discussion, identiques dans la liste, l'en-tête et la barre de menus --- */
 
     private func filing(_ first: Conversation, in box: Mailbox) -> [Entry] {
-        let current = box.shelf(of: first)
-        let destinations = box.preferences.inboxShelves.filter { $0 != current }
-        var choices = destinations.map { side in
-            Entry(side.title, side.symbol) { box.sort(first, side) }
-        }
-        if box.hasCustomShelf(first) { choices.append(Entry("Tri automatique", "arrow.counterclockwise") { box.sort(first, nil) }) }
+        filing(first.kind == .group ? "Ranger ce groupe" : "Ranger cet expéditeur", from: box.shelf(of: first), isCustom: box.hasCustomShelf(first), in: box) { box.sort(first, $0) }
+    }
+    private func filing(_ title: String, from current: Shelf, isCustom: Bool, in box: Mailbox, _ sort: @escaping @MainActor (Shelf?) -> Void) -> [Entry] {
+        var choices = box.preferences.inboxShelves.filter { $0 != current }.map { side in Entry(side.title, side.symbol) { sort(side) } }
+        if isCustom { choices.append(Entry("Tri automatique", "arrow.counterclockwise") { sort(nil) }) }
         if choices.count == 1 { return [Entry("Ranger dans \(choices[0].title)", choices[0].symbol, choices[0].run)] }
-        return [Entry(first.kind == .group ? "Ranger ce groupe" : "Ranger cet expéditeur", "tray", choices: choices)]
+        return [Entry(title, "tray", choices: choices)]
+    }
+
+    /// Une personne du carnet. Ici, un geste porte sur tous nos échanges, même anciens ou à plusieurs : il le dit, et n'a pas de raccourci.
+    func entries(_ contact: Contact) -> [[Entry]] {
+        guard let box else { return [] }
+        return [
+            [Entry("Nouveau message à \(contact.name)", "square.and.pencil") { [weak self] in self?.compose(to: [contact.address]) }]
+                + (box.current.map { $0.key == contact.id ? tasks([$0]) : [] } ?? []),
+            [
+                Entry("Archiver tous nos échanges", "archivebox") { Task { await box.archiveAll(contact) } },
+                contact.unread > 0 ? Entry("Tout marquer comme lu", "envelope.open") { Task { await box.markAllRead(contact) } }
+                    : Entry("Marquer comme non lu", "envelope.badge") { Task { await box.markUnread(contact) } },
+                Entry("Libellés…", "tag") { [weak self] in self?.label(contact) },
+            ],
+            (box.preferences.splitsInbox ? filing("Ranger cet expéditeur", from: .people, isCustom: box.hasCustomShelf(contact), in: box) { box.sort(contact, $0) } : [])
+                + [Entry("Créer une règle…", "wand.and.stars") { [weak self] in self?.ruling = RuleRequest(sender: contact.address, threads: []) }],
+            [Entry("Copier l’adresse", "doc.on.doc") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(contact.address.email, forType: .string)
+                box.say("Adresse copiée")
+            }],
+            [Entry("Tout mettre à la corbeille…", "trash", destructive: true) { [weak self] in self?.askTrash(contact) }],
+        ]
+    }
+    private func label(_ contact: Contact) {
+        guard let box else { return }
+        Task {
+            guard let found = await box.exchanges(with: contact), self.box === box else { return }
+            if found.threads.isEmpty { box.say("Aucun échange avec \(contact.name)" + found.limit) } else { labelling = LabelRequest(threads: found.threads) }
+        }
+    }
+    /// On compte d'abord : la question dit exactement ce qui partira.
+    private func askTrash(_ contact: Contact) {
+        guard let box else { return }
+        Task {
+            guard let found = await box.exchanges(with: contact), self.box === box else { return }
+            let count = found.threads.count, shared = found.threads.count { !box.others(than: contact, in: $0).isEmpty }
+            guard count > 0 else { return box.say("Aucun échange avec \(contact.name)" + found.limit) }
+            let what = count == 1 ? "ton seul sujet" : "tes \(count) sujets"
+            let many = shared == 0 ? "" : count == 1 ? " D’autres personnes y participent." : " \(shared) \(shared == 1 ? "réunit" : "réunissent") aussi d’autres personnes."
+            ask("Mettre \(what) avec \(contact.name) à la corbeille ?",
+                "Reçus, envoyés et archivés.\(many)\(found.isWhole ? "" : " Gmail ne répond pas : seuls ceux que ce Mac connaît partiront.") Gmail les efface pour de bon au bout de 30 jours.",
+                "Mettre à la corbeille") { box.trashAll(contact, found) }
+        }
     }
 
     func entries(_ list: [Conversation]) -> [[Entry]] {
         guard let box, let first = list.first else { return [] }
+        if box.isDirectory, let contact = box.directory.first(where: { $0.id == first.key }) { return entries(contact) }
         let threads = list.flatMap(box.scope)
         // Ouverte sans être dans la liste : il n'y a rien à ranger ici.
         let sorts = !threads.isEmpty

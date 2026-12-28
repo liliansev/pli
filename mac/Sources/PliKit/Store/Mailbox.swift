@@ -141,6 +141,9 @@ public struct Notice: Identifiable, Sendable {
     /// Combien de contacts la liste montre : une page, puis une de plus à chaque demande.
     var contactLimit = Mailbox.pageOfContacts
     public internal(set) var scan = ContactScan()
+    /// Le carnet ne montre que les personnes dont un e-mail attend d'être lu.
+    public internal(set) var asksUnread = false
+    public internal(set) var unreadScan = UnreadScan()
     public var contactText = "" { didSet { if contactText != oldValue { contactTextChanged() } } }
     /// La couleur de chaque sujet de la discussion ouverte.
     public private(set) var hues: [String: Double] = [:]
@@ -227,6 +230,9 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var acquaintances: Set<String> = []
     @ObservationIgnored var isFillingContacts = false
     @ObservationIgnored var contactTask: Task<Void, Never>?
+    @ObservationIgnored var unreadTask: Task<Void, Never>?
+    /// Un geste sur tous les échanges d'une personne est en cours : un seul à la fois.
+    @ObservationIgnored var isGathering = false
     private var depth = Mailbox.pageOfThreads
     /// Ceux qu'on est en train d'enregistrer, et ceux dont la fenêtre s'est rouverte.
     @ObservationIgnored var storing: Set<UUID> = []
@@ -338,7 +344,7 @@ public struct Notice: Identifiable, Sendable {
     /// Ma signature en texte simple, relue après chaque modification.
     @ObservationIgnored var signature: String?
 
-    static let pageOfThreads = 6
+    nonisolated static let pageOfThreads = 6
 
     init(me: Me, api: GmailAPI, library: Library, preferences: Preferences, opened: OpenedFiles = .standard) {
         self.opened = opened
@@ -456,6 +462,7 @@ public struct Notice: Identifiable, Sendable {
         shelf = side
         (view, searchText, search, roams, selection, contactText, pickedTodo) = (next, "", "", false, [], "", nil)
         contactLimit = Self.pageOfContacts
+        if asksUnread { asksUnread = false; arrangeContacts() }
         criteria = saved?.criteria ?? Criteria()
         rebuild()
         refreshIfOld()
@@ -572,13 +579,17 @@ public struct Notice: Identifiable, Sendable {
     /// Les rappels revenus qu'on n'a pas rouverts. Un message non lu compte déjà.
     private var returned: Int { reminders.count { one in one.isNew && !one.threads.contains { summaries[$0]?.isUnread == true } } }
     public func hasCustomShelf(_ conversation: Conversation) -> Bool { preferences.shelves[Shelf.name(conversation)] != nil }
+    public func hasCustomShelf(_ contact: Contact) -> Bool { preferences.shelves[contact.address.email] != nil }
     /// Range les messages passés et à venir de cet expéditeur. Sans choix, Pli reprend le tri automatique.
-    public func sort(_ conversation: Conversation, _ side: Shelf?) {
-        let (name, before) = (Shelf.name(conversation), preferences.shelves)
+    public func sort(_ conversation: Conversation, _ side: Shelf?) { sort(conversation.key, Shelf.name(conversation), conversation.title, side) }
+    /// Rangée ailleurs que dans Inbox, cette personne quitte aussi le carnet.
+    public func sort(_ contact: Contact, _ side: Shelf?) { sort(contact.id, contact.address.email, contact.name, side) }
+    private func sort(_ key: String, _ name: String, _ title: String, _ side: Shelf?) {
+        let before = preferences.shelves
         preferences.shelves[name] = side?.rawValue
-        if splits { selection.remove(conversation.key) }
+        if splits { selection.remove(key) }
         rebuild()
-        show(side.map { "\(conversation.title) ira dans \($0.title)" } ?? "Tri automatique rétabli") { [weak self] in
+        show(side.map { "\(title) ira dans \($0.title)" } ?? "Tri automatique rétabli") { [weak self] in
             self?.preferences.shelves[name] = before[name]
             self?.rebuild()
         }
@@ -784,15 +795,17 @@ public struct Notice: Identifiable, Sendable {
         rebuild()
     }
     /// Ces fils ont changé pendant que Pli était fermé, et Gmail ne les a pas cités : existent-ils encore ?
-    func verify(_ ids: [String]) async {
+    /// Faux : Gmail n'a pas répondu jusqu'au bout.
+    @discardableResult func verify(_ ids: [String]) async -> Bool {
         for start in stride(from: 0, to: ids.count, by: 20) {
             let (batch, started) = (Array(ids[start..<min(start + 20, ids.count)]), epoch)
-            guard !isClosed, let read = try? await loader.summaries(batch, .background) else { return }
+            guard !isClosed, let read = try? await loader.summaries(batch, .background) else { return false }
             receive(read, since: started)
             let gone = batch.filter { id in !read.contains { $0.id == id } }
             if !gone.isEmpty { forget(gone); await library.remove(threads: gone) }
             rebuild()
         }
+        return true
     }
 
     /// Le réseau est revenu : les listes que Gmail n'a pas pu lire se relisent.
@@ -826,7 +839,9 @@ public struct Notice: Identifiable, Sendable {
         endsLater = row.map(isFollowed) ?? false
         let wish = wished
         wished = nil
-        aim = wish ?? row?.hit?.id ?? (endsLater ? row.flatMap { row in row.threads.flatMap(\.messages).filter { $0.has("UNREAD") && !mine.wrote($0) }.min { $0.date < $1.date } ?? row.last }?.id : nil)
+        // Parmi les non lus du carnet, un e-mail ancien se cacherait sous des mois d'échanges déjà lus.
+        let buried = isDirectory && asksUnread ? directory.first { $0.id == openKey }?.buried : nil
+        aim = wish ?? buried ?? row?.hit?.id ?? (endsLater ? row.flatMap { row in row.threads.flatMap(\.messages).filter { $0.has("UNREAD") && !mine.wrote($0) }.min { $0.date < $1.date } ?? row.last }?.id : nil)
         historyTask?.cancel()
         // Un aller-retour partage la lecture en cours. Seul le sujet le plus récent de la
         // discussion précédente peut finir en arrière-plan, même si on parcourt toute la liste.
@@ -837,6 +852,8 @@ public struct Notice: Identifiable, Sendable {
             bodyTasks[id] = nil
         }
         visit += 1
+        // Lue, la personne ouverte restait sous les yeux : elle sort du filtre quand on la quitte.
+        if isDirectory, asksUnread { arrangeContacts() }
         if let id = row?.last.id { usePrepared([id]) }
         recallTask?.cancel()
         recalling = false
@@ -1615,7 +1632,7 @@ public struct Notice: Identifiable, Sendable {
         downloads.stop()
         preparing?.task.cancel()
         prepared = nil
-        [todoTask, mirrorTask, historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask, homeTask, askTask, sprintTask, seekTask].forEach { $0?.cancel() }
+        [todoTask, mirrorTask, historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask, unreadTask, homeTask, askTask, sprintTask, seekTask].forEach { $0?.cancel() }
         pulling?.cancel()
         bodyTasks.values.forEach { $0.cancel() }
     }

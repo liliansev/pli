@@ -376,6 +376,20 @@ struct RowHighlight: View {
 }
 
 /// Le nom suit la largeur de la liste pour laisser de la place au sujet, même en grande taille de texte.
+/// La bille des non-lus, dans la gouttière d'une ligne zen.
+struct UnreadDot: View {
+    var body: some View { Circle().fill(Theme.signal).overlay { Circle().strokeBorder(Theme.signalEdge) }.frame(width: 7, height: 7).offset(x: -13.5) }
+}
+/// Combien d'e-mails attendent d'être lus. Au-delà de 99, le nombre exact n'apprend plus rien.
+struct UnreadBadge: View {
+    var count: Int
+    var body: some View {
+        let scale = Look.shared.scale
+        Text(count > 99 ? "99+" : String(count)).font(.pli(10.5 * scale, 700)).monospacedDigit().foregroundStyle(Theme.onSignal).padding(.horizontal, 5).frame(minWidth: 17 * scale, minHeight: 17 * scale)
+            .background(Theme.signal, in: .capsule).overlay { Capsule().strokeBorder(Theme.signalEdge) }.fixedSize()
+    }
+}
+
 private struct ZenLine<Trailing: View>: View {
     var name: Text
     var subject: Text
@@ -394,7 +408,7 @@ private struct ZenLine<Trailing: View>: View {
             }
             .frame(width: area.size.width, height: area.size.height)
             // Les noms restent alignés, lus ou non.
-            .overlay(alignment: .leading) { if unread { Circle().fill(Theme.signal).overlay { Circle().strokeBorder(Theme.signalEdge) }.frame(width: 7, height: 7).offset(x: -13.5) } }
+            .overlay(alignment: .leading) { if unread { UnreadDot() } }
         }
         .padding(.leading, Self.gutter)
     }
@@ -474,12 +488,11 @@ struct ConversationRow: View {
         let archive = Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.primary).frame(width: 28, height: look.density == .compact ? 19 : 24).background(Theme.background, in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect) }
             .buttonStyle(.pliTouch).tip("Archiver (E)").accessibilityHidden(true)
         let star = Image(systemName: "star.fill").font(.system(size: 9.5 * scale)).foregroundStyle(Theme.star).tip("Favori")
-        let badge = Text(unread, format: .number).font(.pli(10.5 * scale, 700)).monospacedDigit().foregroundStyle(Theme.onSignal).padding(.horizontal, 5).frame(minWidth: 17 * scale, minHeight: 17 * scale).background(Theme.signal, in: .capsule).overlay { Capsule().strokeBorder(Theme.signalEdge) }
         let marks = HStack(spacing: 5) {
             ForEach(labels) { LabelDot(label: $0, size: look.density == .compact ? 7 : 8).tip($0.name) }
             if conversation.starred { star }
             if let todo, !isBack { Image(systemName: "checklist").font(.system(size: 10.5 * scale)).foregroundStyle(Theme.muted).tip(noted(todo)) }
-            if unread > 0 { badge }
+            if unread > 0 { UnreadBadge(count: unread) }
         }
         // La place du bouton n'est prise qu'au survol : le reste du temps, elle revient au texte.
         .frame(minWidth: showArchive ? 28 : 0, alignment: .trailing)

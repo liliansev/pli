@@ -16,6 +16,15 @@ public struct ContactScan: Equatable, Sendable {
     var before: Date?
 }
 
+/// Où en est la recherche des non lus de mes contacts chez Gmail.
+public struct UnreadScan: Equatable, Sendable {
+    public internal(set) var isReading = false
+    public internal(set) var hasFailed = false
+    /// Les personnes déjà vérifiées, et depuis quand. La synchro prend la suite, mais une vérification ne vaut pas toute la journée.
+    var checked: Set<String> = []
+    var since = Date.distantPast
+}
+
 /// Le carnet : une personne, et tous nos échanges.
 extension Mailbox {
     /// On regarde le carnet, pas un dossier.
@@ -33,12 +42,18 @@ extension Mailbox {
         return Conversations.identify(thread.messages, mine: mine).people.filter { "p:\($0.email)" != openKey }
     }
 
+    /// Qui d'autre que cette personne participe à cet échange.
+    public func others(than contact: Contact, in thread: ThreadSummary) -> [Address] {
+        Conversations.identify(thread.messages, mine: mine).people.filter { $0.email != contact.address.email }
+    }
+
     func openDirectory() {
         // Rien de lu d'avance : on attend la réponse avant de dire qu'il n'y a personne.
         if directory.isEmpty { directoryStatus = .loading }
         refreshDirectory()
         // Une lecture coupée reprend dès qu'on revient ici, ou au retour du réseau.
         if !scan.hasStarted || scan.hasFailed { Task { await readContacts() } }
+        checkUnread()
     }
 
     /// Mes adresses ont changé : les personnes sont à retrouver, mes envois aussi.
@@ -48,6 +63,7 @@ extension Mailbox {
         await library.forgetFaces()
         // La lecture en cours s'arrêtera d'elle-même : elle n'est plus du bon tour.
         (scan.hasStarted, scan.token, scan.before, scan.isOver, scan.isReading) = (false, nil, nil, false, false)
+        unreadScan.checked = []
         acquaintances = []
         for thread in summaries.values { Contacts.meet(thread, mine: mine, known: &acquaintances) }
         fillContacts()
@@ -77,7 +93,12 @@ extension Mailbox {
                     guard !mine.contains(contact.address.email) else { return false }
                     return choices[contact.address.email].map { $0 == Shelf.people.rawValue } ?? contact.isReal
                 }
-                if next != directory { directory = next; arrangeContacts() }
+                if next != directory {
+                    directory = next
+                    arrangeContacts()
+                    // Une personne trouvée entre-temps se vérifie à son tour.
+                    if !unreadScan.hasFailed { checkUnread() }
+                }
                 if !isFillingContacts, !directoryIsStale, directoryStatus != .ready { directoryStatus = .ready }
                 // Une rafale de messages ne relit pas le carnet à chaque fois.
                 if directoryIsStale { try? await Task.sleep(for: .milliseconds(250)) }
@@ -99,9 +120,22 @@ extension Mailbox {
     public func showAllContacts() { contactLimit = .max }
 
     func arrangeContacts() {
-        let next = Contacts.sorted(Contacts.find(contactText, in: directory), preferences.contactOrder)
+        // La personne ouverte reste là, même une fois lue : sa ligne ne s'en va pas sous la souris.
+        let list = asksUnread ? directory.filter { $0.unread > 0 || $0.id == openKey } : directory
+        let next = Contacts.sorted(Contacts.find(contactText, in: list), preferences.contactOrder)
         if next != listedContacts { listedContacts = next }
     }
+    /// Seulement les personnes dont un e-mail attend d'être lu, ou de nouveau tout le carnet.
+    public func askUnread(_ on: Bool) {
+        guard on != asksUnread else { return }
+        // Comme dans Inbox : ce qui était ouvert n'est pas forcément dans la nouvelle liste.
+        if on { selection = [] }
+        (asksUnread, contactLimit) = (on, Self.pageOfContacts)
+        arrangeContacts()
+        checkUnread()
+    }
+    /// Combien de contacts ont un e-mail non lu. La personne ouverte n'y compte plus dès qu'on l'a lue.
+    public var unreadContacts: Int { directory.count { $0.unread > 0 } }
     public var contactOrder: ContactOrder {
         get { preferences.contactOrder }
         set {
@@ -153,6 +187,52 @@ extension Mailbox {
                 return
             }
         }
+    }
+
+    /// Demande à Gmail les non lus de mes contacts : ce Mac ne connaît pas tous les anciens, et certains ont pu être lus ailleurs.
+    /// Du dernier échange au plus ancien, par paquets d'adresses : la liste se complète en avançant.
+    public func checkUnread() {
+        guard asksUnread, isDirectory, isConfirmed, !isClosed, !isOffline, unreadTask == nil else { return }
+        if unreadScan.since.timeIntervalSinceNow < -600 { (unreadScan.checked, unreadScan.since) = ([], Date()) }
+        guard directory.contains(where: { !unreadScan.checked.contains($0.address.email) }) else { return unreadScan.hasFailed = false }
+        (unreadScan.isReading, unreadScan.hasFailed) = (true, false)
+        unreadTask = Task {
+            while asksUnread, isDirectory, !Task.isCancelled, !isClosed {
+                let left = directory.filter { !unreadScan.checked.contains($0.address.email) }
+                let batch = Contacts.sorted(left, .recent).prefix(40).map(\.address.email)
+                if batch.isEmpty { break }
+                do {
+                    try await checkUnread(batch, unreadScan.checked.isEmpty ? .reading : .background)
+                    unreadScan.checked.formUnion(batch)
+                } catch {
+                    if note(error) != nil { unreadScan.hasFailed = true }
+                    break
+                }
+            }
+            // La liste dit déjà ce qu'on vient d'apprendre quand la lecture s'annonce finie.
+            await directoryTask?.value
+            (unreadScan.isReading, unreadTask) = (false, nil)
+        }
+    }
+    private struct Unanswered: Error {}
+    /// Assez pour savoir qui a écrit. Au-delà, le compte d'une même personne s'arrête là.
+    private static let mostUnread = 100
+    private func checkUnread(_ people: [String], _ priority: Pace.Priority) async throws {
+        let there = try await api.index("is:unread {\(people.map { "from:\($0)" }.joined(separator: " "))}", priority: priority)
+        // Ce qu'on vient de lire ou de marquer ici, Gmail ne le sait peut-être pas encore.
+        let here = await library.unread(), waiting = Set(deeds.flatMap(\.messages))
+        let known = Set(here.map(\.id)), real = Set(there.map(\.id)), asked = Set(people)
+        let missing = there.filter { !known.contains($0.id) && !waiting.contains($0.id) }.map(\.thread).unique
+        // Une seule personne peut en avoir des milliers : à part, elle ne cache pas les autres.
+        if missing.count > Self.mostUnread, people.count > 1 {
+            let half = people.count / 2
+            try await checkUnread(Array(people[..<half]), priority)
+            return try await checkUnread(Array(people[half...]), priority)
+        }
+        let stale = here.filter { asked.contains($0.sender) && !real.contains($0.id) && !waiting.contains($0.id) }.map(\.thread)
+        let threads = (missing.prefix(Self.mostUnread) + stale).unique
+        guard !threads.isEmpty else { return }
+        guard await verify(threads) else { throw Unanswered() }
     }
 
     func contactTextChanged() {

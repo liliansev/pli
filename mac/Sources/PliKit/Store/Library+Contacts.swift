@@ -31,8 +31,35 @@ extension Library {
         }
     }
 
+    struct Unread: Equatable, Sendable {
+        var id: String
+        var thread: String
+        var sender: String
+        var date: Date
+    }
+    /// Les e-mails reçus et pas encore lus, du plus récent au plus ancien. L'index suit chaque geste sans attendre Gmail.
+    func unread() -> [Unread] {
+        rows("SELECT e.id, e.thread, w.sender, e.date FROM entries e JOIN words w ON w.rowid = e.n WHERE instr(e.labels, ' UNREAD ') > 0 AND \(Self.shown) ORDER BY e.date DESC") { row in
+            // « Léa Martin lea@studio.example » : l'adresse vient après la dernière espace.
+            guard let id = Self.name(row, 0), let thread = Self.name(row, 1), let sender = Self.name(row, 2)?.split(separator: " ").last else { return nil }
+            return Unread(id: id, thread: thread, sender: String(sender), date: Date(timeIntervalSince1970: sqlite3_column_double(row, 3)))
+        }
+    }
+
     /// Tous les expéditeurs et destinataires connus. À l'app d'écarter ceux qui ne sont pas des contacts.
     func contacts() -> [Contact] {
+        let unread = Dictionary(grouping: unread(), by: \.sender)
+        var list = people()
+        for i in list.indices {
+            guard let mails = unread[list[i].address.email], let last = mails.first else { continue }
+            list[i].unread = mails.count
+            guard list[i].topics > Mailbox.pageOfThreads else { continue }
+            let newer = rows("SELECT COUNT(*) FROM faces WHERE email = ? AND date > ?", [.text(last.sender), .real(last.date.timeIntervalSince1970)]) { Int(sqlite3_column_int64($0, 0)) }.first ?? 0
+            if newer >= Mailbox.pageOfThreads { list[i].buried = last.id }
+        }
+        return list
+    }
+    private func people() -> [Contact] {
         rows("""
             SELECT email, MAX(date), COUNT(*), MAX(tie),
             (SELECT name FROM faces f WHERE f.email = faces.email AND name != '' ORDER BY tie = \(Contacts.Tie.author.rawValue) DESC, date DESC LIMIT 1),

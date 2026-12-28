@@ -30,10 +30,11 @@ extension Mailbox {
         threads.count > 1 ? many.replacingOccurrences(of: "#", with: String(threads.count)) : one
     }
 
-    public func archive(_ threads: [ThreadSummary]) {
+    /// `limit` : ce qui manque peut-être au geste, dit à la suite.
+    public func archive(_ threads: [ThreadSummary], limit: String = "") {
         let threads = threads.filter(\.inInbox), ends = ending(with: threads).count
         guard let undo = shelve(threads) else { return }
-        show(words(threads, "Archivé", "# sujets archivés") + checked(ends), undo: undo)
+        show(words(threads, "Archivé", "# sujets archivés") + checked(ends) + limit, undo: undo)
     }
     /// Ranger un e-mail revenu coche sa tâche : autant le dire.
     private func checked(_ count: Int) -> String { count == 0 ? "" : count == 1 ? ", tâche faite" : ", \(count) tâches faites" }
@@ -62,14 +63,15 @@ extension Mailbox {
         let whole = Set(messages) == Set(threads.flatMap(\.messages).map(\.id))
         perform(Deed(messages: messages, threads: whole ? threads.map(\.id) : [], move))
     }
-    public func trash(_ threads: [ThreadSummary]) {
+    /// `exactly` : ces messages-là et pas un de plus, même si le fil en a reçu un autre depuis qu'on l'a lu.
+    public func trash(_ threads: [ThreadSummary], exactly: Bool = false, limit: String = "") {
         // Ce qui y était déjà y restera si on annule.
         let (inbox, moved) = (carrying(threads, "INBOX"), lacking(threads, "TRASH"))
         guard !moved.isEmpty else { return }
-        let ends = ending(with: threads), reopen = end(ends)
-        move(threads, moved, .trash)
-        show(words(threads, "Mis à la corbeille", "# sujets mis à la corbeille") + checked(ends.count)) { [weak self] in
-            self?.move(threads, moved, .untrash)
+        let ends = ending(with: threads), reopen = end(ends), whole = exactly ? [] : threads
+        move(whole, moved, .trash)
+        show(words(threads, "Mis à la corbeille", "# sujets mis à la corbeille") + checked(ends.count) + limit) { [weak self] in
+            self?.move(whole, moved, .untrash)
             if !inbox.isEmpty { self?.change(messages: inbox, add: ["INBOX"]) }
             reopen()
         }
@@ -99,11 +101,11 @@ extension Mailbox {
         show("Remis dans Inbox") { [weak self] in self?.change(messages: spam, add: ["SPAM"], remove: ["INBOX"]) }
     }
 
-    public func markRead(_ threads: [ThreadSummary]) {
+    public func markRead(_ threads: [ThreadSummary], limit: String = "") {
         let ids = threads.flatMap(\.messages).filter { isShown($0, in: "ALL") && $0.has("UNREAD") }.map(\.id)
         guard !ids.isEmpty else { return }
         change(messages: ids, remove: ["UNREAD"])
-        show(ids.count == 1 ? "Marqué comme lu" : "\(ids.count) messages marqués comme lus") { [weak self] in
+        show((ids.count == 1 ? "Marqué comme lu" : "\(ids.count) messages marqués comme lus") + limit) { [weak self] in
             self?.change(messages: ids, add: ["UNREAD"])
         }
     }

@@ -162,7 +162,10 @@ extension Mailbox {
         for id in threads { touched[id] = epoch }
         rebuild()
         let (saved, labels) = (deed, labels)
-        save { await $0.save(saved); await $0.setState(labels, "labels") }
+        // Ce qui part à la corbeille quitte aussi le carnet, sans attendre Gmail.
+        let moves = !Set(deed.add + deed.remove).isDisjoint(with: ["TRASH", "SPAM"]), changed = moves ? threads.compactMap { summaries[$0] } : []
+        let written = save { [mine] in await $0.save(saved); await $0.setState(labels, "labels"); await $0.note(changed, mine: mine) }
+        if isDirectory { Task { await written.value; refreshDirectory() } }
         push()
     }
 
@@ -244,6 +247,7 @@ extension Mailbox {
         }
         if let error { rebuild(); showError(error) } else { countWaiting() }
         await library.finish(deed, real, mine: mine, refused: error != nil)
+        if error != nil, isDirectory { refreshDirectory() }
         scheduleLabels()
     }
 
