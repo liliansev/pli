@@ -115,7 +115,8 @@ extension Mailbox {
     /// ferait perdre aux suivantes la liste des sujets visibles au moment du choix.
     public func markUnread(_ list: [Conversation]) {
         let ids = list.compactMap { row -> String? in
-            let last = scope(row).flatMap(\.messages).filter { !mine.contains($0.from.email) && isShown($0, in: "ALL") }.max { $0.date < $1.date }
+            // Dans mes notes, tout vient de moi : c'est aussi ce que j'ai reçu.
+            let last = scope(row).flatMap(\.messages).filter { (row.key == "self" || !mine.contains($0.from.email)) && isShown($0, in: "ALL") }.max { $0.date < $1.date }
             guard let last, !last.has("UNREAD") else { return nil }
             return last.id
         }

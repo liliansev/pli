@@ -26,6 +26,20 @@ private actor RecordedMail: GmailTransport {
             await s.put("vieux", "t-vieux", from: zoe, to: me, days: 90, ["STARRED", "Label_1"])
         }
     }
+    /// Dans mes notes, tout vient de moi : « non lu » y marche quand même. Ailleurs, mon propre message n'est jamais à lire.
+    @Test func unreadInMyNotesToo() async throws {
+        let transport = Flaky(), me = "camille@atelier-roche.example"
+        await transport.demo.put("note", "t-note", from: me, to: me, days: 0.01, ["INBOX"])
+        await transport.demo.put("parti", "t-parti", from: me, to: "zoe@neuf.example", days: 0.01, ["INBOX", "SENT"])
+        let box = try await open(transport)
+        let rows = box.shown.filter { row in row.threads.contains { ["t-note", "t-parti"].contains($0.id) } }
+        #expect(rows.count == 2)
+        box.markUnread(rows)
+        await box.settle()
+        let kept = await transport.demo.kept()
+        #expect(kept["note"]?.contains("UNREAD") == true && kept["parti"]?.contains("UNREAD") == false)
+    }
+
     private func perform(_ act: Act, _ list: [Conversation], _ box: Mailbox) {
         let threads = list.flatMap(box.scope)
         switch act {
