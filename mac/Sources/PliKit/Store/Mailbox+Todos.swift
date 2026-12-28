@@ -193,12 +193,14 @@ extension Mailbox {
     }
     /// Une tâche que j'écris moi-même, sans e-mail. Une date à venir l'annonce à cette heure-là.
     /// `known` : elle est déjà dans la liste, on la corrige. `nil` : rien d'écrit, ou elle n'est plus à faire.
-    @discardableResult public func writeTodo(_ known: Todo? = nil, title: String, due: Date?) -> Todo? {
+    /// `repeats` : sa cadence, ou `.some(nil)` pour l'arrêter. Absent, elle garde la sienne. Sans date, il n'y en a plus.
+    @discardableResult public func writeTodo(_ known: Todo? = nil, title: String, due: Date?, repeats: Cadence?? = nil) -> Todo? {
         let text = title.trimmed, before = known.flatMap { one in todos.first { $0.id == one.id && $0.done == nil && $0.isFree } }
         guard !text.isEmpty, known == nil || before != nil else { return nil }
         var todo = before ?? Todo(title: text, message: "", thread: "", who: "", made: clock())
         todo.title = text
         todo.plan(due, now: clock())
+        todo.repeats = due == nil ? nil : repeats ?? todo.repeats
         guard todo != before else { return todo }
         todos = todos.filter { $0.id != todo.id } + [todo]
         rebuild()
@@ -226,6 +228,7 @@ extension Mailbox {
     /// Les sujets que ramène cette tâche, tels qu'on les connaît.
     func held(_ todo: Todo) -> [ThreadSummary] { (todo.reminder?.threads ?? todo.origin).compactMap { summaries[$0] } }
     public func check(_ todo: Todo, _ on: Bool = true) {
+        if on, turn(todo) { return }
         guard edit(todo.id, { $0.set(done: on ? self.clock() : nil, self.held(todo), now: self.clock()) }), on else { return }
         show("C’est fait") { [weak self] in self?.edit(todo.id) { $0.done = nil } }
     }

@@ -15,6 +15,8 @@ public struct Todo: Codable, Hashable, Sendable, Identifiable {
     public let who: String
     let made: Date
     public internal(set) var done: Date?
+    /// Elle revient à cette cadence. Seulement pour celles que j'écris moi-même : un e-mail ne se redemande pas chaque lundi.
+    public internal(set) var repeats: Cadence?
     /// J'ai répondu, mais ce n'était pas fini : la question ne se repose qu'à la réponse suivante.
     var heard: Date?
     /// Sa copie dans Rappels, l'app d'Apple, et ce qu'elle disait la dernière fois qu'on l'a comparée.
@@ -33,9 +35,12 @@ public struct Todo: Codable, Hashable, Sendable, Identifiable {
         var isShared: Bool?
         /// L'heure écrite dans Rappels.
         var time: String?
+        /// Sa cadence, telle que son adresse la disait.
+        var turns: String?
         init(_ slip: Slip, mine: String? = nil) {
             let trail = TodoLink.trail(slip.note)
             (id, title, due, isDone, at, self.mine, isShared, time) = (slip.id, slip.title, slip.due, slip.isDone, trail?.at, mine, trail?.isShared, slip.time)
+            turns = TodoLink.cadence(slip.note)?.code
         }
     }
 

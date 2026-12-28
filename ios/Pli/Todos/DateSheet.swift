@@ -13,12 +13,16 @@ struct DateSheet: View {
     var title = "Quand"
     /// Faux : on choisit forcément un jour.
     var allowsNone = true
+    /// De quoi la faire revenir. Absent : cette tâche ne se répète pas, elle vient d'un e-mail.
+    var cadence: Binding<Cadence?>?
     var onPick: (Date?) -> Void
     @State private var picked: Date?
+    @State private var turns: Cadence?
 
-    init(box: Mailbox, moment: Date?, todo: Todo? = nil, waits: Bool = false, isFull: Bool = true, title: String = "Quand", allowsNone: Bool = true, onPick: @escaping (Date?) -> Void) {
-        (self.box, self.todo, self.waits, self.isFull, self.title, self.allowsNone, self.onPick) = (box, todo, waits, isFull, title, allowsNone, onPick)
+    init(box: Mailbox, moment: Date?, todo: Todo? = nil, waits: Bool = false, isFull: Bool = true, title: String = "Quand", allowsNone: Bool = true, cadence: Binding<Cadence?>? = nil, onPick: @escaping (Date?) -> Void) {
+        (self.box, self.todo, self.waits, self.isFull, self.title, self.allowsNone, self.cadence, self.onPick) = (box, todo, waits, isFull, title, allowsNone, cadence, onPick)
         _picked = State(initialValue: moment)
+        _turns = State(initialValue: cadence?.wrappedValue)
     }
 
     var body: some View {
@@ -34,7 +38,12 @@ struct DateSheet: View {
                 }.padding(.bottom, 12)
             }
             .background(Theme.background)
-            .safeAreaInset(edge: .bottom, spacing: 0) { hour(isPast, busy) }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    hour(isPast, busy)
+                    if cadence != nil { again(now) }
+                }.background(Theme.background).overlay(alignment: .top) { Theme.border.frame(height: 1) }
+            }
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler", systemImage: "xmark") { dismiss() } }
@@ -61,13 +70,44 @@ struct DateSheet: View {
                 }
             }
             Spacer(minLength: 8)
-            if let picked { DatePicker("Heure", selection: Binding { picked } set: { self.picked = $0 }, displayedComponents: .hourAndMinute).labelsHidden().tint(Theme.primary).environment(\.locale, Locale(identifier: "fr_FR")) }
+            if let picked { DatePicker("Heure", selection: Binding { picked } set: { self.picked = $0; turns = turns?.at($0) }, displayedComponents: .hourAndMinute).labelsHidden().tint(Theme.primary).environment(\.locale, Locale(identifier: "fr_FR")) }
             else { Text("Choisis un jour").font(.pli(16)).foregroundStyle(Theme.muted) }
         }
-        .padding(.horizontal, 20).frame(minHeight: 64).background(Theme.background).overlay(alignment: .top) { Theme.border.frame(height: 1) }
+        .padding(.horizontal, 20).frame(minHeight: 64)
     }
+    /// Les cadences qui vont avec le jour choisi : « tous les jeudis », « le 31 de chaque mois ».
+    private func again(_ now: Date) -> some View {
+        let choices = Cadence.choices(for: picked ?? Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: now) ?? now)
+        let picking = Binding<Cadence?> { turns } set: { next in
+            turns = next
+            // Sans jour choisi, c'est la cadence qui le donne.
+            if picked == nil { picked = next?.first(now: now) }
+        }
+        return HStack(spacing: 14) {
+            Image(systemName: "repeat").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 28)
+            Text("Répéter").font(.pli(17, 600))
+            Spacer(minLength: 8)
+            Menu {
+                Picker("Répéter", selection: picking) {
+                    Text("Jamais").tag(Cadence?.none)
+                    ForEach(choices, id: \.self) { Text(Self.upper($0.name)).tag(Cadence?.some($0)) }
+                    // La sienne, quand le jour choisi n'y mène pas.
+                    if let turns, !choices.contains(turns) { Text(Self.upper(turns.name)).tag(Cadence?.some(turns)) }
+                }.pickerStyle(.inline).labelsHidden()
+            } label: {
+                HStack(spacing: 6) { Text(turns.map { Self.upper($0.name) } ?? "Jamais").font(.pli(16, turns == nil ? 400 : 600)).multilineTextAlignment(.trailing); Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold)) }
+                    .foregroundStyle(turns == nil ? Theme.muted : Theme.vivid).frame(minHeight: 44).contentShape(.rect)
+            }.menuOrder(.fixed).accessibilityLabel("Répéter").accessibilityValue(turns?.name ?? "jamais")
+        }
+        .padding(.horizontal, 20).padding(.bottom, 6)
+    }
+    private static func upper(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
-    private func take(_ date: Date?) { onPick(date); dismiss() }
+    private func take(_ date: Date?) {
+        cadence?.wrappedValue = date == nil ? nil : turns
+        onPick(date)
+        dismiss()
+    }
     /// Le jour choisi garde l'heure. Aujourd'hui, si elle est passée, c'est la prochaine heure pleine.
     private func set(_ day: Date?, _ now: Date) {
         guard let day else { return }
@@ -103,6 +143,8 @@ struct DateSheet: View {
         if (2...5).contains(weekday), let day = calendar.date(byAdding: .day, value: 7 - weekday, to: now), let date = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) {
             list.append(Moment(title: "Ce week-end", symbol: "sofa", ink: Theme.name(230), date: date))
         }
+        // Remise à un autre jour, celle qui revient garde son heure.
+        if let turns { list = list.map { one in var one = one; if let date = one.date, !["Ce matin", "Ce soir"].contains(one.title) { one.date = turns.moment(on: date) }; return one } }
         return list.sorted { ($0.date ?? now) < ($1.date ?? now) } + (allowsNone ? [Moment(title: "Sans date", symbol: "nosign", ink: Theme.muted)] : [])
     }
     private static let format = Date.FormatStyle(locale: Locale(identifier: "fr_FR")).weekday(.abbreviated).hour().minute()

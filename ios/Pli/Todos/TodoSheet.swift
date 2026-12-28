@@ -92,6 +92,7 @@ private struct OwnTodo: View {
     @State private var title: String
     @State private var moment: Date?
     @State private var marks: [Range<String.Index>] = []
+    @State private var cadence: Cadence?
     /// Un jour choisi du doigt l'emporte sur celui que dit la phrase.
     @State private var isPicked: Bool
     @State private var isSilent = false
@@ -104,6 +105,7 @@ private struct OwnTodo: View {
         (self.box, self.todo) = (box, todo)
         _title = State(initialValue: todo?.title ?? "")
         _moment = State(initialValue: todo?.moment)
+        _cadence = State(initialValue: todo?.repeats)
         _isPicked = State(initialValue: todo != nil)
         _writing = State(initialValue: todo == nil)
     }
@@ -114,7 +116,7 @@ private struct OwnTodo: View {
             TodoField(text: Binding { title } set: { write($0) }, marks: marks, isWriting: $writing, onReturn: save)
                 .background(alignment: .topLeading) { if title.isEmpty { Text(added == 0 ? "Ce qu’il y a à faire" : "C’est noté. Autre chose ?").font(.pli(20, 600)).foregroundStyle(Theme.muted).accessibilityHidden(true) } }
             HStack(spacing: 10) {
-                Button { writing = false; showsDate = true } label: { day }.buttonStyle(.press).accessibilityLabel(moment.map { "Le \(Dates.moment($0, now: box.now)). Changer" } ?? "Choisir un jour")
+                Button { writing = false; showsDate = true } label: { day }.buttonStyle(.press).accessibilityLabel(moment.map { "\(Dates.moment($0, now: box.now))\(cadence.map { ", \($0.name)" } ?? ""). Changer" } ?? "Choisir un jour")
                 if let todo { Button { dismiss(); box.remove(todo) } label: { round("trash", ink: Theme.destructive, paper: Theme.accent) }.buttonStyle(.press).accessibilityLabel("Supprimer la tâche") }
                 Spacer(minLength: 0)
                 Button(action: save) { round(todo == nil ? "arrow.up" : "checkmark", ink: Theme.onSignal, paper: Theme.signal) }.buttonStyle(.press).disabled(!canSave).opacity(canSave ? 1 : Theme.off).accessibilityLabel(todo == nil ? "Ajouter la tâche" : "Enregistrer")
@@ -122,7 +124,7 @@ private struct OwnTodo: View {
             if isSilent, moment != nil { Text("Les notifications de Pli sont coupées sur cet iPhone : rien ne sonnera.").font(.pli(15)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
         }
         .sensoryFeedback(.success, trigger: added)
-        .sheet(isPresented: $showsDate, onDismiss: { writing = true }) { DateSheet(box: box, moment: moment, todo: todo) { (moment, marks, isPicked) = ($0, [], true) }.modifier(Dress()) }
+        .sheet(isPresented: $showsDate, onDismiss: { writing = true }) { DateSheet(box: box, moment: moment, todo: todo, cadence: $cadence, onPick: pick).modifier(Dress()) }
         .onAppear { if todo == nil, title.isEmpty, !app.jotting.isEmpty { write(app.jotting) } }
         // Refermée d'un geste, une phrase commencée se retrouve à la prochaine ouverture.
         .onDisappear { if todo == nil { app.jotting = canSave ? title : "" } }
@@ -133,32 +135,37 @@ private struct OwnTodo: View {
     @ViewBuilder private var day: some View {
         if let moment {
             let isPast = moment <= box.now, name = isPast ? Dates.dueDay(moment, now: box.now) : Dates.brief(moment, now: box.now)
-            HStack(spacing: 7) { Image(systemName: "calendar").font(.system(size: 16, weight: .semibold)); Text(name.prefix(1).uppercased() + name.dropFirst()).font(.pli(16, 600)).monospacedDigit().lineLimit(1) }
+            HStack(spacing: 7) { Image(systemName: cadence == nil ? "calendar" : "repeat").font(.system(size: 16, weight: .semibold)); Text(name.prefix(1).uppercased() + name.dropFirst()).font(.pli(16, 600)).monospacedDigit().lineLimit(1) }
                 .foregroundStyle(isPast ? Theme.destructive : Theme.primary).padding(.horizontal, 15).frame(minHeight: 44).background(Theme.accent, in: .capsule).contentShape(.capsule)
         } else { round("calendar", ink: Theme.foreground, paper: Theme.accent) }
     }
     private func round(_ symbol: String, ink: Color, paper: Color) -> some View {
         Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(ink).frame(width: 44, height: 44).background(paper, in: .circle).contentShape(.circle)
     }
+    /// Choisi du doigt : « tous les lundis », encore dans la phrase, dirait autre chose.
+    private func pick(_ date: Date?) {
+        if !marks.isEmpty { title = TodoPhrase(title, now: box.clock(), repeats: true).title }
+        (moment, marks, isPicked) = (date, [], true)
+    }
     /// « Appeler Karim demain à 14h » : le jour et l'heure se choisissent tout seuls.
     private func write(_ next: String) {
         guard next != title else { return }
         title = next
         guard !isPicked else { return }
-        let said = TodoPhrase(next, now: box.clock())
-        (moment, marks) = (said.moment, said.marks)
+        let said = TodoPhrase(next, now: box.clock(), repeats: true)
+        (moment, marks, cadence) = (said.moment, said.marks, said.cadence)
     }
     private func save() {
         guard canSave else { return dismiss() }
         // Changée sur le Mac pendant que la feuille était ouverte : seul ce que j'ai touché ici s'écrit.
         if let todo {
             dismiss()
-            if let now = box.todos.first(where: { $0.id == todo.id }) { box.writeTodo(now, title: title == todo.title ? now.title : title, due: moment == todo.moment ? now.moment : moment) }
+            if let now = box.todos.first(where: { $0.id == todo.id }) { box.writeTodo(now, title: title == todo.title ? now.title : title, due: moment == todo.moment ? now.moment : moment, repeats: cadence == todo.repeats ? nil : .some(cadence)) }
             return
         }
-        box.writeTodo(title: marks.isEmpty ? title : TodoPhrase(title, now: box.clock()).title, due: moment)
+        box.writeTodo(title: marks.isEmpty ? title : TodoPhrase(title, now: box.clock(), repeats: true).title, due: moment, repeats: cadence)
         // Une idée en amène une autre : la feuille reste prête.
-        (title, moment, marks, isPicked, added) = ("", nil, [], false, added + 1)
+        (title, moment, marks, cadence, isPicked, added) = ("", nil, [], nil, false, added + 1)
         AccessibilityNotification.Announcement("C’est noté").post()
     }
 }
@@ -310,9 +317,15 @@ struct TodoStrip: View {
     if isTold { return nil }
     return Text("\(mark) \(late && day == nil ? "en retard, " : "")\(Dates.dueDay(due, now: now))").foregroundStyle(late ? Theme.destructive : today ? Theme.primary : Theme.muted).fontWeight(late || today ? .semibold : .regular)
 }
+/// Et à quelle cadence elle revient, si elle revient.
+private func todoAgain(_ todo: Todo, _ when: Text?) -> Text? {
+    guard let name = todo.repeats?.name else { return when }
+    let again = Text("\(Text(Image(systemName: "repeat")).accessibilityLabel("se répète")) \(name)")
+    return when.map { Text("\($0) · \(again)") } ?? again
+}
 /// Pour quand, avec qui, et si j'ai déjà répondu. `nil` : écrite par moi, et sans date.
 @MainActor func todoDetail(_ box: Mailbox, _ todo: Todo, _ day: TodoDay? = nil) -> Text? {
-    if todo.isFree { return todo.done.map { Text("fait \(Dates.dueDay($0, now: box.now))") } ?? todoWhen(box, todo, day) }
+    if todo.isFree { return todo.done.map { Text("fait \(Dates.dueDay($0, now: box.now))") } ?? todoAgain(todo, todoWhen(box, todo, day)) }
     let who = Text(todo.who)
     if let done = todo.done { return Text("\(who) · fait \(Dates.dueDay(done, now: box.now))") }
     let when = todoWhen(box, todo, day)

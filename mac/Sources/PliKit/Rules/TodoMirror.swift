@@ -53,6 +53,13 @@ public enum TodoLink {
         guard let id = find(note), todo == nil || todo == id, let old = (read(note) == nil ? bare : full).first(note) else { return note }
         return note.replacingCharacters(in: old.range, with: text(id, trail))
     }
+    /// La cadence suit l'adresse, « ?r=w1-5-900 » : une version qui ne la connaît pas la laisse en place.
+    private static let turning = Pattern(#"(pli://tache/[\w-]{30,})(?:\?r=([\w-]*))?"#)
+    static func cadence(_ note: String) -> Cadence? { turning.first(note).flatMap { Cadence(code: $0[2]) } }
+    static func put(_ cadence: Cadence?, of todo: UUID, in note: String) -> String {
+        guard find(note) == todo, let old = turning.first(note) else { return note }
+        return note.replacingCharacters(in: old.range, with: old[1] + (cadence.map { "?r=\($0.code)" } ?? ""))
+    }
     private static func read(_ text: String) -> (id: UUID, trail: TodoTrail)? { full.first(text).flatMap { TodoTrail.unpack($0[1]) } }
 }
 
