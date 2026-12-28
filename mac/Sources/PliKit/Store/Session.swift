@@ -254,7 +254,7 @@ public struct CutTransport: GmailTransport {
         if wasGoogle {
             await Library(url: Library.standard).erase()
             if await auth?.signOut() == false {
-                error = "Ce Mac a tout effacé, mais Google n’a pas répondu. Pour lui retirer l’accès de Pli, va sur myaccount.google.com/permissions."
+                error = "Tout est effacé de \(Device.this), mais Google n’a pas répondu. Pour lui retirer l’accès de Pli, va sur myaccount.google.com/permissions."
             }
         }
         return true
