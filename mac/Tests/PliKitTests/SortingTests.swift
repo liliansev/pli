@@ -75,6 +75,29 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(box.toSort.count == all)
     }
 
+    /// Déjà dans À faire et resté dans Inbox : le tri ne le repropose pas, sauf nouveau message ou jour venu.
+    @Test func leavesTasksAlone() async throws {
+        let (box, server) = try await mailbox { server, me in
+            for i in 0..<3 { await server.put("m\(i)", "t\(i)", from: "p\(i)@exemple.example", to: me, days: 0.1 + Double(i) * 0.01, ["INBOX"], "Peux-tu relire ?") }
+        }
+        try await quiet(box)
+        let all = box.toSort.count
+        box.addTodo(box.draftTodo(try #require(box.shown.first { $0.key == key(0) })), title: "Relire", due: nil, archives: false)
+        box.addTodo(box.draftTodo(try #require(box.shown.first { $0.key == key(1) })), title: "Relire aussi", due: Date().addingTimeInterval(86_400), archives: false)
+        try await quiet(box)
+        #expect(box.shown.contains { $0.key == key(0) } && box.toSort.count <= all - 1)
+        box.startSorting()
+        #expect(box.sorting?.queue.contains(key(0)) == false && box.sorting?.queue.contains(key(1)) == false && box.sorting?.queue.contains(key(2)) == true)
+        box.stopSorting()
+        let left = box.toSort.count
+        await server.put("m9", "t0", from: "p0@exemple.example", to: box.me.email, days: -0.02, ["INBOX", "UNREAD"], "Et ça ?")
+        await box.refresh()
+        try await quiet(box)
+        #expect(box.toSort.count == left + 1)
+        box.startSorting()
+        #expect(box.sorting?.queue.contains(key(0)) == true)
+    }
+
     @Test func undoComesBack() async throws {
         let (box, server) = try await three()
         box.startSorting()
