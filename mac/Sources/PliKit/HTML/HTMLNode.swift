@@ -126,6 +126,13 @@ final class HTMLNode {
         return out
     }
     func all(_ matches: (HTMLNode) -> Bool) -> [HTMLNode] { descendants.filter(matches) }
+    /// Les premiers rencontrés, sans chercher dans ce qu'ils contiennent.
+    func outermost(_ matches: (HTMLNode) -> Bool) -> [HTMLNode] {
+        var out: [HTMLNode] = []
+        func walk(_ node: HTMLNode) { for child in node.children where !child.isText { if matches(child) { out.append(child) } else { walk(child) } } }
+        walk(self)
+        return out
+    }
     func hasAncestor(_ matches: (HTMLNode) -> Bool) -> Bool {
         var node = parent
         while let current = node {

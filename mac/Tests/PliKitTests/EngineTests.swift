@@ -90,4 +90,18 @@ import Testing
         preferences.forgetTexts(nil)
         #expect(preferences.unsent.isEmpty && preferences.imageSenders.isEmpty)
     }
+
+    /// Les discussions où un texte est commencé, tenues à jour à l'écriture, à l'effacement et au lancement.
+    @Test func begunTextsAreKnown() {
+        let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
+        let preferences = Preferences(defaults)
+        preferences.unsent["p:a@b.fr"] = "B"
+        preferences.unsent["p:a@b.fr"] = "Bonjour"
+        preferences.unsent["p:c@d.fr"] = "Oui"
+        #expect(preferences.begun == ["p:a@b.fr", "p:c@d.fr"] && Preferences(defaults).begun == preferences.begun)
+        preferences.unsent["p:c@d.fr"] = nil
+        #expect(preferences.begun == ["p:a@b.fr"])
+        preferences.forgetTexts(nil)
+        #expect(preferences.begun.isEmpty)
+    }
 }

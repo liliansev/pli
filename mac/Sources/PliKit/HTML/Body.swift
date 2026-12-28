@@ -203,9 +203,10 @@ private func takeHistory(_ body: HTMLNode, _ subject: String) -> (forwarded: Boo
         }
     }
     if let start { history.append(textOf(start.cutToEnd(of: body))) }
-    let quotes = body.all(isQuote)
+    // Dans un long échange, chaque citation contient toutes les précédentes : la plus grande suffit.
+    let quotes = body.outermost(isQuote)
     let forwarded = (start != nil && transfer.test(subject)) || quotes.contains { forwardedMark.test($0.textContent) }
-    for quote in quotes where !quote.hasAncestor(isQuote) { history.append(textOf(quote)) }
+    for quote in quotes { history.append(textOf(quote)) }
     HTMLNode.remove(quotes)
     // « Le … a écrit : » suivi d'une citation sans marque particulière.
     var taken: [HTMLNode] = []
@@ -456,6 +457,17 @@ public enum Reader {
     public static func signature(_ message: Message) -> [Segment] {
         let box = box(message)
         return box.body == .rich ? own(message).signature : box.signature
+    }
+    /// Lit d'avance, sur plusieurs cœurs, ce qui va s'afficher : une longue discussion où chacun recopie tout ce qui précède figeait l'écran plusieurs secondes.
+    static func prepare(_ messages: [Message]) async {
+        let hands = min(4, messages.count)
+        await withTaskGroup(of: Void.self) { group in
+            for hand in 0..<hands {
+                group.addTask(priority: .userInitiated) {
+                    for i in stride(from: hand, to: messages.count, by: hands) where !Task.isCancelled { _ = box(messages[i]) }
+                }
+            }
+        }
     }
     private static func box(_ message: Message) -> Box {
         let key = "\(message.id)/\(message.html.utf8.count)/\(message.text.utf8.count)" as NSString

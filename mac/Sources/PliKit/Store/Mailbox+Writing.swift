@@ -301,6 +301,8 @@ extension Mailbox {
         }
     }
     public func replyText(_ key: String) -> String { preferences.unsent[key] ?? "" }
+    /// Un texte est commencé, quel qu'il soit.
+    public func hasReplyText(_ key: String) -> Bool { preferences.begun.contains(key) }
     public func setReplyText(_ text: String, _ key: String) { preferences.unsent[key] = text.isEmpty ? nil : text }
 
     /// Le sujet dans lequel la réponse partira ; `nil` pour un nouveau sujet.
@@ -524,8 +526,8 @@ extension Mailbox {
     /* --- Fenêtres d'écriture --- */
 
     /// Prépare une fenêtre d'écriture et rend son identifiant. Sans `from`, il part de l'adresse par défaut.
-    public func compose(to: [Address] = [], from: String? = nil, forward: Message? = nil, subject: String = "", text: String = "") -> UUID {
-        register(ComposeModel(self, to: to, from: from, subject: forward.map { "Tr: \(stripSubjectPrefix($0.subject))" } ?? subject, text: text, forward: forward))
+    public func compose(to: [Address] = [], cc: [Address] = [], bcc: [Address] = [], from: String? = nil, forward: Message? = nil, subject: String = "", text: String = "") -> UUID {
+        register(ComposeModel(self, to: to, cc: cc, bcc: bcc, from: from, subject: forward.map { "Tr: \(stripSubjectPrefix($0.subject))" } ?? subject, text: text, forward: forward))
     }
     public func compose(draft id: String) async -> UUID? {
         if let open = composer(of: id) { return claim(open) }
