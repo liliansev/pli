@@ -96,15 +96,16 @@ struct SortBar: View {
     }
 
     /// Le geste le plus probable est mis en avant : répondre si on me demande quelque chose, archiver sinon. Les deux minutes passées, planifier.
+    /// Revenue pour une tâche, la discussion ne pousse pas à archiver : ce serait la cocher. La case est juste au-dessus.
     private func actions(_ room: Room) -> some View {
-        let row = box.current, asks = row.map { box.question(in: $0) != nil } == true
+        let row = box.current, asks = row.map { box.question(in: $0) != nil } == true, isDue = row.map(box.endsTodo) == true
         // Un texte attend juste au-dessus, avec son bouton d'envoi : un seul appel à la fois.
         let begun = sorting.at.map { !box.replyText($0).isEmpty || !box.reply($0).files.isEmpty } == true
         let late = sorting.sprint?.isOver == true && !SprintOver.isWriting(box)
         return HStack(spacing: room == .tight ? 4 : 6) {
             action(begun ? "Continuer" : "Répondre", "arrowshape.turn.up.left", "R", room, leads: asks && !late && !begun, help: begun ? "Continuer ta réponse" : nil) { app.focusReply += 1 }
             action("À faire", "checklist", "T", room, hints: late) { app.plan(box.selected) }
-            action("Archiver", "archivebox", "E", room, leads: !asks && !late && !begun) { box.dismiss(box.selected, .archive) }
+            action("Archiver", "archivebox", "E", room, leads: !asks && !late && !begun && !isDue, help: isDue ? "Archiver et cocher la tâche" : nil) { box.dismiss(box.selected, .archive) }
         }
     }
     private func action(_ title: String, _ symbol: String, _ key: String, _ room: Room, leads: Bool = false, hints: Bool = false, help: String? = nil, _ run: @escaping @MainActor () -> Void) -> some View {

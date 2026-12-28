@@ -207,19 +207,24 @@ struct TodoCheck: View {
     var box: Mailbox
     var todo: Todo
     var size: CGFloat = 20
+    /// Dans une liste, le clavier reste sur les lignes : une lettre coche.
+    var isInList = true
     @State private var over = false
     @State private var leaving = false
 
     var body: some View {
+        if isInList { check.focusable(false) } else { check.contentShape(.focusEffect, .circle) }
+    }
+    private var check: some View {
         let done = todo.done != nil || leaving
-        Button(action: toggle) {
+        return Button(action: toggle) {
             ZStack {
                 Circle().fill(done ? Theme.primary : over ? Theme.primary.opacity(0.13) : .clear)
                 Circle().strokeBorder(done || over ? Theme.primary : Theme.muted.opacity(0.75), lineWidth: 1.5)
                 Image(systemName: "checkmark").font(.system(size: size * 0.48, weight: .bold)).foregroundStyle(done ? Theme.onPrimary : Theme.primary).opacity(done || over ? 1 : 0)
             }.frame(width: size, height: size).padding(5).contentShape(.circle)
         }
-        .buttonStyle(.plain).focusable(false).pointed { over = $0 }.padding(-5)
+        .buttonStyle(.plain).pointed { over = $0 }.padding(-5)
         .tip(todo.done == nil ? "C’est fait" : "Remettre à faire").accessibilityLabel(todo.done == nil ? "C’est fait" : "Remettre à faire")
     }
     private func toggle() {
@@ -356,7 +361,7 @@ struct TodoList: View {
     }
 }
 
-/// Au-dessus de la réponse : ce que cette discussion me demande encore, et quand.
+/// Au-dessus de la réponse : ce que cette discussion me demande encore, et quand. Tout est à gauche, dans l'ordre où on lit : cocher, quoi, pour quand.
 struct TodoBar: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
@@ -364,21 +369,39 @@ struct TodoBar: View {
 
     var body: some View {
         // Répondre suffit souvent : c'est celle-là qu'on propose de cocher.
-        let todo = list.first(where: box.isAnswered) ?? list[0], answered = box.isAnswered(todo), isBack = todo.reminder?.landed == true
-        HStack(spacing: 14) {
-            Label {
-                HStack(spacing: 6) {
-                    Text(answered ? "Tu as répondu. « \(todo.title) », c’est fait ?" : todo.title + (list.count > 1 ? " (+\(list.count - 1))" : "")).lineLimit(1)
-                    if !answered, let when = todoWhen(box, todo) { (Text("· ") + when).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1).layoutPriority(1) }
-                }
-            } icon: { Image(systemName: "checklist").foregroundStyle(Theme.primary) }.font(.pli(12.5, 550)).tip(list.map(\.title).joined(separator: "\n"))
-            Spacer(minLength: 0)
+        let todo = list.first(where: box.isAnswered) ?? list[0]
+        HStack(spacing: 10) {
+            TodoCheck(box: box, todo: todo, size: 18, isInList: false).accessibilityValue(todo.title).id(todo.id)
             Group {
-                if answered { Button("Pas encore") { box.keep(todo) } } else { Button(isBack ? "Plus tard" : "Modifier") { app.edit(todo, dated: isBack) } }
-                Button("C’est fait") { box.check(todo) }
-            }.buttonStyle(.pliWord).font(.pli(12.5, 700)).fixedSize()
+                if box.isAnswered(todo) {
+                    ViewThatFits(in: .horizontal) { answered(todo, "Tu as répondu, c’est fait ?").fixedSize(); answered(todo, "C’est fait ?") }
+                } else {
+                    HStack(spacing: 10) {
+                        title(todo)
+                        pill("clock", todoWhen(box, todo) ?? Text("Choisir un jour"), help: todo.reminder?.landed == true ? "Plus tard" : todo.moment == nil ? "Choisir un jour" : "Changer le jour") { app.edit(todo, dated: true) }
+                        if list.count > 1 { Text("+ \(plural(list.count - 1, "autre"))").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize() }
+                    }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 12).frame(height: 32).background(Theme.fill, in: .rect(cornerRadius: 10)).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
+        .padding(.horizontal, 12).frame(height: 38).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous)).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
         .accessibilityElement(children: .contain)
+    }
+
+    private func title(_ todo: Todo) -> some View { Text(todo.title).font(.pli(13, 600)).lineLimit(1).tip(list.map(\.title).joined(separator: "\n")) }
+    private func answered(_ todo: Todo, _ question: String) -> some View {
+        HStack(spacing: 10) {
+            title(todo)
+            Text(question).font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize()
+            pill(nil, Text("Pas encore"), help: "Garder la tâche") { box.keep(todo) }
+        }
+    }
+    private func pill(_ symbol: String?, _ text: Text, help: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 5) {
+                if let symbol { Image(systemName: symbol).font(.system(size: 11.5, weight: .medium)) }
+                text.font(.pli(12.5, 600))
+            }.lineLimit(1).fixedSize().padding(.horizontal, 9).frame(height: 26).background(Theme.background, in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect)
+        }.buttonStyle(.pliTouch(8)).tip(help).accessibilityLabel(help).accessibilityValue(text)
     }
 }

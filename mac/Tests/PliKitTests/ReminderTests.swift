@@ -262,6 +262,9 @@ private extension DemoServer {
         let todo = try box.plan(row(box, Z), at: Date().addingTimeInterval(day))
         await later(box, 1.1)
         await box.sync()
+        // Le tri le sait : il ne pousse pas à archiver celle-ci, et pousse toujours à archiver les autres.
+        let back = try #require(row(box, Z)), other = try #require(row(box, A))
+        #expect(box.endsTodo(back) && !box.endsTodo(other))
         for (move, text) in [(Mailbox.Dismissal.archive, "Archivé, tâche faite"), (.trash, "Mis à la corbeille, tâche faite")] {
             box.dismiss([try #require(row(box, Z))], move)
             #expect(box.openTodos.isEmpty && box.doneTodos.map(\.id) == [todo.id] && row(box, Z) == nil && box.notice?.text == text)

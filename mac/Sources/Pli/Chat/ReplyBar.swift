@@ -41,7 +41,7 @@ struct ReplyBar: View {
         }
         // Un clic n'importe où dans le cadre, et on écrit.
         .background { shape.fill(Theme.fill).onTapGesture { field?.window?.makeFirstResponder(field) } }
-        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 12).frame(maxWidth: 1000)
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12).frame(maxWidth: 1000)
         // Un sujet commence par son objet, tant qu'il est vide.
         .onChange(of: focus) { let reply = box.reply(key); if reply.target == nil, isNew(reply), reply.subject.isEmpty { isNaming = true } else { turn += 1 } }
         .onChange(of: isTyping || isNaming) { _, has in if has { app.writingIn = key } else { rest() } }

@@ -29,6 +29,8 @@ extension Mailbox {
             return one.threads.allSatisfy { ids.contains($0) || summaries[$0]?.inInbox != true }
         }
     }
+    /// Archiver cette discussion cocherait une tâche : son e-mail est revenu pour elle, et elle attend encore.
+    public func endsTodo(_ conversation: Conversation) -> Bool { !ending(with: scope(conversation).filter(\.inInbox)).isEmpty }
     /// Les coche sans rien annoncer. Rend de quoi les rouvrir telles qu'elles étaient.
     func end(_ gone: [Todo]) -> () -> Void {
         guard !gone.isEmpty else { return {} }
