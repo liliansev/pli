@@ -28,9 +28,7 @@ struct TodosView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 10) {
                 NoticeBar(box: box)
-                Button { app.note() } label: {
-                    HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 17, weight: .semibold)); Text("Nouvelle tâche").font(.pli(16, 700)) }.foregroundStyle(Theme.onPrimary).padding(.horizontal, 20).frame(height: 52)
-                }.buttonStyle(.plain).glassEffect(.regular.tint(Theme.primary).interactive(), in: .capsule).frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 16)
+                FloatingButton(title: "Nouvelle tâche", symbol: "plus", isMain: true) { app.note() }.frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 16)
             }.padding(.bottom, 10)
         }
         .navigationTitle("À faire")

@@ -114,21 +114,27 @@ struct FloatingActions: View {
     var body: some View {
         VStack(spacing: 10) {
             NoticeBar(box: box)
-            HStack(spacing: 10) {
+            HStack(spacing: 12) {
                 Spacer(minLength: 0)
                 if sorts, box.toSort.count > 0 {
-                    Button { app.sort() } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "rectangle.stack").font(.system(size: 16, weight: .semibold))
-                            Text("Faire le tri").font(.pli(16, 700))
-                            Text(box.toSort.more ? "\(box.toSort.count)+" : "\(box.toSort.count)").font(.pli(15, 600)).monospacedDigit().opacity(0.7)
-                        }.foregroundStyle(Theme.onSignal).padding(.horizontal, 20).frame(height: 52)
-                    }
-                    .buttonStyle(.plain).glassEffect(.regular.tint(Theme.signal).interactive(), in: .capsule)
+                    FloatingButton(title: "Faire le tri", symbol: "rectangle.stack") { app.sort() }.accessibilityValue(box.toSort.more ? "Plus de \(box.toSort.count)" : "\(box.toSort.count)")
                 }
-                Button { app.write() } label: { Image(systemName: "square.and.pencil").font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.foreground).frame(width: 52, height: 52) }
-                    .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Nouveau message")
+                FloatingButton(title: "Nouveau message", symbol: "square.and.pencil", isMain: true) { app.write() }
             }.padding(.horizontal, 16)
         }.padding(.bottom, 10)
+    }
+}
+
+/// Un rond sous le pouce, sans texte. Le jaune va à celui qui écrit, un seul par écran.
+struct FloatingButton: View {
+    var title: String
+    var symbol: String
+    var isMain = false
+    var run: () -> Void
+
+    var body: some View {
+        Button(action: run) { Image(systemName: symbol).font(.system(size: 21, weight: isMain ? .semibold : .medium)).foregroundStyle(isMain ? Theme.onSignal : Theme.foreground).frame(width: 56, height: 56).contentShape(.circle) }
+            .buttonStyle(.plain).glassEffect(isMain ? .regular.tint(Theme.signal).interactive() : .regular.interactive(), in: .circle)
+            .accessibilityLabel(title).accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
     }
 }
