@@ -68,7 +68,8 @@ struct TodoField: UIViewRepresentable {
             field.invalidateIntrinsicContentSize()
         }
         func textView(_ field: UITextView, shouldChangeTextIn range: NSRange, replacementText new: String) -> Bool {
-            guard new.contains("\n") else { return true }
+            // `isNewline`, et pas « \n » : un texte venu de Windows en porte d'autres.
+            guard new.contains(where: \.isNewline) else { return true }
             if new == "\n" { parent.onReturn(); return false }
             // Collée sur plusieurs lignes, une tâche tient quand même en une phrase.
             if let start = field.position(from: field.beginningOfDocument, offset: range.location), let end = field.position(from: start, offset: range.length), let place = field.textRange(from: start, to: end) {
