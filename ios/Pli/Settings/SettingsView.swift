@@ -16,45 +16,120 @@ struct SettingsView: View {
     @State private var isLinking = false
 
     var body: some View {
-        @Bindable var look = Look.shared
-        @Bindable var preferences = box.preferences
         NavigationStack {
-            Form {
-                Section("Apparence") {
-                    Picker("Mode", selection: $look.appearance) { ForEach(Look.Appearance.allCases) { Text($0.title).tag($0) } }.id(look.theme)
-                    Picker("Couleurs", selection: $look.theme) { ForEach(ThemeChoice.allCases) { Text($0.title).tag($0) } }.id(look.theme)
-                    Toggle("Assombrir les e-mails en mode sombre", isOn: $look.darkensMail)
-                }
-                Section("Envoyer") {
-                    Picker("Temps pour annuler un envoi", selection: $preferences.undoSeconds) { ForEach([5, 10, 20, 30], id: \.self) { Text("\($0) s").tag($0) } }.id(look.theme)
-                    Toggle("Signature dans les réponses", isOn: $preferences.signReplies)
-                }
-                Section { Toggle("Bloquer les images distantes", isOn: $preferences.blockImages); Toggle("Logos des entreprises", isOn: $preferences.showsLogos) } header: { Text("Lire") } footer: { Text("Une image distante prévient l’expéditeur que tu as ouvert son e-mail.").font(.pli(14)).foregroundStyle(Theme.muted) }
+            SettingsForm(title: "Réglages") {
                 Section {
-                    Toggle("Nouveaux messages", isOn: Binding { box.preferences.notifications && !isRefused } set: { announce($0) }).disabled(isAsking)
-                    if box.preferences.notifications, !isRefused, isAsleep { Button("Laisser Pli s’actualiser en arrière-plan") { if let page = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(page) } } }
-                    if isRefused { Button("Autoriser dans Réglages") { if let page = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(page) } } }
-                } header: { Text("Notifications") } footer: {
-                    Text(isRefused ? "Les notifications de Pli sont coupées sur cet iPhone. Tes tâches datées ne s’annoncent pas non plus." : isAsleep && box.preferences.notifications ? "L’actualisation en arrière-plan est coupée : Pli ne peut pas relever le courrier quand il est fermé. Active-la dans Réglages." : "Seulement les messages de personnes. L’iPhone choisit quand Pli relève le courrier : l’avis peut arriver bien après le message. Tes tâches datées s’annoncent toujours à l’heure.").font(.pli(14)).foregroundStyle(Theme.muted)
-                }
-                if app.canShareTodos {
-                    Section {
-                        Toggle("Synchroniser avec Rappels", isOn: Binding { box.preferences.copiesTodos && refusal != .noAccess } set: { share($0) }).disabled(isLinking)
-                        if refusal == .noAccess { Button("Autoriser dans Réglages") { if let page = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(page) } } }
-                    } header: { Text("À faire") } footer: { Text(sharing).font(.pli(14)).foregroundStyle(Theme.muted) }
+                    page("Apparence", "circle.lefthalf.filled", 285) { looks }
+                    page("Inbox", "tray.fill", 255) { inbox }
+                    page("Notifications", "bell.fill", 25) { notifications }
                 }
                 Section {
-                    if box.isRearranged { Button("Remettre les dossiers dans l’ordre de départ") { withAnimation { box.resetOrder() } } }
-                    Button("Rétablir tous les réglages…", action: reset)
-                } header: { Text("Réglages par défaut") }
-                Section { Text(box.me.email).foregroundStyle(Theme.muted); Button(box.me.demo ? "Quitter la démo" : "Se déconnecter", role: .destructive, action: leave) } header: { Text("Compte") }
+                    page("Écrire et envoyer", "paperplane.fill", 235) { sending }
+                    page("Signature", "signature", 200) { SignaturePage(box: box) }
+                    page("Réponse d’absence", "beach.umbrella.fill", 60) { VacationPage(box: box) }
+                }
+                Section {
+                    page("Libellés", "tag.fill", 150) { LabelsPage(box: box) }
+                    page("Règles", "arrow.triangle.branch", 175) { RulesPage(box: box) }
+                }
+                Section {
+                    if app.canShareTodos { page("Rappels", "checklist", 40) { todos } }
+                    page("Mes chiffres", "chart.bar.fill", 320) { figures }
+                    page("Confidentialité", "hand.raised.fill", 260) { privacy }
+                }
+                Section { FormAction("Rétablir tous les réglages…", reset) }
+                Section { Text(box.me.email).foregroundStyle(Theme.muted); FormAction(box.me.demo ? "Quitter la démo" : "Se déconnecter", isDanger: true, leave) } header: { Text("Compte") }
             }
-            .font(.pli(17)).scrollContentBackground(.hidden).background(Theme.chat).tint(Theme.primary)
             .task(id: phase) { isAsleep = UIApplication.shared.backgroundRefreshStatus != .available; isRefused = await app.alerts.isRefused() }
-            .navigationTitle("Réglages").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Fermer", systemImage: "xmark") { dismiss() } } }
         }
+        .overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }
     }
+
+    /// Une rubrique : son carré de couleur, son nom, et sa page.
+    private func page(_ title: String, _ symbol: String, _ hue: Double, @ViewBuilder _ content: @escaping () -> some View) -> some View {
+        NavigationLink(destination: content) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.onBand(hue)).frame(width: 32, height: 32).background(Theme.band(hue), in: .rect(cornerRadius: 9, style: .continuous)).accessibilityHidden(true)
+                Text(title)
+            }.padding(.vertical, 3)
+        }
+    }
+
+    /* --- Les pages --- */
+
+    private var looks: some View {
+        @Bindable var look = Look.shared
+        return SettingsForm(title: "Apparence") {
+            Section {
+                Picker("Mode", selection: $look.appearance) { ForEach(Look.Appearance.allCases) { Text($0.title).tag($0) } }.id(look.theme)
+                Picker("Couleurs", selection: $look.theme) { ForEach(ThemeChoice.allCases) { Text($0.title).tag($0) } }.id(look.theme)
+            }
+            Section { Toggle("Assombrir les e-mails en mode sombre", isOn: $look.darkensMail) }
+        }
+    }
+
+    private var inbox: some View {
+        @Bindable var preferences = box.preferences
+        return SettingsForm(title: "Inbox") {
+            Section { Picker("Regrouper", selection: Binding { preferences.grouping } set: { box.regroup($0) }) { Text("Par personne").tag(Grouping.person); Text("Par sujet").tag(Grouping.subject) } }
+            Section {
+                Toggle("Séparer les notifications", isOn: Binding { preferences.splitsInbox } set: { box.split($0) })
+                if preferences.splitsInbox { ForEach(Shelf.optional, id: \.self) { side in Toggle("\(side.title) à part", isOn: Binding { preferences.extraShelves.contains(side) } set: { box.separate(side, $0) }) } }
+            } footer: { Hint(preferences.splitsInbox ? "Ce qui n’est pas à part reste dans Notifications." : "Tous les messages arrivent dans la même liste.") }
+            Section { Toggle("Ignorer les invitations d’agenda", isOn: Binding { preferences.ignoresInvitations } set: { box.ignoreInvitations($0) }) } footer: { Hint("Dans la liste des pièces jointes, elles sont repliées en bas.") }
+            Section { Picker("Garder hors connexion", selection: Binding { preferences.offline } set: { box.keepOffline($0) }) { ForEach(Offline.allCases) { Text($0.title).tag($0) } } } footer: { Hint("Les e-mails gardés sur cet iPhone s’ouvrent sans réseau, et sans attendre.") }
+            if box.isRearranged { Section { FormAction("Remettre les dossiers en ordre") { withAnimation { box.resetOrder() } } } }
+        }
+    }
+
+    private var sending: some View {
+        @Bindable var preferences = box.preferences
+        return SettingsForm(title: "Écrire et envoyer") {
+            if box.me.aliases.count > 1 {
+                Section { Picker("Adresse par défaut", selection: Binding { box.writesFrom } set: { box.writesFrom = $0 }) { ForEach(box.me.aliases, id: \.self) { Text($0).tag($0) } }.pickerStyle(.inline).labelsHidden() } header: { Text("Adresse par défaut") } footer: { Hint("Pour tes nouveaux messages. Une réponse part de l’adresse qui a reçu l’e-mail.") }
+            }
+            Section { Picker("Temps pour annuler", selection: $preferences.undoSeconds) { Text("Jamais").tag(0); ForEach([5, 10, 20, 30], id: \.self) { Text("\($0) s").tag($0) } } } footer: { Hint("Le message part une fois ce temps passé.") }
+        }
+    }
+
+    private var notifications: some View {
+        SettingsForm(title: "Notifications") {
+            Section {
+                Toggle("Nouveaux messages", isOn: Binding { box.preferences.notifications && !isRefused } set: { announce($0) }).disabled(isAsking)
+                if box.preferences.notifications, !isRefused, isAsleep { FormAction("Laisser Pli s’actualiser en arrière-plan") { if let page = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(page) } } }
+                if isRefused { FormAction("Autoriser dans Réglages") { if let page = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(page) } } }
+            } footer: {
+                Hint(isRefused ? "Les notifications de Pli sont coupées sur cet iPhone. Tes tâches datées ne s’annoncent pas non plus." : isAsleep && box.preferences.notifications ? "L’actualisation en arrière-plan est coupée : Pli ne peut pas relever le courrier quand il est fermé. Active-la dans Réglages." : "Seulement les messages de personnes. L’iPhone choisit quand Pli relève le courrier : l’avis peut arriver bien après le message. Tes tâches datées s’annoncent toujours à l’heure.")
+            }
+        }
+    }
+
+    private var todos: some View {
+        SettingsForm(title: "Rappels") {
+            Section {
+                Toggle("Synchroniser avec Rappels", isOn: Binding { box.preferences.copiesTodos && refusal != .noAccess } set: { share($0) }).disabled(isLinking)
+                if refusal == .noAccess { FormAction("Autoriser dans Réglages") { if let page = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(page) } } }
+            } footer: { Hint(sharing) }
+        }
+    }
+
+    private var figures: some View {
+        @Bindable var preferences = box.preferences
+        return SettingsForm(title: "Mes chiffres") {
+            Section { Toggle("Montrer mes chiffres", isOn: $preferences.countsWeek) } footer: { Hint("La courbe de tes mails et ta semaine, en bas de l’Accueil. Rien que des nombres, gardés sur cet iPhone.") }
+            if !box.journal.isEmpty { Section { FormAction("Repartir de zéro…") { app.ask("Repartir de zéro ?", "Les nombres de ta semaine s’effacent. Tes e-mails ne changent pas.", "Effacer") { box.clearJournal() } } } }
+        }
+    }
+
+    private var privacy: some View {
+        @Bindable var preferences = box.preferences
+        return SettingsForm(title: "Confidentialité") {
+            Section { Toggle("Bloquer les images distantes", isOn: $preferences.blockImages) } footer: { Hint("Une image distante prévient l’expéditeur que tu as ouvert son e-mail.") }
+            Section { Toggle("Logos des entreprises", isOn: $preferences.showsLogos) }
+        }
+    }
+
     private var refusal: MirrorTrouble? { trouble ?? box.mirrorTrouble }
     private var sharing: String {
         switch refusal {
@@ -78,7 +153,7 @@ struct SettingsView: View {
         }
     }
     private func reset() {
-        app.ask("Rétablir les réglages par défaut ?", "L’apparence, le temps pour annuler un envoi, les images, les logos et l’ordre des dossiers reviennent comme au premier jour.\n\nTes e-mails, tes tâches, tes libellés, ta signature et les notifications ne changent pas.", "Rétablir") {
+        app.ask("Rétablir les réglages par défaut ?", "L’apparence, le temps pour annuler un envoi, les images, les logos, tes chiffres, le rangement d’Inbox et l’ordre des dossiers reviennent comme au premier jour.\n\nTes e-mails, tes tâches, tes libellés, tes règles, tes vues, ta signature et les notifications ne changent pas.", "Rétablir") {
             box.resetSettings()
             box.preferences.showsLogos = true
             Look.shared.reset()

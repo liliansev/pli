@@ -10,6 +10,12 @@ enum Place: Hashable { case home, inbox, todos, people, search }
 /// Ce qu'on demande à Pli depuis l'extérieur : un avis touché, un raccourci de l'icône.
 enum Errand: Equatable { case see(String), answer(String), todo(UUID), sort, write, search }
 
+/// Ce qui s'ouvre par-dessus une liste ou une discussion.
+enum Panel: Identifiable, Hashable {
+    case filters, clutter, fresh, info, labels([Conversation]), rule(Address)
+    var id: Self { self }
+}
+
 /// Une question à poser avant d'agir.
 struct Question: Identifiable {
     let id = UUID()
@@ -23,7 +29,7 @@ struct Question: Identifiable {
     let session: Session
     let pages = MailPages()
 
-    var place = Place.home { didSet { if place != oldValue, !isFollowing { opened = nil; turn() } } }
+    var place = Place.home { didSet { if place != oldValue { picked = nil; if !isFollowing { opened = nil; turn() } } } }
     @ObservationIgnored private var isFollowing = false
     /// La discussion ouverte dans l'onglet affiché.
     var opened: String?
@@ -37,6 +43,12 @@ struct Question: Identifiable {
     var showsSettings = false
     /// Les dossiers et les libellés, sous le pouce.
     var showsFolders = false
+    var panel: Panel?
+    /// Les discussions cochées dans la liste. `nil` : on ne choisit rien.
+    var picked: Set<String>?
+    /// Le sujet, ou le message, que la discussion ouverte doit montrer.
+    var jump: Jump?
+    struct Jump: Equatable { var thread: String; var message: String?; let id = UUID() }
     var question: Question?
     /// Les e-mails laissés à leurs couleurs d'origine, en sombre.
     var plainMails: Set<String> = []
@@ -102,7 +114,7 @@ struct Question: Identifiable {
         Task { if let waiting { run(waiting) } }
     }
     private func forget() {
-        (opened, composing, planning, reading, isSorting, showsSettings, showsFolders) = (nil, nil, nil, nil, false, false, false)
+        (opened, composing, planning, reading, isSorting, showsSettings, showsFolders, panel, picked) = (nil, nil, nil, nil, false, false, false, nil, nil)
         (plainMails, waiting, answering) = ([], nil, nil)
         place = .home
         alerts.forget()
@@ -141,7 +153,7 @@ struct Question: Identifiable {
         guard let box else { return waiting = errand }
         // Le tri est déjà ouvert : on n'y perd pas sa place.
         if errand == .sort, isSorting { return waiting = nil }
-        (waiting, composing, planning, reading, question, showsSettings, showsFolders, isSorting) = (nil, nil, nil, nil, nil, false, false, false)
+        (waiting, composing, planning, reading, question, showsSettings, showsFolders, isSorting, panel, picked) = (nil, nil, nil, nil, nil, false, false, false, nil, nil)
         box.stopSorting()
         switch errand {
         case .see(let key): reveal(key, in: box)
@@ -196,6 +208,17 @@ struct Question: Identifiable {
 
     func write(to people: [Address] = [], forward: Message? = nil, subject: String = "", text: String = "") {
         composing = box?.compose(to: people, forward: forward, subject: subject, text: text)
+    }
+    /// Une feuille n'en ouvre pas une autre tant qu'elle n'est pas partie.
+    func after(_ run: @escaping @MainActor () -> Void) {
+        panel = nil
+        Task { try? await Task.sleep(for: .milliseconds(450)); run() }
+    }
+    /// Tout ce qu'on s'est écrit avec cette personne, dans l'onglet de recherche.
+    func look(for person: Address) {
+        panel = nil
+        (opened, place) = (nil, .search)
+        box?.searchText = person.email
     }
     /// Un nouveau sujet avec la même personne, dans la discussion ouverte.
     func writeAnew() {
@@ -403,6 +426,7 @@ struct Question: Identifiable {
         if defaults.bool(forKey: "tri") { sort() }
         if defaults.bool(forKey: "reglages") { showsSettings = true }
         if defaults.bool(forKey: "dossiers") { showsFolders = true }
+        switch defaults.string(forKey: "panneau") { case "filtres": panel = .filters; case "menage": panel = .clutter; case "neuf": panel = .fresh; case "infos": panel = .info; default: break }
     }
     #endif
 }

@@ -15,8 +15,13 @@ struct ConversationList<Header: View>: View {
             header.plainRow()
             if box.isDraftList { DraftRows(box: box) } else if box.shown.isEmpty { empty.plainRow() } else {
                 ForEach(box.shown) { conversation in
-                    Button { app.open(conversation.key) } label: { ConversationRow(box: box, conversation: conversation) }
-                        .buttonStyle(.row).plainRow()
+                    let isPicked = app.picked?.contains(conversation.key)
+                    Button { if app.picked == nil { app.open(conversation.key) } else { pick(conversation) } } label: { ConversationRow(box: box, conversation: conversation, isPicked: isPicked) }
+                        .buttonStyle(.row).background(isPicked == true ? Theme.selection.opacity(0.6) : .clear)
+                        // Toucher l'avatar commence une sélection : la suite se coche d'un doigt.
+                        .overlay(alignment: .topLeading) { Button { pick(conversation) } label: { Color.clear.frame(width: 74, height: 76).contentShape(.rect) }.buttonStyle(.plain).accessibilityHidden(true) }
+                        .accessibilityAction(named: "Sélectionner") { pick(conversation) }.accessibilityAddTraits(isPicked == true ? .isSelected : [])
+                        .plainRow()
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) { trailing(conversation) }
                         .swipeActions(edge: .leading, allowsFullSwipe: true) { leading(conversation) }
                         .contextMenu { ConversationMenu(box: box, conversation: conversation) }
@@ -25,12 +30,15 @@ struct ConversationList<Header: View>: View {
                 if box.hasMore { more.plainRow() }
             }
         }
+        .sensoryFeedback(.selection, trigger: app.picked)
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .animation(settled == showing ? .snappy(duration: 0.25) : nil, value: box.isDraftList ? box.shownDrafts.map(\.id) : box.shown.map(\.key))
         .task(id: showing) { try? await Task.sleep(for: .milliseconds(300)); if !Task.isCancelled { settled = showing } }
         .refreshable { await box.refresh() }
     }
     private var showing: String { "\(box.view) \(box.shelf) \(box.searchText) \(box.isDraftList ? box.shownDrafts.isEmpty : box.shown.isEmpty)" }
+
+    private func pick(_ conversation: Conversation) { app.picked = (app.picked ?? []).symmetricDifference([conversation.key]) }
 
     @ViewBuilder private var empty: some View {
         switch box.status {
@@ -42,6 +50,7 @@ struct ConversationList<Header: View>: View {
         }
     }
     private var emptiness: (title: String, text: String) {
+        if !box.criteria.isEmpty { return ("Rien ne correspond", "Retire un filtre pour en voir plus.") }
         if box.isSearching { return ("Aucun résultat", "Essaie un nom, un mot du message ou une adresse.") }
         return switch Folder(rawValue: box.view) {
         case .inbox: box.shelf == .people ? ("Tout est trié", "Aucune discussion n’attend dans Inbox.") : ("Rien ici", "Aucun e-mail automatique n’attend.")
@@ -105,6 +114,11 @@ struct ConversationMenu: View {
                 Button(stars ? "Retirer des favoris" : "Ajouter aux favoris", systemImage: stars ? "star.slash" : "star") {
                     if stars { box.change(messages: conversation.threads.flatMap(\.messages).filter { $0.has("STARRED") }.map(\.id), remove: ["STARRED"]) } else { box.star(conversation.last.id, true) }
                 }
+            }
+            Section {
+                Button("Libellés…", systemImage: "tag") { app.panel = .labels([conversation]) }
+                if conversation.kind == .person || conversation.kind == .channel, let sender = conversation.people.first { Button("Créer une règle…", systemImage: "arrow.triangle.branch") { app.panel = .rule(sender) } }
+                if !isOpen { Button("Sélectionner", systemImage: "checkmark.circle") { app.picked = [conversation.key] } }
             }
             if sorts { Section {
                 if !isOpen, conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) } }

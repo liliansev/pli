@@ -4,15 +4,53 @@ import SwiftUI
 struct InboxView: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
+    @State private var isNaming = false
+    @State private var name = ""
 
     var body: some View {
-        ConversationList(box: box) { shelves }
-            .safeAreaInset(edge: .bottom, spacing: 0) { FloatingActions(box: box, sorts: isInbox) }
-            .navigationTitle(isInbox ? "Inbox" : box.title)
-            .toolbar {
+        ConversationList(box: box) { VStack(alignment: .leading, spacing: 0) { shelves; FilterChips(box: box) } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if let picked = app.picked { PickBar(box: box, picked: picked) } else { FloatingActions(box: box, sorts: isInbox) } }
+            .toolbarVisibility(app.picked == nil ? .automatic : .hidden, for: .tabBar)
+            .navigationTitle(title)
+            .onChange(of: "\(box.view) \(box.shelf)") { app.picked = nil }
+            // Un nouveau message en tête : ses fichiers se demandent avec lui.
+            .task(id: "\(box.shown.first?.last.id ?? "") \(box.isConfirmed)") { if isInbox { await box.lookFiles() } }
+            .toolbar { if let picked = app.picked {
+                ToolbarItem(placement: .topBarLeading) { let all = Set(box.shown.map(\.key)); Button(picked == all ? "Aucune" : "Toutes") { app.picked = picked == all ? [] : all }.font(.pli(16, 600)) }
+                ToolbarItem(placement: .topBarTrailing) { Button("OK") { app.picked = nil }.font(.pli(16, 700)) }
+            } else {
                 if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } }
                 else if box.isElsewhere, !box.shown.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("Vider", action: empty).font(.pli(16, 600)) } }
+                if box.canFilter {
+                    let isOn = box.saved == nil ? !box.criteria.isEmpty : box.isChanged
+                    ToolbarItem(placement: .topBarTrailing) { Button("Filtrer", systemImage: isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") { app.panel = .filters }.accessibilityValue(isOn ? "Un filtre est en place" : "") }
+                }
+                if !box.isDraftList { ToolbarItem(placement: .topBarTrailing) { Menu("Autres actions", systemImage: "ellipsis") { more } } }
+            } }
+            .alert("Renommer la vue", isPresented: $isNaming) {
+                TextField("Nom", text: $name)
+                Button("Renommer") { if var view = box.saved, !name.allSatisfy(\.isWhitespace) { view.name = name; box.save(view) } }
+                Button("Annuler", role: .cancel) {}
             }
+    }
+    private var title: String {
+        if let picked = app.picked { return picked.isEmpty ? "Sélectionner" : plural(picked.count, "choisie") }
+        return isInbox ? "Inbox" : box.title
+    }
+    @ViewBuilder private var more: some View {
+        Button("Sélectionner", systemImage: "checkmark.circle") { app.picked = [] }.disabled(box.shown.isEmpty)
+        if isInbox {
+            Section {
+                Button("Faire le ménage…", systemImage: "sparkles") { app.panel = .clutter }
+                Button("Repartir à neuf…", systemImage: "archivebox") { app.panel = .fresh }
+            }
+        }
+        if let view = box.saved {
+            Section {
+                Button("Renommer la vue…", systemImage: "pencil") { name = view.name; isNaming = true }
+                Button("Supprimer la vue", systemImage: "trash", role: .destructive) { box.remove(view) }
+            }
+        }
     }
     /// La corbeille ou les spams, effacés de Gmail pour de bon : c'est dit avant.
     private func empty() {

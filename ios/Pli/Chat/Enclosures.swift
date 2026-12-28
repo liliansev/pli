@@ -126,7 +126,7 @@ private struct Thumb: Sendable {
 }
 
 /// Une photo : place réservée dès le départ, et un échec se voit et se rattrape.
-private struct Picture: View {
+struct Picture: View {
     var box: Mailbox
     var file: Attachment
     /// Le plus grand côté montré.

@@ -99,6 +99,27 @@ private struct Shelfed<Content: View>: View {
     private struct Key: Hashable, Identifiable { var id: String }
 }
 
+private struct PanelView: View {
+    var box: Mailbox
+    var panel: Panel
+    var body: some View {
+        switch panel {
+        case .filters: FilterSheet(box: box)
+        case .clutter: ClutterSheet(box: box)
+        case .fresh: FreshSheet(box: box)
+        case .info: InfoSheet(box: box)
+        case .labels(let list): NavigationStack { LabelPicker(box: box, list: list).toolbar { CloseItem() } }.presentationDetents([.medium, .large])
+        case .rule(let sender): NavigationStack { RuleForm(box: box, draft: RuleDraft(from: sender.email)).toolbar { CloseItem() } }
+        }
+    }
+}
+
+/// La croix d'une feuille, toujours au même coin.
+struct CloseItem: ToolbarContent {
+    @Environment(\.dismiss) private var dismiss
+    var body: some ToolbarContent { ToolbarItem(placement: .topBarTrailing) { Button("Fermer", systemImage: "xmark") { dismiss() } } }
+}
+
 /// Une feuille ou une couverture ne reprend pas tout l'habillage de l'écran d'en dessous.
 struct Dress: ViewModifier {
     func body(content: Content) -> some View {
@@ -121,7 +142,8 @@ struct Desk: ViewModifier {
             .background { Color.clear.sheet(item: Binding { isTurn ? app.reading : nil } set: { app.reading = $0 }) { FullEmail(box: box, message: $0).modifier(Asks(isTurn: true)).modifier(Dress()) } }
             .background { Color.clear.sheet(isPresented: Binding { isTurn && app.showsSettings } set: { app.showsSettings = $0 }) { SettingsView(box: box).modifier(Asks(isTurn: true)).modifier(Dress()) } }
             .background { Color.clear.sheet(isPresented: Binding { isTurn && app.showsFolders } set: { app.showsFolders = $0 }) { FolderSheet(box: box).modifier(Asks(isTurn: true)).modifier(Dress()) } }
-            .modifier(Asks(isTurn: isTurn && app.reading == nil && !app.showsSettings && !app.showsFolders && app.composing == nil && app.planning == nil))
+            .background { Color.clear.sheet(item: Binding { isTurn ? app.panel : nil } set: { app.panel = $0 }) { PanelView(box: box, panel: $0).modifier(Asks(isTurn: true)).modifier(Dress()) } }
+            .modifier(Asks(isTurn: isTurn && app.panel == nil && app.reading == nil && !app.showsSettings && !app.showsFolders && app.composing == nil && app.planning == nil))
     }
 }
 

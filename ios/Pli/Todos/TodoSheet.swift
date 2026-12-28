@@ -140,7 +140,7 @@ private struct MomentChoice: View {
         let own = moment.flatMap { moment in choices.contains { $0.date == moment } ? nil : moment }
         VStack(alignment: .leading, spacing: 14) {
             if allowsNone || !isOpen {
-                Flow(spacing: 8, stretches: false) {
+                Wrap(spacing: 8, stretches: false) {
                     if allowsNone { pill("Sans date", moment == nil) { pick(nil) } }
                     ForEach(choices) { choice in pill(choice.title, moment == choice.date) { pick(choice.date) } }
                     pill(own.map { let name = Dates.dueDay($0, now: now); return name.prefix(1).uppercased() + name.dropFirst() } ?? "Autre jour", own != nil) { withAnimation(.snappy(duration: 0.2)) { isOpen.toggle() }; onPick() }

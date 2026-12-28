@@ -50,6 +50,12 @@ struct ChatMessages: View {
         }
         .onChange(of: box.firstUnread) { _, id in scroll.firstNew = id; scroll.resized() }
         .onChange(of: outgoing.map(\.id)) { old, now in if now.count > old.count { scroll.toBottom() } }
+        .onChange(of: app.jump) { _, now in
+            guard let now, isOpen, let id = now.message.flatMap({ box.reach(message: $0, in: now.thread) }) ?? box.reach(now.thread) else { return }
+            app.jump = nil
+            // Un sujet plus ancien n'est à l'écran qu'au tour suivant.
+            Task { try? await Task.sleep(for: .milliseconds(120)); scroll.show(id); await blink(id) }
+        }
         .task(id: box.aim.flatMap { id in box.timeline.first { $0.id == id }?.message?.id }) {
             if let aim = box.aim, box.timeline.contains(where: { $0.id == aim && $0.message != nil }) { await blink(aim) }
         }

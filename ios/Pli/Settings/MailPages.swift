@@ -1,0 +1,329 @@
+import PliKit
+import SwiftUI
+
+/// Une page de réglages : le fond, la police et les cartes, les mêmes partout.
+struct SettingsForm<Content: View>: View {
+    var title: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        Form { content }.font(.pli(17)).scrollContentBackground(.hidden).background(Theme.chat).tint(Theme.primary).scrollDismissesKeyboard(.interactively)
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+    }
+}
+/// Une page commencée ne se quitte pas par mégarde : on enregistre, ou on annule.
+private struct Unsaved: ViewModifier {
+    var isOn: Bool
+    var isBlocked: Bool
+    var save: () -> Void
+    var cancel: () -> Void
+    func body(content: Content) -> some View {
+        content.navigationBarBackButtonHidden(isOn).interactiveDismissDisabled(isOn).toolbar { if isOn {
+            ToolbarItem(placement: .cancellationAction) { Button("Annuler", action: cancel) }
+            SaveItem(isOff: isBlocked, run: save)
+        } }
+    }
+}
+
+/// Enregistrer, en haut à droite. Éteint, il se voit éteint.
+struct SaveItem: ToolbarContent {
+    var title = "Enregistrer"
+    var isOff: Bool
+    var run: () -> Void
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) { Button(action: run) { Text(title).font(.pli(16, 700)).foregroundStyle(isOff ? Theme.muted.opacity(0.6) : Theme.primary) }.disabled(isOff) }
+    }
+}
+
+/// Une action dans une carte : elle a la couleur de ce qui se touche.
+struct FormAction: View {
+    var title: String
+    var isDanger = false
+    var run: () -> Void
+    init(_ title: String, isDanger: Bool = false, _ run: @escaping () -> Void) { (self.title, self.isDanger, self.run) = (title, isDanger, run) }
+    var body: some View { Button(action: run) { Text(title).foregroundStyle(isDanger ? Theme.destructive : Theme.primary) } }
+}
+/// Une explication sous une carte.
+struct Hint: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).font(.pli(14)).foregroundStyle(Theme.muted) }
+}
+
+/// Ce que Gmail garde lui-même se lit d'abord, et se redemande si Gmail se tait.
+private struct FromGmail<Content: View>: View {
+    var box: Mailbox
+    @ViewBuilder var content: (MailSettings) -> Content
+    @State private var settings: MailSettings?
+    @State private var failure: String?
+    @State private var attempt = 0
+    var body: some View {
+        Group {
+            if let settings { content(settings) }
+            else if let failure { EmptyState(title: "Gmail ne répond pas", text: failure, action: "Réessayer") { attempt += 1 }.frame(maxHeight: .infinity) }
+            else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+        }
+        .background(Theme.chat).task(id: attempt) { failure = nil; do { settings = try await box.settings() } catch { if !Task.isCancelled { failure = explain(error) } } }
+    }
+}
+
+/* --- Signature --- */
+
+struct SignaturePage: View {
+    var box: Mailbox
+    var body: some View { FromGmail(box: box) { Signatures(box: box, drafts: $0.sendAs.map(SignatureDraft.init), first: $0.sendAs.firstIndex { $0.sendAsEmail == box.writesFrom } ?? 0) }.navigationTitle("Signature").navigationBarTitleDisplayMode(.inline) }
+}
+private struct Signatures: View {
+    var box: Mailbox
+    @State var drafts: [SignatureDraft]
+    @State var first: Int
+    @State private var busy = false
+    @State private var error: String?
+    @State private var asksReplace = false
+
+    var body: some View {
+        @Bindable var preferences = box.preferences
+        SettingsForm(title: "Signature") {
+            if drafts.indices.contains(first) {
+                let draft = drafts[first]
+                if drafts.count > 1 { Section { Picker("Adresse", selection: $first) { ForEach(drafts.indices, id: \.self) { Text(drafts[$0].id).tag($0) } }.labelsHidden() } header: { Text("Adresse") } }
+                Section {
+                    if draft.canEdit { TextField("Signature", text: $drafts[first].text, prompt: Text("Écris ta signature").foregroundStyle(Theme.muted), axis: .vertical).lineLimit(4...12).id(draft.id) }
+                    else { Text(draft.text.isEmpty ? "Aucune signature" : draft.text).foregroundStyle(draft.text.isEmpty ? Theme.muted : Theme.foreground); Link("Ouvrir dans Gmail", destination: URL(string: "https://mail.google.com/mail/#settings/general")!) }
+                } footer: {
+                    if let error { Text(error).font(.pli(14)).foregroundStyle(Theme.destructive) }
+                    else if !draft.canEdit { Hint("Gmail ne laisse changer la signature de cette adresse que sur son site.") }
+                    else if draft.formatted { Hint("Ta signature Gmail est mise en forme. Si tu la changes ici, elle sera enregistrée en texte simple.") }
+                }
+            }
+            Section { Toggle("Signer aussi les réponses", isOn: $preferences.signReplies) }
+        }
+        .disabled(busy)
+        .modifier(Unsaved(isOn: drafts.contains(where: \.changed), isBlocked: busy) {
+            // L'adresse qu'on regarde d'abord, puis celle qu'on a laissée en route.
+            if !drafts[first].changed, let other = drafts.firstIndex(where: \.changed) { first = other }
+            if drafts[first].formatted { asksReplace = true } else { save() }
+        } cancel: { for index in drafts.indices { drafts[index].reset() }; error = nil })
+        .alert("Remplacer la signature mise en forme ?", isPresented: $asksReplace) { Button("Remplacer", role: .destructive, action: save); Button("Annuler", role: .cancel) {} } message: { Text("Les images, les liens et la mise en forme de ta signature actuelle seront perdus.") }
+    }
+    private func save() {
+        let index = first, draft = drafts[index]
+        (busy, error) = (true, nil)
+        Task { do { try await box.saveSignature(draft.id, draft.html); drafts[index].markSaved(); box.say("Signature enregistrée") } catch { self.error = explain(error) }; busy = false }
+    }
+}
+
+/* --- Réponse d'absence --- */
+
+struct VacationPage: View {
+    var box: Mailbox
+    var body: some View { FromGmail(box: box) { Absence(box: box, draft: VacationDraft($0.vacation)) }.navigationTitle("Absence").navigationBarTitleDisplayMode(.inline) }
+}
+private struct Absence: View {
+    var box: Mailbox
+    @State var draft: VacationDraft
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        SettingsForm(title: "Absence") {
+            Section { Toggle("Répondre automatiquement", isOn: $draft.reply.enableAutoReply) } footer: { Hint(state) }
+            Section {
+                Toggle("Premier jour", isOn: $draft.hasStart)
+                if draft.hasStart { DatePicker("Commence le", selection: $draft.start, displayedComponents: .date) }
+                Toggle("Dernier jour", isOn: $draft.hasEnd)
+                if draft.hasEnd { DatePicker("Finit le", selection: $draft.end, displayedComponents: .date) }
+            }.environment(\.locale, Locale(identifier: "fr_FR"))
+            Section {
+                TextField("Objet", text: $draft.reply.responseSubject, prompt: Text("Objet").foregroundStyle(Theme.muted))
+                TextField("Message", text: $draft.reply.responseBodyPlainText, prompt: Text("Indique quand tu seras de retour").foregroundStyle(Theme.muted), axis: .vertical).lineLimit(4...12)
+            } footer: { if let problem = error ?? draft.problem { Text(problem).font(.pli(14)).foregroundStyle(Theme.destructive) } }
+            Section { Toggle("Seulement à mes contacts", isOn: $draft.reply.restrictToContacts) }
+        }
+        .disabled(busy).animation(.snappy(duration: 0.2), value: [draft.hasStart, draft.hasEnd])
+        .modifier(Unsaved(isOn: draft.changed, isBlocked: busy || draft.problem != nil, save: save) { draft.reset(); error = nil })
+    }
+    /// L'interrupteur seul ne suffit pas : rien ne change dans Gmail avant l'enregistrement.
+    private var state: String {
+        switch (draft.reply.enableAutoReply, draft.isActive) {
+        case (true, false): "Elle commencera une fois enregistrée."
+        case (false, true): "Encore active. Elle s’arrêtera une fois enregistrée."
+        default: "Gmail répond au plus une fois tous les quatre jours par personne, même iPhone éteint."
+        }
+    }
+    private func save() {
+        (busy, error) = (true, nil)
+        Task { do { try await box.save(draft.value); draft.markSaved(); box.say(draft.isActive ? "Réponse automatique activée" : "Réponse automatique désactivée") } catch { self.error = explain(error) }; busy = false }
+    }
+}
+
+/* --- Libellés --- */
+
+struct LabelsPage: View {
+    var box: Mailbox
+    @State private var editing: LabelDraft?
+
+    var body: some View {
+        let rows = box.labelRows(matching: "")
+        SettingsForm(title: "Libellés") {
+            if rows.isEmpty { Text("Aucun libellé pour l’instant.").foregroundStyle(Theme.muted) }
+            else {
+                Section { ForEach(rows) { row in
+                    Button { editing = LabelDraft(row) } label: {
+                        HStack(spacing: 14) { LabelDot(label: row.label); Text(row.title).foregroundStyle(Theme.foreground); Spacer(minLength: 0); Chevron() }.padding(.leading, CGFloat(min(row.depth, 6)) * 22).contentShape(.rect)
+                    }
+                } } footer: { Hint("Pour changer l’ordre ou ranger un libellé dans un autre, ouvre Dossiers et appuie longuement dessus.") }
+            }
+        }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Nouveau libellé", systemImage: "plus") { editing = LabelDraft() } } }
+        .sheet(item: $editing) { LabelEditor(box: box, draft: $0).modifier(Dress()) }
+    }
+}
+struct Chevron: View { var body: some View { Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.muted.opacity(0.7)).accessibilityHidden(true) } }
+
+private struct LabelEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    var box: Mailbox
+    @State var draft: LabelDraft
+    @State private var busy = false
+    @State private var isDeleting = false
+    @State private var error: String?
+
+    var body: some View {
+        let problem = draft.problem(in: box.labels), parents = draft.parents(in: box.labels)
+        var colors = LabelColors.all.map { ($0.name, $0.color) }
+        if let own = draft.original?.shownColor, !colors.contains(where: { $0.1 == own }) { colors.append(("Couleur actuelle", own)) }
+        return NavigationStack {
+            SettingsForm(title: draft.original == nil ? "Nouveau libellé" : "Libellé") {
+                Section { TextField("Nom", text: $draft.name, prompt: Text("Factures").foregroundStyle(Theme.muted)).autocorrectionDisabled().submitLabel(.done) } header: { Text("Nom") } footer: { if let text = error ?? problem { Text(text).font(.pli(14)).foregroundStyle(Theme.destructive) } }
+                Section("Couleur") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 4), spacing: 6) {
+                        ForEach(colors, id: \.0) { name, color in
+                            Button { draft.color = color } label: {
+                                Circle().fill(Color(uiColor: UIColor(hex: color.backgroundColor) ?? .systemGray)).frame(width: 36, height: 36).padding(4).overlay { if draft.color == color { Circle().strokeBorder(Theme.foreground, lineWidth: 2.5) } }.frame(maxWidth: .infinity, minHeight: 52).contentShape(.rect)
+                            }.buttonStyle(.plain).accessibilityLabel(name).accessibilityAddTraits(draft.color == color ? .isSelected : [])
+                        }
+                    }
+                }
+                if !parents.isEmpty { Section { Picker("Rangé dans", selection: $draft.parent) { Text("Aucun").tag(""); ForEach(parents) { Text($0.name).tag($0.name) } } } }
+                if draft.original != nil { Section { FormAction("Supprimer le libellé…", isDanger: true) { isDeleting = true } } }
+            }
+            .disabled(busy).sensoryFeedback(.selection, trigger: draft.color)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                SaveItem(title: draft.original == nil ? "Créer" : "Enregistrer", isOff: busy || !draft.changed || problem != nil) { run { if let old = draft.original { try await box.updateLabel(old, name: draft.path, color: draft.color) } else { _ = try await box.createLabel(draft.path, draft.color) } } }
+            }
+            .alert("Supprimer « \(draft.original?.name ?? "") » ?", isPresented: $isDeleting) { Button("Supprimer", role: .destructive) { run { if let old = draft.original { try await box.deleteLabel(old) } } }; Button("Annuler", role: .cancel) {} } message: { Text("Le libellé sera retiré de Gmail. Tu gardes tous les messages.") }
+        }.interactiveDismissDisabled(busy)
+    }
+    private func run(_ action: @escaping @MainActor () async throws -> Void) {
+        (busy, error) = (true, nil)
+        Task { do { try await action(); dismiss() } catch { self.error = explain(error); busy = false } }
+    }
+}
+
+/* --- Règles --- */
+
+struct RulesPage: View {
+    private struct Editing: Identifiable { let id = UUID(); var draft: RuleDraft; var rule: FilterRule? }
+    var box: Mailbox
+    @State private var editing: Editing?
+    var body: some View {
+        FromGmail(box: box) { settings in
+            SettingsForm(title: "Règles") {
+                if box.rules.isEmpty { Text("Aucune règle pour l’instant.").foregroundStyle(Theme.muted) }
+                Section { ForEach(box.rules) { rule in
+                    let words = rule.words(box.labels)
+                    Button { editing = Editing(draft: RuleDraft(rule), rule: rule) } label: {
+                        HStack(spacing: 14) {
+                            VStack(alignment: .leading, spacing: 3) { Text(words.when.prefix(1).uppercased() + words.when.dropFirst()).font(.pli(17, 550)).foregroundStyle(Theme.foreground); Text(words.then.prefix(1).uppercased() + words.then.dropFirst()).font(.pli(15)).foregroundStyle(Theme.muted) }.multilineTextAlignment(.leading)
+                            Spacer(minLength: 0); Chevron()
+                        }.contentShape(.rect)
+                    }
+                } } footer: { Hint("Gmail applique ces règles aux nouveaux messages, même quand Pli est fermé.") }
+            }
+            .sheet(item: $editing) { item in NavigationStack { RuleForm(box: box, draft: item.draft, rule: item.rule, forwards: settings.forwards).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { editing = nil } } } }.modifier(Dress()) }
+        }
+        .navigationTitle("Règles").navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Nouvelle règle", systemImage: "plus") { editing = Editing(draft: RuleDraft()) } } }
+    }
+}
+
+/// Ce que Gmail fera tout seul des prochains messages.
+struct RuleForm: View {
+    @Environment(\.dismiss) private var dismiss
+    var box: Mailbox
+    @State var draft: RuleDraft
+    var rule: FilterRule?
+    var forwards: [String] = []
+    @State private var matches: (criteria: FilterCriteria, count: Int, more: Bool)?
+    @State private var everywhere = false
+    @State private var showsMore = false
+    @State private var busy = false
+    @State private var isDeleting = false
+    @State private var error: String?
+
+    /// Un résultat trouvé pour l'ancien critère ne vaut jamais pour le nouveau.
+    private var found: (count: Int, more: Bool)? { matches.flatMap { $0.criteria == draft.criteria ? ($0.count, $0.more) : nil } }
+    private var canApply: Bool { (found?.count ?? 0) > 0 && (draft.action.addLabelIds?.isEmpty == false || draft.action.removeLabelIds?.contains { $0 != "SPAM" } == true) }
+    private var changed: Bool { rule.map { RuleDraft($0).criteria != draft.criteria || RuleDraft($0).action != draft.action } ?? true }
+    /// Un réglage rare déjà en place se voit.
+    private var hasMore: Bool { showsMore || !draft.to.isEmpty || !draft.words.isEmpty || !draft.without.isEmpty || draft.hasFile || draft.isSized || draft.sparesSpam || draft.importance != .auto || !draft.category.isEmpty || !draft.forward.isEmpty }
+
+    var body: some View {
+        let own = box.labels.filter(\.isUser)
+        SettingsForm(title: rule == nil ? "Nouvelle règle" : "Règle") {
+            Section {
+                field("De", $draft.from, "nom@exemple.fr", isAddress: true)
+                field("Objet", $draft.subject, "facture")
+                if hasMore {
+                    field("À", $draft.to, "moi+achats@exemple.fr", isAddress: true)
+                    field("Contient", $draft.words, "livraison")
+                    field("Sans", $draft.without, "urgent")
+                    Toggle("Avec pièce jointe", isOn: $draft.hasFile)
+                    if draft.isSized { LabeledContent("Taille", value: "\(draft.isLarger ? "plus" : "moins") de \(draft.size) \(draft.unit.title)") }
+                }
+            } header: { Text("Quand un message arrive") } footer: { Hint(status) }
+            Section("Pli demande à Gmail de") {
+                Toggle("L’archiver", isOn: $draft.archives)
+                Toggle("Le marquer comme lu", isOn: $draft.reads)
+                Toggle("L’ajouter aux favoris", isOn: $draft.stars)
+                Toggle("Le mettre à la corbeille", isOn: $draft.trashes)
+                Picker("Libellé", selection: $draft.label) { Text("Aucun").tag(""); ForEach(own) { Text($0.name).tag($0.id) }; if !draft.label.isEmpty, !own.contains(where: { $0.id == draft.label }) { Text("Libellé supprimé").tag(draft.label) } }
+                if hasMore {
+                    Toggle("Ne jamais le mettre en spam", isOn: $draft.sparesSpam)
+                    Picker("Important", selection: $draft.importance) { ForEach(RuleDraft.Importance.allCases, id: \.self) { Text($0.title).tag($0) } }
+                    Picker("Catégorie Gmail", selection: $draft.category) { Text("Laisser Gmail décider").tag(""); ForEach(RuleDraft.categories, id: \.0) { Text($0.1).tag($0.0) } }
+                    let known = forwards + (draft.forward.isEmpty || forwards.contains(draft.forward) ? [] : [draft.forward])
+                    if !known.isEmpty { Picker("Transférer à", selection: $draft.forward) { Text("Personne").tag(""); ForEach(known, id: \.self) { Text($0).tag($0) } } }
+                }
+            }
+            if !hasMore { Section { FormAction("Plus d’options") { withAnimation(.snappy(duration: 0.2)) { showsMore = true } } } }
+            Section { Toggle("Aussi pour les e-mails déjà reçus", isOn: $everywhere).disabled(!canApply) } footer: { if let error { Text(error).font(.pli(14)).foregroundStyle(Theme.destructive) } }
+            if rule != nil { Section { FormAction("Supprimer la règle…", isDanger: true) { isDeleting = true } } }
+        }
+        .disabled(busy).interactiveDismissDisabled(busy)
+        .toolbar { SaveItem(title: rule == nil ? "Créer" : "Enregistrer", isOff: busy || !draft.isReady || !(changed || everywhere && canApply)) { let (draft, all) = (draft, everywhere && canApply); run { try await box.saveRule(draft, replacing: rule, everywhere: all) } } }
+        .onChange(of: draft.criteria) { everywhere = false }.onChange(of: draft.action) { everywhere = false }
+        .task(id: draft.criteria) {
+            let criteria = draft.criteria
+            guard draft.hasCriteria else { return }
+            do { try await Task.sleep(for: .milliseconds(600)); let result = try await box.countMatches(criteria); if !Task.isCancelled { matches = (criteria, result.count, result.more) } } catch {}
+        }
+        .alert("Supprimer cette règle ?", isPresented: $isDeleting) { Button("Supprimer", role: .destructive) { if let rule { run { try await box.deleteRule(rule) } } }; Button("Annuler", role: .cancel) {} } message: { Text("Gmail ne l’appliquera plus aux prochains messages. Ceux déjà classés restent à leur place.") }
+    }
+    private var status: String {
+        guard draft.hasCriteria else { return "Indique au moins un critère." }
+        guard let found else { return "Recherche des e-mails concernés…" }
+        return found.count == 0 ? "Aucun e-mail déjà reçu ne correspond." : found.count == 1 ? "1 e-mail déjà reçu correspond." : "\(found.count)\(found.more ? "+" : "") e-mails déjà reçus correspondent."
+    }
+    private func field(_ title: String, _ text: Binding<String>, _ hint: String, isAddress: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            Text(title).frame(minWidth: 76, alignment: .leading).accessibilityHidden(true)
+            TextField(title, text: text, prompt: Text(hint).foregroundStyle(Theme.muted.opacity(0.7))).keyboardType(isAddress ? .emailAddress : .default).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
+        }
+    }
+    private func run(_ action: @escaping @MainActor () async throws -> Void) {
+        (busy, error) = (true, nil)
+        Task { do { try await action(); dismiss() } catch { self.error = explain(error); busy = false } }
+    }
+}

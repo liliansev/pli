@@ -40,6 +40,10 @@ struct FolderSheet: View {
             ForEach(box.sideFolders, id: \.self) { folder in
                 line(SideItem(.folder, folder.rawValue), folder.title) { Image(systemName: folder.symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.primary) }
             }
+            if !box.views.isEmpty {
+                Text("Vues").font(.pli(18, 700)).padding(.horizontal, Self.margin).padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+                ForEach(box.views) { view in line(SideItem(.view, view.id), view.name) { Image(systemName: view.symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.primary) } }
+            }
             if !labels.isEmpty {
                 Text("Libellés").font(.pli(18, 700)).padding(.horizontal, Self.margin).padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
                 ForEach(labels) { row in line(SideItem(.label, row.id), row.title, row: row) { dot(row) } }
@@ -48,8 +52,12 @@ struct FolderSheet: View {
             }
         }
     }
+    /// Combien attendent là : les non lus d'un libellé ou d'une vue, tous les brouillons. Les autres dossiers n'attendent rien.
+    private func count(_ item: SideItem) -> Int {
+        switch item.kind { case .label, .view: box.unread(item.id); case .folder where item.id == Folder.draft.rawValue: box.draftCount; default: 0 }
+    }
     private func dot(_ row: LabelRow) -> some View {
-        Circle().fill(Color(uiColor: UIColor(hex: row.label.shownColor.backgroundColor) ?? .systemGray)).frame(width: 14, height: 14)
+        LabelDot(label: row.label)
     }
 
     private func line(_ item: SideItem, _ title: String, row: LabelRow? = nil, @ViewBuilder icon: () -> some View) -> some View {
@@ -65,8 +73,9 @@ struct FolderSheet: View {
                     icon().frame(width: 26).accessibilityHidden(true)
                     Text(title).font(.pli(17, isOn ? 700 : 500)).lineLimit(2)
                     Spacer(minLength: 8)
-                    if isOn { Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.primary) }
-                }.padding(.leading, Self.margin + depth * Self.indent).padding(.trailing, Self.margin).padding(.vertical, 8).frame(minHeight: 50)
+                    if count(item) > 0 { Text(count(item) > 999 ? "999+" : "\(count(item))").font(.pli(16, isOn ? 700 : 500)).monospacedDigit().foregroundStyle(isOn ? Theme.foreground : Theme.muted) }
+                }.padding(.leading, Self.margin + depth * Self.indent).padding(.trailing, row?.hasChildren == true ? 4 : Self.margin + 4).padding(.vertical, 9).frame(minHeight: 54)
+                    .background { if isOn { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.selection).padding(.horizontal, 8) } }
             }
             .buttonStyle(.row).accessibilityAddTraits(isOn ? .isSelected : [])
             .accessibilityAction(named: "Monter") { box.nudge(item, down: false) }

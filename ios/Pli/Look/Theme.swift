@@ -49,6 +49,8 @@ extension UIColor {
     static var primary: Color { now.primary }
     static var onPrimary: Color { now.onPrimary }
     static var link: Color { now.link }
+    /// La couleur du thème, assez vive pour un dessin.
+    static var vivid: Color { now.vivid }
 
     static var chat: Color { now.chat }
     static var bubble: Color { now.bubble }
@@ -68,6 +70,8 @@ extension UIColor {
     static func color(_ light: OKLCH, _ dark: OKLCH) -> Color { Color(uiColor: .pair(light, dark)) }
     // Un danger ou une étoile se reconnaissent d'un thème à l'autre.
     static let destructive = color(.init(0.53, 0.2, 25), .init(0.735, 0.165, 24))
+    /// Ce qui arrive, dans un dessin. Il se distingue de `vivid` dans les trois thèmes, daltonisme compris.
+    static let incoming = color(.init(0.65, 0.17, 47), .init(0.72, 0.17, 50))
     static let star = color(.init(0.55, 0.125, 65), .init(0.82, 0.15, 85))
 
     /// Chaque personne garde sa teinte : fond de pastille et nom dans les groupes.
@@ -81,7 +85,7 @@ extension UIColor {
 
 /// Toutes les couleurs d'un thème, en clair et en sombre. Reprises telles quelles de l'app Mac.
 struct Palette {
-    let background, foreground, muted, fill, accent, selection, secondary, border, primary, onPrimary, link: Color
+    let background, foreground, muted, fill, accent, selection, secondary, border, primary, onPrimary, link, vivid: Color
     let chat, bubble, mine, onMine, mineMuted, signal, signalEdge, onSignal, shadow, deep: Color
 
     /// De nuit, le fond est un anthracite presque sans teinte (`n`), et mes messages gardent un papier clair écrit à l'encre foncée.
@@ -91,6 +95,7 @@ struct Palette {
         muted = pair(.init(0.49, 0.032, h), .init(0.735, n, h))
         onMine = Color(uiColor: OKLCH(0.26, 0.05, warm - 5).uiColor)
         link = pair(.init(0.42, c + 0.02, h - 2), .init(0.8, 0.09, h - 2))
+        vivid = pair(.init(0.55, 0.16, h), .init(0.73, 0.13, h))
         background = pair(.init(0.995, 0.002, h), .init(0.225, n, h))
         fill = pair(.init(0.96, 0.01, h), .init(0.275, n, h))
         accent = pair(.init(0.948, 0.017, h), .init(1, 0, 0, 0.1))

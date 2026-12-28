@@ -1,0 +1,124 @@
+import PliKit
+import SwiftUI
+
+/// Un choix dans un formulaire : une pastille qu'on prend ou qu'on lâche.
+struct Choice: View {
+    var title: String
+    var isOn: Bool
+    var label: MailLabel?
+    var run: () -> Void
+    var body: some View {
+        Button(action: run) {
+            HStack(spacing: 7) { if let label { LabelDot(label: label, size: 10) }; Text(title).font(.pli(16, 600)).lineLimit(1) }
+                .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).padding(.horizontal, 15).frame(minHeight: 40).background(isOn ? Theme.primary : Theme.accent, in: .capsule).contentShape(.capsule)
+        }.buttonStyle(.press).accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Filtrer la liste : elle change derrière pendant qu'on choisit.
+struct FilterSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var box: Mailbox
+    @State private var criteria: Criteria
+    @State private var isNaming = false
+    @State private var name = ""
+    init(box: Mailbox) {
+        self.box = box
+        _criteria = State(initialValue: box.criteria)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    group("État") {
+                        Choice(title: "Non lus", isOn: criteria.unread) { criteria.unread.toggle() }
+                        Choice(title: "Favoris", isOn: criteria.starred) { criteria.starred.toggle() }
+                        Choice(title: "Pièce jointe", isOn: criteria.files) { criteria.files.toggle() }
+                    }
+                    group("Réponse") { ForEach(Criteria.Turn.allCases, id: \.self) { turn in Choice(title: turn.title, isOn: criteria.turn == turn) { criteria.turn = criteria.turn == turn ? nil : turn } } }
+                    group("Date") { ForEach(Criteria.Period.allCases, id: \.self) { period in Choice(title: period.title, isOn: criteria.period == period) { criteria.period = criteria.period == period ? nil : period } } }
+                    field("De ou à", "Nom, adresse ou domaine", $criteria.who)
+                    field("Contient les mots", "devis", $criteria.words)
+                    field("Sans les mots", "facture", $criteria.without)
+                    let labels = box.labels.filter(\.isUser)
+                    if !labels.isEmpty { group("Libellés") { ForEach(labels) { label in
+                        Choice(title: label.name, isOn: criteria.labels.contains(label.id), label: label) { if criteria.labels.remove(label.id) == nil { criteria.labels.insert(label.id) } }
+                    } } }
+                }.padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollDismissesKeyboard(.interactively).background(Theme.background)
+            .safeAreaBar(edge: .bottom, spacing: 0) { foot }
+            .navigationTitle("Filtrer").navigationBarTitleDisplayMode(.inline)
+            .toolbar { CloseItem() }
+        }
+        .presentationDetents([.medium, .large])
+        // Une pastille agit tout de suite. Un mot attend qu'on ait fini de le taper.
+        .onChange(of: criteria) { old, now in if (old.who, old.words, old.without) == (now.who, now.words, now.without) { box.filter(now.tidy) } }
+        .task(id: criteria) { do { try await Task.sleep(for: .seconds(0.5)); box.filter(criteria.tidy) } catch {} }
+        .onDisappear { box.filter(criteria.tidy) }
+        .alert("Garder ce filtre", isPresented: $isNaming) {
+            TextField("Nom", text: $name, prompt: Text(suggestion))
+            Button("Garder") { box.filter(criteria.tidy); var view = box.draftView; view.name = name.allSatisfy(\.isWhitespace) ? suggestion : name; box.save(view); criteria = view.criteria; dismiss() }
+            Button("Annuler", role: .cancel) {}
+        } message: { Text("Il se retrouvera dans Dossiers, sous « Vues ».") }
+    }
+
+    private var foot: some View {
+        HStack(spacing: 10) {
+            if let saved = box.saved {
+                Button("Rétablir") { criteria = saved.criteria }.buttonStyle(.pli(.glass)).disabled(criteria.tidy == saved.criteria.tidy)
+                Button("Garder dans la vue") { box.filter(criteria.tidy); box.save(SavedView(id: saved.id, name: saved.name, scope: saved.scope, criteria: criteria)); dismiss() }.buttonStyle(.pli(.glass, wide: true)).disabled(criteria.isEmpty || criteria.tidy == saved.criteria.tidy)
+            } else if !criteria.isEmpty {
+                Button("Effacer") { criteria = Criteria() }.buttonStyle(.pli(.glass))
+                Button("Garder ce filtre…") { name = ""; isNaming = true }.buttonStyle(.pli(.glass, wide: true))
+            }
+        }.padding(.horizontal, 16).padding(.vertical, criteria.isEmpty && box.saved == nil ? 0 : 10)
+    }
+    private var suggestion: String { criteria.parts(box.labels).prefix(2).map(\.text).joined(separator: ", ") }
+
+    private func group(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) { Text(title).font(.pli(16, 700)).accessibilityAddTraits(.isHeader); Wrap(spacing: 8) { content() } }
+    }
+    private func field(_ title: String, _ hint: String, _ text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.pli(16, 700)).accessibilityHidden(true)
+            TextField(title, text: text, prompt: Text(hint).foregroundStyle(Theme.muted)).font(.pli(17)).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.done).padding(.horizontal, 16).frame(minHeight: 48).background(Theme.accent, in: .rect(cornerRadius: 16, style: .continuous))
+        }
+    }
+}
+
+/// Ce qui filtre la liste, à retirer d'un toucher.
+struct FilterChips: View {
+    var box: Mailbox
+    var body: some View {
+        let parts = box.saved == nil || box.isChanged ? box.criteria.parts(box.labels) : []
+        if !parts.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(parts) { part in
+                        Button { box.filter(part.without) } label: {
+                            HStack(spacing: 7) { Text(part.text).font(.pli(15, 600)); Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
+                                .foregroundStyle(Theme.foreground).padding(.horizontal, 14).frame(height: 36).background(Theme.selection, in: .capsule).frame(minHeight: 44).contentShape(.rect)
+                        }.buttonStyle(.word).accessibilityLabel("Retirer le filtre \(part.text)")
+                    }
+                    if box.isChanged { Button("Rétablir") { box.restoreView() }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 6) }
+                }.padding(.bottom, 4)
+            }.scrollIndicators(.hidden).contentMargins(.horizontal, 16, for: .scrollContent)
+        }
+    }
+}
+
+extension SavedView {
+    /// L'icône dit ce que la vue cherche d'abord.
+    var symbol: String {
+        if let turn = criteria.turn { return turn == .answer ? "arrowshape.turn.up.left" : "hourglass" }
+        if criteria.files { return "paperclip" }
+        if criteria.starred { return "star" }
+        if !criteria.who.isEmpty { return "person" }
+        if !criteria.labels.isEmpty { return "tag" }
+        if !criteria.words.isEmpty { return "text.magnifyingglass" }
+        if criteria.unread { return "envelope.badge" }
+        return criteria.period == nil ? "line.3.horizontal.decrease" : "calendar"
+    }
+}

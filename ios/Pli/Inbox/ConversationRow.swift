@@ -5,6 +5,8 @@ import SwiftUI
 struct ConversationRow: View {
     var box: Mailbox
     var conversation: Conversation
+    /// `nil` : on ne choisit rien.
+    var isPicked: Bool?
 
     private var last: MessageMeta { conversation.hit ?? conversation.last }
     private var words: [String] { conversation.hit == nil ? [] : Excerpt.words(box.search) }
@@ -35,6 +37,8 @@ struct ConversationRow: View {
         let who = box.mine.wrote(last) ? "Toi : " : conversation.kind == .group ? "\(firstName(last.from)) : " : ""
         return Text(AttributedString(who) + marked(said, words))
     }
+    /// Mes libellés, sauf celui de la liste qu'on regarde.
+    private var labels: [MailLabel] { box.labels.filter { $0.isUser && $0.id != box.view && conversation.labelIds.contains($0.id) } }
     private var subject: String {
         if conversation.key.hasPrefix("t:"), conversation.hit == nil { return Conversations.title(conversation.kind, conversation.people) }
         return conversation.hit.map { let bare = stripSubjectPrefix($0.subject); return bare.isEmpty ? "Sans objet" : bare } ?? conversation.subject
@@ -43,9 +47,10 @@ struct ConversationRow: View {
     var body: some View {
         let unread = conversation.unread
         let todo = conversation.hit == nil ? box.todo(of: conversation) : nil, isBack = todo?.reminder?.landed == true
+        let labels = labels, label = labels.first
         let isLoud = unread > 0 || todo?.reminder?.isNew == true
         HStack(alignment: .top, spacing: 14) {
-            Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: 52).padding(.top, 2)
+            Group { if let isPicked { PickMark(isOn: isPicked) } else { Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: 52) } }.padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(marked(conversation.title, words)).font(.pli(17, isLoud ? 700 : 600)).lineLimit(1)
@@ -57,6 +62,8 @@ struct ConversationRow: View {
                 Text(marked(subject, words)).font(.pli(16, isLoud ? 600 : 400)).lineLimit(1)
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     preview.font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    if let label { LabelChip(label: label, more: labels.count - 1).layoutPriority(1) }
+                    if box.hasFiles(conversation) { Image(systemName: "paperclip").font(.pli(14)).foregroundStyle(Theme.muted).accessibilityLabel("Pièce jointe") }
                     if conversation.starred { Image(systemName: "star.fill").font(.pli(13)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
                     if todo != nil, !isBack { Image(systemName: "checklist").font(.pli(14)).foregroundStyle(Theme.muted).accessibilityLabel("Dans À faire") }
                     if unread > 0 { UnreadBadge(count: unread) }
@@ -66,6 +73,25 @@ struct ConversationRow: View {
         .padding(.vertical, 11).padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
+}
+
+/// Un libellé dans une ligne : sa couleur et son nom court. Les suivants se comptent.
+struct LabelChip: View {
+    var label: MailLabel
+    var more = 0
+    var body: some View {
+        HStack(spacing: 5) {
+            LabelDot(label: label, size: 8)
+            Text(label.shortName).truncationMode(.tail).frame(maxWidth: 92, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+            if more > 0 { Text("+\(more)").foregroundStyle(Theme.muted) }
+        }.font(.pli(13, 550)).lineLimit(1).padding(.horizontal, 8).padding(.vertical, 2).background(Theme.accent, in: .capsule)
+            .accessibilityElement(children: .ignore).accessibilityLabel("Libellé \(label.name)")
+    }
+}
+struct LabelDot: View {
+    var label: MailLabel
+    var size: CGFloat = 14
+    var body: some View { Circle().fill(Color(uiColor: UIColor(hex: label.shownColor.backgroundColor) ?? .systemGray)).frame(width: size, height: size) }
 }
 
 /// La liste attend sa première page : des formes à la place exacte des lignes.

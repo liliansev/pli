@@ -20,7 +20,9 @@ struct ChatScreen: View {
             .safeAreaBar(edge: .bottom, spacing: 0) { bottom }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) { heading }
+                ToolbarItem(placement: .principal) {
+                    if box.current == nil || box.openKey != key { heading } else { Button { app.panel = .info } label: { heading }.buttonStyle(.press).accessibilityHint("Fichiers, sujets et libellés") }
+                }
                 if let conversation = box.current, box.openKey == key { ToolbarItem(placement: .topBarTrailing) { Menu("Autres actions", systemImage: "ellipsis") { ConversationMenu(box: box, conversation: conversation, isOpen: true) } } }
             }
             .onChange(of: app.focusReply) { write() }

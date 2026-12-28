@@ -28,6 +28,10 @@ struct HomeView: View {
                     }.padding(.leading, 7).padding(.trailing, 16).plainRow()
                 }
             }
+            if box.preferences.countsWeek {
+                FlowChart(box: box).padding(.horizontal, 16).padding(.top, 26).plainRow()
+                WeekChart(box: box).padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 20).plainRow()
+            }
         }
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .animation(moves ? .snappy(duration: 0.25) : nil, value: home).animation(moves ? .snappy(duration: 0.25) : nil, value: todos.map(\.id))

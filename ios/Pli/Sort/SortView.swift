@@ -74,6 +74,7 @@ private struct SortStep: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Arrêter le tri", systemImage: "xmark") { app.isSorting = false } }
                 ToolbarItem(placement: .principal) { heading }
+                ToolbarItem(placement: .topBarTrailing) { SprintButton(box: box, sprint: sorting.sprint) }
                 ToolbarItem(placement: .topBarTrailing) { Menu("Autres actions", systemImage: "ellipsis") { menu } }
             }
             .onChange(of: app.focusReply) { write() }
@@ -165,6 +166,22 @@ private struct SortStep: View {
             VStack(spacing: 6) { Image(systemName: symbol).font(.system(size: 20, weight: .medium)).frame(height: 24); Text(title).font(.pli(14, 650)).lineLimit(1).minimumScaleFactor(0.7) }
                 .frame(maxWidth: .infinity, minHeight: 68).foregroundStyle(leads ? Theme.onPrimary : Theme.foreground).contentShape(.rect)
         }.buttonStyle(.plain).glassEffect(leads ? .regular.tint(Theme.primary).interactive() : .regular.interactive(), in: .rect(cornerRadius: 24, style: .continuous)).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+/// Se donner deux minutes pour celle-ci. Rien ne sonne et rien ne s'arrête : le temps passé se dit, c'est tout.
+private struct SprintButton: View {
+    var box: Mailbox
+    var sprint: Sorting.Sprint?
+    var body: some View {
+        Button { box.sprint() } label: {
+            if let sprint {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    let left = sprint.isOver ? 0 : max(0, sprint.ends.timeIntervalSince(box.clock()))
+                    Text(sprint.isOver ? "+ 2 min" : Sorting.countdown(left)).font(.pli(15, 700)).monospacedDigit().foregroundStyle(Theme.primary).accessibilityLabel(sprint.isOver ? "Temps écoulé. Encore 2 minutes" : "Encore \(Sorting.brief(left)). Arrêter")
+                }
+            } else { Label("Se donner 2 minutes", systemImage: "timer") }
+        }.dynamicTypeSize(...DynamicTypeSize.xLarge).sensoryFeedback(.impact(weight: .light), trigger: sprint?.isOver) { _, now in now == true }
     }
 }
 

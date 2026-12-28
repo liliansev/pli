@@ -58,7 +58,7 @@ struct ComposeView: View {
     private func people(_ title: String, _ list: Binding<[Address]>, _ typed: Binding<String>, _ line: Part, @ViewBuilder _ more: () -> some View) -> some View {
         row {
             Text(title).font(.pli(16)).foregroundStyle(Theme.muted).frame(minWidth: 26, minHeight: 36, alignment: .leading).accessibilityHidden(true)
-            Flow(spacing: 6) {
+            Wrap(spacing: 6) {
                 ForEach(list.wrappedValue, id: \.email) { person in
                     Button { list.wrappedValue.removeAll { $0.email == person.email } } label: {
                         HStack(spacing: 6) { Text(displayName(person)).font(.pli(16, 550)).lineLimit(1); Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted) }
@@ -172,7 +172,7 @@ struct ComposeView: View {
 }
 
 /// Range à la suite, puis à la ligne. Le dernier élément prend la place qui reste s'il est extensible.
-struct Flow: Layout {
+struct Wrap: Layout {
     var spacing: CGFloat
     var stretches = true
     private func rows(_ width: CGFloat, _ views: Subviews) -> (frames: [CGRect], height: CGFloat) {
