@@ -79,6 +79,8 @@ struct InboxIndex {
     var counts: [Shelf: Int] = [:]
     /// Lues ou non : les discussions entre personnes, puis toutes. Ce qui est mis de côté n'attend pas.
     var people = 0, all = 0
+    /// Les discussions non lues, toutes catégories ensemble.
+    var unread = 0
     private var latest: [String: (date: Date, category: Shelf)] = [:]
 
     func category(for key: String) -> Shelf? { latest[key]?.category }
@@ -104,6 +106,6 @@ struct InboxIndex {
                 unread[category.displayed(in: extras), default: []].insert(key)
             }
         }
-        (counts, self.people, all) = (unread.mapValues(\.count), people.count, everyone.count)
+        (counts, self.people, all, self.unread) = (unread.mapValues(\.count), people.count, everyone.count, unread.values.reduce(into: Set()) { $0.formUnion($1) }.count)
     }
 }

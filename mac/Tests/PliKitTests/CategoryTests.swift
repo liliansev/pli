@@ -139,4 +139,35 @@ import Testing
         prefs.extraShelves = [.newsletters, .promotions]
         #expect(Preferences(defaults).inboxShelves == [.people, .news, .promotions, .newsletters])
     }
+
+    /// Sur iPhone, Inbox montre tout : une catégorie n'est qu'un filtre, et ce qui serait mal classé se voit quand même.
+    @Test func inboxCanGatherEverything() async throws {
+        let (box, _) = try await mailbox { server, me in
+            await server.put("alert", "alert", from: "order@atelier.example", to: me, days: 1, ["INBOX", "UNREAD"], headers: ["Auto-Submitted": "auto-generated"])
+            await server.put("offer", "offer", from: "promo@boutique.example", to: me, days: 1, ["INBOX", "UNREAD", "CATEGORY_PROMOTIONS"], headers: ["List-Id": "<boutique.example>"])
+            await server.put("direct", "direct", from: zoe, to: me, days: 2, ["INBOX", "UNREAD"])
+        }
+        defer { box.stop() }
+        box.split(true)
+        let apart = box.toSort.count, people = box.unread("INBOX"), alerting = box.alerting
+        box.preferences.gatherInbox(with: [.promotions, .newsletters])
+        box.rebuild()
+        #expect(box.sideShelves == [.news, .promotions, .newsletters])
+        #expect(Set(["alert", "offer", "direct"]).isSubset(of: box.shown.map(\.last.id)) && !box.splits)
+        #expect(box.unread("INBOX") == people + box.unread("INBOX", .news) + box.unread("INBOX", .promotions) + box.unread("INBOX", .newsletters))
+        #expect(box.toSort.count == box.shown.count && box.toSort.count > apart)
+        // La pastille de l'icône ne compte toujours que les gens.
+        #expect(box.alerting == alerting)
+        box.setView("INBOX", .promotions)
+        #expect(box.shown.contains { $0.last.id == "offer" } && !box.shown.contains { $0.last.id == "direct" } && box.splits)
+        // Ouverte depuis une notification, une discussion se retrouve parmi toutes les autres.
+        let key = try #require(box.shown.first { $0.last.id == "offer" }?.key)
+        box.reveal(key)
+        #expect(box.shelf == .people && box.openKey == key && box.current?.key == key)
+        box.startSorting()
+        #expect(box.sorting?.queue.contains(key) == true)
+        box.stopSorting()
+        box.resetSettings()
+        #expect(box.sideShelves == [.news, .promotions, .newsletters])
+    }
 }

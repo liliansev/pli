@@ -9,6 +9,17 @@ import Observation
     public internal(set) var extraShelves: Set<Shelf> {
         didSet { defaults.set(extraShelves.map(\.rawValue).sorted(), forKey: "extraShelves") }
     }
+    /// Inbox montre tout, et ses catégories n'en sont que des filtres : un message mal classé s'y trouve quand même. Choisi par l'app, pas par la personne.
+    public private(set) var gathersInbox = false
+    /// Les catégories affichées tant que la personne n'a rien choisi.
+    @ObservationIgnored private(set) var firstShelves: Set<Shelf> = []
+    public func gatherInbox(with shelves: Set<Shelf>) {
+        (gathersInbox, firstShelves) = (true, shelves.intersection(Shelf.optional))
+        // Une seule fois : ensuite, ce que la personne règle l'emporte.
+        guard !defaults.bool(forKey: "gathersInbox") else { return }
+        defaults.set(true, forKey: "gathersInbox")
+        (splitsInbox, extraShelves) = (true, extraShelves.union(firstShelves))
+    }
     public var inboxShelves: [Shelf] { [.people, .news] + Shelf.optional.filter(extraShelves.contains) }
     /// Expéditeurs rangés à la main dans une catégorie.
     var shelves: [String: String] { didSet { defaults.set(shelves, forKey: "shelves") } }
@@ -84,7 +95,7 @@ import Observation
 
     /// Ce que règle Général, et la barre latérale. Ni la signature et le compte, qui ont leur onglet, ni ce que la personne a écrit ou créé, ni ce que le Mac lui a permis : vues, tâches, notifications.
     public func reset(_ account: String?) {
-        (grouping, splitsInbox, extraShelves) = (.person, true, [])
+        (grouping, splitsInbox, extraShelves) = (.person, true, firstShelves)
         (enterSends, undoSeconds, blockImages, ignoresInvitations, countsWeek) = (true, 5, true, true, true)
         (foldedGroups, sideOrder) = (Set(SideGroup.foldedAtFirst), [:])
         if let account { (senders[account], foldedLabels[account], labelOrder[account]) = (nil, nil, nil) }
