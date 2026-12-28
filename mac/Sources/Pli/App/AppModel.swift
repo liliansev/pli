@@ -181,14 +181,14 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         cleaning = what
     }
     /// Rien ne part et rien ne s'ouvre avant d'avoir dit à qui et où. `done` : la personne a accepté.
-    func askLeave(_ leave: Unsubscribe, _ name: String, done: @escaping @MainActor () -> Void = {}) {
+    func askLeave(_ leave: Unsubscribe, _ name: String, from: String? = nil, done: @escaping @MainActor () -> Void = {}) {
         guard let box else { return }
         if let url = leave.url.flatMap(URL.init(string:)) {
             ask("Se désabonner de \(name) ?", "La page de désabonnement de l’expéditeur va s’ouvrir dans ton navigateur (\(url.host() ?? "")).", "Ouvrir la page", destructive: false) { NSWorkspace.shared.open(url); done() }
         } else if let mailto = leave.mailto {
             // L'expéditeur choisit ce texte, et il part à mon nom : il se lit avant.
             let mail = Mailbox.unsubscribing(mailto)
-            ask("Se désabonner de \(name) ?", "Cet e-mail partira de ton adresse à \(mail?.to.first?.email ?? "l’expéditeur").\n\nObjet : \(mail?.subject ?? "")\nTexte : \((mail?.text ?? "").prefix(300))", "Envoyer la demande", destructive: false) { Task { if await box.unsubscribe(mailto: mailto) { done() } } }
+            ask("Se désabonner de \(name) ?", "Cet e-mail partira de \(from ?? "ton adresse") à \(mail?.to.first?.email ?? "l’expéditeur").\n\nObjet : \(mail?.subject ?? "")\nTexte : \((mail?.text ?? "").prefix(300))", "Envoyer la demande", destructive: false) { Task { if await box.unsubscribe(mailto: mailto, from: from) { done() } } }
         }
     }
 

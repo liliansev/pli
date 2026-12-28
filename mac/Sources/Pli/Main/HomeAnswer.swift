@@ -141,7 +141,7 @@ private struct AnswerBox: View {
             .padding(.leading, 14).padding(.trailing, 4).overlay { RoundedRectangle(cornerRadius: 17, style: .circular).strokeBorder(Theme.border) }
             // Une seule ligne, un seul bouton : l'autre touche est dans l'infobulle.
             let onEnter = box.preferences.enterSends, archives = box.canArchive(answering: item)
-            SendButton(enabled: box.hasAnswer(item), archives: archives, key: onEnter ? "↩" : "⌘↩", help: archives && box.endsTodo(answering: item) ? "Envoyer, archiver et cocher la tâche" : nil, other: archives ? "Envoyer seulement (\(onEnter ? "⌘↩" : "⇧⌘↩"))" : nil) { send(archiving: true) }
+            SendButton(enabled: box.hasAnswer(item), archives: archives, key: onEnter ? "↩" : "⌘↩", help: archives && box.endsTodo(answering: item) ? "Envoyer, archiver et cocher la tâche" : nil, other: archives ? "Envoyer seulement (\(onEnter ? "⌘↩" : "⇧⌘↩"))" : nil, from: box.sender(answering: item)) { send(archiving: true) }
         }
         .tip(others.isEmpty ? "" : "Lue aussi par \(others)")
     }

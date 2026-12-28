@@ -359,6 +359,7 @@ struct TodoList: View {
         .listRowBackground(RowHighlight(selected: selected, key: id, hovered: $hovered))
         .accessibilityElement(children: .ignore).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel(todo.title).accessibilityValue(todoDetail(box, todo))
+        .accessibilityAction { box.open(todo) }
         .accessibilityAction(named: Text(todo.done == nil ? "C’est fait" : "Remettre à faire")) { box.check(todo, todo.done == nil) }
         .accessibilityActions { if todo.done == nil { Button(AppModel.briefs) { app.copyBrief(todo) } } }
     }

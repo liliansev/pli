@@ -53,7 +53,8 @@ actor DemoServer: GmailTransport {
     init(latency: Double = 0.07, answerAfter: Double = 7) {
         (self.latency, self.answerAfter) = (latency, answerAfter)
         let me = seed.me
-        sendAs = [SendAs(sendAsEmail: me.email, displayName: me.name, signature: "<b>Camille Roche</b><br>Atelier Roche, design et web", isPrimary: true, isDefault: true)]
+        sendAs = [SendAs(sendAsEmail: me.email, displayName: me.name, signature: "<b>Camille Roche</b><br>Atelier Roche, design et web", isPrimary: true, isDefault: true),
+                  SendAs(sendAsEmail: "bonjour@atelier-roche.example", displayName: me.name, signature: "", isPrimary: false, isDefault: false)]
         filters = [FilterRule(id: "filtre_1", criteria: FilterCriteria(from: "billets@railia.example"), action: FilterAction(addLabelIds: ["Label_4"]))]
         labels = seed.labels.map { RawLabel(id: $0.id, name: $0.name, type: "user", color: $0.color) }
             + ["INBOX", "SPAM", "TRASH", "STARRED", "SENT", "DRAFT", "IMPORTANT", "UNREAD"].map { RawLabel(id: $0, name: $0, type: "system") }
@@ -437,6 +438,7 @@ actor DemoServer: GmailTransport {
             return try json(vacation)
         case "sendAs":
             if request.method == .patch, let index = sendAs.firstIndex(where: { $0.sendAsEmail == target }) {
+                guard sendAs[index].isPrimary == true else { throw GmailError(status: 403, message: "Delegation denied") }
                 sendAs[index].signature = try read([String: String].self, request)["signature"]
             }
             return try json(["sendAs": sendAs])

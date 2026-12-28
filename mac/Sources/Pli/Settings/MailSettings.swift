@@ -125,18 +125,7 @@ struct SignatureSettings: View {
                     Text(draft.id).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
                 }
             }
-            MailText(title: "Signature", prompt: "Écris ta signature…", height: 155, text: $edits.signatures[edits.selected].text)
-                .id(draft.id)
-                .onChange(of: draft.text) { if !edits.signatureSave.busy && draft.changed { edits.signatureSave.clear() } }
-            if draft.formatted {
-                Text("Ta signature Gmail est mise en forme. Si tu la modifies ici, elle sera enregistrée en texte simple.").settingsHint()
-            }
-            SaveControls(state: edits.signatureSave, changed: draft.changed) {
-                edits.signatures[edits.selected].reset()
-                edits.signatureSave.clear()
-            } save: {
-                if draft.formatted { askReplace = true } else { save() }
-            }
+            if draft.canEdit { writing(draft) } else { reading(draft) }
         }
         .alert("Remplacer la signature mise en forme ?", isPresented: $askReplace) {
             Button("Annuler", role: .cancel) {}
@@ -144,6 +133,30 @@ struct SignatureSettings: View {
         } message: {
             Text("Gmail utilisera le texte saisi ici. Les images, les liens enrichis et la mise en forme de la signature actuelle seront perdus.")
         }
+    }
+
+    @ViewBuilder private func writing(_ draft: SignatureDraft) -> some View {
+        MailText(title: "Signature", prompt: "Écris ta signature…", height: 155, text: $edits.signatures[edits.selected].text)
+            .id(draft.id)
+            .onChange(of: draft.text) { if !edits.signatureSave.busy && draft.changed { edits.signatureSave.clear() } }
+        if draft.formatted {
+            Text("Ta signature Gmail est mise en forme. Si tu la modifies ici, elle sera enregistrée en texte simple.").settingsHint()
+        }
+        SaveControls(state: edits.signatureSave, changed: draft.changed) {
+            edits.signatures[edits.selected].reset()
+            edits.signatureSave.clear()
+        } save: {
+            if draft.formatted { askReplace = true } else { save() }
+        }
+    }
+
+    /// Une autre de mes adresses : on montre ce que Gmail ajoutera, et où le changer.
+    @ViewBuilder private func reading(_ draft: SignatureDraft) -> some View {
+        if !draft.text.isEmpty {
+            Text(draft.text).font(.pli(13.5)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        Text((draft.text.isEmpty ? "Cette adresse n’a pas de signature. " : "") + "Gmail ne laisse la changer que sur son site.").settingsHint()
+        Link("Ouvrir dans Gmail…", destination: URL(string: "https://mail.google.com/mail/#settings/general")!)
     }
 
     private func save() {

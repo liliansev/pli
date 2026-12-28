@@ -293,14 +293,14 @@ struct ChatView: View {
         HStack(spacing: 4) {
             if let conversation = box.current, box.scope(conversation).contains(where: \.inInbox) { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.buttonStyle(.pli).tip("Archiver (E)") }
             if let conversation = box.current, !isPlanned { Button("À faire", systemImage: "checklist") { app.plan([conversation]) }.tip("À faire (T)") }
-            if let leave = unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { app.askLeave(leave, box.identity?.title ?? "ce canal") }.tip("Se désabonner…") }
+            if let found = unsubscribe, let leave = found.unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { app.askLeave(leave, box.identity?.title ?? "ce canal", from: box.sender(of: found.meta)) }.tip("Se désabonner…") }
             if let sender = box.identity?.people.first { Button("Créer une règle…", systemImage: "wand.and.stars") { app.rule(for: sender) }.tip("Ranger tout seul les e-mails de cet expéditeur") }
             Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }.tip("Répondre")
         }.buttonStyle(.pliQuiet).padding(.vertical, 10)
     }
-    private var unsubscribe: Unsubscribe? {
+    private var unsubscribe: Message? {
         let sender = box.identity?.people.first?.email
-        return box.timeline.last { $0.message?.unsubscribe != nil && $0.meta.from.email == sender }?.message?.unsubscribe
+        return box.timeline.last { $0.message?.unsubscribe != nil && $0.meta.from.email == sender }?.message
     }
 }
 

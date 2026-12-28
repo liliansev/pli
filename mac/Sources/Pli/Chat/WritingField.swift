@@ -363,6 +363,8 @@ struct SendButton: View {
     var help: String?
     /// L'autre envoi, quand il n'a pas de bouton à lui.
     var other: String?
+    /// D'où ça part, quand ce n'est pas de mon adresse principale.
+    var from: String?
     var action: () -> Void
     @State private var over = false
     private var name: String { archives ? "Envoyer et archiver" : "Envoyer" }
@@ -377,6 +379,6 @@ struct SendButton: View {
             .lineLimit(1).fixedSize().padding(.leading, isPlain ? 0 : room == .icon ? 11 : 14).padding(.trailing, isPlain ? 0 : 11).frame(minWidth: 34).frame(height: 34)
             .foregroundStyle(enabled ? Theme.onSignal : Theme.muted).background(enabled ? Theme.signal : Theme.fill, in: .capsule)
             .brightness(over && enabled ? -0.04 : 0).contentShape(.capsule).contentShape(.focusEffect, .capsule)
-        }.buttonStyle(.plain).disabled(!enabled).pointed { over = $0 }.tip((help ?? name) + (key.isEmpty ? "" : " (\(key))") + (other.map { "\n" + $0 } ?? "")).accessibilityLabel(help ?? name)
+        }.buttonStyle(.plain).disabled(!enabled).pointed { over = $0 }.tip((help ?? name) + (key.isEmpty ? "" : " (\(key))") + [other, from.map { "Depuis \($0)" }].compactMap { $0.map { "\n" + $0 } }.joined()).accessibilityLabel(help ?? name)
     }
 }

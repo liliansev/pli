@@ -96,7 +96,7 @@ extension Mailbox {
         // Si l'app s'arrête au milieu, on ne saura pas s'il est parti : il ne doit pas repartir tout seul.
         await save { await $0.mark(id, .failed(GmailError.cut.message)) }.value
         do {
-            let sent = try await api.send(pending.input, files: pending.files)
+            let sent = try await api.send(leaving(pending.input), files: pending.files)
             await save { await $0.forget(id) }.value
             // Gmail supprime le brouillon en l'envoyant.
             if let draft = pending.input.draftId { drafts.removeAll { $0.id == draft } }
@@ -355,6 +355,7 @@ extension Mailbox {
             bodies[origin.id] = origin
             (input.to, input.cc) = Replying.recipients(origin, mine: mine, all: reply.toAll)
             (input.replyToId, input.quote, input.signature) = (origin.id, true, preferences.signReplies)
+            input.from = sender(of: origin.meta)
         } else {
             let people = identity?.people ?? Conversations.fromKey(key).people
             input.to = people.isEmpty ? [Address(name: me.name, email: me.email)] : people
@@ -371,7 +372,7 @@ extension Mailbox {
         guard let key = openKey else { return }
         var input = Outgoing()
         (input.to, input.cc) = Replying.recipients(message, mine: mine)
-        (input.replyToId, input.reaction) = (message.id, emoji)
+        (input.replyToId, input.reaction, input.from) = (message.id, emoji, sender(of: message.meta))
         enqueue(key, input)
     }
 
@@ -385,8 +386,10 @@ extension Mailbox {
         input.text = String((parts.queryItems?.first { $0.name.lowercased() == "body" }?.value ?? "unsubscribe").prefix(300))
         return input
     }
-    @discardableResult public func unsubscribe(mailto: String) async -> Bool {
-        guard let input = Self.unsubscribing(mailto) else { return false }
+    /// Une liste ne connaît que l'adresse qu'elle a inscrite : la demande part de celle-là.
+    @discardableResult public func unsubscribe(mailto: String, from: String? = nil) async -> Bool {
+        guard var input = Self.unsubscribing(mailto) else { return false }
+        input.from = from
         do {
             _ = try await api.send(input, files: [])
             show("Demande de désabonnement envoyée")
@@ -493,12 +496,20 @@ extension Mailbox {
         composers[model.id] = model
         return model.id
     }
-    func plainSignature() async -> String {
-        if let signature { return signature }
-        guard let senders = try? await api.settings().sendAs else { return "" }
-        let found = Reader.plain(html: (senders.first { $0.isDefault == true } ?? senders.first)?.signature ?? "")
-        signature = found
-        return found
+    func plainSignature(from: String?) async -> String {
+        if senders == nil { senders = try? await api.settings().sendAs }
+        return Reader.plain(html: senders?.sending(from: from)?.signature ?? "")
+    }
+    /// L'adresse à laquelle on m'a écrit, si j'ai choisi de répondre depuis elle.
+    public func sender(of message: MessageMeta) -> String? { preferences.keepsAddress ? Replying.sender(message, mine: mine) : nil }
+    /// D'où partira la réponse à ce sujet : c'est à son dernier message qu'elle répond.
+    func sender(of thread: ThreadSummary?) -> String? { thread?.messages.last { !$0.has("DRAFT") }.flatMap(sender(of:)) }
+    public func sender(_ key: String) -> String? { reply(key).target.map { sender(of: $0.meta) } ?? sender(of: topic(key)) }
+    /// Un message gardé avant que le choix soit éteint suit le choix d'aujourd'hui.
+    func leaving(_ input: Outgoing) -> Outgoing {
+        var input = input
+        if !preferences.keepsAddress { input.from = nil }
+        return input
     }
 }
 
@@ -548,6 +559,8 @@ extension Mailbox {
     @ObservationIgnored private let forwardId: String?
     /// La signature se pose à l'envoi : elle n'est jamais dans le texte qu'on écrit.
     @ObservationIgnored private let signs: Bool
+    /// Une réponse commencée depuis une autre de mes adresses repart de celle-là.
+    @ObservationIgnored private let from: String?
     /// Il s'écrit à droite de la liste des brouillons, pas dans sa fenêtre.
     public internal(set) var isBesideList = false
     /// Ce que ce Mac gardait, sa place, et ce qu'il contenait en s'ouvrant.
@@ -555,6 +568,7 @@ extension Mailbox {
 
     init(_ box: Mailbox, to: [Address], cc: [Address] = [], bcc: [Address] = [], subject: String, text: String, forward: Message?) {
         (id, self.box, self.to, self.cc, self.bcc, self.subject, self.text, self.forward, forwardId, isDraft, signs) = (UUID(), box, to, cc, bcc, subject, text, forward, forward?.id, false, true)
+        from = nil
         below = forward.map(Below.init)
         carried = nil
         initial = fingerprint
@@ -565,6 +579,7 @@ extension Mailbox {
         (id, self.box, to, cc, bcc, subject, text) = (item.id, box, input.to, input.cc, input.bcc, input.subject, input.text)
         (forward, forwardId, isDraft, signs, carried) = (item.forward, input.forwardId, input.draftId != nil, input.signature, input.below)
         below = item.forward.map(Below.init) ?? input.below.map(Below.init) ?? input.forwardId.map { _ in Below(who: "", text: "") }
+        from = input.from
         (typedTo, typedCc, typedBcc) = (item.typed[0], item.typed[1], item.typed[2])
         (files, kept, draftId) = (item.files, item.kept, input.draftId)
         asKept = (item, at, fingerprint)
@@ -572,6 +587,7 @@ extension Mailbox {
     init(_ box: Mailbox, draft: Draft) {
         let message = draft.message
         (id, self.box, to, cc, bcc, subject, forward, forwardId, isDraft) = (UUID(), box, message.to, message.cc, message.bcc, message.subject, nil, nil, true)
+        from = box.sender(of: message.meta)
         let found = Reader.unfinished(message)
         (text, signs, carried) = (found.typed, found.signed, found.below)
         below = found.below.map(Below.init)
@@ -592,7 +608,7 @@ extension Mailbox {
     /// Rien d'écrit depuis qu'il est ouvert, ici ou déjà gardé par ce Mac.
     public var isSaved: Bool { isUnchanged || asKept?.print == fingerprint }
 
-    public func loadSignature() async { if signs, let box { signature = await box.plainSignature() } }
+    public func loadSignature() async { if signs, let box { signature = await box.plainSignature(from: from) } }
 
     public func add(_ added: [LocalFile]) {
         if let next = files.adding(added) { files = next } else { box?.show([LocalFile].tooBig, isError: true); error = [LocalFile].tooBig }
@@ -607,7 +623,7 @@ extension Mailbox {
         var out = Outgoing()
         (out.to, out.cc, out.bcc) = (read(to, typedTo).list, read(cc, typedCc).list, read(bcc, typedBcc).list)
         (out.subject, out.text, out.forwardId, out.signature, out.draftId) = (subject.trimmed, text, forwardId, signs, draftId)
-        out.below = carried
+        (out.below, out.from) = (carried, from)
         return out
     }
     /// Gmail remplace le brouillon entier à chaque enregistrement : ses fichiers sont relus d'abord.

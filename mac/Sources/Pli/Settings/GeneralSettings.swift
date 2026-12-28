@@ -42,6 +42,12 @@ struct GeneralSettings: View {
                 SettingsToggle(title: "Envoyer avec Entrée",
                                detail: preferences.enterSends ? "Entrée envoie et archive. ⌘ + Entrée envoie seulement. Maj + Entrée passe à la ligne." : "Entrée passe à la ligne. ⌘ + Entrée envoie et archive. ⇧⌘ + Entrée envoie seulement.",
                                isOn: $preferences.enterSends)
+                if let box = app.box, box.mine.count > 1 {
+                    Divider()
+                    SettingsToggle(title: "Répondre depuis l’adresse où l’on m’a écrit",
+                                   detail: preferences.keepsAddress ? "Si une réponse revient en erreur, l’adresse est à régler dans Gmail." : "Tout part de ton adresse principale.",
+                                   isOn: $preferences.keepsAddress)
+                }
             }
 
             SettingsGroup(title: "Faire le tri") {

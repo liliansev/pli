@@ -278,13 +278,13 @@ extension Mailbox {
 
     public func settings() async throws -> MailSettings {
         let settings = try await api.settings()
-        rules = settings.filters
+        (rules, senders) = (settings.filters, settings.sendAs)
         return settings
     }
     /// Relit les règles chez Gmail : elles ont pu changer sur le site ou sur un autre appareil.
     public func loadRules() async throws { rules = try await api.filters() }
     public func save(_ vacation: Vacation) async throws { try await api.saveVacation(vacation) }
-    public func saveSignature(_ email: String, _ html: String) async throws { try await api.saveSignature(email, html); signature = nil }
+    public func saveSignature(_ email: String, _ html: String) async throws { try await api.saveSignature(email, html); senders = nil }
     /// Crée une règle depuis un e-mail et l'applique aussitôt aux sujets donnés. « Annuler » défait les deux.
     public func addRule(_ criteria: FilterCriteria, _ action: FilterAction, title: String, also threads: [ThreadSummary]) async throws {
         let rule = try await api.createFilter(criteria, action)

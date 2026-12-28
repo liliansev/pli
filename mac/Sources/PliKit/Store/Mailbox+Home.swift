@@ -119,6 +119,8 @@ extension Mailbox {
     public func canArchive(answering item: Home.Item) -> Bool { summaries[item.message.threadId].map { isSettled(byReplyingTo: [$0]) } == true }
     /// Et ça cocherait sa relance : elle est faite dès qu'on écrit.
     public func endsTodo(answering item: Home.Item) -> Bool { summaries[item.message.threadId].map { !ending(with: [$0]).isEmpty } == true }
+    /// Et d'où partirait la réponse.
+    public func sender(answering item: Home.Item) -> String? { sender(of: summaries[item.message.threadId]) }
     /// La réponse part dans le sujet de la question, à tous ceux qui la lisaient. L'accueil passe à la suivante.
     public func answer(_ item: Home.Item, archiving: Bool = false) async {
         let key = item.id, archives = archiving && canArchive(answering: item)

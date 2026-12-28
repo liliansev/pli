@@ -3,12 +3,14 @@ import Foundation
 /// Une signature par adresse d’envoi. L’éditeur ne produit que du texte simple.
 public struct SignatureDraft: Identifiable, Sendable {
     public let id: String
+    /// Gmail ne laisse une app changer que la signature de l'adresse principale.
+    public let canEdit: Bool
     public var text: String
     public private(set) var formatted: Bool
     private var saved: String
 
     public init(_ sender: SendAs) {
-        id = sender.sendAsEmail
+        (id, canEdit) = (sender.sendAsEmail, sender.isPrimary == true)
         let html = sender.signature ?? ""
         saved = Reader.plain(html: html)
         text = saved

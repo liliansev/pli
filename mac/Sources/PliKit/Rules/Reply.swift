@@ -13,6 +13,11 @@ public enum Replying {
         return (to.isEmpty ? [message.from] : to, all ? unique(message.to + message.cc) : [])
     }
 
+    /// Celle de mes adresses d'où part la réponse : celle à laquelle on m'a écrit, comme dans Gmail.
+    public static func sender(_ message: MessageMeta, mine: Set<String>) -> String? {
+        ([message.from] + message.to + message.cc).map(\.email).first(where: mine.contains)
+    }
+
     /// Les adresses où partira la réponse, quand ce n'est pas celle qu'on voit : « Répondre à » peut en désigner une autre.
     public static func detour(_ message: Message, mine: Set<String>) -> [Address] {
         guard !mine.wrote(message.meta), !message.replyTo.isEmpty, !message.replyTo.contains(where: { $0.email == message.from.email }) else { return [] }

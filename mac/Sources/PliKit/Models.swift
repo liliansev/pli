@@ -127,6 +127,13 @@ public struct SendAs: Codable, Hashable, Sendable {
     public var isDefault: Bool?
 }
 
+extension [SendAs] {
+    /// L'adresse demandée si elle est à moi, sinon celle par défaut.
+    func sending(from email: String?) -> SendAs? {
+        first { $0.sendAsEmail.lowercased() == email } ?? first { $0.isDefault == true } ?? first
+    }
+}
+
 public struct Vacation: Codable, Hashable, Sendable {
     public var enableAutoReply = false
     public var responseSubject = ""
@@ -220,5 +227,7 @@ public struct Outgoing: Codable, Hashable, Sendable {
     public var signature = false
     public var reaction: String?
     public var draftId: String?
+    /// Une autre de mes adresses que celle par défaut.
+    public var from: String?
     public init() {}
 }

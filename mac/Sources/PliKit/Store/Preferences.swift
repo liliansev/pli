@@ -28,6 +28,8 @@ import Observation
     /// Les messages gardés sur ce Mac. Se change avec `Mailbox.keepOffline`.
     public internal(set) var offline: Offline { didSet { defaults.set(offline.rawValue, forKey: "offline") } }
     public var signReplies: Bool { didSet { defaults.set(signReplies, forKey: "signReplies") } }
+    /// Répondre depuis celle de mes adresses à laquelle on a écrit. Éteint : une adresse mal réglée dans Gmail accepte l'envoi, puis tout revient en erreur.
+    public var keepsAddress: Bool { didSet { defaults.set(keepsAddress, forKey: "keepsAddress") } }
     public var notifications: Bool { didSet { defaults.set(notifications, forKey: "notifications") } }
     /// Textes commencés mais pas envoyés, par discussion.
     var unsent: [String: String] { didSet { defaults.set(unsent, forKey: "unsent") } }
@@ -93,6 +95,7 @@ import Observation
         ignoresInvitations = defaults.bool(forKey: "ignoresInvitations")
         offline = Offline(rawValue: defaults.string(forKey: "offline") ?? "") ?? .quarter
         signReplies = defaults.bool(forKey: "signReplies")
+        keepsAddress = defaults.bool(forKey: "keepsAddress")
         notifications = defaults.bool(forKey: "notifications")
         views = defaults.data(forKey: "views").flatMap { try? JSONDecoder().decode([String: [SavedView]].self, from: $0) } ?? [:]
         reminders = defaults.data(forKey: "reminders").flatMap { try? JSONDecoder().decode([String: [Reminder]].self, from: $0) } ?? [:]

@@ -83,6 +83,7 @@ struct ContactList: View {
     private func row(_ contact: Contact) -> some View {
         let selected = box.selection.contains(contact.id)
         return ContactRow(contact: contact, order: box.contactOrder, selected: selected, words: isSearching ? Excerpt.words(box.contactText) : [], hovered: $hovered).tag(contact.id)
+            .accessibilityAction { box.open(contact.id) }
             .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
             .listRowBackground(RowHighlight(selected: selected, key: contact.id, hovered: $hovered))
     }

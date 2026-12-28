@@ -559,6 +559,7 @@ struct ConversationRow: View {
         .accessibilityElement(children: .ignore).accessibilityAddTraits(box.selection.contains(conversation.key) ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel([conversation.title, unread > 0 ? plural(unread, "non lu", "non lus") : nil, subject, conversation.starred ? "favori" : nil, todo.map(noted)].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue("\(unfinished.map { "Brouillon : \($0)" } ?? said), \(Dates.list(last.date))\(labels.isEmpty ? "" : ", libellés : " + labels.map(\.name).joined(separator: ", "))")
+        .accessibilityAction { box.open(conversation.key) }
         .accessibilityActions { if canArchive { Button("Archiver") { box.dismiss([conversation], .archive) } } }
     }
 }
@@ -688,5 +689,6 @@ private struct DraftRow: View {
         .contentShape(.rect).pointed { if $0 { hovered = draft.id } else if over { hovered = nil } }
         .onDisappear { if over { hovered = nil } }
         .accessibilityElement(children: .combine).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { box.pickedDrafts = [draft.id] }
     }
 }

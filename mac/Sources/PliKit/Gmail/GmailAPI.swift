@@ -321,7 +321,7 @@ struct GmailAPI: Sendable {
             Compose.Carried(file: LocalFile(name: file.name, mime: file.mime, data: try await attachment(file)), cid: file.inline ? file.cid : nil)
         }
         let list = try await senders
-        return Compose.build(input, files: files, sender: list.first { $0.isDefault == true } ?? list.first, fallbackName: transport.fallbackName,
+        return Compose.build(input, files: files, sender: list.sending(from: input.from), fallbackName: transport.fallbackName,
                              origin: try await origin, forward: forwarded, draft: draft, carried: carried)
     }
     /// Le brouillon tel que Gmail le garde, avant qu'il soit remplacé ou envoyé. `nil` : il n'y est plus.

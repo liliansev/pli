@@ -113,7 +113,7 @@ struct ClutterCard: View {
             defer { asking = nil }
             do {
                 guard let found = try await box.unsubscribing(from: row) else { return tell(key, "Cet expéditeur ne propose pas de se désabonner.") }
-                app.askLeave(found, row.title) { tell(key, found.url == nil ? "Demande de désabonnement envoyée." : "Page de désabonnement ouverte.") }
+                app.askLeave(found, row.title, from: box.sender(of: row.last)) { tell(key, found.url == nil ? "Demande de désabonnement envoyée." : "Page de désabonnement ouverte.") }
             } catch { tell(key, box.isOffline ? "Hors connexion : réessaie au retour du réseau." : "Gmail n’a pas répondu. Réessaie avec la cloche.", isOver: false) }
         }
     }

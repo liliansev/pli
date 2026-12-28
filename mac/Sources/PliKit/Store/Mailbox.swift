@@ -356,8 +356,8 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored let opened: OpenedFiles
     /// On a quitté cette boîte : ce qui arrive encore ne doit plus rien écrire.
     @ObservationIgnored private(set) var isClosed = false
-    /// Ma signature en texte simple, relue après chaque modification.
-    @ObservationIgnored var signature: String?
+    /// Mes adresses d'envoi et leur signature, relues après chaque modification.
+    @ObservationIgnored var senders: [SendAs]?
 
     nonisolated static let pageOfThreads = 6
 
