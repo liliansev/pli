@@ -158,7 +158,8 @@ extension Mailbox {
     }
     /// Ce que dit l'avis d'envoi quand le message est suivi.
     func followed(_ pending: UUID) -> String {
-        outbox.first { $0.id == pending }?.follow.map { ". Relance \(Dates.dueDay($0, now: clock())) si personne ne répond" } ?? ""
+        guard let day = outbox.first(where: { $0.id == pending })?.follow.map({ Dates.dueDay($0, now: clock()) }) else { return "" }
+        return ", relance \(day.first?.isNumber == true ? "le " : "")\(day) sauf réponse"
     }
     /// Quitter ou redémarrer ne perd pas ce qu'on a écrit.
     private func hold(_ id: UUID, _ status: Pending.Status) async {
@@ -350,8 +351,8 @@ extension Mailbox {
     func tidy(_ threads: [ThreadSummary], after pending: UUID, _ key: String, as move: Sorting.Move = .archive) {
         let ends = ending(with: threads.filter(\.inInbox)).count
         leave([key], as: move)
-        let back = shelve(threads, with: pending)
-        show((isOffline ? "Ta réponse partira au retour du réseau" : "Réponse envoyée, discussion archivée") + checked(ends) + followed(pending), seconds: max(6, Double(preferences.undoSeconds))) { [weak self] in
+        let back = shelve(threads, with: pending), follow = followed(pending)
+        show((isOffline ? "Ta réponse partira au retour du réseau" : follow.isEmpty ? "Réponse envoyée, discussion archivée" : "Envoyé et archivé") + checked(ends) + follow, seconds: max(6, Double(preferences.undoSeconds))) { [weak self] in
             guard let self else { return }
             if !recallToReply(pending) { tooLate(pending, back, "Ta réponse était déjà partie.", "La discussion est revenue dans Inbox.") }
             // Pendant le tri, c'est lui qui y ramène. Sauf si elle était déjà revenue, après un envoi raté.
