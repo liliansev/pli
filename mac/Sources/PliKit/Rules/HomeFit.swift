@@ -7,7 +7,7 @@ public struct HomeFit: Equatable, Sendable {
     /// Les lignes d'une demande, dans la liste.
     public var lines = 2
     /// Celles du message ouvert, et ce qu'une ligne contient à peu près.
-    public var quote = 9, across = 56
+    public var quote = 9, across = 66
     /// Une tâche tient sur deux lignes au lieu de trois.
     public var isTight = false
     /// Ce qui reste une fois tout posé.
@@ -18,13 +18,13 @@ public struct HomeFit: Equatable, Sendable {
     /// Un message ouvert garde au moins trois lignes.
     static let least = 3
     /// Mesurés à l'écran : une carte vide, un titre, la personne ouverte avec son champ, l'écart entre deux listes, une ligne de plus, une tâche.
-    static let card = 22.0, title = 32.0, open = 193.0, between = 12.0, line = 21.0, row = [1: 53.0, 2: 69.0], todo = 77.0
+    static let card = 22.0, title = 32.0, open = 183.0, between = 12.0, line = 22.5, row = [1: 53.0, 2: 69.0], todo = 77.0
 
     public init() {}
     /// `room` : la hauteur laissée à ces cartes. `width` : la largeur de celle des gens.
     public init(answers all: Int, chases others: Int, todos: Int, room: Double, width: Double) {
         isTight = Self.card + Self.title + Self.todo * Double(todos) > room
-        across = max(20, Int((width - 95) / 7.8))
+        across = max(20, Int((width - 36) / 7.6))
         (answers, chases) = (min(all, Self.most), min(others, Self.most))
         if height > room { lines = 1 }
         // La personne ouverte reste toujours, et une relance aussi.

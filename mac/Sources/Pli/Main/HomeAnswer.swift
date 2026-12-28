@@ -72,43 +72,51 @@ private struct AnswerBox: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            head
-            VStack(alignment: .leading, spacing: 8) {
-                said
-                if let detour = question?.detour, !detour.isEmpty {
-                    (Text("La réponse ira à ") + Text(detour.map(\.email).joined(separator: ", ")).fontWeight(.semibold).foregroundStyle(Theme.foreground) + Text(", pas à l’adresse de l’expéditeur."))
-                        .font(.pli(12)).foregroundStyle(Theme.muted).lineLimit(2).textSelection(.enabled)
-                }
-                if box.isBegunElsewhere(item) {
-                    HStack(spacing: 10) {
-                        Text("Ta réponse est commencée dans la discussion.").font(.pli(13)).foregroundStyle(Theme.muted).lineLimit(2)
-                        Spacer(minLength: 0)
-                        Button("Continuer", action: open).buttonStyle(.pli).fixedSize()
-                    }
-                } else { writing }
-            }.padding(.leading, 45)
+            received
+            if let detour = question?.detour, !detour.isEmpty {
+                (Text("La réponse ira à ") + Text(detour.map(\.email).joined(separator: ", ")).fontWeight(.semibold).foregroundStyle(Theme.foreground) + Text(", pas à l’adresse de l’expéditeur."))
+                    .font(.pli(12)).foregroundStyle(Theme.muted).lineLimit(2).textSelection(.enabled).padding(.horizontal, 10)
+            }
+            if box.isBegunElsewhere(item) {
+                HStack(spacing: 10) {
+                    Text("Ta réponse est commencée dans la discussion.").font(.pli(13)).foregroundStyle(Theme.muted).lineLimit(2)
+                    Spacer(minLength: 0)
+                    Button("Continuer", action: open).buttonStyle(.pli).fixedSize()
+                }.padding(.leading, 10)
+            } else { writing }
         }
-        .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 8)
+        .padding(.top, 4).padding(.bottom, 8)
         .task(id: item.message.id) { question = await box.question(item) }
         .animation(still ? nil : .easeOut(duration: 0.16), value: question)
     }
 
-    private var head: some View {
-        HStack(spacing: 6) {
-            Button(action: open) {
+    /// Qui, et son message avec ce qu'il demande en plus foncé : un seul bloc, qui s'éclaire et se clique d'une pièce. Il ouvre la discussion, au complet.
+    private var received: some View {
+        let parts = fit.trim(question?.parts ?? [Excerpt.Part(text: item.text, hit: true)])
+        let who = isChase ? "Toi : " : item.conversation.kind == .group ? "\(firstName(item.message.from)) : " : ""
+        return Button(action: open) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 11) {
-                    Avatar(kind: item.conversation.kind, people: item.conversation.people, isService: item.conversation.isService, size: 34, ring: Theme.background)
+                    Avatar(kind: item.conversation.kind, people: item.conversation.people, isService: item.conversation.isService, size: 34, ring: Theme.fill)
                     VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 8) { Text(item.conversation.title).font(.pli(15, 700)); if item.isQuick { QuickMark() } }
+                        HStack(spacing: 8) { Text(name).font(.pli(15, 700)); if item.isQuick { QuickMark() } }
                         Text(about).font(.pli(12.5)).foregroundStyle(Theme.muted)
                     }.lineLimit(1)
-                    Spacer(minLength: 0)
-                }.padding(.vertical, 4).contentShape(.rect)
-            }.buttonStyle(.pliTouch(10, spread: 6)).tip("Ouvrir la discussion").accessibilityLabel("Ouvrir la discussion avec \(item.conversation.title)")
+                }.padding(.trailing, 66)
+                parts.reduce(Text(who).foregroundStyle(Theme.muted)) { $0 + Text($1.text).fontWeight($1.hit ? .semibold : .regular).foregroundStyle($1.hit ? Theme.foreground : Theme.foreground.opacity(0.78)) }
+                    .font(.pli(14.5)).lineSpacing(2.5).lineLimit(fit.quote).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10).padding(.top, 9).padding(.bottom, 11).background(Theme.fill, in: .rect(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.pliTouch(14, veil: 0.05)).tip("Ouvrir la discussion")
+        .accessibilityLabel("Ouvrir la discussion avec \(name)").accessibilityValue(about + ". " + who + parts.map(\.text).joined())
+        // Hors du bouton : cliquer dessus n'ouvre pas la discussion.
+        .overlay(alignment: .topTrailing) {
             HStack(spacing: 2) {
                 IconButton(title: "À faire", symbol: "checklist", size: 30) { app.plan([item.conversation], message: item.message, dated: isChase) }
                 IconButton(title: "C’est bon, retirer d’ici", symbol: "checkmark", size: 30) { box.settle(item) }
-            }
+            }.padding(.top, 11).padding(.trailing, 8)
         }
     }
     private var about: String {
@@ -116,17 +124,6 @@ private struct AnswerBox: View {
         let date = Dates.list(item.message.date, now: now)
         return [isChase ? "Sans réponse depuis \(Dates.span(item.message.date, now: now))" : date.prefix(1).uppercased() + date.dropFirst(), subject.isEmpty ? nil : subject,
                 question.flatMap { $0.files == 0 ? nil : plural($0.files, "fichier") }].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    /// Son message, avec ce qu'il demande en plus foncé. Un clic ouvre la discussion, au complet.
-    private var said: some View {
-        let parts = fit.trim(question?.parts ?? [Excerpt.Part(text: item.text, hit: true)])
-        let who = isChase ? "Toi : " : item.conversation.kind == .group ? "\(firstName(item.message.from)) : " : ""
-        return Button(action: open) {
-            parts.reduce(Text(who).foregroundStyle(Theme.muted)) { $0 + Text($1.text).fontWeight($1.hit ? .semibold : .regular).foregroundStyle($1.hit ? Theme.foreground : Theme.foreground.opacity(0.78)) }
-                .font(.pli(14.5)).lineSpacing(2.5).lineLimit(fit.quote).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 14).padding(.vertical, 10).background(Theme.fill, in: .rect(cornerRadius: 16, style: .continuous)).contentShape(.rect(cornerRadius: 16))
-        }.buttonStyle(.pliTouch(16)).tip("Ouvrir la discussion").accessibilityLabel(who + parts.map(\.text).joined())
     }
 
     private var writing: some View {

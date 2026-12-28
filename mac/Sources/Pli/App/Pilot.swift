@@ -10,6 +10,8 @@ import PliKit
     var reusedPages = 0
     /// Où est la souris, pour les essais : la vraie reste libre.
     var mouse: CGPoint?
+    /// Les zones où elle est entrée. Comme une vraie souris, elle y entre une fois, puis bouge, puis en sort.
+    private var entered: Set<ObjectIdentifier> = []
     /// Moments où un e-mail mis en page a trouvé sa hauteur, et où le contenu est apparu.
     var shownAt: [(what: String, at: Double)] = []
     func note(_ what: String) { shownAt.append((what, ProcessInfo.processInfo.systemUptime)) }
@@ -242,17 +244,24 @@ import PliKit
     private func hover(_ spot: CGPoint) -> String {
         mouse = spot
         guard let window, let root = window.contentView?.superview, let event = NSEvent.mouseEvent(with: .mouseMoved, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return "?" }
-        var told = 0
+        var told = 0, now: Set<ObjectIdentifier> = []
         func tell(_ view: NSView) {
-            for area in view.trackingAreas where view.convert(area.rect.intersection(view.visibleRect), to: nil).contains(spot) || area.options.contains(.inVisibleRect) {
-                if let owner = area.owner as? NSResponder { 
-                    if let enter = NSEvent.enterExitEvent(with: .mouseEntered, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: unsafeBitCast(area, to: Int.self), userData: nil) { owner.mouseEntered(with: enter) }
-                    owner.mouseMoved(with: event); told += 1
+            for area in view.trackingAreas {
+                guard let owner = area.owner as? NSResponder else { continue }
+                let seen = view.convert(area.options.contains(.inVisibleRect) ? view.visibleRect : area.rect.intersection(view.visibleRect), to: nil)
+                let here = seen.contains(spot), id = ObjectIdentifier(area)
+                func cross(_ type: NSEvent.EventType) -> NSEvent? {
+                    NSEvent.enterExitEvent(with: type, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: unsafeBitCast(area, to: Int.self), userData: nil)
                 }
+                if here {
+                    if !entered.contains(id), let enter = cross(.mouseEntered) { owner.mouseEntered(with: enter) }
+                    owner.mouseMoved(with: event); told += 1; now.insert(id)
+                } else if entered.contains(id), let exit = cross(.mouseExited) { owner.mouseExited(with: exit) }
             }
             view.subviews.forEach(tell)
         }
         tell(root)
+        entered = now
         return "ok, \(told) zones"
     }
     /// Le voile du clic droit, laissé deux secondes le temps d'une photo, sans ouvrir de menu à l'écran.

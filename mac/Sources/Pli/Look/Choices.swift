@@ -81,6 +81,8 @@ struct PliTouch: ButtonStyle {
     var radius: CGFloat = 7
     /// Le voile déborde du contenu, qui garde sa place.
     var spread: CGFloat = 0
+    /// Plus léger sur une grande surface, où il pèserait.
+    var veil = 0.11
     func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, style: self) }
     private struct Face: View {
         let configuration: Configuration
@@ -91,14 +93,14 @@ struct PliTouch: ButtonStyle {
             let shape = RoundedRectangle(cornerRadius: style.radius, style: .continuous)
             configuration.label.opacity(enabled ? 1 : Theme.off).contentShape(.rect)
                 // Par-dessus, pour se voir aussi quand le contenu a déjà un fond.
-                .overlay { shape.fill(.primary).opacity(!enabled ? 0 : configuration.isPressed ? 0.2 : over ? 0.11 : 0).padding(.horizontal, -style.spread).allowsHitTesting(false) }
+                .overlay { shape.fill(.primary).opacity(!enabled ? 0 : configuration.isPressed ? style.veil + 0.09 : over ? style.veil : 0).padding(.horizontal, -style.spread).allowsHitTesting(false) }
                 .contentShape(.focusEffect, shape).pointed { over = $0 }
         }
     }
 }
 extension ButtonStyle where Self == PliTouch {
     static var pliTouch: PliTouch { PliTouch() }
-    static func pliTouch(_ radius: CGFloat, spread: CGFloat = 0) -> PliTouch { PliTouch(radius: radius, spread: spread) }
+    static func pliTouch(_ radius: CGFloat, spread: CGFloat = 0, veil: Double = 0.11) -> PliTouch { PliTouch(radius: radius, spread: spread, veil: veil) }
 }
 
 /// Un mot sur lequel on clique, dans une phrase ou une notification : une vraie cible, et un fond sous la souris.

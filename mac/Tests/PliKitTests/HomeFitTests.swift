@@ -32,7 +32,7 @@ import Testing
     }
     /// Un long message se resserre autour de sa demande, qui reste entière.
     @Test func trimsAroundTheQuestion() {
-        let ask = "Tu peux me renvoyer le devis signé avant vendredi ?", small = fit(1, 1, 1, 380), short = Ask.passage("Bonjour,\nTout est bon. \(ask)", ask)
+        let ask = "Tu peux me renvoyer le devis signé avant vendredi ?", small = fit(1, 1, 1, 370), short = Ask.passage("Bonjour,\nTout est bon. \(ask)", ask)
         #expect(small.quote == 3 && small.trim(short) == short)
         let long = small.trim(Ask.passage("Bonjour,\n\n" + String(repeating: "Voici le détail. ", count: 40) + ask + " " + String(repeating: "Bonne journée. ", count: 40), ask))
         #expect(long.contains { $0.hit && $0.text == ask })
