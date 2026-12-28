@@ -254,7 +254,7 @@ extension Mailbox {
         guard !selection.isDisjoint(with: keys) else { return }
         if let at = sorting?.at, keys.contains(at) { return sorted(at, move) }
         // Ne pas ouvrir (et donc marquer lue) une discussion hors de la sélection. L'accueil, lui, montre ce qui reste.
-        if keys.count > 1 || isHome { return close() }
+        if keys.count > 1 || isHome || !opensNext { return close() }
         let last = shown.lastIndex { keys.contains($0.key) } ?? -1
         let next: Conversation? = last < 0 ? nil : shown[(last + 1)...].first ?? shown[..<last].last { !keys.contains($0.key) }
         selection = next.map { [$0.key] } ?? []

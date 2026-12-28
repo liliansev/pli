@@ -152,7 +152,7 @@ public struct Notice: Identifiable, Sendable {
     public var contactText = "" { didSet { if contactText != oldValue { contactTextChanged() } } }
     /// La couleur de chaque sujet de la discussion ouverte.
     public private(set) var hues: [String: Double] = [:]
-    var replies: [String: Reply] = [:]
+    var replies: [String: Reply] = [:] { didSet { keepReplies(from: oldValue) } }
     /// La tâche choisie dans la liste « À faire ».
     public internal(set) var pickedTodo: UUID?
     /// Les tâches dont le sujet a reçu une réponse de moi depuis.
@@ -332,6 +332,8 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var stuck = Stuck()
     /// Ce qu'on a rangé depuis qu'on vide la corbeille.
     @ObservationIgnored var rescued: Set<String>?
+    /// Une discussion rangée laisse sa place à la suivante. Sur un téléphone, on revient à la liste : ouvrir la suivante la marquerait lue sans qu'on l'ait vue.
+    @ObservationIgnored public var opensNext = true
     /// Google a confirmé à qui est cette boîte. Avant, on ne fait que regarder.
     @ObservationIgnored public private(set) var isConfirmed = false { didSet { link.allowsWriting = isConfirmed } }
     @ObservationIgnored private let link = Link()
@@ -339,6 +341,7 @@ public struct Notice: Identifiable, Sendable {
     /// La dernière écriture sur le disque, et combien il en reste.
     @ObservationIgnored var saving: Task<Void, Never>?
     @ObservationIgnored var savesLeft = 0
+    @ObservationIgnored var isRecallingReplies = false
     @ObservationIgnored var undoSteps: [UndoStep] = []
     @ObservationIgnored var noticeTask: Task<Void, Never>?
     @ObservationIgnored var sendTasks: [UUID: Task<Void, Never>] = [:]
@@ -384,6 +387,7 @@ public struct Notice: Identifiable, Sendable {
     func restore() async {
         labels = LabelColors.spread(await library.state([MailLabel].self, "labels") ?? [])
         await recallWaiting()
+        await recallReplies()
         await recallAcquaintances()
         await recallTodos()
         await recallFlow()
@@ -1148,6 +1152,8 @@ public struct Notice: Identifiable, Sendable {
         depth += Self.pageOfThreads
         rebuildConversation(conversations)
         if wasShort || known < depth { await loadHistory(key, more: true) }
+        // La discussion déjà à l'écran le reste : l'échec se dit à part.
+        if openKey == key, let error = conversationError, !timeline.isEmpty { show(error, isError: true) }
     }
 
     func loadLabels() async {

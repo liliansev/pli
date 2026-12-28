@@ -73,8 +73,8 @@ extension Mailbox {
 
     /// Les e-mails archivés sans avoir été lus, dans toute la boîte. Ne change rien. Rien si Gmail n'a pas répondu : on l'a dit.
     public func unreadArchives() async -> [String]? {
-        guard !isClosed, isConfirmed else { return nil }
-        guard !isOffline else { say("Les retrouver tous demande une connexion."); return nil }
+        guard !isClosed else { return nil }
+        guard isConfirmed, !isOffline else { say("Les retrouver tous demande une connexion."); return nil }
         // Ce qu'on vient de ranger ici doit être chez Gmail avant qu'on l'interroge.
         if !deeds.isEmpty { push() }
         await settle()

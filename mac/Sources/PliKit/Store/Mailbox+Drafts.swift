@@ -85,7 +85,7 @@ extension Mailbox {
             }
             draftsStatus = .ready
             matchOpenDraft()
-        } catch { if more || turn == draftsTurn { draftsStatus = drafts.isEmpty ? .failed(explain(error)) : .ready } }
+        } catch { if more || turn == draftsTurn { draftsStatus = drafts.isEmpty ? .failed(explain(error)) : .ready }; if more { showError(error) } }
     }
     public func loadMoreDrafts() async { if draftsNext != nil { await loadDrafts(more: true) } }
 

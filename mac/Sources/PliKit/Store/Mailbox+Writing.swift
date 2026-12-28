@@ -29,7 +29,7 @@ public struct Pending: Codable, Identifiable, Sendable {
 
 /// Ce qu'on est en train d'écrire dans une discussion.
 public struct Reply: Sendable {
-    public enum Topic: Hashable, Sendable { case latest, thread(String), new }
+    public enum Topic: Codable, Hashable, Sendable { case latest, thread(String), new }
     public var topic = Topic.latest
     public var subject = ""
     public var files: [LocalFile] = []
@@ -157,7 +157,7 @@ extension Mailbox {
         show("Ton message n’est pas parti. \(text)", isError: true, seconds: 30, action: "Réessayer", isUndo: false) { [weak self] in self?.sendNow(id) }
     }
     /// Au lancement : l'app s'est arrêtée pendant un envoi, et la liste des discussions ne le montre pas.
-    func tellDoubts() {
+    public func tellDoubts() {
         let back = outbox.filter { if case .failed = $0.status { restore($0.id, noting: true) } else { false } }.map(\.id)
         let doubts = outbox.compactMap { pending in if case .failed(let text) = pending.status { (pending, text) } else { nil } }
         guard let (pending, text) = doubts.first(where: { $0.0.key == "none" }) ?? doubts.first else { return }
@@ -235,6 +235,31 @@ extension Mailbox {
         return (to + cc).filter { $0.email != message.from.email }
     }
     public func setReply(_ reply: Reply, _ key: String) { replies[key] = reply }
+    /// À qui et dans quel sujet : gardé à part des fichiers, trop lourds pour être récrits à chaque lettre de l'objet.
+    private struct Aim: Codable, Equatable {
+        var topic: Reply.Topic, subject: String, target: Message?, toAll: Bool
+        init(_ reply: Reply) { (topic, subject, target, toAll) = (reply.topic, reply.subject, reply.target, reply.toAll) }
+        static func all(_ replies: [String: Reply]) -> [String: Aim] { let plain = Aim(Reply()); return replies.mapValues(Aim.init).filter { $0.value != plain } }
+    }
+    /// Le texte commencé survit à un arrêt de l'app. Sans le reste, une réponse à une seule personne partirait à tout le groupe, et sans ses fichiers.
+    func keepReplies(from old: [String: Reply]) {
+        guard !isClosed, !isRecallingReplies else { return }
+        let aims = Aim.all(replies)
+        if aims != Aim.all(old) { save { await $0.setState(aims, "replies") } }
+        let files = replies.compactMapValues { $0.files.isEmpty ? nil : $0.files }
+        if files.mapValues({ $0.map(\.id) }) != old.compactMapValues({ $0.files.isEmpty ? nil : $0.files.map(\.id) }) { save { await $0.setState(files, "replyFiles") } }
+    }
+    func recallReplies() async {
+        let aims = await library.state([String: Aim].self, "replies") ?? [:], files = await library.state([String: [LocalFile]].self, "replyFiles") ?? [:]
+        isRecallingReplies = true
+        defer { isRecallingReplies = false }
+        for key in Set(aims.keys).union(files.keys) where replies[key] == nil {
+            var reply = Reply()
+            if let aim = aims[key] { (reply.topic, reply.subject, reply.target, reply.toAll) = (aim.topic, aim.subject, aim.target, aim.toAll) }
+            reply.files = files[key] ?? []
+            replies[key] = reply
+        }
+    }
     public func replyText(_ key: String) -> String { preferences.unsent[key] ?? "" }
     public func setReplyText(_ text: String, _ key: String) { preferences.unsent[key] = text.isEmpty ? nil : text }
 
