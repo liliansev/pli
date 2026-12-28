@@ -89,6 +89,8 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored private var extraUnread: [String] = []
     /// Discussions non lues par catégorie.
     public private(set) var waiting: [Shelf: Int] = [:]
+    /// Et toutes ensemble : quelqu'un qui écrit dans deux catégories ne compte qu'une fois.
+    private var waitingInAll = 0
     /// Il reste dans Gmail des non lus qu'on n'a pas encore vus : le compte des notifications est un minimum.
     public private(set) var waitsForMore = false
     /// Change à chaque lecture terminée, même quand elle n'a rien donné à montrer.
@@ -469,7 +471,9 @@ public struct Notice: Identifiable, Sendable {
 
     public var title: String { isHome ? "Accueil" : isSearching ? "Recherche" : saved?.name ?? (splits ? shelf.title : Folder.title(of: view, labels: labels)) }
     /// La liste affichée est une catégorie de la boîte.
-    public var splits: Bool { preferences.splitsInbox && view == Folder.inbox.rawValue && !isSearching }
+    public var splits: Bool { preferences.splitsInbox && view == Folder.inbox.rawValue && !isSearching && !(preferences.gathersInbox && shelf == .people) }
+    /// Inbox ne contient que les personnes : le reste a sa propre liste.
+    private var keepsPeopleApart: Bool { preferences.splitsInbox && !preferences.gathersInbox }
     public var isElsewhere: Bool { !isSearching && Folder.isElsewhere(view) }
     public var isSearching: Bool { !search.isEmpty || roams }
 
@@ -520,7 +524,7 @@ public struct Notice: Identifiable, Sendable {
         return target == .news ? detected.displayed(in: preferences.extraShelves) == .news : detected == target
     }
     /// Se montre dans Inbox plutôt que dans Notifications.
-    func isAmongPeople(_ thread: ThreadSummary) -> Bool { !preferences.splitsInbox || matches(thread, .people) }
+    func isAmongPeople(_ thread: ThreadSummary) -> Bool { !keepsPeopleApart || matches(thread, .people) }
 
     /// Si le même expéditeur est présent dans deux catégories, chaque ligne ne donne
     /// accès qu'aux sujets de sa catégorie, y compris pour un archivage groupé.
@@ -589,7 +593,7 @@ public struct Notice: Identifiable, Sendable {
 
     /// Ouvre une discussion de la boîte, du bon côté.
     public func reveal(_ key: String) {
-        setView(Folder.inbox.rawValue, preferences.splitsInbox ? shelf(of: key) : .people)
+        setView(Folder.inbox.rawValue, keepsPeopleApart ? shelf(of: key) : .people)
         open(key)
     }
     public func split(_ on: Bool) {
@@ -603,14 +607,14 @@ public struct Notice: Identifiable, Sendable {
     public func resetSettings() {
         regroup(.person)
         split(true)
-        for shelf in Shelf.optional { separate(shelf, false) }
+        for shelf in Shelf.optional { separate(shelf, preferences.firstShelves.contains(shelf)) }
         ignoreInvitations(true)
         preferences.reset(me.email)
     }
     /// Non lus d'une vue de la barre latérale.
     public func unread(_ view: String, _ side: Shelf = .people) -> Int {
         if let count = viewCounts[view] { return count.count }
-        if view == Folder.inbox.rawValue, preferences.splitsInbox { return waiting[side] ?? 0 }
+        if view == Folder.inbox.rawValue, preferences.splitsInbox { return preferences.gathersInbox && side == .people ? waitingInAll : waiting[side] ?? 0 }
         // Gmail compte encore ce que Pli a mis de côté.
         let away = view == Folder.inbox.rawValue ? asleep.count { summaries[$0].map { $0.inInbox && $0.isUnread } ?? false } : 0
         return max(0, (labels.first { $0.id == view }?.unread ?? 0) - away)
@@ -618,7 +622,7 @@ public struct Notice: Identifiable, Sendable {
     /// Un sujet déjà connu, qu'il soit ou non dans la liste ouverte.
     public func held(topic id: String) -> ThreadSummary? { summaries[id] }
     /// Ce qui mérite la pastille du Dock : les personnes d'abord, quand la boîte est séparée.
-    public var alerting: Int { unread(Folder.inbox.rawValue) + returned }
+    public var alerting: Int { (preferences.splitsInbox ? waiting[.people] ?? 0 : unread(Folder.inbox.rawValue)) + returned }
     /// Les rappels revenus qu'on n'a pas rouverts. Un message non lu compte déjà.
     private var returned: Int { reminders.count { one in one.isNew && !one.threads.contains { summaries[$0]?.isUnread == true } } }
     public func hasCustomShelf(_ conversation: Conversation) -> Bool { preferences.shelves[Shelf.name(conversation)] != nil }
@@ -1338,8 +1342,8 @@ public struct Notice: Identifiable, Sendable {
         }
         if counts != viewCounts { viewCounts = counts }
         let pile = lists[ListKey(view: Folder.inbox.rawValue)]
-        let spared = keptToday, held = spared.isEmpty ? 0 : arrange(ListKey(view: Folder.inbox.rawValue)).count { isKept($0, spared) }
-        let left = Found(count: max(0, (preferences.splitsInbox ? inbox.people : inbox.all) - held), more: pile?.isOpen ?? false, isReady: pile.map { $0.status != .loading } ?? false)
+        let held = keptToday.isEmpty && !todos.contains(where: { $0.done == nil && !$0.isFree }) ? 0 : spared(in: arrange(ListKey(view: Folder.inbox.rawValue))).count
+        let left = Found(count: max(0, (keepsPeopleApart ? inbox.people : inbox.all) - held), more: pile?.isOpen ?? false, isReady: pile.map { $0.status != .loading } ?? false)
         if left != toSort { toSort = left }
         if showsHome {
             func rows(_ key: ListKey) -> [Conversation] { arrange(key).filter { fits($0, key.criteria, trusts: isOffline) } }
@@ -1352,6 +1356,7 @@ public struct Notice: Identifiable, Sendable {
         }
         if loaded != listing.steps { loaded = listing.steps }
         if inbox.counts != waiting { waiting = inbox.counts }
+        if inbox.unread != waitingInAll { waitingInAll = inbox.unread }
         if groups != conversations { conversations = groups }
         if visible != shown { shown = visible }
         if status != listing.status { status = listing.status }
