@@ -48,7 +48,8 @@ struct BubbleText: View {
             if let url = piece.href.flatMap(URL.init) { run.link = url; run.foregroundColor = link; run.underlineStyle = .single }
             out += run
         })
-        return Group { if tail > 0 { Text("\(text)\(Text(Image(uiImage: Self.blank(tail))).font(.pli(12)))") } else { text } }
+        // Le caractère invisible de la fin compte : sans lui, une ligne faite du seul blanc disparaît quand le texte porte un lien.
+        return Group { if tail > 0 { Text("\(text)\(Text(Image(uiImage: Self.blank(tail))).font(.pli(12)))\(Text("\u{2060}").font(.pli(12)))") } else { text } }
         .lineSpacing(size * Self.leading).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
     }
 }

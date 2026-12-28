@@ -68,6 +68,8 @@ struct Bubble: View {
     /// Largeur disponible dans la discussion.
     var room: CGFloat
     var isFlashing: Bool
+    /// Cet e-mail porte lui-même le titre de son sujet : aucune étiquette au-dessus, donc ses actions sont ici.
+    var isTitled = false
     var reply: (Message, Bool) -> Void
     var jump: (String) -> Void
     /// La bulle va changer de hauteur ; vrai quand elle se replie.
@@ -128,6 +130,10 @@ struct Bubble: View {
         let sign = fromMe ? [] : item.message.map(Reader.signature) ?? []
         let crop = crop(below(pieces, most) - (isRich ? 0 : 40))
         let isCut = bare == nil && plain.map { crop.isExceeded(by: $0.plain, item.id, width: most - 24) } == true
+        // Ses images attendent mon accord.
+        let waits = isRich && item.message.map { ShowImages.isNeeded(for: $0, box, app) } == true
+        // Une carte n'est pas une parole : pas de pointe.
+        let tail = item.tail && pieces.isEmpty && !isRich
         let ends = plain.map { !$0.plain.isEmpty && !$0.forwarded } == true && bare == nil && !isCut && sign.isEmpty && !isPrivate
         BubbleLayout(most: most) {
             if isGroup, !fromMe, item.head { Text(displayName(item.meta.from)).font(.pli(14, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 9) }
@@ -136,17 +142,20 @@ struct Bubble: View {
             if let message = item.message, let parsed { content(message, parsed, bare, isCut && !isOpen ? crop.kept : nil, ends ? StampSize.width(Dates.timeOf(item.meta.date), checked: fromMe, starred: starred) : 0, crop, most, pieces) }
             else { Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet).font(.pli(17)).lineLimit(3).padding(.horizontal, 12).padding(.top, 10) }
             if isOpen, !sign.isEmpty { SignatureText(id: item.id, segments: sign).padding(.horizontal, 12).padding(.top, 12) }
-            if isRich, isTall, let message = item.message { foot("Lire en entier") { app.reading = message }.fillsBubble() }
-            else if isCut { foot(isOpen ? "Voir moins" : "Voir plus") { hold(isOpen); isOpen.toggle() }.fillsBubble() }
-            else if !sign.isEmpty { foot(isOpen ? "Voir moins" : "Voir plus") { holdFoot(); isOpen.toggle() }.fillsBubble() }
-            else if !ends { stamp.foregroundStyle(bare != nil ? Theme.muted : inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, 12).padding(.top, 3).padding(.bottom, 9).trailingInBubble() }
+            if isRich, let message = item.message, isTall || waits { foot { wide in
+                if isTall { Button("Lire en entier") { app.reading = message } }
+                if waits { ShowImages(box: box, message: message, isShort: !wide).foregroundStyle(isTall ? Theme.muted : Theme.primary) }
+            }.fillsBubble() }
+            else if isCut { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus") { hold(isOpen); isOpen.toggle() } }.fillsBubble() }
+            else if !sign.isEmpty { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus") { holdFoot(); isOpen.toggle() } }.fillsBubble() }
+            else if !ends { stamp.foregroundStyle(bare != nil ? Theme.muted : inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, isRich ? MailWeb.inset : 12).padding(.top, 3).padding(.bottom, 9).trailingInBubble() }
         }
         .fixedSize(horizontal: false, vertical: true)
         // L'heure au bout de la dernière ligne, dans le coin : une réponse courte tient sur une seule ligne.
         .overlay(alignment: .bottomTrailing) { if ends { stamp.foregroundStyle(inked ? Theme.mineMuted : Theme.muted).padding(.trailing, 12).padding(.bottom, 6) } }
         .foregroundStyle(inked && bare == nil ? Theme.onMine : Theme.foreground).onPaper(inked && bare == nil)
-        .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: item.tail && pieces.isEmpty).fill(inked ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
-        .contentShape(.contextMenuPreview, BubbleShape(fromMe: fromMe, tail: item.tail && pieces.isEmpty))
+        .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: tail).fill(inked ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
+        .contentShape(.contextMenuPreview, BubbleShape(fromMe: fromMe, tail: tail))
         .contextMenu { if let message = item.message { menu(message) } }
         .onChange(of: isLast, initial: true) { if isLast { stays = true } }
         .accessibilityElement(children: .contain).accessibilityLabel("\(fromMe ? "Toi" : displayName(item.meta.from)), \(Dates.full(item.meta.date))")
@@ -194,12 +203,15 @@ struct Bubble: View {
     }
 
     /// La suite du message à gauche, l'heure dans son coin.
-    private func foot(_ title: String, _ run: @escaping () -> Void) -> some View {
-        HStack(alignment: .center, spacing: 14) {
-            Button(title, action: run).buttonStyle(.word).font(.pli(15, 650)).foregroundStyle(inked ? Theme.onMine : Theme.primary).fixedSize()
-            Spacer(minLength: 0)
-            stamp.foregroundStyle(inked ? Theme.mineMuted : Theme.muted).fixedSize()
-        }.padding(.horizontal, 12)
+    private func foot(@ViewBuilder _ actions: @escaping (_ wide: Bool) -> some View) -> some View {
+        func line(_ wide: Bool) -> some View {
+            HStack(alignment: .center, spacing: 18) {
+                HStack(spacing: 18) { actions(wide) }.buttonStyle(.word).font(.pli(15, 650)).foregroundStyle(inked ? Theme.onMine : Theme.primary).fixedSize()
+                Spacer(minLength: 0)
+                stamp.foregroundStyle(inked ? Theme.mineMuted : Theme.muted).fixedSize()
+            }.padding(.horizontal, parsed == .rich ? MailWeb.inset : 12)
+        }
+        return ViewThatFits(in: .horizontal) { line(true); line(false) }.dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
     /// En privé, en favori, à quelle heure.
     private var stamp: some View {
@@ -250,8 +262,9 @@ struct Bubble: View {
             }
         }
         Section {
-            if trashed { Button("Restaurer ce message", systemImage: "arrow.uturn.backward") { box.trashMessage(id, restore: true) } }
-            else { Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { box.trashMessage(id) } }
+            if isTitled { TopicFiling(box: box, thread: item.thread) }
+            if trashed, !isTitled { Button("Restaurer ce message", systemImage: "arrow.uturn.backward") { box.trashMessage(id, restore: true) } }
+            else if !trashed { Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { box.trashMessage(id) } }
         }
     }
 }

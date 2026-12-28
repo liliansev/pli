@@ -56,6 +56,8 @@ struct Question: Identifiable {
     var question: Question?
     /// Les e-mails laissés à leurs couleurs d'origine, en sombre.
     var plainMails: Set<String> = []
+    /// Les e-mails dont les images sont montrées cette fois, sans faire confiance à l'expéditeur pour la suite.
+    var shownImages: Set<String> = []
     /// Chaque incrément ouvre le clavier dans la réponse.
     var focusReply = 0
 
@@ -121,7 +123,7 @@ struct Question: Identifiable {
     }
     private func forget() {
         (opened, composing, planning, reading, isSorting, showsSettings, showsFolders, panel, picked) = (nil, nil, nil, nil, false, false, false, nil, nil)
-        (plainMails, waiting, answering) = ([], nil, nil)
+        (plainMails, shownImages, waiting, answering) = ([], [], nil, nil)
         place = .inbox
         alerts.forget()
     }

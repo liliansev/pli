@@ -19,18 +19,19 @@ struct FullEmail: View {
         let letter = original ? nil : Reader.letter(message)
         // Une photo glissée dans un simple message n'a plus sa place dans le texte : elle rejoint les pièces jointes.
         let pieces = box.pieces(of: message, inPlace: letter == nil)
+        let isPage = letter == nil && !message.html.isEmpty
         NavigationStack {
             Group {
-                if letter == nil, !message.html.isEmpty {
+                if isPage {
                     VStack(spacing: 0) {
-                        head
+                        head(titled: !Reader.showsSubject(message))
                         Theme.border.frame(height: 1)
                         MailWeb(box: box, message: message, isFull: true, isTall: .constant(false), sheet: .constant(nil))
                     }
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            head
+                            head()
                             Theme.border.frame(height: 1)
                             if let letter { reading(letter) } else { Text(message.text).font(.pli(18)).lineSpacing(3).textSelection(.enabled).padding(20) }
                             if !pieces.isEmpty { EnclosureCard(box: box, pieces: pieces, most: 340) { EmptyView() }.padding(.horizontal, 16).padding(.bottom, 24) }
@@ -76,9 +77,10 @@ struct FullEmail: View {
         leave { app.focusReply += 1 }
     }
 
-    private var head: some View {
+    /// Le titre, sauf si l'e-mail l'affiche lui-même juste dessous.
+    private func head(titled: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(message.subject.isEmpty ? "Sans objet" : message.subject).font(.pli(21, 700)).lineLimit(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+            if titled { Text(message.subject.isEmpty ? "Sans objet" : message.subject).font(.pli(21, 700)).lineLimit(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).accessibilityAddTraits(.isHeader) }
             Button { withAnimation(.snappy(duration: 0.2)) { showsPeople.toggle() } } label: {
                 HStack(spacing: 6) {
                     Text(displayName(message.from)).font(.pli(15, 650)).foregroundStyle(box.mine.contains(message.from.email) ? Theme.foreground : Theme.name(Hue.of(message.from.email)))

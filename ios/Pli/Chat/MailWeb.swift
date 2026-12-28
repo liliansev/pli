@@ -30,15 +30,20 @@ struct MailSize: Equatable {
     var paper: [Double] = []
     /// Haut et bas de chaque ligne de texte du début.
     var lines: [Double] = []
-    /// Où couper l'aperçu : juste au-dessus de la ligne que la limite ou le voile rendrait illisible.
-    func cut(_ limit: CGFloat) -> CGFloat {
+    /// Le bas de chaque image du début.
+    var pictures: [Double] = []
+    /// Où couper l'aperçu : juste au-dessus de la ligne que la limite ou le voile rendrait illisible. `isClean` : dans un blanc, rien n'est coupé.
+    func cut(_ limit: CGFloat) -> (height: CGFloat, isClean: Bool) {
         var cut = limit
         for _ in 0..<3 {
             let crossed = stride(from: 0, to: lines.count - 1, by: 2).filter { lines[$0] - top < cut && lines[$0 + 1] - top > cut - 12 }.map { lines[$0] - top }.min()
             guard let crossed, crossed < cut, crossed > limit * 0.72 else { break }
             cut = crossed
         }
-        return cut
+        // Un grand blanc avant la suite ne se garde pas : le pied de la carte en tient lieu.
+        let last = (stride(from: 1, to: lines.count, by: 2).map { lines[$0] - top } + pictures.map { $0 - top }).filter { $0 <= cut }.max()
+        guard let last, cut - last > 16, last > limit * 0.5, !pictures.isEmpty else { return (cut, false) }
+        return (last + 12, true)
     }
     var shown: CGFloat { height - top - bottom }
 }
@@ -302,9 +307,12 @@ private struct WebPage: UIViewRepresentable {
                     \(paint == nil ? "" : "{ \(MailPaint.script) }")
                 }
                 \(paint == nil ? "" : MailPaint.halo)
+                for (const name of ['width', 'margin-left', 'box-sizing', 'max-width']) body.style.removeProperty(name);
+                body.style.setProperty('margin', '0', 'important');
                 body.style.zoom = 1;
-                const zoom = Math.min(1, root.clientWidth / Math.max(body.scrollWidth, root.scrollWidth));
+                let zoom = Math.min(1, root.clientWidth / Math.max(body.scrollWidth, root.scrollWidth));
                 body.style.zoom = zoom;
+                \(parent.isFree ? "" : MailPaint.sides)
                 const height = Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight * zoom));
                 \(MailPaint.hollow)
                 // Ne pas réduire l'aperçu tant que les images peuvent encore le remplir.
@@ -312,16 +320,16 @@ private struct WebPage: UIViewRepresentable {
                     && height * (1 - hollow[0] - hollow[1]) <= \(Crop.small.most)) return 0;
                 \(MailPaint.sheet)
                 \(MailPaint.lines)
-                return [height, hollow[0] * height, hollow[1] * height, ...sheet, ...lines];
+                return [height, hollow[0] * height - (flush[0] ? 0 : 18), hollow[1] * height - (flush[1] ? 0 : 18), ...sheet, pictures.length, ...pictures, ...lines];
                 """
             Task {
-                let values: [String: Any] = ["late": late, "paper": paint?.paper ?? [], "ink": paint?.ink ?? []]
+                let values: [String: Any] = ["late": late, "inset": MailWeb.inset, "paper": paint?.paper ?? [], "ink": paint?.ink ?? [], "tint": paint?.link ?? []]
                 guard let found = try? await page.callAsyncJavaScript(script, arguments: values, contentWorld: .defaultClient) as? [Double],
-                      found.count >= 6, found[0] > 0, loaded == current, abs(page.frame.width - width) < 1 else { return }
-                // On garde une marge : le texte ne touche pas le bord de la bulle.
-                let size = MailSize(height: min(found[0], 60_000), top: max(0, found[1] - 18).rounded(), bottom: max(0, found[2] - 18).rounded(), paper: Array(found[3..<6]), lines: Array(found[6...]))
+                      found.count >= 7, found[0] > 0, found.count >= 7 + Int(found[6]), loaded == current, abs(page.frame.width - width) < 1 else { return }
+                let texts = 7 + Int(found[6])
+                let size = MailSize(height: min(found[0], 60_000), top: max(0, found[1]).rounded(), bottom: max(0, found[2]).rounded(), paper: Array(found[3..<6]), lines: Array(found[texts...]), pictures: Array(found[7..<texts]))
                 measured = size
-                if abs(parent.size.height - size.height) > 1 || abs(parent.size.shown - size.shown) > 1 || parent.size.paper != size.paper || parent.size.lines != size.lines { parent.size = size }
+                if abs(parent.size.height - size.height) > 1 || abs(parent.size.shown - size.shown) > 1 || parent.size.paper != size.paper || parent.size.lines != size.lines || parent.size.pictures != size.pictures { parent.size = size }
             }
         }
     }
@@ -346,16 +354,17 @@ struct MailWeb: View {
     var open: () -> Void = {}
     @State private var size = MailSize()
     @State private var pictures: [Int: String] = [:]
-    @State private var showsImages = false
     /// Près de l'écran : une page par e-mail coûte cher, celles qu'on ne voit pas attendent.
     @State private var isNear = false
 
-    private var sender: String { message.from.email }
-    private var images: Bool { !box.preferences.blockImages || showsImages || box.preferences.imageSenders.contains(sender) }
-    private var hasRemote: Bool { Reader.page(message, images: images, own: !isFull).hasRemote }
+    /// Du bord de la carte à son texte.
+    static let inset: CGFloat = 14
+
+    private var showsImages: Bool { app.shownImages.contains(message.id) }
+    private var images: Bool { ShowImages.isAllowed(for: message, box, app) }
     private var paint: MailPaint? {
         guard scheme == .dark, Look.shared.darkensMail, !app.plainMails.contains(message.id) else { return nil }
-        return MailPaint(paper: UIColor(isFull ? Theme.background : Theme.bubble), ink: UIColor(Theme.foreground))
+        return MailPaint(paper: UIColor(isFull ? Theme.background : Theme.bubble), ink: UIColor(Theme.foreground), link: UIColor(Theme.link))
     }
 
     /// Les images glissées dans l'e-mail voyagent en pièces jointes. Leur place est marquée : le texte n'attend pas leur arrivée.
@@ -368,10 +377,11 @@ struct MailWeb: View {
     private var page: String {
         var html = Reader.page(message, images: images, own: !isFull).html
         for (place, file) in embedded { html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "\(Reader.blank)#pli-\(place)-", options: .caseInsensitive) }
+        // Dans la discussion, l'appui long ouvre le menu de la bulle : le texte ne se sélectionne qu'en grand.
         let zoom = isFull ? "maximum-scale=5" : "maximum-scale=1"
         return """
             <!doctype html><html data-pli-mail><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, \(zoom), shrink-to-fit=no"><meta http-equiv="Content-Security-Policy" content="\(Reader.policy(images: images))"><meta name="referrer" content="no-referrer">
-            <style>html{\(isFull ? "" : "overflow:hidden;")-webkit-text-size-adjust:100%}body{margin:0;background:#fff;color:#1a2036;font:16px/1.5 -apple-system,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head>\(html)</html>
+            <style>html{\(isFull ? "" : "overflow:hidden;-webkit-user-select:none;")-webkit-text-size-adjust:100%}body{margin:0;background:#fff;color:#1a2036;font:16px/1.5 -apple-system,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head>\(html)</html>
             """
     }
     private func readPictures() async {
@@ -388,7 +398,7 @@ struct MailWeb: View {
     }
     private var full: some View {
         VStack(spacing: 0) {
-            if !images, hasRemote { blocked }
+            if !images, Reader.page(message, images: false, own: false).hasRemote { blocked }
             WebPage(id: message.id, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, isFree: true, size: $size, follow: app.follow)
                 .opacity(size.height > 0 ? 1 : 0).ignoresSafeArea(edges: .bottom)
         }
@@ -401,19 +411,16 @@ struct MailWeb: View {
         let paper = paint == nil ? sheet ?? .white : Theme.bubble
         // Une page blanche posée dans la bulle a ses coins ; une page de la couleur de la bulle n'en montre pas.
         let foot: CGFloat = paint == nil && sheet == nil ? 12 : 0
-        let shown = long ? size.cut(crop.kept).rounded() : max(height, 40)
-        return VStack(spacing: 0) {
-            if !images, hasRemote { blocked }
-            ZStack(alignment: .top) {
-                size.height > 0 ? paper : Theme.bubble
-                if isNear {
-                    WebPage(id: message.id, cache: showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, size: $size, follow: app.follow)
-                        .frame(height: max(size.height, 60)).offset(y: -size.top).opacity(size.height > 0 ? 1 : 0).animation(.easeOut(duration: 0.12), value: size.height > 0)
-                }
+        let cut = size.cut(crop.kept), shown = long ? cut.height.rounded() : max(height, 40)
+        return ZStack(alignment: .top) {
+            size.height > 0 ? paper : Theme.bubble
+            if isNear {
+                WebPage(id: message.id, cache: showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, size: $size, follow: app.follow)
+                    .frame(height: max(size.height, 60)).offset(y: -size.top).opacity(size.height > 0 ? 1 : 0).animation(.easeOut(duration: 0.12), value: size.height > 0)
             }
-            .frame(height: shown, alignment: .top).clipped()
-            .overlay(alignment: .bottom) { if long, size.height > 0 { Veil(color: paper).contentShape(.rect).onTapGesture(perform: open) } }
         }
+        .frame(height: shown, alignment: .top).clipped()
+        .overlay(alignment: .bottom) { if long, size.height > 0 { Veil(color: paper).opacity(cut.isClean ? 0 : 1).contentShape(.rect).onTapGesture(perform: open) } }
         .clipShape(.rect(topLeadingRadius: rounding, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: rounding, style: .continuous))
         .onGeometryChange(for: Bool.self) { area in
             let frame = area.frame(in: .scrollView), seen = area.bounds(of: .scrollView)?.height ?? 800
@@ -435,12 +442,36 @@ struct MailWeb: View {
         HStack(spacing: 14) {
             Label("Images bloquées", systemImage: "photo").foregroundStyle(Theme.muted)
             Spacer(minLength: 0)
-            Menu("Afficher") {
-                Button("Cette fois") { showsImages = true }
-                Button("Toujours pour cet expéditeur") { box.trustImages(sender) }
-            }.frame(minHeight: 44)
+            ShowImages(box: box, message: message, name: "Afficher").frame(minHeight: 44)
         }
         .font(.pli(14, 600)).lineLimit(1).padding(.horizontal, 14).foregroundStyle(Theme.primary).overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
+    }
+}
+
+/// Montrer les images d'un e-mail : cette fois, ou toujours pour cet expéditeur.
+struct ShowImages: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var message: Message
+    var name = "Afficher les images"
+    /// Faute de place, l'image suffit.
+    var isShort = false
+
+    static func isAllowed(for message: Message, _ box: Mailbox, _ app: AppModel) -> Bool {
+        !box.preferences.blockImages || app.shownImages.contains(message.id) || box.preferences.imageSenders.contains(message.from.email)
+    }
+    /// Cet e-mail a des images, et elles attendent.
+    static func isNeeded(for message: Message, _ box: Mailbox, _ app: AppModel) -> Bool {
+        !isAllowed(for: message, box, app) && Reader.page(message, images: false, own: true).hasRemote
+    }
+
+    var body: some View {
+        Menu {
+            Button("Cette fois") { app.shownImages.insert(message.id) }
+            Button("Toujours pour cet expéditeur") { box.trustImages(message.from.email) }
+        } label: {
+            if isShort { Image(systemName: "photo").font(.system(size: 17, weight: .medium)).frame(minWidth: 44, minHeight: 44) } else { Text(name) }
+        }.accessibilityLabel("Afficher les images")
     }
 }
 

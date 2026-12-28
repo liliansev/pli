@@ -14,24 +14,27 @@ struct TopicTag: View {
 
     var body: some View {
         let hue = box.hues[thread.id] ?? 265
-        let others = box.others(in: thread)
+        let others = box.others(in: thread), name = subjectOf(thread)
+        // Un service envoie un sujet par message : une couleur pour chacun n'aiderait plus à s'y retrouver.
+        let isPlain = box.identity?.isService == true
         Menu { actions } label: {
             HStack(spacing: 8) {
-                Image(systemName: resumes ? "arrow.turn.down.right" : "envelope.fill").font(.system(size: 12, weight: .semibold))
-                Text(subjectOf(thread)).font(.pli(15, 700)).layoutPriority(1)
+                // Un objet qui commence par un emoji a déjà son image.
+                if resumes || !name.startsWithEmoji { Image(systemName: resumes ? "arrow.turn.down.right" : "envelope.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(isPlain ? Theme.muted : Theme.onBand(hue)) }
+                Text(name).font(.pli(15, 700)).layoutPriority(1)
                 if !others.isEmpty { Text("avec \(others.map(firstName).joined(separator: ", "))").font(.pli(13, 500)).opacity(0.85) }
             }
-            .lineLimit(1).padding(.horizontal, 14).frame(minHeight: Self.height).foregroundStyle(Theme.onBand(hue)).background(Theme.band(hue), in: .rect(cornerRadius: 14, style: .continuous)).contentShape(.rect)
+            .lineLimit(1).padding(.horizontal, 14).frame(minHeight: Self.height).foregroundStyle(isPlain ? Theme.foreground : Theme.onBand(hue)).background(isPlain ? Theme.bubble : Theme.band(hue), in: .rect(cornerRadius: 14, style: .continuous)).contentShape(.rect)
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain).bubbleShadow().dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        // Jamais d'un bord à l'autre : c'est une étiquette, pas une barre.
+        .padding(.horizontal, 32)
         .accessibilityLabel("Sujet : \(subjectOf(thread))\(resumes ? ", suite" : "")").accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private var actions: some View {
-        if box.isElsewhere {
-            Button(box.view == "SPAM" ? "Pas un spam" : "Restaurer", systemImage: "arrow.uturn.backward") { box.view == "SPAM" ? box.notSpam([thread]) : box.untrash([thread]) }
-        } else {
+        if box.isElsewhere { TopicFiling(box: box, thread: thread) } else {
             if let onReply {
                 Section {
                     Button("Écrire dans ce sujet", systemImage: "arrowshape.turn.up.left", action: onReply)
@@ -39,11 +42,28 @@ struct TopicTag: View {
                 }
             }
             Section {
-                if thread.messages.contains(where: { $0.has("INBOX") }) { Button("Archiver ce sujet", systemImage: "archivebox") { box.archive([thread]) } }
-                else { Button("Remettre dans Inbox", systemImage: "tray.and.arrow.down") { box.unarchive([thread]) } }
+                TopicFiling(box: box, thread: thread)
                 Button("Mettre ce sujet à la corbeille", systemImage: "trash", role: .destructive) { box.trash([thread]) }
             }
         }
+    }
+}
+
+/// Où ranger un sujet : l'archiver, le remettre dans Inbox, ou le sortir du spam et de la corbeille.
+struct TopicFiling: View {
+    var box: Mailbox
+    var thread: ThreadSummary
+    var body: some View {
+        if box.isElsewhere { Button(box.view == "SPAM" ? "Pas un spam" : "Restaurer", systemImage: "arrow.uturn.backward") { box.view == "SPAM" ? box.notSpam([thread]) : box.untrash([thread]) } }
+        else if thread.messages.contains(where: { $0.has("INBOX") }) { Button("Archiver ce sujet", systemImage: "archivebox") { box.archive([thread]) } }
+        else { Button("Remettre dans Inbox", systemImage: "tray.and.arrow.down") { box.unarchive([thread]) } }
+    }
+}
+
+private extension String {
+    var startsWithEmoji: Bool {
+        guard let first = first?.unicodeScalars, let sign = first.first else { return false }
+        return sign.properties.isEmojiPresentation || (sign.properties.isEmoji && first.count > 1)
     }
 }
 
@@ -56,7 +76,7 @@ struct NewTopicTag: View {
             Image(systemName: "envelope.fill").font(.system(size: 12, weight: .semibold))
             Text(bare.isEmpty ? "Sans objet" : bare).font(.pli(15, 700)).lineLimit(1)
         }
-        .padding(.horizontal, 14).frame(minHeight: TopicTag.height).foregroundStyle(Theme.muted).background(Theme.bubble, in: .rect(cornerRadius: 14, style: .continuous)).bubbleShadow()
+        .padding(.horizontal, 14).frame(minHeight: TopicTag.height).foregroundStyle(Theme.muted).background(Theme.bubble, in: .rect(cornerRadius: 14, style: .continuous)).bubbleShadow().padding(.horizontal, 32)
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
 }

@@ -102,21 +102,24 @@ struct ChatMessages: View {
 
     private func row(_ item: TimelineItem, room: CGFloat, isFirst: Bool, isLast: Bool, height: CGFloat) -> some View {
         let parsed = item.message.map(Reader.body)
+        // Un e-mail seul dans son sujet, et qui l'affiche lui-même : son titre n'est pas redit au-dessus. Entre personnes, l'étiquette reste.
+        let isTitled = item.opens && item.closes && !item.resumes && (parsed == .rich || box.identity?.isService == true) && item.message.map(Reader.showsSubject) == true
+        let isTagged = item.opens && !isTitled, isMarked = item.day != nil || item.id == box.firstUnread
         // Le jour, le sujet et l'heure se lisent avec le début de l'e-mail, sans défiler.
-        let above: CGFloat = (item.day == nil ? 0 : 46) + (item.id == box.firstUnread ? 46 : 0) + (item.opens ? TopicTag.height + (isFirst ? 0 : Self.gap) : 0) + 10
+        let above: CGFloat = (item.day == nil ? 0 : 46) + (item.id == box.firstUnread ? 46 : 0) + (isTagged ? TopicTag.height : 0) + (item.opens && !isFirst ? Self.gap : 0) + 10
         return VStack(spacing: 0) {
             if item.opens {
                 if !isFirst { Color.clear.frame(height: Self.gap) }
                 marks(item)
-                PlacedTopic(box: box, item: item, scroll: scroll, onReply: answer(item.thread))
+                if isTagged { PlacedTopic(box: box, item: item, scroll: scroll, onReply: answer(item.thread)) }
             } else { marks(item) }
-            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 40, room: room, isFlashing: flash == item.id) { message, all in
+            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 40, room: room, isFlashing: flash == item.id, isTitled: isTitled) { message, all in
                 var reply = box.reply(key)
                 (reply.target, reply.toAll) = (message, all)
                 box.setReply(reply, key)
                 write()
             } jump: { id in scroll.show(id); Task { await blink(id) } } hold: { scroll.hold(item.id, folding: $0) } holdFoot: { scroll.holdFoot(item.id) }
-                .padding(.top, item.opens ? 10 : item.head ? 12 : 4)
+                .padding(.top, isTitled ? (isMarked ? 2 : 0) : item.opens ? 10 : item.head ? 12 : 4)
         }
         .background(ScrollMark(scroll: scroll, id: item.id))
     }

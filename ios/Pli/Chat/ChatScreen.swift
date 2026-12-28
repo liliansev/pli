@@ -81,7 +81,7 @@ struct ChatScreen: View {
                 Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }
                 if let found = unsubscribe, let leave = found.unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { app.askLeave(leave, box.identity?.title ?? "ce canal", from: box.sender(of: found.meta)) } }
             } label: { Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 50, height: 50).contentShape(.circle) }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Plus")
-        }.padding(.horizontal, 16).padding(.vertical, 10)
+        }.padding(.horizontal, 16).padding(.vertical, 10).dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
     private var unsubscribe: Message? {
         let sender = box.identity?.people.first?.email
@@ -95,7 +95,7 @@ struct ChatScreen: View {
             Button("Supprimer") {
                 app.ask("Supprimer définitivement ?", "« \(conversation.title) » sera effacé de Gmail. On ne pourra pas revenir en arrière.", "Supprimer") { let threads = box.scope(conversation); app.opened = nil; box.close(); box.destroy(threads) }
             }.buttonStyle(.pli(.glassDanger, wide: true))
-        }.padding(.horizontal, 16).padding(.vertical, 10)
+        }.padding(.horizontal, 16).padding(.vertical, 10).dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
 
