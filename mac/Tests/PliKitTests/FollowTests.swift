@@ -147,6 +147,48 @@ private let P = "p:p0@exemple.example", day: TimeInterval = 86_400
         #expect(last.openTodos.map(\.moment) == [due] && transport.writes.filter { $0.hasSuffix("send") }.count == 1)
     }
 
+    /// Parti, puis plus rien ne répond : sa relance existe déjà, avec son sujet.
+    @Test func startsBeforeAnythingElse() async throws {
+        let transport = Flaky(answerAfter: 600), (box, _) = try await one(transport), due = Date().addingTimeInterval(day)
+        transport.meanwhile = { [weak transport] in if $0.path.last == "send" { transport?.isCut = true } }
+        write(box, "Tu me confirmes la date ?", for: due)
+        await box.sendReply(P)
+        box.sendNow(try #require(box.outbox.first?.id))
+        try await wait("parti") { box.outbox.isEmpty }
+        #expect(box.openTodos.map(\.title) == ["Relancer p0 : S-t0"] && box.openTodos.first?.moment == due && box.openTodos.first?.reminder?.threads == ["t0"])
+    }
+
+    /// Un message déjà là avant le mien n'y répond pas, même si je ne l'avais pas encore vu.
+    @Test func onlyWhatComesAfterAnswers() async throws {
+        let (box, server) = try await one()
+        await server.put("m1", "t0", from: "p0@exemple.example", to: box.me.email, days: 0.001, ["INBOX", "UNREAD"], "Au fait, bonne année.")
+        try await send(box, "Tu me confirmes la date ?", for: Date().addingTimeInterval(day))
+        await box.sync()
+        await box.settle()
+        #expect(box.summaries["t0"]?.messages.contains { $0.id == "m1" } == true && box.openTodos.count == 1)
+    }
+
+    /// Refermé en brouillon, il garde sa cloche. Envoyé, il n'en reste rien.
+    @Test func aDraftKeepsIt() async throws {
+        let (box, _) = try await one(), due = Date().addingTimeInterval(2 * day)
+        let model = try #require(box.composers[box.compose(to: [Address(name: "Zoé Neuf", email: "zoe@neuf.example")], subject: "Devis")])
+        (model.text, model.follow) = ("Tu peux me l’envoyer ?", due)
+        await model.close()
+        let id = try #require(box.drafts.first { $0.message.subject == "Devis" }?.id)
+        let window = try #require(await box.compose(draft: id)), again = try #require(box.composers[window])
+        #expect(again.follow == due)
+        // Changer d'avis sans rien récrire compte aussi.
+        again.follow = nil
+        await again.close()
+        let third = try #require(await box.compose(draft: id)), last = try #require(box.composers[third])
+        #expect(last.follow == nil)
+        last.follow = due
+        #expect(await last.send())
+        box.sendNow(try #require(box.outbox.first?.id))
+        try await wait("suivi") { box.outbox.isEmpty && !box.todos.isEmpty }
+        #expect(box.openTodos.first?.moment == due && box.preferences.followed.isEmpty)
+    }
+
     /// Un message écrit dans sa fenêtre se suit aussi, et la rouvrir garde le choix.
     @Test func fromItsWindow() async throws {
         let (box, _) = try await one(), due = Date().addingTimeInterval(day)

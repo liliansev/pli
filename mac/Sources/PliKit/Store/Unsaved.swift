@@ -76,6 +76,8 @@ extension Mailbox {
             id = try await api.saveDraft(input, files: files, id: nil)
         }
         settle(item, as: id)
+        let old = clock().addingTimeInterval(-30 * 86_400)
+        preferences.followed = preferences.followed.filter { $0.value > old }.merging([id: item.follow].compactMapValues(\.self)) { $1 }
         unshelve(item.id)
         return id
     }

@@ -101,23 +101,24 @@ extension Mailbox {
         await save { await $0.mark(id, .failed(GmailError.cut.message)) }.value
         do {
             let sent = try await api.send(pending.input, files: pending.files)
+            // Avant toute attente : si l'app s'arrête ici, il est parti, et sa relance doit exister.
+            follow(pending, sent.id, in: sent.threadId)
             await save { await $0.forget(id) }.value
             // Gmail supprime le brouillon en l'envoyant.
-            if let draft = pending.input.draftId { drafts.removeAll { $0.id == draft } }
+            if let draft = pending.input.draftId { drafts.removeAll { $0.id == draft }; preferences.followed[draft] = nil }
             if pending.input.replyToId != nil, pending.input.reaction == nil { noteReply() }
             // L'e-mail est parti : un raté d'affichage ne doit jamais proposer de le renvoyer.
             let started = epoch
             if let threads = try? await loader.summaries([sent.threadId], .action) {
                 if let messages = try? await loader.messages([sent.id], .action) { for message in messages { bodies[message.id] = message } }
                 if let date = threads.flatMap(\.messages).first(where: { $0.id == sent.id })?.date { stillOpen(sent.threadId, since: pending.createdAt, until: date) }
+                steady(sent.id, threads.first { $0.id == sent.threadId })
                 receive(threads, since: started)
                 outbox.removeAll { $0.id == id }
-                follow(pending, sent.id, in: sent.threadId)
                 place(threads)
             } else {
                 stillOpen(sent.threadId, since: pending.createdAt, until: clock())
                 outbox.removeAll { $0.id == id }
-                follow(pending, sent.id, in: sent.threadId)
                 rebuild()
             }
             if pending.input.draftId != nil {
@@ -144,17 +145,23 @@ extension Mailbox {
         let now = clock()
         // Resté longtemps sans réseau, il part après le jour prévu : on laisse quand même le temps de répondre.
         guard let wished = pending.follow, let due = wished > now ? wished : ReminderTime.usual(now: now, waits: true) else { return }
-        let all = summaries[thread], mail = all?.messages.first { $0.id == id }
-        let who = subject(of: [thread])?.title ?? (pending.input.to + pending.input.cc + pending.input.bcc).first.map(displayName) ?? ""
+        let all = summaries[thread], input = pending.input, people = (input.to + input.cc).filter { !mine.contains($0.email) }
+        let who = subject(of: [thread])?.title ?? (people.count > 1 ? people.map(firstName).joined(separator: ", ") : (people + input.bcc).first.map(displayName) ?? me.name)
+        let about = !input.subject.isEmpty ? input.subject : all?.messages.last?.subject ?? input.replyToId.flatMap { bodies[$0]?.subject } ?? ""
         // Ce sujet est déjà suivi : on attend la réponse à ce dernier message, pas deux fois la même.
         let known = todos.first { $0.done == nil && $0.reminder.map { $0.unlessAnswered && !$0.landed && $0.threads.contains(thread) } == true }
-        var todo = Todo(id: known?.id ?? UUID(), title: known?.title ?? TodoTitle.chase(who, subject: stripSubjectPrefix(mail?.subject ?? pending.input.subject)), message: id, thread: thread, who: known?.who ?? who, made: known?.made ?? now)
+        var todo = Todo(id: known?.id ?? UUID(), title: known?.title ?? TodoTitle.chase(who, subject: stripSubjectPrefix(about)), message: id, thread: thread, who: known?.who ?? who, made: known?.made ?? now)
         // Ce message lance l'attente : il ne veut pas dire que c'est fait.
-        (todo.copy, todo.heard) = (known?.copy, max(now, mail?.date ?? now))
+        (todo.copy, todo.heard) = (known?.copy, now)
         todo.plan(due, all.map { [$0] } ?? [], unlessAnswered: true, now: now)
-        // Une réponse déjà là en relisant le sujet en est bien une.
-        if let all, let mail { todo.reminder?.known = Set(all.messages.filter { $0.date <= mail.date }.map(\.id)) }
         todos = todos.filter { $0.id != todo.id } + [todo]
+    }
+    /// Le sujet, relu, dit ce qui était écrit avant ce message : seule la suite lui répond.
+    private func steady(_ id: String, _ thread: ThreadSummary?) {
+        guard let thread, let mail = thread.messages.first(where: { $0.id == id }), var todo = todos.first(where: { $0.message == id && $0.done == nil }), todo.reminder?.unlessAnswered == true else { return }
+        todo.reminder?.known = Set(thread.messages.filter { $0.date <= mail.date }.map(\.id))
+        todo.heard = max(todo.heard ?? mail.date, mail.date)
+        todos = todos.map { $0.id == todo.id ? todo : $0 }
     }
     /// Ce que dit l'avis d'envoi quand le message est suivi.
     func followed(_ pending: UUID) -> String {
@@ -601,7 +608,8 @@ extension Mailbox {
     public var kept: [Attachment] = []
     public let forward: Message?
     /// Suivi : le moment où il revient si personne n'a répondu.
-    public var follow: Date?
+    /// Gmail ne sait rien de ce choix : pour un brouillon, c'est cet appareil qui le garde.
+    public var follow: Date? { didSet { if let draftId { box?.preferences.followed[draftId] = follow } } }
     /// Ce que l'e-mail portera sous le texte : le message transmis, ou celui auquel répond un brouillon.
     public struct Below {
         public var who: String
@@ -679,6 +687,7 @@ extension Mailbox {
         // Une image collée dans le texte y perd sa place : elle part en pièce jointe plutôt que de disparaître.
         kept = message.attachments.filter { !$0.isShown(in: found.below) }
         draftId = draft.id
+        follow = box.preferences.followed[draft.id]
         initial = fingerprint
     }
 
