@@ -8,5 +8,8 @@
 	<key>com.apple.security.files.downloads.read-write</key><true/>
 	<!-- Calendriers et Rappels partagent ce droit. Pli ne demande que Rappels. -->
 	<key>com.apple.security.personal-information.calendars</key><true/>
+	<!-- Enfermée dans son bac à sable, Pli ne peut pas se remplacer : elle parle à l'installateur de Sparkle, et à lui seul. -->
+	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
+	<array><string>app.pli.mac-spks</string><string>app.pli.mac-spki</string></array>
 </dict>
 </plist>

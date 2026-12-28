@@ -201,6 +201,10 @@ struct Sidebar: View {
                         .background(side.accent.opacity(0.7), in: .rect(cornerRadius: 10)).contentShape(.rect)
                 }.buttonStyle(.pliTouch(10))
             }
+            if Updates.shared.isReady {
+                Button { Updates.shared.act() } label: { Label("Mettre à jour", systemImage: "arrow.down.circle").font(.pli(12.5, 600)).frame(maxWidth: .infinity) }
+                    .buttonStyle(SideButton(side: side)).tip("Une nouvelle version est prête : Pli se relance avec. Sinon, elle s’installera quand tu quitteras.")
+            }
             HStack(spacing: 9) {
                 Avatar(kind: .person, people: [Address(name: box.me.name, email: box.me.email)], size: 26).environment(\.trustsSenders, true)
                 VStack(alignment: .leading, spacing: 0) {
