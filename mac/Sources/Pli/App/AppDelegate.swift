@@ -24,6 +24,7 @@ import UserNotifications
         QuietMenus.install()
         TabKey.install()
         SideButtons.install(app)
+        RowKeys.install(app)
         let session = app.session
         session.onOpen = { [weak self] box in self?.wire(box) }
         session.onClose = { [weak self] in

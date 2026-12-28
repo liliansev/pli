@@ -22,6 +22,8 @@ public struct FreshStart: Equatable, Sendable {
     public var age: Age
     /// Exactement les messages qui quitteront Inbox : ce qui arrive ensuite n'est pas concerné.
     public var messages: [String] = []
+    /// Parmi eux, ceux qu'on n'avait pas lus : archivés, ils ne sont plus à lire.
+    var unseen: [String] = []
     public var topics = 0
     /// Ce qui reste, et pourquoi.
     public var questions = 0
@@ -35,6 +37,8 @@ public struct FreshStart: Equatable, Sendable {
 /// De quoi tout remettre dans Inbox, même des jours plus tard.
 public struct FreshRecord: Codable, Equatable, Sendable {
     public var messages: [String]
+    /// Ceux qui redeviendront non lus. Absent des ménages faits avant que Pli marque comme lu ce qu'il archive.
+    var unseen: [String]?
     public var topics: Int
     public var at: Date
     /// Passé ce délai, Gmail a vidé sa corbeille : on ne saurait plus ce qu'on en a jeté entre-temps.

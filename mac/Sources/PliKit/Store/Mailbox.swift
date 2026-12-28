@@ -146,6 +146,8 @@ public struct Notice: Identifiable, Sendable {
     public internal(set) var scan = ContactScan()
     /// Le carnet ne montre que les personnes dont un e-mail attend d'être lu.
     public internal(set) var asksUnread = false
+    /// Des e-mails ont été archivés avant d'être lus : sur le site de Gmail, par une règle, ou avant que Pli les marque comme lus.
+    public internal(set) var hasUnreadArchives = false
     public internal(set) var unreadScan = UnreadScan()
     public var contactText = "" { didSet { if contactText != oldValue { contactTextChanged() } } }
     /// La couleur de chaque sujet de la discussion ouverte.

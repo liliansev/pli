@@ -254,7 +254,6 @@ struct TodoList: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var focused: FocusState<Bool>.Binding
-    @State private var hovered: String?
     @AppStorage("showsDoneTodos") private var showsDone = false
 
     var body: some View {
@@ -312,7 +311,7 @@ struct TodoList: View {
         switch press.characters.lowercased() {
         case "j": box.step(1)
         case "k": box.step(-1)
-        case "t": if let picked { box.check(picked, picked.done == nil) }
+        case "t", "e": if let picked { box.check(picked, picked.done == nil) }
         case "b": if let picked, picked.done == nil { app.deciding = picked }
         case "r", "\r": if box.openKey == nil { return .ignored }; app.focusReply += 1
         case "n": app.compose()
@@ -332,7 +331,7 @@ struct TodoList: View {
     }
 
     private func row(_ todo: Todo) -> some View {
-        let selected = box.pickedTodo == todo.id, id = todo.id.uuidString, scale = Look.shared.scale
+        let selected = box.pickedTodo == todo.id, over = app.pointer.row == .todo(todo.id), scale = Look.shared.scale
         return HStack(alignment: .top, spacing: 11) {
             TodoCheck(box: box, todo: todo).padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
@@ -347,16 +346,15 @@ struct TodoList: View {
             if todo.done == nil {
                 ZStack {
                     if app.briefing == todo.id { ProgressView().controlSize(.small) }
-                    else if hovered == id || selected { IconButton(title: AppModel.briefs, symbol: "sparkles", size: 30) { app.copyBrief(todo) }.focusable(false) }
+                    else if over || selected { IconButton(title: AppModel.briefs, symbol: "sparkles", size: 30) { app.copyBrief(todo) }.focusable(false) }
                 }.frame(width: 30, height: 30).padding(.trailing, 8)
             }
         }
         .background(NoSystemSelection()).contentShape(.rect)
-        .pointed { inside in if inside { hovered = id } else if hovered == id { hovered = nil } }
-        .onDisappear { if hovered == id { hovered = nil } }
+        .lights(.todo(todo.id))
         .tag(todo.id)
         .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
-        .listRowBackground(RowHighlight(selected: selected, key: id, hovered: $hovered))
+        .listRowBackground(RowHighlight(pointer: app.pointer, selected: selected, row: .todo(todo.id)))
         .accessibilityElement(children: .ignore).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel(todo.title).accessibilityValue(todoDetail(box, todo))
         .accessibilityAction { box.open(todo) }

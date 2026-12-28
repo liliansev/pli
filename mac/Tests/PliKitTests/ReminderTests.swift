@@ -635,6 +635,90 @@ private extension DemoServer {
         #expect(box.showsHome)
     }
 
+    /// E sur une ligne de l'accueil : seul l'e-mail montré est archivé, et il n'attend plus, même si la discussion a un autre sujet dans Inbox.
+    @Test func archivesTheShownQuestion() async throws {
+        let (box, server) = try await home { s, me in
+            await s.put("z1", "TZ", from: zoe, to: me, days: 0.02, ["INBOX", "CATEGORY_PERSONAL"], "Peux-tu m'envoyer le plan ?")
+            await s.put("z2", "TY", from: zoe, to: me, days: 0.03, ["INBOX", "CATEGORY_PERSONAL"], "Les photos du chantier.")
+        }
+        box.goHome()
+        func inbox(_ id: String) async -> Bool { await server.kept()[id]?.contains("INBOX") == true }
+        let item = try #require(box.home.answers.first { $0.message.id == "z1" })
+        #expect(box.isInInbox(item))
+        box.dismiss(item, .archive)
+        #expect(box.notice?.text == "Archivé : \(item.conversation.title)" && box.isHome && box.openKey == nil && !box.home.answers.contains { $0.id == Z })
+        await box.settle()
+        #expect(await !inbox("z1"))
+        #expect(await inbox("z2"))
+        box.undoLast()
+        #expect(box.home.answers.contains { $0.message.id == "z1" })
+        await box.settle()
+        #expect(await inbox("z1"))
+
+        // À la corbeille, puis de retour.
+        box.dismiss(item, .trash)
+        #expect(box.notice?.text == "Mis à la corbeille : \(item.conversation.title)" && !box.home.answers.contains { $0.message.id == "z1" })
+        box.undoLast()
+        await box.settle()
+        #expect(box.home.answers.contains { $0.message.id == "z1" })
+        #expect(await inbox("z1"))
+
+        // Lu, puis non lu : elle attend toujours ma réponse.
+        box.markUnread(item)
+        await box.settle()
+        #expect(await server.kept()["z1"]?.contains("UNREAD") == true)
+        box.toggleRead(item)
+        await box.settle()
+        #expect(await server.kept()["z1"]?.contains("UNREAD") != true)
+        #expect(box.home.answers.contains { $0.message.id == "z1" })
+    }
+
+    /// Déjà sortie d'Inbox, elle n'a plus rien à archiver : le même geste la retire d'ici.
+    @Test func archivingWhatLeftInboxHidesIt() async throws {
+        let (box, _) = try await home { s, me in
+            await s.put("z1", "TZ", from: me, to: zoe, days: 6, ["SENT"], "Peux-tu m'envoyer le plan ?")
+        }
+        box.goHome()
+        let item = try #require(box.home.chases.first { $0.message.id == "z1" })
+        #expect(!box.isInInbox(item))
+        box.dismiss(item, .archive)
+        #expect(box.notice?.text == "Retiré de l’accueil" && !box.home.chases.contains { $0.message.id == "z1" })
+        box.undoLast()
+        #expect(box.home.chases.contains { $0.message.id == "z1" })
+    }
+
+    /// Une ligne visée sans l'ouvrir : l'e-mail ouvert reste ouvert, et le message dit de qui était l'autre.
+    @Test func namesTheOneNotOpened() async throws {
+        let box = try await asked()
+        box.setView("INBOX")
+        box.open(A)
+        let other = try #require(box.shown.first { $0.key == Z })
+        box.dismiss([other], .archive, named: true)
+        #expect(box.openKey == A && box.notice?.text == "Archivé : \(other.title)" && !box.shown.contains { $0.key == Z })
+    }
+
+    /// Ce qui reviendra un autre jour n'est pas réglé : il garde son « non lu ». Sans date, l'archiver le rend lu.
+    @Test func whatComesBackStaysUnread() async throws {
+        let (box, server) = try await home { s, me in
+            await s.put("z1", "TZ", from: zoe, to: me, days: 0.02, ["INBOX", "CATEGORY_PERSONAL", "UNREAD"], "Peux-tu m'envoyer le plan ?")
+            await s.put("t1", "TT", from: "tom@exemple.example", to: me, days: 0.03, ["INBOX", "CATEGORY_PERSONAL", "UNREAD"], "Peux-tu relire le devis ?")
+        }
+        box.setView("INBOX")
+        func row(_ key: String) throws -> Conversation { try #require(box.shown.first { $0.key == key }) }
+        func labels(_ id: String) async -> Set<String> { (await server.kept()[id] ?? []).intersection(["INBOX", "UNREAD"]) }
+        box.addTodo(box.draftTodo(try row(Z)), title: "Envoyer le plan", due: box.clock().addingTimeInterval(3 * 86_400))
+        await box.settle()
+        #expect(await labels("z1") == ["UNREAD"])
+        // Une date qui arrive plus tard ne le range pas parmi les oubliés.
+        #expect(try #require(await box.unreadArchives()).contains("z1") == false)
+        box.addTodo(box.draftTodo(try row("p:tom@exemple.example")), title: "Relire le devis", due: nil)
+        await box.settle()
+        #expect(await labels("t1") == [])
+        box.undoLast()
+        await box.settle()
+        #expect(await labels("t1") == ["INBOX", "UNREAD"])
+    }
+
     /// Mise de côté, une question ne se compte plus parmi celles qui attendent. Annuler la rend.
     @Test func hidesWhatIsPlanned() async throws {
         let box = try await asked()

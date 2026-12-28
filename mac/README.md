@@ -51,7 +51,7 @@ Le fond des discussions se choisit dans **Réglages > Apparence** : un motif dif
 
 **Inbox** montre les personnes qui t'écrivent, avec le compteur des non-lus. **Contacts** (⌘9) est un carnet : on y choisit quelqu'un pour lire tous ses échanges avec toi, reçus, envoyés, archivés ou à plusieurs. Il se range par date, par nom, par adresse ou par nombre d'e-mails échangés, et son champ de recherche cherche aussi le nom dans Gmail. La liste s'affiche par pages de vingt, la suite vient à la demande.
 
-**Non lus**, à gauche de l'ordre, ne garde que les contacts dont un e-mail attend d'être lu. Ce Mac répond tout de suite depuis son index, puis `checkUnread` demande à Gmail, par paquets de quarante adresses, les anciens que ce Mac n'a jamais vus et ceux qu'on a lus ailleurs. La personne ouverte reste dans la liste, même une fois lue. Depuis ce filtre, on arrive sur le non lu, même sous des mois d'échanges déjà lus.
+**Non lus**, à gauche de l'ordre, ne garde que les contacts dont un e-mail attend d'être lu. Ce Mac répond tout de suite depuis son index, puis `checkUnread` demande à Gmail, par paquets de quarante adresses, les anciens que ce Mac n'a jamais vus et ceux qu'on a lus ailleurs. La personne ouverte reste dans la liste, même une fois lue. Depuis ce filtre, on arrive sur le non lu, même sous des mois d'échanges déjà lus. Ce qui avait été archivé sans être lu, ici autrefois ou ailleurs, se règle d'un coup avec **Marquer les archivés comme lus**, en tête de cette liste : Pli compte dans Gmail, demande, et l'annulation rend tout.
 
 Un clic droit sur un contact agit sur **tous nos échanges**, même anciens ou à plusieurs : les archiver, les marquer comme lus, leur donner un libellé ou les jeter (`Mailbox+Exchanges.swift`). Pli lit d'abord dans Gmail ce qui manque à ce Mac, puis fait un seul geste, qui s'annule d'un coup. Sans réseau, il range ce que ce Mac connaît et le dit. Jeter demande confirmation, avec le nombre exact de sujets.
 
@@ -135,7 +135,7 @@ Gmail n'a pas de rappels accessibles aux autres apps. Les dates sont donc gardé
 
 **Newsletters et notifications** réunit par expéditeur ce qui n'attend pas de réponse. **Faire le ménage…**, au pied de Notifications, l'ouvre. On décoche ce qu'on garde, un bouton archive le reste, et la cloche barrée se désabonne, toujours après une question.
 
-**Repartir à neuf** archive tout ce qui a plus d'une semaine, d'un mois ou de trois mois. Restent dans Inbox les questions sans réponse, les favoris et les choses à faire. Rien n'est supprimé ni marqué comme lu, ⌘Z annule, et « Tout remettre » reste possible quatre semaines. Le code est dans `Rules/FreshStart.swift`, `Mailbox+Cleaning.swift` et `Main/Cleaning.swift`.
+**Repartir à neuf** archive tout ce qui a plus d'une semaine, d'un mois ou de trois mois. Restent dans Inbox les questions sans réponse, les favoris et les choses à faire. Rien n'est supprimé, ⌘Z annule, et « Tout remettre » reste possible quatre semaines. Le code est dans `Rules/FreshStart.swift`, `Mailbox+Cleaning.swift` et `Main/Cleaning.swift`.
 
 ## Vues et filtres
 
@@ -185,6 +185,10 @@ Un e-mail s'affiche sans script, sans formulaire et sans redirection. `HTML/Safe
 - Un e-mail fabriqué pour figer l'app est lu en un temps borné. `Tests/PliKitTests/SafetyTests.swift` garde les cas connus.
 
 ## Trier au clavier
+
+**Les touches visent la ligne sous la souris**, sans qu'on ait à cliquer (`App/RowKeys.swift`). Elles valent pour les discussions, les personnes et les tâches de l'Accueil, la liste À faire, les brouillons et les contacts, où elles portent sur tous nos échanges. La ligne visée est celle qui s'éclaire, et elle seule. Quand elle s'en va, la suivante s'éclaire à sa place : E, E, E range sans bouger la souris. Rien d'éclairé, elles visent l'e-mail ouvert ; plusieurs lignes choisies, la sélection. ↑, ↓, J, K et ⌘A éteignent la ligne jusqu'au prochain mouvement de la souris. Dans un champ, une lettre reste une lettre.
+
+**Archiver, c'est avoir fini** : ce qui n'était pas lu le devient, et « Annuler » rend l'état exact (`Mailbox.shelve`). Deux exceptions : un e-mail mis de côté pour un autre jour garde le sien, et une réponse arrivée entre-temps reste non lue dans Inbox.
 
 Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sélection. ⌘ clic ajoute ou retire une ligne et ⌘A sélectionne les discussions chargées de la liste courante. E archive la sélection en une fois. ⌘Z annule le geste. Après un tri groupé, les autres discussions restent fermées.
 

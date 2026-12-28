@@ -195,7 +195,7 @@ struct HomeRow: View {
     var lines = 2
     /// Y répondre d'ici, plutôt que d'ouvrir la discussion.
     var answer: (() -> Void)?
-    @State private var over = false
+    private var over: Bool { app.pointer.row == .waiting(item.id) }
 
     private var isChase: Bool { box.mine.wrote(item.message) }
     private var text: String {
@@ -224,24 +224,20 @@ struct HomeRow: View {
                 }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous)).contentShape(.rect)
+            .litGround(over, radius: 12).contentShape(.rect)
         }
         .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 12))
         // Hors du bouton : cliquer dessus n'ouvre pas la discussion.
         .overlay(alignment: .trailing) {
             if over {
                 HStack(spacing: 2) {
-                    IconButton(title: "À faire", symbol: "checklist", size: 30) { plan() }
+                    IconButton(title: "À faire (T)", symbol: "checklist", size: 30) { plan() }
                     IconButton(title: done, symbol: "checkmark", size: 30) { box.settle(item) }
                 }.padding(.trailing, 8)
             }
         }
-        .pointed { over = $0 }
-        .contextMenu {
-            if answer != nil { Button("Ouvrir la discussion", systemImage: "bubble.left.and.bubble.right") { box.open(item.conversation.key) } }
-            Button("À faire…", systemImage: "checklist") { plan() }
-            Button(done, systemImage: "checkmark") { box.settle(item) }
-        }
+        .lights(.waiting(item.id))
+        .contextMenu { EntryList(groups: app.entries(item)) }
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
         .accessibilityLabel(spoken).accessibilityValue(text)
         .accessibilityAction(.default, open)
@@ -249,7 +245,7 @@ struct HomeRow: View {
         .accessibilityAction(named: Text(done)) { box.settle(item) }
     }
 
-    private func plan() { app.plan([item.conversation], message: item.message, dated: isChase) }
+    private func plan() { app.plan(item) }
     private func open() {
         if let answer { return answer() }
         box.open(item.conversation.key)

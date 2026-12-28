@@ -108,7 +108,7 @@ struct ShortcutsView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Raccourcis clavier").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
-                    Text("Les lettres seules sont inactives pendant la saisie.").font(.pli(12.5)).foregroundStyle(Theme.muted)
+                    Text("Elles visent la ligne sous ta souris, sinon l’e-mail ouvert. Pendant que tu écris, les lettres seules sont du texte.").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 CloseButton(close: close)

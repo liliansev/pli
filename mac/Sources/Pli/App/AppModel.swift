@@ -85,6 +85,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         if remember, box?.isDirectory == true { opensInContacts = false }
     }
     var showsShortcuts = false
+    /// Ce que la souris éclaire : les touches s'y appliquent d'abord.
+    let pointer = Pointer()
     /// Une carte est posée sur la fenêtre.
     var showsCard: Bool { reading != nil || labelling != nil || planning != nil || deciding != nil || cleaning != nil || ruling != nil || viewing != nil || showsShortcuts }
     /// Une carte ou le tiroir : rien derrière ne doit réagir.
@@ -373,15 +375,25 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
             [Entry("Tout mettre à la corbeille…", "trash", destructive: true) { [weak self] in self?.askTrash(contact) }],
         ]
     }
-    private func label(_ contact: Contact) {
+    func label(_ contact: Contact) {
         guard let box else { return }
         Task {
             guard let found = await box.exchanges(with: contact), self.box === box else { return }
             if found.threads.isEmpty { box.say("Aucun échange avec \(contact.name)" + found.limit) } else { labelling = LabelRequest(threads: found.threads) }
         }
     }
+    /// Tout ce qui a été archivé sans être lu, chez Gmail compris.
+    func askReadArchives() {
+        guard let box else { return }
+        Task {
+            guard let ids = await box.unreadArchives(), self.box === box else { return }
+            guard !ids.isEmpty else { return box.say("Tout ce qui est archivé est déjà lu") }
+            ask(ids.count == 1 ? "Marquer comme lu ton e-mail archivé ?" : "Marquer comme lus tes \(ids.count.formatted(.number.locale(Locale(identifier: "fr_FR")))) e-mails archivés ?",
+                "Dans toute ta boîte Gmail, avec ceux que tes règles rangent sans passer par Inbox. Aucun ne change de place.", "Marquer comme lu\(ids.count == 1 ? "" : "s")", destructive: false) { box.readArchives(ids) }
+        }
+    }
     /// On compte d'abord : la question dit exactement ce qui partira.
-    private func askTrash(_ contact: Contact) {
+    func askTrash(_ contact: Contact) {
         guard let box else { return }
         Task {
             guard let found = await box.exchanges(with: contact), self.box === box else { return }
@@ -427,6 +439,16 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
                 Entry("Mettre à la corbeille", "trash", destructive: true, shortcut: "⌫") { box.dismiss(list, .trash) },
             ],
         ].filter { !$0.isEmpty }
+    }
+    /// Quelqu'un de l'accueil : les gestes portent sur l'e-mail montré.
+    func entries(_ item: Home.Item) -> [[Entry]] {
+        guard let box else { return [] }
+        return [
+            [Entry("Ouvrir la discussion", "bubble.left.and.bubble.right") { box.open(item.conversation.key) }],
+            (box.isInInbox(item) ? [Entry("Archiver", "archivebox", shortcut: "E") { box.dismiss(item, .archive) }] : [])
+                + [Entry("À faire…", "checklist", shortcut: "T") { [weak self] in self?.plan(item) }, Entry("C’est bon, retirer d’ici", "checkmark") { box.settle(item) }],
+            [Entry("Mettre à la corbeille", "trash", destructive: true, shortcut: "⌫") { box.dismiss(item, .trash) }],
+        ]
     }
     func entries(_ drafts: [DraftSummary]) -> [[Entry]] {
         guard let first = drafts.first else { return [] }

@@ -22,8 +22,8 @@ public struct Pending: Codable, Identifiable, Sendable {
     /// La réponse visait un message précis, ou seulement son auteur : la reprendre ne doit pas l'adresser à tout le monde.
     var targetId: String?
     var toAll: Bool?
-    /// Ce qu'il a rangé en partant : les messages sortis d'Inbox, leurs discussions et les tâches cochées. Gardé avec lui, pour tout remettre s'il ne part pas.
-    struct Tidied: Codable, Sendable { var messages: [String]; var threads: [String]; var todos: [UUID] }
+    /// Ce qu'il a rangé en partant : les messages sortis d'Inbox, ceux qui n'étaient pas lus, leurs discussions et les tâches cochées. Gardé avec lui, pour tout remettre s'il ne part pas.
+    struct Tidied: Codable, Sendable { var messages: [String]; var unseen: [String]?; var threads: [String]; var todos: [UUID] }
     var tidied: Tidied?
 }
 
@@ -312,7 +312,7 @@ extension Mailbox {
     }
     /// Range ce à quoi répond ce message, et le note avec lui : même si l'app s'arrête, un envoi raté remettra tout.
     func shelve(_ threads: [ThreadSummary], with pending: UUID) -> Pending.Tidied? {
-        let here = threads.filter(\.inInbox), tidied = Pending.Tidied(messages: carrying(here, "INBOX"), threads: here.map(\.id), todos: ending(with: here).map(\.id))
+        let here = threads.filter(\.inInbox), tidied = Pending.Tidied(messages: carrying(here, "INBOX"), unseen: unseen(archiving: here), threads: here.map(\.id), todos: ending(with: here).map(\.id))
         guard shelve(here) != nil else { return nil }
         if let at = outbox.firstIndex(where: { $0.id == pending }) {
             outbox[at].tidied = tidied
@@ -332,6 +332,7 @@ extension Mailbox {
     }
     private func putBack(_ tidied: Pending.Tidied) {
         change(messages: tidied.messages, add: ["INBOX"])
+        if let unseen = tidied.unseen, !unseen.isEmpty { change(messages: unseen, add: ["UNREAD"]) }
         // Inbox a pu se relire sans elles, ou l'app redémarrer : il faut aussi les y replacer.
         place(tidied.threads.compactMap { summaries[$0] })
         tidied.todos.forEach { edit($0) { $0.done = nil } }

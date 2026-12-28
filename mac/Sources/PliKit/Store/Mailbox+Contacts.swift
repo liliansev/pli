@@ -83,8 +83,10 @@ extension Mailbox {
         directoryTask = Task {
             repeat {
                 directoryIsStale = false
-                let found = await library.contacts()
+                let found = await library.contacts(), archives = await library.unreadArchives()
                 guard !isClosed else { return }
+                let forgotten = !archives.isSubset(of: returning)
+                if forgotten != hasUnreadArchives { hasUnreadArchives = forgotten }
                 let known = acquaintances
                 acquaintances.formUnion(found.lazy.filter(\.isReal).map(\.address.email))
                 if acquaintances != known, !isDirectory { rebuild() }
