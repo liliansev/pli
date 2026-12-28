@@ -96,7 +96,7 @@ struct FlowChart: View {
                 }
             }
             Group {
-                if points.count > 1 { FlowPlot(points: points, isMonth: step == .months, pointed: $pointed) }
+                if points.count > 1 { FlowPlot(points: points, isMonth: step == .months, pointed: $pointed).dynamicTypeSize(...DynamicTypeSize.xxLarge) }
                 else { Text(waiting(points)).font(.pli(16)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).opacity(late || !points.isEmpty ? 1 : 0).frame(maxWidth: .infinity, maxHeight: .infinity) }
             }.frame(height: shown == nil ? 226 : 180).padding(.top, 8)
         }

@@ -5,8 +5,8 @@ import SwiftUI
 struct PickBar: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
-    var picked: Set<String>
-    private var chosen: [Conversation] { box.shown.filter { picked.contains($0.key) } }
+    var picked: [String: Conversation]
+    private var chosen: [Conversation] { box.shown.compactMap { picked[$0.key] } }
 
     var body: some View {
         let chosen = chosen, waits = chosen.contains { $0.unread > 0 }
@@ -19,7 +19,7 @@ struct PickBar: View {
                 action("Libellé", "tag", ends: false) { app.panel = .labels(chosen) }
                 action("Corbeille", "trash", isDanger: true) { box.dismiss(chosen, .trash) }
             }
-        }.disabled(chosen.isEmpty).opacity(chosen.isEmpty ? Theme.off : 1).padding(.horizontal, 6).glassEffect(.regular, in: .capsule).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 6).frame(maxWidth: 560)
+        }.disabled(chosen.isEmpty).opacity(chosen.isEmpty ? Theme.off : 1).padding(.horizontal, 6).glassEffect(.regular.tint(Theme.background.opacity(0.6)), in: .capsule).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 6).frame(maxWidth: 560)
     }
     private func action(_ title: String, _ symbol: String, isDanger: Bool = false, ends: Bool = true, _ run: @escaping () -> Void) -> some View {
         Button { run(); if ends { app.picked = nil } } label: {

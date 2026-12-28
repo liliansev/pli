@@ -56,10 +56,11 @@ struct ClutterSheet: View {
 
     private func head(_ group: Clutter.Group) -> some View {
         let ids = Set(group.rows.map { id(group, $0) }), out = group.rows.count { !isOn(group, $0) }
-        return HStack(spacing: 8) {
+        return Wrap(spacing: 8, stretches: false, spreads: true) {
+            HStack(spacing: 8) {
             Text(group.shelf.title).font(.pli(20, 700)).accessibilityAddTraits(.isHeader)
             Text("\(group.rows.reduce(0) { $0 + $1.threads.count })").font(.pli(17, 500)).monospacedDigit().foregroundStyle(Theme.muted)
-            Spacer(minLength: 0)
+            }.lineLimit(1).frame(minHeight: 44)
             // Tout est coché : on décoche tout. Sinon, on coche ce qui manque.
             Button(out == 0 ? "Tout décocher" : "Tout cocher") { if (out == 0) == (group.shelf != .news) { flipped.formUnion(ids) } else { flipped.subtract(ids) } }.buttonStyle(.word).font(.pli(16, 600)).foregroundStyle(Theme.primary)
         }.padding(.horizontal, 20).padding(.top, 16)
@@ -88,7 +89,7 @@ struct ClutterSheet: View {
             defer { asking = nil }
             do {
                 guard let found = try await box.unsubscribing(from: row) else { settled.insert(key); return tell(key, "Cet expéditeur ne propose pas de se désabonner.") }
-                app.askLeave(found, row.title, from: box.sender(of: row.last))
+                app.askLeave(found, row.title, from: box.sender(of: row.last)) { settled.insert(key); tell(key, found.url == nil ? "Demande de désabonnement envoyée." : "Page de désabonnement ouverte.") }
             } catch { tell(key, box.isOffline ? "Hors connexion : réessaie au retour du réseau." : "Gmail n’a pas répondu. Réessaie.") }
         }
     }
@@ -111,7 +112,7 @@ struct FreshSheet: View {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Archiver ce qui n’a pas bougé depuis plus de").font(.pli(17, 600)).fixedSize(horizontal: false, vertical: true)
-                        Wrap(spacing: 8) { ForEach(FreshStart.Age.allCases) { one in Choice(title: one.title, isOn: age == one) { age = one } } }
+                        Wrap(spacing: 8, stretches: false) { ForEach(FreshStart.Age.allCases) { one in Choice(title: one.title, isOn: age == one) { age = one } } }
                     }
                     result.frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
                     if let record = box.freshRecord { undo(record) }

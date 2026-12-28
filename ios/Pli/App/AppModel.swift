@@ -44,8 +44,10 @@ struct Question: Identifiable {
     /// Les dossiers et les libellés, sous le pouce.
     var showsFolders = false
     var panel: Panel?
-    /// Les discussions cochées dans la liste. `nil` : on ne choisit rien.
-    var picked: Set<String>?
+    /// Les discussions cochées dans la liste, telles qu'on les a vues : un sujet arrivé depuis ne part pas avec elles. `nil` : on ne choisit rien.
+    var picked: [String: Conversation]?
+    /// Seule Inbox porte la barre qui agit sur une sélection.
+    var canPick: Bool { place == .inbox }
     /// Le sujet, ou le message, que la discussion ouverte doit montrer.
     var jump: Jump?
     struct Jump: Equatable { var thread: String; var message: String?; let id = UUID() }
@@ -273,14 +275,14 @@ struct Question: Identifiable {
         question = Question(title: whole(title), text: whole(text), action: action, destructive: destructive, run: run)
     }
 
-    func askLeave(_ leave: Unsubscribe, _ name: String, from: String? = nil) {
+    func askLeave(_ leave: Unsubscribe, _ name: String, from: String? = nil, done: @escaping @MainActor () -> Void = {}) {
         guard let box else { return }
         if let url = leave.url.flatMap(URL.init(string:)) {
-            ask("Se désabonner de \(name) ?", "La page de désabonnement de l’expéditeur va s’ouvrir dans ton navigateur (\(url.host() ?? "")).", "Ouvrir la page", destructive: false) { UIApplication.shared.open(url) }
+            ask("Se désabonner de \(name) ?", "La page de désabonnement de l’expéditeur va s’ouvrir dans ton navigateur (\(url.host() ?? "")).", "Ouvrir la page", destructive: false) { UIApplication.shared.open(url); done() }
         } else if let mailto = leave.mailto {
             // L'expéditeur choisit ce texte, et il part à mon nom : il se lit avant.
             let mail = Mailbox.unsubscribing(mailto)
-            ask("Se désabonner de \(name) ?", "Cet e-mail partira de \(from ?? "ton adresse") à \(mail?.to.first?.email ?? "l’expéditeur").\n\nObjet : \(mail?.subject ?? "")\nTexte : \((mail?.text ?? "").prefix(300))", "Envoyer", destructive: false) { Task { await box.unsubscribe(mailto: mailto, from: from) } }
+            ask("Se désabonner de \(name) ?", "Cet e-mail partira de \(from ?? "ton adresse") à \(mail?.to.first?.email ?? "l’expéditeur").\n\nObjet : \(mail?.subject ?? "")\nTexte : \((mail?.text ?? "").prefix(300))", "Envoyer", destructive: false) { Task { await box.unsubscribe(mailto: mailto, from: from) }; done() }
         }
     }
 

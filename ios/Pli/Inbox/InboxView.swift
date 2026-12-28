@@ -12,11 +12,11 @@ struct InboxView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { if let picked = app.picked { PickBar(box: box, picked: picked) } else { FloatingActions(box: box, sorts: isInbox) } }
             .toolbarVisibility(app.picked == nil ? .automatic : .hidden, for: .tabBar)
             .navigationTitle(title)
-            .onChange(of: "\(box.view) \(box.shelf)") { app.picked = nil }
+            .onChange(of: "\(box.view) \(box.shelf)") { app.picked = nil }.onChange(of: box.criteria) { app.picked = nil }
             // Un nouveau message en tête : ses fichiers se demandent avec lui.
-            .task(id: "\(box.shown.first?.last.id ?? "") \(box.isConfirmed)") { if isInbox { await box.lookFiles() } }
+            .task(id: "\(box.shown.first?.last.id ?? "") \(box.isConfirmed) \(box.preferences.ignoresInvitations)") { if isInbox { await box.lookFiles() } }
             .toolbar { if let picked = app.picked {
-                ToolbarItem(placement: .topBarLeading) { let all = Set(box.shown.map(\.key)); Button(picked == all ? "Aucune" : "Toutes") { app.picked = picked == all ? [] : all }.font(.pli(16, 600)) }
+                ToolbarItem(placement: .topBarLeading) { let isAll = box.shown.allSatisfy { picked[$0.key] != nil }; Button(isAll ? "Aucune" : "Toutes") { app.picked = isAll ? [:] : Dictionary(box.shown.map { ($0.key, picked[$0.key] ?? $0) }) { old, _ in old } }.font(.pli(16, 600)) }
                 ToolbarItem(placement: .topBarTrailing) { Button("OK") { app.picked = nil }.font(.pli(16, 700)) }
             } else {
                 if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } }
@@ -34,11 +34,11 @@ struct InboxView: View {
             }
     }
     private var title: String {
-        if let picked = app.picked { return picked.isEmpty ? "Sélectionner" : plural(picked.count, "choisie") }
+        if let picked = app.picked { let count = box.shown.count { picked[$0.key] != nil }; return count == 0 ? "Sélectionner" : plural(count, "choisie") }
         return isInbox ? "Inbox" : box.title
     }
     @ViewBuilder private var more: some View {
-        Button("Sélectionner", systemImage: "checkmark.circle") { app.picked = [] }.disabled(box.shown.isEmpty)
+        Button("Sélectionner", systemImage: "checkmark.circle") { app.picked = [:] }.disabled(box.shown.isEmpty)
         if isInbox {
             Section {
                 Button("Faire le ménage…", systemImage: "sparkles") { app.panel = .clutter }

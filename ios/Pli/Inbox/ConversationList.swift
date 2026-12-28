@@ -15,12 +15,12 @@ struct ConversationList<Header: View>: View {
             header.plainRow()
             if box.isDraftList { DraftRows(box: box) } else if box.shown.isEmpty { empty.plainRow() } else {
                 ForEach(box.shown) { conversation in
-                    let isPicked = app.picked?.contains(conversation.key)
+                    let isPicked = app.picked.map { $0[conversation.key] != nil }
                     Button { if app.picked == nil { app.open(conversation.key) } else { pick(conversation) } } label: { ConversationRow(box: box, conversation: conversation, isPicked: isPicked) }
                         .buttonStyle(.row).background(isPicked == true ? Theme.selection.opacity(0.6) : .clear)
                         // Toucher l'avatar commence une sélection : la suite se coche d'un doigt.
-                        .overlay(alignment: .topLeading) { Button { pick(conversation) } label: { Color.clear.frame(width: 74, height: 76).contentShape(.rect) }.buttonStyle(.plain).accessibilityHidden(true) }
-                        .accessibilityAction(named: "Sélectionner") { pick(conversation) }.accessibilityAddTraits(isPicked == true ? .isSelected : [])
+                        .overlay(alignment: .topLeading) { Button { pick(conversation) } label: { Color.clear.frame(width: 74, height: 76).contentShape(.rect) }.buttonStyle(.plain).accessibilityHidden(true).allowsHitTesting(app.canPick) }
+                        .accessibilityActions { if app.canPick { Button("Sélectionner") { pick(conversation) } } }.accessibilityAddTraits(isPicked == true ? .isSelected : [])
                         .plainRow()
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) { trailing(conversation) }
                         .swipeActions(edge: .leading, allowsFullSwipe: true) { leading(conversation) }
@@ -30,7 +30,7 @@ struct ConversationList<Header: View>: View {
                 if box.hasMore { more.plainRow() }
             }
         }
-        .sensoryFeedback(.selection, trigger: app.picked)
+        .sensoryFeedback(.selection, trigger: app.picked.map { Set($0.keys) })
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .animation(settled == showing ? .snappy(duration: 0.25) : nil, value: box.isDraftList ? box.shownDrafts.map(\.id) : box.shown.map(\.key))
         .task(id: showing) { try? await Task.sleep(for: .milliseconds(300)); if !Task.isCancelled { settled = showing } }
@@ -38,7 +38,11 @@ struct ConversationList<Header: View>: View {
     }
     private var showing: String { "\(box.view) \(box.shelf) \(box.searchText) \(box.isDraftList ? box.shownDrafts.isEmpty : box.shown.isEmpty)" }
 
-    private func pick(_ conversation: Conversation) { app.picked = (app.picked ?? []).symmetricDifference([conversation.key]) }
+    private func pick(_ conversation: Conversation) {
+        var picked = app.picked ?? [:]
+        if picked.removeValue(forKey: conversation.key) == nil { picked[conversation.key] = conversation }
+        app.picked = picked
+    }
 
     @ViewBuilder private var empty: some View {
         switch box.status {
@@ -118,7 +122,7 @@ struct ConversationMenu: View {
             Section {
                 Button("Libellés…", systemImage: "tag") { app.panel = .labels([conversation]) }
                 if conversation.kind == .person || conversation.kind == .channel, let sender = conversation.people.first { Button("Créer une règle…", systemImage: "arrow.triangle.branch") { app.panel = .rule(sender) } }
-                if !isOpen { Button("Sélectionner", systemImage: "checkmark.circle") { app.picked = [conversation.key] } }
+                if !isOpen, app.canPick { Button("Sélectionner", systemImage: "checkmark.circle") { app.picked = [conversation.key: conversation] } }
             }
             if sorts { Section {
                 if !isOpen, conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) } }

@@ -256,6 +256,8 @@ struct RuleForm: View {
     var rule: FilterRule?
     var forwards: [String] = []
     @State private var matches: (criteria: FilterCriteria, count: Int, more: Bool)?
+    @State private var failure: String?
+    @State private var attempt = 0
     @State private var everywhere = false
     @State private var showsMore = false
     @State private var busy = false
@@ -282,7 +284,7 @@ struct RuleForm: View {
                     Toggle("Avec pièce jointe", isOn: $draft.hasFile)
                     if draft.isSized { LabeledContent("Taille", value: "\(draft.isLarger ? "plus" : "moins") de \(draft.size) \(draft.unit.title)") }
                 }
-            } header: { Text("Quand un message arrive") } footer: { Hint(status) }
+            } header: { Text("Quand un message arrive") } footer: { if let failure, found == nil, draft.hasCriteria { VStack(alignment: .leading, spacing: 4) { Hint("Impossible de compter les e-mails concernés. \(failure)"); Button("Réessayer") { attempt += 1 }.buttonStyle(.word).font(.pli(15, 650)).foregroundStyle(Theme.primary) } } else { Hint(status) } }
             Section("Pli demande à Gmail de") {
                 Toggle("L’archiver", isOn: $draft.archives)
                 Toggle("Le marquer comme lu", isOn: $draft.reads)
@@ -304,12 +306,18 @@ struct RuleForm: View {
         .disabled(busy).interactiveDismissDisabled(busy)
         .toolbar { SaveItem(title: rule == nil ? "Créer" : "Enregistrer", isOff: busy || !draft.isReady || !(changed || everywhere && canApply)) { let (draft, all) = (draft, everywhere && canApply); run { try await box.saveRule(draft, replacing: rule, everywhere: all) } } }
         .onChange(of: draft.criteria) { everywhere = false }.onChange(of: draft.action) { everywhere = false }
-        .task(id: draft.criteria) {
-            let criteria = draft.criteria
-            guard draft.hasCriteria else { return }
-            do { try await Task.sleep(for: .milliseconds(600)); let result = try await box.countMatches(criteria); if !Task.isCancelled { matches = (criteria, result.count, result.more) } } catch {}
-        }
+        .task(id: draft.criteria) { await count() }.onChange(of: attempt) { Task { await count() } }
         .alert("Supprimer cette règle ?", isPresented: $isDeleting) { Button("Supprimer", role: .destructive) { if let rule { run { try await box.deleteRule(rule) } } }; Button("Annuler", role: .cancel) {} } message: { Text("Gmail ne l’appliquera plus aux prochains messages. Ceux déjà classés restent à leur place.") }
+    }
+    private func count() async {
+        let criteria = draft.criteria
+        failure = nil
+        guard draft.hasCriteria else { return }
+        do {
+            try await Task.sleep(for: .milliseconds(600))
+            let result = try await box.countMatches(criteria)
+            if !Task.isCancelled, criteria == draft.criteria { matches = (criteria, result.count, result.more) }
+        } catch { if !Task.isCancelled, criteria == draft.criteria { failure = explain(error) } }
     }
     private var status: String {
         guard draft.hasCriteria else { return "Indique au moins un critère." }

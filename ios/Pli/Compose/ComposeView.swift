@@ -175,6 +175,8 @@ struct ComposeView: View {
 struct Wrap: Layout {
     var spacing: CGFloat
     var stretches = true
+    /// Le dernier se pose au bord droit.
+    var spreads = false
     private func rows(_ width: CGFloat, _ views: Subviews) -> (frames: [CGRect], height: CGFloat) {
         var (x, y, tallest): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
         var frames: [CGRect] = []
@@ -184,7 +186,8 @@ struct Wrap: Layout {
             size.width = min(size.width, width)
             if x > 0, x + size.width > width { (x, y, tallest) = (0, y + tallest + spacing, 0) }
             if isLast { size.width = width - x }
-            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            let left = spreads && i == views.count - 1 && x > 0 ? width - size.width : x
+            frames.append(CGRect(origin: CGPoint(x: left, y: y), size: size))
             x += size.width + spacing
             tallest = max(tallest, size.height)
         }

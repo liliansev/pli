@@ -46,10 +46,11 @@ struct InfoSheet: View {
             Text(title).font(.pliDisplay(24)).multilineTextAlignment(.center).padding(.top, 10).accessibilityAddTraits(.isHeader)
             if kind != .group, let email = people.first?.email { Text(email).font(.pli(16)).foregroundStyle(Theme.muted).textSelection(.enabled).multilineTextAlignment(.center) }
             if !people.isEmpty {
-                HStack(spacing: 10) {
+                let actions = Group {
                     Button("Écrire", systemImage: "square.and.pencil") { dismiss(); app.after { app.write(to: people) } }
                     if kind != .group, let one = people.first { Button("Rechercher", systemImage: "magnifyingglass") { app.look(for: one) } }
-                }.buttonStyle(.pli()).padding(.top, 14)
+                }
+                ViewThatFits(in: .horizontal) { HStack(spacing: 10) { actions }.fixedSize(); VStack(spacing: 10) { actions } }.buttonStyle(.pli()).padding(.top, 14)
             }
         }.frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 22)
     }
@@ -60,13 +61,13 @@ struct InfoSheet: View {
             Spacer(minLength: 8)
             Text(value).font(.pli(16)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1)
             Image(systemName: isMenu ? "chevron.up.chevron.down" : "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.muted.opacity(0.7)).frame(width: 14)
-        }.padding(.horizontal, 20).frame(minHeight: 54)
+        }.padding(.horizontal, 20).padding(.vertical, 8).frame(minHeight: 54)
     }
     /// De quel côté d'Inbox arrivent ses messages.
     private func shelf(_ conversation: Conversation) -> some View {
         Menu {
-            ForEach(box.preferences.inboxShelves, id: \.self) { side in Button { box.sort(conversation, side) } label: { if box.shelf(of: conversation) == side { Label(side == .people ? "Personnes" : side.title, systemImage: "checkmark") } else { Text(side == .people ? "Personnes" : side.title) } } }
-            if box.hasCustomShelf(conversation) { Divider(); Button("Laisser Pli choisir") { box.sort(conversation, nil) } }
+            ForEach(box.preferences.inboxShelves, id: \.self) { side in Button { if box.shelf(of: conversation) != side { dismiss(); box.sort(conversation, side) } } label: { if box.shelf(of: conversation) == side { Label(side == .people ? "Personnes" : side.title, systemImage: "checkmark") } else { Text(side == .people ? "Personnes" : side.title) } } }
+            if box.hasCustomShelf(conversation) { Divider(); Button("Laisser Pli choisir") { dismiss(); box.sort(conversation, nil) } }
         } label: { line("Ranger dans", "tray", value: { $0 == .people ? "Personnes" : $0.title }(box.shelf(of: conversation)), isMenu: true) }.buttonStyle(.row)
     }
 

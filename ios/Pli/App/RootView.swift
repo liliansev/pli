@@ -103,6 +103,10 @@ private struct PanelView: View {
     var box: Mailbox
     var panel: Panel
     var body: some View {
+        // Une erreur ou un « Annuler » se dit devant la feuille, pas derrière. Le ménage garde son bouton dégagé.
+        page.overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, { if case .clutter = panel { 84 } else { 12 } }()) }
+    }
+    @ViewBuilder private var page: some View {
         switch panel {
         case .filters: FilterSheet(box: box)
         case .clutter: ClutterSheet(box: box)

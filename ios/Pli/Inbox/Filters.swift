@@ -20,12 +20,16 @@ struct FilterSheet: View {
     @Environment(\.dismiss) private var dismiss
     var box: Mailbox
     @State private var criteria: Criteria
+    /// D'où vient ce filtre : si la liste a changé entre-temps, il ne s'y applique plus.
+    @State private var origin: Mailbox.FilterContext
     @State private var isNaming = false
     @State private var name = ""
     init(box: Mailbox) {
         self.box = box
         _criteria = State(initialValue: box.criteria)
+        _origin = State(initialValue: box.filterContext)
     }
+    private func settle() { box.filter(criteria.tidy, from: origin) }
 
     var body: some View {
         NavigationStack {
@@ -53,13 +57,14 @@ struct FilterSheet: View {
             .toolbar { CloseItem() }
         }
         .presentationDetents([.medium, .large])
+        .onChange(of: box.criteria) { origin = box.filterContext; if criteria.tidy != box.criteria { criteria = box.criteria } }
         // Une pastille agit tout de suite. Un mot attend qu'on ait fini de le taper.
-        .onChange(of: criteria) { old, now in if (old.who, old.words, old.without) == (now.who, now.words, now.without) { box.filter(now.tidy) } }
-        .task(id: criteria) { do { try await Task.sleep(for: .seconds(0.5)); box.filter(criteria.tidy) } catch {} }
-        .onDisappear { box.filter(criteria.tidy) }
+        .onChange(of: criteria) { old, now in if (old.who, old.words, old.without) == (now.who, now.words, now.without) { settle() } }
+        .task(id: criteria) { do { try await Task.sleep(for: .seconds(0.5)); settle() } catch {} }
+        .onDisappear(perform: settle)
         .alert("Garder ce filtre", isPresented: $isNaming) {
             TextField("Nom", text: $name, prompt: Text(suggestion))
-            Button("Garder") { box.filter(criteria.tidy); var view = box.draftView; view.name = name.allSatisfy(\.isWhitespace) ? suggestion : name; box.save(view); criteria = view.criteria; dismiss() }
+            Button("Garder") { settle(); var view = box.draftView; view.name = name.allSatisfy(\.isWhitespace) ? suggestion : name; box.save(view); criteria = view.criteria; dismiss() }
             Button("Annuler", role: .cancel) {}
         } message: { Text("Il se retrouvera dans Dossiers, sous « Vues ».") }
     }
@@ -68,7 +73,7 @@ struct FilterSheet: View {
         HStack(spacing: 10) {
             if let saved = box.saved {
                 Button("Rétablir") { criteria = saved.criteria }.buttonStyle(.pli(.glass)).disabled(criteria.tidy == saved.criteria.tidy)
-                Button("Garder dans la vue") { box.filter(criteria.tidy); box.save(SavedView(id: saved.id, name: saved.name, scope: saved.scope, criteria: criteria)); dismiss() }.buttonStyle(.pli(.glass, wide: true)).disabled(criteria.isEmpty || criteria.tidy == saved.criteria.tidy)
+                Button("Garder dans la vue") { settle(); box.save(SavedView(id: saved.id, name: saved.name, scope: saved.scope, criteria: criteria)); dismiss() }.buttonStyle(.pli(.glass, wide: true)).disabled(criteria.isEmpty || criteria.tidy == saved.criteria.tidy)
             } else if !criteria.isEmpty {
                 Button("Effacer") { criteria = Criteria() }.buttonStyle(.pli(.glass))
                 Button("Garder ce filtre…") { name = ""; isNaming = true }.buttonStyle(.pli(.glass, wide: true))
@@ -78,7 +83,7 @@ struct FilterSheet: View {
     private var suggestion: String { criteria.parts(box.labels).prefix(2).map(\.text).joined(separator: ", ") }
 
     private func group(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) { Text(title).font(.pli(16, 700)).accessibilityAddTraits(.isHeader); Wrap(spacing: 8) { content() } }
+        VStack(alignment: .leading, spacing: 10) { Text(title).font(.pli(16, 700)).accessibilityAddTraits(.isHeader); Wrap(spacing: 8, stretches: false) { content() } }
     }
     private func field(_ title: String, _ hint: String, _ text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 10) {
