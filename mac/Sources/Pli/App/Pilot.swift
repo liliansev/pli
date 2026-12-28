@@ -17,6 +17,7 @@ import PliKit
     func note(_ what: String) { shownAt.append((what, ProcessInfo.processInfo.systemUptime)) }
     private weak var app: AppModel?
     private var target: Int?
+    private var seenMenu: String?
 
     func start(_ app: AppModel) {
         guard UserDefaults.standard.bool(forKey: "pilote") else { return }
@@ -106,7 +107,7 @@ import PliKit
             return await click(numbers, right: parts[0] == "clicdroit", choice: Array(rest.components(separatedBy: " > ").dropFirst()), count: parts[0] == "double" ? 2 : 1, flags: flags)
         case "contour": return outline(point(numbers))
         case "souris": return side(rest == "retour" ? 3 : rest == "avancer" ? 4 : 2)
-        case "vraimenu": return realMenu(point(numbers), rest.components(separatedBy: " > ").dropFirst().first)
+        case "vraimenu": return await realMenu(point(numbers), rest.components(separatedBy: " > ").dropFirst().first)
         case "survol": return hover(point(numbers))
         case "defile":
             // Écran en veille, macOS ne joue pas le défilement d'une molette : on déplace le contenu, puis on l'annonce comme un geste.
@@ -140,7 +141,7 @@ import PliKit
         case "menu": return menu(rest)
         case "menus": return menus()
         case "axe": return tree(rest)
-        case "appuie": return press(rest)
+        case "appuie": return await press(rest)
         case "choisis": return choose(rest)
         case "depose": return drop(rest)
         case "ouvre": app?.open([URL(string: rest)!]); return "ok"
@@ -273,24 +274,30 @@ import PliKit
         return "menu \(table.menu(for: event)?.items.count ?? 0), sélection \(table.selectionHighlightStyle.rawValue)"
     }
     /// Un vrai clic droit : le menu s'ouvre à l'écran une seconde et demie, puis se referme tout seul, en choisissant une entrée si on en nomme une.
-    private func realMenu(_ spot: CGPoint, _ choice: String?) -> String {
+    private func realMenu(_ spot: CGPoint, _ choice: String?) async -> String {
         guard let window, let event = NSEvent.mouseEvent(with: .rightMouseDown, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return "?" }
-        var seen = "aucun menu"
+        return await inMenu(choice, after: 1.5) { NSApp.sendEvent(event) }
+    }
+    /// Ouvre un vrai menu, y choisit une entrée, et dit ce qui s'est ouvert.
+    private func inMenu(_ choice: String?, after delay: Double, _ open: () -> Void) async -> String {
+        seenMenu = nil
         let watch = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
             nonisolated(unsafe) let menu = note.object as? NSMenu
             MainActor.assumeIsolated {
-                seen = "menu ouvert, \(menu?.items.count ?? 0) entrées"
+                self.seenMenu = "menu ouvert, \(menu?.items.count ?? 0) entrées"
                 // Assez longtemps pour une photo de la ligne : c'est là qu'un cadre du système se verrait.
-                let timer = Timer(timeInterval: 1.5, repeats: false) { _ in MainActor.assumeIsolated {
+                let timer = Timer(timeInterval: delay, repeats: false) { _ in MainActor.assumeIsolated {
                     menu?.cancelTrackingWithoutAnimation()
                     if let menu, let choice { menu.performActionForItem(at: menu.indexOfItem(withTitle: choice)) }
                 } }
                 RunLoop.main.add(timer, forMode: .common); RunLoop.main.add(timer, forMode: .eventTracking)
             }
         }
-        NSApp.sendEvent(event)
+        open()
+        // Celui d'un bouton de SwiftUI s'ouvre un peu après l'appui.
+        for _ in 0..<20 where seenMenu == nil { try? await Task.sleep(for: .milliseconds(50)) }
         NotificationCenter.default.removeObserver(watch)
-        return seen
+        return seenMenu ?? "aucun menu"
     }
     private func click(_ numbers: [Double], right: Bool, choice: [String], count: Int, flags: NSEvent.ModifierFlags) async -> String {
         let spot = point(numbers)
@@ -422,8 +429,10 @@ import PliKit
         return lines.joined(separator: "\n")
     }
     /// Actionne le premier élément dont le nom correspond, comme le ferait VoiceOver.
-    private func press(_ name: String) -> String {
+    /// « appuie Bouton », ou « appuie Bouton > entrée de son menu ».
+    private func press(_ text: String) async -> String {
         guard let window else { return "?" }
+        let parts = text.components(separatedBy: " > "), name = parts[0]
         var found: NSObject?
         walk(window, 0) { element, _ in
             guard found == nil else { return false }
@@ -432,6 +441,7 @@ import PliKit
             return found == nil
         }
         guard let found else { return "introuvable : \(name)" }
+        if parts.count > 1 { return await inMenu(parts[1], after: 0.05) { _ = found.accessibilityPress() } }
         return found.accessibilityPress() ? "ok" : "refusé"
     }
 

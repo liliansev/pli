@@ -124,6 +124,72 @@ private let pro = "bonjour@atelier-roche.example"
         #expect(usual.message.from.email == box.me.email && ComposeModel(box, draft: usual).from == box.me.email)
     }
 
+    /// Dans la fenêtre d'écriture, l'adresse se change pour ce message, et pour lui seul.
+    @Test func anotherAddressForThisMessageOnly() async throws {
+        let (box, _) = try await mailbox { _, _ in }
+        let id = box.compose(to: [Address(email: zoe)], subject: "Zinnias", text: ""), model = try #require(box.composers[id])
+        #expect(model.sender == box.me.email && model.from == nil)
+        // Choisir une adresse n'est pas encore écrire : refermé, il ne laisse pas de brouillon.
+        model.sender = pro
+        #expect(model.from == pro && model.isUnchanged && model.setAside() == nil && box.unsaved.isEmpty)
+        #expect(box.writesFrom == box.me.email && box.composers[box.compose(to: [])]?.sender == box.me.email)
+
+        box.writesFrom = pro
+        let other = try #require(box.composers[box.compose(to: [Address(email: zoe)], subject: "Tulipes", text: "Voici")])
+        #expect(other.sender == pro)
+        await other.loadSignature()
+        let before = other.signature
+        other.sender = box.me.email
+        await other.loadSignature()
+        #expect(other.signature != before)
+        #expect(await other.send())
+        box.sendNow(try #require(box.outbox.first).id)
+        try await wait("l’envoi") { box.outbox.isEmpty }
+        let sent = try #require(try await box.api.threads(q: "to:\(zoe) subject:Tulipes", priority: .reading).threads.first)
+        #expect(try await box.api.thread(sent.id, priority: .action).first { $0.has("SENT") }?.from.email == box.me.email)
+        #expect(box.writesFrom == pro)
+    }
+    /// Changer l'adresse d'un brouillon le change : il s'enregistre avec elle.
+    @Test func draftTakesItsNewAddress() async throws {
+        let (box, _) = try await mailbox { _, _ in }
+        var out = Outgoing()
+        (out.to, out.subject, out.text) = ([Address(email: zoe)], "Devis", "Voici")
+        let id = try await box.api.saveDraft(out, files: [], id: nil), model = ComposeModel(box, draft: try await box.api.draft(id))
+        model.sender = box.me.email
+        #expect(model.isUnchanged)
+        model.sender = pro
+        #expect(!model.isUnchanged && !model.isSaved)
+        await model.close()
+        #expect(try await box.api.draft(try #require(model.draftId)).message.from.email == pro)
+    }
+    /// Un brouillon sans signature n'en gagne une que si son adresse d'avant n'en avait pas.
+    @Test func signatureFollowsTheAddress() async throws {
+        let (box, _) = try await mailbox { _, _ in }
+        var out = Outgoing()
+        (out.to, out.subject, out.text, out.from) = ([Address(email: zoe)], "Devis", "Voici", pro)
+        let bare = ComposeModel(box, draft: try await box.api.draft(try await box.api.saveDraft(out, files: [], id: nil)))
+        await bare.loadSignature()
+        #expect(bare.signature.isEmpty)
+        bare.sender = box.me.email
+        await bare.loadSignature()
+        #expect(!bare.signature.isEmpty)
+        // Celui-ci s'en passe exprès.
+        out.from = nil
+        let plain = ComposeModel(box, draft: try await box.api.draft(try await box.api.saveDraft(out, files: [], id: nil)))
+        await plain.loadSignature()
+        plain.sender = pro
+        await plain.loadSignature()
+        plain.sender = box.me.email
+        await plain.loadSignature()
+        #expect(plain.signature.isEmpty)
+    }
+    /// Répondre dans une fenêtre part aussi de l'adresse qui a reçu, pas de celle par défaut.
+    @Test func replyInItsWindow() async throws {
+        let (box, _) = try await mailbox { _, _ in }
+        box.writesFrom = box.me.email
+        #expect(box.composers[box.compose(to: [Address(email: zoe)], from: pro, subject: "Re: Devis")]?.sender == pro)
+    }
+
     @Test func reactionAndUnsubscribeFollow() async throws {
         let (box, _) = try await mailbox { server, _ in
             await server.put("si1", "si", from: zoe, to: pro, days: 1, ["INBOX"])

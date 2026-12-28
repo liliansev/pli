@@ -68,6 +68,12 @@ struct ComposeForm: View {
                 line("Cc", rank: 2) { RecipientField(list: $model.cc, typed: $model.typedCc, contacts: contacts, label: "Copie", onFocus: track("Cc")) }
                 line("Cci", rank: 1) { RecipientField(list: $model.bcc, typed: $model.typedBcc, contacts: contacts, label: "Copie cachée", onFocus: track("Cci")) }
             }
+            if let mine = model.box?.me.aliases, mine.count > 1 {
+                line("De") {
+                    PliMenu("Envoyer depuis", selection: $model.sender, isQuiet: true, mine.map { ($0, $0) })
+                    Spacer(minLength: 0)
+                }
+            }
             TextField("", text: $model.subject).textFieldStyle(.plain).font(.pli(17, 700)).focused($onSubject)
                 .prompt("Objet", when: model.subject.isEmpty).font(.pli(17, 700)).accessibilityLabel("Objet")
                 .onSubmit { focus += 1 }.padding(.horizontal, margin).padding(.top, 16).padding(.bottom, 6)
@@ -90,7 +96,7 @@ struct ComposeForm: View {
                 Button { send(archiving: true) } label: {
                     Label(model.isBusy ? "Envoi…" : answers ? "Envoyer et archiver" : "Envoyer", systemImage: "paperplane.fill").font(.pli(13, 700)).padding(.horizontal, 16).frame(height: 32)
                         .foregroundStyle(model.isBlank ? Theme.muted : Theme.onSignal).background(model.isBlank ? Theme.fill : Theme.signal, in: .capsule).contentShape(.capsule)
-                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).tip((answers ? "Envoyer, et archiver l’e-mail d’origine (⌘↩)" : "Envoyer (⌘↩)") + (model.box?.notable(model.from).map { "\nDepuis \($0)" } ?? "")).fixedSize()
+                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).tip(answers ? "Envoyer, et archiver l’e-mail d’origine (⌘↩)" : "Envoyer (⌘↩)").fixedSize()
             }.padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 10).overlay(alignment: .top) { Theme.border.frame(height: 1) }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if beside != nil { app.footing = $0 } }
         }
@@ -99,7 +105,7 @@ struct ComposeForm: View {
         .onChange(of: app.focusReply) { if beside != nil, !waits { write() } }
         .disabled(waits)
         .onAppear { copies = model.hasCopies }
-        .task { await model.loadSignature() }
+        .task(id: model.from) { await model.loadSignature() }
         .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(5)); model.backUp() } }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
             guard !waits, cover?.isBehind != true else { return false }

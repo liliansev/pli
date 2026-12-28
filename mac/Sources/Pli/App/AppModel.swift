@@ -200,9 +200,9 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         openWindow?(id: "main")
         NSApp.activate()
     }
-    func compose(to: [Address] = [], forward: Message? = nil, subject: String = "", text: String = "") {
+    func compose(to: [Address] = [], from: String? = nil, forward: Message? = nil, subject: String = "", text: String = "") {
         guard let box else { return }
-        open(box.compose(to: to, forward: forward, subject: subject, text: text))
+        open(box.compose(to: to, from: from, forward: forward, subject: subject, text: text))
     }
     func resume(_ draft: DraftSummary) async {
         if let id = await box?.compose(draft: draft.id) { open(id) }

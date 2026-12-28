@@ -61,7 +61,7 @@ struct FullEmail: View {
     private func reply() {
         guard let key = box.openKey, box.timeline.contains(where: { $0.id == message.id }) else {
             let to = Replying.recipients(message, mine: box.mine)
-            return app.compose(to: to.to + to.cc, subject: "Re: \(stripSubjectPrefix(message.subject))")
+            return app.compose(to: to.to + to.cc, from: box.sender(of: message.meta), subject: "Re: \(stripSubjectPrefix(message.subject))")
         }
         var reply = box.reply(key)
         (reply.target, reply.toAll) = (message, true)

@@ -35,12 +35,18 @@ struct PliMenu<Value: Hashable>: View {
     var choices: [(name: String, value: Value)]
     /// Occupe la largeur offerte au lieu de suivre son texte.
     var fills = false
-    init(_ title: String, selection: Binding<Value>, fills: Bool = false, _ choices: [(name: String, value: Value)]) {
-        (self.title, _selection, self.fills, self.choices) = (title, selection, fills, choices)
+    /// Sans cadre, au milieu d'un texte : seul le survol montre qu'il s'ouvre.
+    var isQuiet = false
+    init(_ title: String, selection: Binding<Value>, fills: Bool = false, isQuiet: Bool = false, _ choices: [(name: String, value: Value)]) {
+        (self.title, _selection, self.fills, self.isQuiet, self.choices) = (title, selection, fills, isQuiet, choices)
     }
     private var now: String { choices.first { $0.value == selection }?.name ?? "" }
 
     var body: some View {
+        Group { if isQuiet { menu.buttonStyle(.pliTouch(7, spread: 6)) } else { menu.buttonStyle(.pli) } }
+            .fixedSize(horizontal: !fills, vertical: true).accessibilityLabel(title).accessibilityValue(now)
+    }
+    private var menu: some View {
         Menu {
             Picker(title, selection: $selection) { ForEach(choices, id: \.value) { Text($0.name).tag($0.value) } }.pickerStyle(.inline).labelsHidden()
         } label: {
@@ -48,10 +54,8 @@ struct PliMenu<Value: Hashable>: View {
                 Text(now).lineLimit(1).truncationMode(.middle)
                 if fills { Spacer(minLength: 0) }
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
-            }.accessibilityElement(children: .combine)
-        }
-        .menuStyle(.button).buttonStyle(.pli).menuIndicator(.hidden).fixedSize(horizontal: !fills, vertical: true)
-        .accessibilityLabel(title).accessibilityValue(now)
+            }.frame(minHeight: isQuiet ? 24 : nil).accessibilityElement(children: .combine)
+        }.menuStyle(.button).menuIndicator(.hidden)
     }
 }
 

@@ -44,8 +44,8 @@ struct GeneralSettings: View {
                                isOn: $preferences.enterSends)
                 if let box = app.box, box.me.aliases.count > 1 {
                     Divider()
-                    SettingsRow(title: "Écrire depuis", detail: "Pour les nouveaux messages. Une réponse part de l’adresse qui a reçu l’e-mail.") {
-                        PliMenu("Écrire depuis", selection: Binding { box.writesFrom } set: { box.writesFrom = $0 }, box.me.aliases.map { ($0, $0) })
+                    SettingsRow(title: "Adresse par défaut", detail: "Pour tes nouveaux messages. Une réponse part de l’adresse qui a reçu l’e-mail.") {
+                        PliMenu("Adresse par défaut", selection: Binding { box.writesFrom } set: { box.writesFrom = $0 }, box.me.aliases.map { ($0, $0) })
                     }
                 }
             }

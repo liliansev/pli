@@ -455,9 +455,9 @@ extension Mailbox {
 
     /* --- Fenêtres d'écriture --- */
 
-    /// Prépare une fenêtre d'écriture et rend son identifiant.
-    public func compose(to: [Address] = [], forward: Message? = nil, subject: String = "", text: String = "") -> UUID {
-        register(ComposeModel(self, to: to, subject: forward.map { "Tr: \(stripSubjectPrefix($0.subject))" } ?? subject, text: text, forward: forward))
+    /// Prépare une fenêtre d'écriture et rend son identifiant. Sans `from`, il part de l'adresse par défaut.
+    public func compose(to: [Address] = [], from: String? = nil, forward: Message? = nil, subject: String = "", text: String = "") -> UUID {
+        register(ComposeModel(self, to: to, from: from, subject: forward.map { "Tr: \(stripSubjectPrefix($0.subject))" } ?? subject, text: text, forward: forward))
     }
     public func compose(draft id: String) async -> UUID? {
         if let open = composer(of: id) { return claim(open) }
@@ -574,17 +574,29 @@ extension Mailbox {
     /// Le message transmis, même quand on n'a pas pu le relire.
     @ObservationIgnored private let forwardId: String?
     /// La signature se pose à l'envoi : elle n'est jamais dans le texte qu'on écrit.
-    @ObservationIgnored private let signs: Bool
+    @ObservationIgnored private var signs: Bool
+    /// Un brouillon sans signature parce que son adresse n'en a pas : une autre peut en avoir une. Se lit une fois, sur l'adresse d'origine.
+    @ObservationIgnored private var isBare: Bool?
     /// Celle de mes adresses d'où il partira. Un brouillon garde la sienne. `nil` : Gmail choisit.
-    public let from: String?
+    public private(set) var from: String?
+    /// La même, telle qu'elle s'affiche. En changer ne vaut que pour ce message.
+    public var sender: String {
+        get { from ?? box?.me.usual ?? box?.me.email ?? "" }
+        set {
+            guard newValue != sender else { return }
+            from = newValue
+            if isBare == true { signs = true }
+            isBare = false
+        }
+    }
     /// Il s'écrit à droite de la liste des brouillons, pas dans sa fenêtre.
     public internal(set) var isBesideList = false
     /// Ce que ce Mac gardait, sa place, et ce qu'il contenait en s'ouvrant.
     @ObservationIgnored private var asKept: (item: Unsaved, at: Int, print: [String])?
 
-    init(_ box: Mailbox, to: [Address], cc: [Address] = [], bcc: [Address] = [], subject: String, text: String, forward: Message?) {
+    init(_ box: Mailbox, to: [Address], cc: [Address] = [], bcc: [Address] = [], from: String? = nil, subject: String, text: String, forward: Message?) {
         (id, self.box, self.to, self.cc, self.bcc, self.subject, self.text, self.forward, forwardId, isDraft, signs) = (UUID(), box, to, cc, bcc, subject, text, forward, forward?.id, false, true)
-        from = box.chosenSender
+        self.from = from ?? box.chosenSender
         below = forward.map(Below.init)
         carried = nil
         initial = fingerprint
@@ -619,12 +631,20 @@ extension Mailbox {
         to.isEmpty && cc.isEmpty && bcc.isEmpty && (typedTo + typedCc + typedBcc + text).trimmed.isEmpty && files.isEmpty && kept.isEmpty && below == nil
     }
     public var hasCopies: Bool { !cc.isEmpty || !bcc.isEmpty }
-    private var fingerprint: [String] { [to, cc, bcc].map { $0.map(\.email).joined(separator: ",") } + [typedTo, typedCc, typedBcc, subject, text] + files.map(\.name) + kept.map(\.name) }
-    public var isUnchanged: Bool { fingerprint == initial }
+    private var fingerprint: [String] { [from ?? ""] + [to, cc, bcc].map { $0.map(\.email).joined(separator: ",") } + [typedTo, typedCc, typedBcc, subject, text] + files.map(\.name) + kept.map(\.name) }
+    /// Un nouveau message où seule l'adresse d'envoi a changé ne contient toujours rien à garder.
+    public var isUnchanged: Bool { fingerprint == initial || !isDraft && fingerprint.dropFirst() == initial.dropFirst() }
     /// Rien d'écrit depuis qu'il est ouvert, ici ou déjà gardé par ce Mac.
     public var isSaved: Bool { isUnchanged || asKept?.print == fingerprint }
 
-    public func loadSignature() async { if signs, let box { signature = await box.plainSignature(from: from) } }
+    /// Chaque adresse a la sienne.
+    public func loadSignature() async {
+        guard let box, signs || carried == nil || box.preferences.signReplies else { return }
+        let asked = from, text = await box.plainSignature(from: asked)
+        // L'adresse a pu changer pendant la lecture.
+        guard asked == from else { return }
+        if signs { signature = text } else if isBare == nil, box.senders != nil { isBare = text.isEmpty }
+    }
 
     public func add(_ added: [LocalFile]) {
         if let next = files.adding(added) { files = next } else { box?.show([LocalFile].tooBig, isError: true); error = [LocalFile].tooBig }
