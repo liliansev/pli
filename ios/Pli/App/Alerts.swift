@@ -27,7 +27,13 @@ import UserNotifications
         center.delegate = self
     }
     /// Une fois la première boîte prête à s'ouvrir.
-    func start() { watchBadge(); watchTodos() }
+    func start() { watchBadge(); watchTodos(); center.setNotificationCategories([Self.mail]) }
+
+    /// Appui long sur l'annonce d'un message : le ranger sans ouvrir Pli, ou y répondre, clavier prêt.
+    private static let mail = UNNotificationCategory(identifier: "message", actions: [
+        UNNotificationAction(identifier: "repondre", title: "Répondre", options: .foreground, icon: .init(systemImageName: "arrowshape.turn.up.left")),
+        UNNotificationAction(identifier: "archiver", title: "Archiver", options: [], icon: .init(systemImageName: "archivebox")),
+    ], intentIdentifiers: [])
 
     /* --- L'accord de l'iPhone --- */
 
@@ -61,7 +67,8 @@ import UserNotifications
         content.body = message.snippet
         content.sound = .default
         content.threadIdentifier = key
-        content.userInfo = ["key": key]
+        content.categoryIdentifier = Self.mail.identifier
+        content.userInfo = ["key": key, "thread": message.threadId]
         center.add(UNNotificationRequest(identifier: message.id, content: content, trigger: nil)) { @Sendable _ in }
     }
 
@@ -157,8 +164,43 @@ import UserNotifications
         done(notification.request.identifier.hasPrefix("rappel:") ? [.banner, .list, .sound] : [])
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        let key = response.notification.request.content.userInfo["key"] as? String
-        Task { @MainActor in if let key { app.reveal(key) } }
-        done()
+        let content = response.notification.request.content, info = content.userInfo, action = response.actionIdentifier
+        let title = content.title, subtitle = content.subtitle
+        let key = info["key"] as? String, thread = info["thread"] as? String
+        nonisolated(unsafe) let finish = done
+        Task { @MainActor in
+            switch action {
+            case "archiver": if let thread, await !archive(thread) { missed(title, subtitle, key, thread) }
+            case "repondre": if let key { app.run(.answer(key)) }
+            default: if let key { app.run(.see(key)) }
+            }
+            finish()
+        }
+    }
+    /// Rangé depuis l'annonce, sans ouvrir Pli : l'iPhone peut nous rendormir juste après, donc Gmail doit le savoir avant.
+    private func archive(_ thread: String) async -> Bool {
+        let hold = UIApplication.shared.beginBackgroundTask()
+        defer { UIApplication.shared.endBackgroundTask(hold) }
+        if app.box == nil { await app.start() }
+        guard let box = app.box else { return false }
+        // Pli vient peut-être de se réveiller : le message n'est pas encore dans sa liste.
+        for _ in 0..<5 where box.held(topic: thread) == nil {
+            await box.sync()
+            if box.held(topic: thread) == nil { try? await Task.sleep(for: .seconds(1)) }
+        }
+        guard let topic = box.held(topic: thread) else { return false }
+        box.archive([topic])
+        await box.flush()
+        try? await center.setBadgeCount(box.alerting)
+        return true
+    }
+    /// L'annonce a disparu en touchant « Archiver » : sans ce mot, on croirait le message rangé.
+    private func missed(_ title: String, _ subtitle: String, _ key: String?, _ thread: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.subtitle = subtitle
+        content.body = "Pas encore archivé : Pli n’a pas pu le retrouver. Touche pour l’ouvrir."
+        content.userInfo = ["key": key, "thread": thread].compactMapValues { $0 }
+        center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { @Sendable _ in }
     }
 }

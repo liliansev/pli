@@ -7,6 +7,8 @@ struct ConversationList<Header: View>: View {
     var box: Mailbox
     /// Ce qui défile au-dessus des discussions.
     @ViewBuilder var header: Header
+    /// Une ligne qui part ou arrive se voit bouger ; une autre liste, elle, se pose d'un coup.
+    @State private var settled = ""
 
     var body: some View {
         List {
@@ -24,9 +26,11 @@ struct ConversationList<Header: View>: View {
             }
         }
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
-        .animation(.snappy(duration: 0.25), value: box.isDraftList ? box.shownDrafts.map(\.id) : box.shown.map(\.key))
+        .animation(settled == showing ? .snappy(duration: 0.25) : nil, value: box.isDraftList ? box.shownDrafts.map(\.id) : box.shown.map(\.key))
+        .task(id: showing) { try? await Task.sleep(for: .milliseconds(300)); if !Task.isCancelled { settled = showing } }
         .refreshable { await box.refresh() }
     }
+    private var showing: String { "\(box.view) \(box.shelf) \(box.searchText) \(box.isDraftList ? box.shownDrafts.isEmpty : box.shown.isEmpty)" }
 
     @ViewBuilder private var empty: some View {
         switch box.status {
@@ -34,7 +38,7 @@ struct ConversationList<Header: View>: View {
         case .failed(let text): EmptyState(title: "La liste ne se charge pas", text: text, action: "Réessayer") { Task { await box.refresh() } }.padding(.top, 90)
         case .ready:
             let words = emptiness
-            EmptyState(title: words.title, text: words.text).padding(.top, 90)
+            EmptyState(title: words.title, text: words.text, isDone: box.view == Folder.inbox.rawValue && !box.isSearching).padding(.top, 90)
         }
     }
     private var emptiness: (title: String, text: String) {

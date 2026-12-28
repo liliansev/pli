@@ -7,6 +7,9 @@ import UIKit
 /// Les onglets du bas. La recherche a sa propre place, à part, comme dans les apps du système.
 enum Place: Hashable { case home, inbox, todos, people, search }
 
+/// Ce qu'on demande à Pli depuis l'extérieur : un avis touché, un raccourci de l'icône.
+enum Errand: Equatable { case see(String), answer(String), sort, write, search }
+
 /// Une question à poser avant d'agir.
 struct Question: Identifiable {
     let id = UUID()
@@ -40,12 +43,16 @@ struct Question: Identifiable {
 
     @ObservationIgnored private var web: ASWebAuthenticationSession?
     @ObservationIgnored private let anchor = Anchor()
-    @ObservationIgnored private var hasStarted = false
+    @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private(set) lazy var alerts = Alerts(self)
     /// Pli est à l'écran.
     @ObservationIgnored private(set) var isFront = false
-    /// Une notification touchée avant que la boîte soit ouverte.
-    @ObservationIgnored private var waitingKey: String?
+    /// Demandé de l'extérieur avant que la boîte soit ouverte.
+    @ObservationIgnored private var waiting: Errand?
+    /// La discussion où le clavier doit s'ouvrir dès qu'elle est là.
+    var answering: String?
+    /// Le clavier s'ouvre dans la recherche.
+    var seeks = false
     @ObservationIgnored private var leaving = UIBackgroundTaskIdentifier.invalid
 
     init() {
@@ -62,9 +69,13 @@ struct Question: Identifiable {
 
     var box: Mailbox? { session.mailbox }
 
+    /// L'écran et une notification peuvent le demander en même temps : le second attend que le premier ait ouvert la boîte.
     func start() async {
-        guard !hasStarted else { return }
-        hasStarted = true
+        let task = starting ?? Task { await begin() }
+        starting = task
+        await task.value
+    }
+    private func begin() async {
         #if DEBUG
         // « -demo YES » : la boîte de démonstration, sans passer par l'accueil.
         if UserDefaults.standard.bool(forKey: "demo") { await session.startDemo(); return pose() }
@@ -84,11 +95,11 @@ struct Question: Identifiable {
         if box.me.demo { alerts.forget() }
         turn()
         // La boîte s'affiche juste après cet appel.
-        Task { if let waitingKey { reveal(waitingKey) } }
+        Task { if let waiting { run(waiting) } }
     }
     private func forget() {
         (opened, composing, planning, reading, isSorting, showsSettings) = (nil, nil, nil, nil, false, false)
-        (plainMails, waitingKey) = ([], nil)
+        (plainMails, waiting, answering) = ([], nil, nil)
         place = .home
         alerts.forget()
     }
@@ -122,10 +133,28 @@ struct Question: Identifiable {
         opened = key
     }
     /// Une notification touchée : sa discussion passe devant tout. Un message en cours d'écriture se range en brouillon.
-    func reveal(_ key: String) {
-        guard let box else { return waitingKey = key }
-        (waitingKey, composing, planning, reading, showsSettings, isSorting) = (nil, nil, nil, nil, false, false)
+    func run(_ errand: Errand) {
+        guard let box else { return waiting = errand }
+        // Le tri est déjà ouvert : on n'y perd pas sa place.
+        if errand == .sort, isSorting { return waiting = nil }
+        (waiting, composing, planning, reading, question, showsSettings, isSorting) = (nil, nil, nil, nil, nil, false, false)
         box.stopSorting()
+        switch errand {
+        case .see(let key): reveal(key, in: box)
+        case .answer(let key): answering = key; reveal(key, in: box)
+        case .write: write()
+        case .search: (opened, place, seeks) = (nil, .search, true)
+        case .sort:
+            (opened, place) = (nil, .inbox)
+            Task {
+                // Pli vient peut-être de s'ouvrir : la liste arrive dans l'instant.
+                for _ in 0..<80 where box.toSort.count == 0 && box.status == .loading { try? await Task.sleep(for: .milliseconds(50)) }
+                guard self.box === box, place == .inbox, opened == nil, composing == nil else { return }
+                if box.toSort.count > 0 { sort() } else if box.status != .loading { box.say("Rien à trier pour le moment") }
+            }
+        }
+    }
+    private func reveal(_ key: String, in box: Mailbox) {
         isFollowing = true
         place = .inbox
         isFollowing = false
@@ -174,6 +203,17 @@ struct Question: Identifiable {
         opened = nil
         box.startSorting()
         isSorting = true
+    }
+
+    /// On compte d'abord : la question dit exactement ce qui changera.
+    func askReadArchives() {
+        guard let box else { return }
+        Task {
+            guard let ids = await box.unreadArchives(), self.box === box else { return }
+            guard !ids.isEmpty else { return box.say("Tout ce qui est archivé est déjà lu") }
+            ask(ids.count == 1 ? "Marquer comme lu ton e-mail archivé ?" : "Marquer comme lus tes \(ids.count.formatted(.number.locale(Locale(identifier: "fr_FR")))) e-mails archivés ?",
+                "Dans toute ta boîte Gmail, avec ceux que tes règles rangent sans passer par Inbox. Aucun ne change de place.", ids.count == 1 ? "Marquer comme lu" : "Marquer comme lus", destructive: false) { box.readArchives(ids) }
+        }
     }
 
     func ask(_ title: String, _ text: String, _ action: String, destructive: Bool = true, _ run: @escaping @MainActor () -> Void) {

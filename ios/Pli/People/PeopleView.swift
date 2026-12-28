@@ -5,20 +5,32 @@ import SwiftUI
 struct PeopleView: View {
     @Environment(AppModel.self) private var app
     @Bindable var box: Mailbox
+    @FocusState private var isTyping: Bool
 
     private var isSearching: Bool { !box.contactText.allSatisfy(\.isWhitespace) }
 
     var body: some View {
         let contacts = box.shownContacts
         List {
+            field.plainRow()
             filters.plainRow()
+            if box.asksUnread, box.hasUnreadArchives, !isSearching { Button("Marquer les archivés comme lus") { app.askReadArchives() }.buttonStyle(.pli()).frame(maxWidth: .infinity).padding(.vertical, 10).plainRow() }
             if contacts.isEmpty { empty.plainRow() }
             ForEach(contacts) { contact in Button { app.open(contact.id) } label: { row(contact) }.buttonStyle(.row).plainRow() }
             if !contacts.isEmpty { more.plainRow() }
         }
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
-        .searchable(text: $box.contactText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Nom ou adresse")
-        .navigationTitle("Contacts").navigationBarTitleDisplayMode(.large)
+        .scrollDismissesKeyboard(.immediately)
+        .navigationTitle("Contacts")
+    }
+
+    /// Le champ du système ramenait le titre en petit au centre, au contraire des autres onglets.
+    private var field: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.muted)
+            TextField("Nom ou adresse", text: $box.contactText, prompt: Text("Nom ou adresse").foregroundStyle(Theme.muted)).font(.pli(17)).textContentType(.name).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search).focused($isTyping)
+            if !box.contactText.isEmpty { Button { box.contactText = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(Theme.muted).frame(width: 44, height: 44) }.buttonStyle(.press).accessibilityLabel("Effacer").padding(.trailing, -12) }
+        }.padding(.horizontal, 16).frame(minHeight: 48).background(Theme.accent, in: .capsule).contentShape(.capsule).onTapGesture { isTyping = true }.padding(.horizontal, 16).padding(.vertical, 6)
     }
 
     private var filters: some View {

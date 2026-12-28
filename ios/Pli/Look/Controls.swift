@@ -52,10 +52,13 @@ struct UnreadBadge: View {
 struct EmptyState: View {
     var title: String
     var text = ""
+    /// Rien à faire ici, et c'est une bonne nouvelle.
+    var isDone = false
     var action: String?
     var run: () -> Void = {}
     var body: some View {
         VStack(spacing: 8) {
+            if isDone { Envelope(width: 96).padding(.bottom, 18) }
             Text(title).font(.pli(20, 700)).multilineTextAlignment(.center)
             if !text.isEmpty { Text(text).font(.pli(16)).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
             if let action { Button(action, action: run).buttonStyle(.pli()).padding(.top, 12) }
@@ -67,6 +70,7 @@ struct EmptyState: View {
 struct NoticeBar: View {
     var box: Mailbox
     @Environment(\.accessibilityReduceMotion) private var still
+    @State private var pull: CGFloat = 0
 
     var body: some View {
         ZStack {
@@ -78,8 +82,17 @@ struct NoticeBar: View {
                 }
                 .foregroundStyle(.white).padding(.leading, 18).padding(.trailing, 18).padding(.vertical, notice.action == nil ? 14 : 3)
                 .background(Theme.deep, in: .rect(cornerRadius: 24, style: .continuous)).shadow(color: .black.opacity(0.22), radius: 12, y: 4)
+                .offset(y: pull).opacity(1 - pull / 90)
+                // Lu, il s'écarte du doigt.
+                .gesture(DragGesture(minimumDistance: 8).onChanged { pull = max(0, $0.translation.height) }.onEnded { move in
+                    guard move.translation.height > 24 || move.predictedEndTranslation.height > 70 else { return withAnimation(.snappy(duration: 0.2)) { pull = 0 } }
+                    box.hideNotice()
+                })
                 .transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity)).id(notice.id)
-                .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
+                .onAppear {
+                    pull = 0
+                     AccessibilityNotification.Announcement(notice.text).post()
+                }
             }
         }
         .padding(.horizontal, 16).animation(.snappy(duration: 0.22), value: box.notice?.id)

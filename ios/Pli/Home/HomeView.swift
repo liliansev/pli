@@ -53,6 +53,9 @@ struct HomeView: View {
                     .contextMenu {
                         Button("À faire…", systemImage: "checklist") { app.plan(item.conversation, message: item.message) }
                         Button("C’est bon, retirer d’ici", systemImage: "checkmark") { box.settle(item) }
+                        let waits = item.threads.contains(where: \.isUnread)
+                        Button(waits ? "Marquer comme lu" : "Marquer comme non lu", systemImage: waits ? "envelope.open" : "envelope.badge") { box.toggleRead(item) }
+                        if box.isInInbox(item) { Button("Archiver", systemImage: "archivebox") { box.dismiss(item, .archive) } }
                     }
             }
         }

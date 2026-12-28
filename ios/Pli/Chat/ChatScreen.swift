@@ -24,6 +24,8 @@ struct ChatScreen: View {
                 if let conversation = box.current, box.openKey == key { ToolbarItem(placement: .topBarTrailing) { Menu("Autres actions", systemImage: "ellipsis") { ConversationMenu(box: box, conversation: conversation, isOpen: true) } } }
             }
             .onChange(of: app.focusReply) { write() }
+            // « Répondre » touché sur une notification : le clavier s'ouvre quand la discussion est là.
+            .onChange(of: app.answering == key && box.openKey == key, initial: true) { _, now in if now { app.answering = nil; write() } }
             .onDisappear { app.closed(key) }
     }
 
