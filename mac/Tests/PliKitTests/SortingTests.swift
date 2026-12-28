@@ -96,6 +96,15 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(box.toSort.count == left + 1)
         box.startSorting()
         #expect(box.sorting?.queue.contains(key(0)) == true)
+        box.stopSorting()
+        // Remise à plus tard après ce message : elle est vue, le tri la laisse de nouveau tranquille.
+        let todo = try #require(box.openTodos.first { $0.title == "Relire" })
+        box.clock = { Date().addingTimeInterval(3_600) }
+        box.change(todo, title: "Relire", due: Date().addingTimeInterval(2 * 86_400))
+        try await quiet(box)
+        #expect(box.toSort.count == left)
+        box.startSorting()
+        #expect(box.sorting?.queue.contains(key(0)) != true)
     }
 
     @Test func undoComesBack() async throws {
