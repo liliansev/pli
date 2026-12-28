@@ -12,6 +12,7 @@ Dernière revue : 28/12/2026, trois relectures de code (29 points) corrigées, p
 
 ## Pas vérifié
 
+- La notification d'une relance à l'heure dite, une relance partagée entre un vrai iPhone et un vrai Mac, et « Envoyer et suivre » dans un vrai Gmail : joués sur la démo seulement.
 - Réveil en arrière-plan décidé par l'iPhone, et envoi repris à ce moment-là : impossible dans le simulateur.
 - Photo encore dans iCloud, retour haptique, défilement réel : sur le téléphone seulement.
 - Annulation de la page de connexion Google.
@@ -34,16 +35,23 @@ Dernière revue : 28/12/2026, trois relectures de code (29 points) corrigées, p
 - 28/12/2026 : bulles à la taille de WhatsApp (demande de Lilian) : texte plus grand, 84 % de la largeur, heure en coin au bout de la dernière ligne. L'étiquette du sujet s'efface avant de passer sous l'en-tête.
 - 28/12/2026 : sur iPhone, les boutons flottants sont des icônes seules (demande de Lilian). Le jaune va à « écrire » (`FloatingButton`, `isMain`), le tri passe en verre à côté. Les actions du tri et de l'envoi gardent leurs mots.
 
+- 28/12/2026 : l'app s'ouvre sur Inbox, qui réunit tous les e-mails, avec Notifications, Publicités et Newsletters à côté (demande de Lilian : le tri sur « Personnes » peut se tromper). Réglable dans les réglages d'Inbox. Les notifications et la pastille de l'icône restent réservées aux personnes.
+- 28/12/2026 : « À relancer » ne montre que les messages suivis exprès. La cloche, à côté du trombone, change « Envoyer » en « Envoyer et suivre » : sans réponse au jour dit, le message revient ; une réponse efface la relance toute seule.
+- 28/12/2026 : Todoist est la référence des tâches (demande de Lilian) : date reconnue et surlignée en écrivant, feuille « Quand » avec raccourcis, calendrier et heure. Pas repris : la répétition.
+- 28/12/2026 : les deux minutes sont en bas du tri et s'ouvrent sur un écran au cercle, avec le message à traiter.
+- 28/12/2026 : le tri ne repropose plus un e-mail resté dans Inbox et déjà noté dans À faire, sauf nouveau message depuis.
+
 ## Décisions en attente
 
-Aucune.
+- Tâches : garder Todoist et le relier à Pli, ou passer par À faire de Pli.
+- Sur Mac, Inbox doit-elle aussi tout réunir ? Le moteur le permet (`gatherInbox`), l'app Mac ne s'en sert pas.
 
-Prochaine étape : avis de Lilian après usage sur son iPhone, puis essai d'une tâche sans e-mail entre les deux vrais appareils après la prochaine version Mac.
+Prochaine étape : avis de Lilian sur Inbox, la cloche et le cercle après usage sur son iPhone, puis essai d'une tâche sans e-mail entre les deux vrais appareils après la prochaine version Mac.
 
 ## Reprise technique
 
 - `ios/scripts/build.sh` compile pour le simulateur, `build.sh device` pour un iPhone.
-- Options Debug : `-demo YES`, `-lectureSeule YES`, `-onglet`, `-dossier`, `-ouvre`, `-tri YES`, `-reglages YES`, `-dossiers YES`, `-releve 6`, `-rappels YES`, `-coupe YES`, `-base nom`, `-invitation YES` (les fichiers de la démo deviennent une invitation), `-panneau filtres|menage|neuf|infos`, `-vraisRappels YES` (la démo dans l'app Rappels du simulateur), `-refuse YES`.
+- Options Debug : `-demo YES`, `-lectureSeule YES`, `-onglet`, `-dossier`, `-ouvre`, `-tri YES`, `-reglages YES`, `-dossiers YES`, `-releve 6`, `-rappels YES`, `-coupe YES`, `-base nom`, `-invitation YES` (les fichiers de la démo deviennent une invitation), `-panneau filtres|menage|neuf|infos`, `-vraisRappels YES` (la démo dans l'app Rappels du simulateur), `-refuse YES`, `-suivi YES` (la démo a déjà un message suivi, sans réponse).
 - Un sélecteur système (photos, fichiers) retire le clavier : la vue qui le présente ne doit pas dépendre du focus.
 - Une question posée par `app.ask` s'affiche dans la feuille du dessus : toute nouvelle feuille porte `Asks`.
 - Un menu d'appui long se met dans une vue à part, pas dans une méthode `@ViewBuilder`.
@@ -54,4 +62,6 @@ Prochaine étape : avis de Lilian après usage sur son iPhone, puis essai d'une 
 - Partage des tâches : l'adresse `pli://tache/…` écrite sous chaque rappel porte tout ce qu'il faut à l'autre appareil (`TodoTrail`). Une tâche supprimée dans Pli y laisse un mot, effacé par l'autre appareil ; supprimée dans Rappels, elle reste dans Pli.
 - Une sélection garde les discussions telles qu'on les a vues (`AppModel.picked`) : un sujet arrivé depuis ne part pas avec elles.
 - Une feuille cache l'avis du bas de l'écran : toute nouvelle feuille porte `NoticeBar`.
+- Le choix « suivre » d'un brouillon n'existe pas chez Gmail : il est gardé sur l'appareil (`Preferences.followed`), pas partagé.
+- Un bouton teinté en verre se reflète sur le bord de ses voisins : le bouton fort d'une rangée est en couleur pleine.
 - `EKEventEditViewController` ajoute un rendez-vous sans demander l'accès au calendrier.
