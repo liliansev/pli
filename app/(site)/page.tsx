@@ -206,7 +206,7 @@ export default function Home() {
           </Exchange>
           <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 md:mt-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-center lg:gap-12">
             <Points items={CONTACTS} beside />
-            <Film {...PEOPLE} brief title="la scène des contacts" alt="L'app Mac de Pli : dans Contacts, on choisit Karim. Tous ses sujets s'affichent, chacun dans sa couleur, puis le volet de ses pièces jointes, une photo et trois documents.">
+            <Film {...PEOPLE} brief title="la scène des contacts" alt="L'app Mac de Pli : dans Contacts, on choisit Karim. Tous ses sujets s'affichent, chacun sous son étiquette. À côté, ses pièces jointes, trois photos et trois documents : un clic ne garde que les documents.">
               <span className="text-muted-foreground">Scène montée à partir de l&apos;app, avec une boîte inventée.</span>
             </Film>
           </div>
