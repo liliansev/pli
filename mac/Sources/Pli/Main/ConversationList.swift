@@ -9,7 +9,7 @@ private let searches: [(name: String, criteria: Criteria)] = [
 private func emptiness(_ view: String) -> (title: String, text: String) {
     switch Folder(rawValue: view) {
     case .inbox: ("Tout est trié", "Les nouveaux messages arriveront ici. Ce que tu as archivé reste dans Archives.")
-    case .todos: ("Rien à faire", "Transforme un e-mail en tâche avec T. Avec une date, il revient dans Inbox ce jour-là.")
+    case .todos: ("Rien à faire", "Écris ce que tu as à faire avec N, ou transforme un e-mail en tâche avec T.")
     case .contacts: ("Pas encore de contacts", "Les personnes avec qui tu échanges se rangeront ici.")
     case .starred: ("Aucun favori", "Ajoute un message aux favoris pour le retrouver ici.")
     case .sent: ("Rien d’envoyé", "Tes messages envoyés s’afficheront ici.")
@@ -119,7 +119,7 @@ struct ConversationList: View {
                     if query != box.search || (box.status == .loading && box.shown.isEmpty && !query.isEmpty) { pendingResult = query }
                     else { focusList() }
                 } onEscape: { if box.isSearching { box.filter(Criteria()) }; focused = true }
-                if !app.hasSidebar { IconButton(title: "Nouveau message (⌘N)", symbol: "square.and.pencil", size: 28) { app.compose() } }
+                if !app.hasSidebar { IconButton(title: app.writesTodo ? "Nouvelle tâche (⌘N)" : "Nouveau message (⌘N)", symbol: app.writesTodo ? "plus" : "square.and.pencil", size: 28) { app.write() } }
                 Menu { EntryList(groups: folderEntries) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)).frame(width: 28, height: 28).contentShape(.rect) }
                     .menuStyle(.button).buttonStyle(.pliTouch(14)).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted)
                     .tip("Autres actions").accessibilityLabel("Autres actions")

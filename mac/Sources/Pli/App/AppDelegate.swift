@@ -115,13 +115,19 @@ import UserNotifications
         for (id, (todo, due)) in wanted where !known.contains(id) && due > Date() { program(todo, due, id) }
     }
     private func program(_ todo: Todo, _ due: Date, _ id: String) {
-        guard let center, let conversation = app.box?.subject(of: todo) else { return }
+        let conversation = app.box?.subject(of: todo)
+        guard let center, conversation != nil || todo.isFree else { return }
         let content = UNMutableNotificationContent()
         content.title = todo.title
-        content.body = todo.reminder?.unlessAnswered == true ? "Toujours pas de réponse de \(conversation.title) ?" : "\(conversation.title) · \(conversation.subject)"
         content.sound = .default
-        content.threadIdentifier = conversation.key
-        content.userInfo = ["key": conversation.key]
+        if let conversation {
+            content.body = todo.reminder?.unlessAnswered == true ? "Toujours pas de réponse de \(conversation.title) ?" : "\(conversation.title) · \(conversation.subject)"
+            content.threadIdentifier = conversation.key
+            content.userInfo = ["key": conversation.key]
+        } else {
+            content.body = "C’est le moment que tu avais choisi."
+            content.userInfo = ["todo": todo.id.uuidString]
+        }
         let date = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: date, repeats: false))) { @Sendable _ in }
     }
@@ -141,8 +147,8 @@ import UserNotifications
         done([.banner, .list, .sound])
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        let key = response.notification.request.content.userInfo["key"] as? String
-        Task { @MainActor in if let key { app.reveal(key) } }
+        let info = response.notification.request.content.userInfo, key = info["key"] as? String, todo = (info["todo"] as? String).flatMap(UUID.init)
+        Task { @MainActor in if let key { app.reveal(key) } else if let todo { app.reveal(todo: todo) } }
         done()
     }
 

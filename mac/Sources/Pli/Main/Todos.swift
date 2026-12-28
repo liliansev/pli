@@ -3,17 +3,21 @@ import SwiftUI
 
 struct TodoRequest: Identifiable {
     let id = UUID()
-    /// Ce que Pli propose, ou l'e-mail d'une tâche déjà notée. Vide s'il n'est plus sur ce Mac ; plusieurs, une tâche chacun.
-    var drafts: [Mailbox.TodoDraft]
+    /// Ce que Pli propose, ou l'e-mail d'une tâche déjà notée. Vide s'il n'est plus sur ce Mac, ou s'il n'y en a jamais eu ; plusieurs, une tâche chacun.
+    var drafts: [Mailbox.TodoDraft] = []
     var conversation: Conversation?
     var only: [ThreadSummary]?
     var current: Todo?
     /// Une date est déjà choisie : l'e-mail reviendra.
     var isDated = false
+    /// Écrite par moi, sans e-mail.
+    var isFree: Bool { drafts.isEmpty && current?.isFree != false }
+    var name: String { current != nil ? "Modifier la tâche" : isFree ? "Nouvelle tâche" : "À faire" }
 }
 
 /// Une demande devient une tâche : son titre est déjà écrit, sa date déjà lue. Avec une date, l'e-mail revient dans Inbox à ce moment-là.
 /// Entrée suffit, et range l'e-mail ; ⌘ Entrée le laisse dans Inbox.
+/// Sans e-mail, c'est moi qui l'écris : la date se lit dans ma phrase, et Pli me prévient ce jour-là.
 struct TodoCard: View {
     var box: Mailbox
     var request: TodoRequest
@@ -26,6 +30,8 @@ struct TodoCard: View {
     @State private var hour: Int
     /// La personne a repris la main : une lecture qui finit après ne réécrit plus rien.
     @State private var isTouched = false
+    /// Un jour choisi l'emporte sur celui que dit la phrase.
+    @State private var isPicked: Bool
     @State private var drafts: [Mailbox.TodoDraft]
     @State private var isSilent = false
     @FocusState private var writing: Bool
@@ -40,6 +46,7 @@ struct TodoCard: View {
         _moment = State(initialValue: moment)
         _onlySilence = State(initialValue: request.current?.reminder?.unlessAnswered ?? true)
         _drafts = State(initialValue: request.drafts)
+        _isPicked = State(initialValue: request.current != nil)
         _day = State(initialValue: VacationCalendar(day: moment, now: now))
         let near = moment.map { Calendar.current.component(.hour, from: $0) } ?? 9
         _hour = State(initialValue: ReminderTime.hours.contains(near) ? near : 9)
@@ -59,8 +66,8 @@ struct TodoCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(request.current == nil ? "À faire" : "Modifier la tâche").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
-                    Text(about).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(request.name).font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
+                    if !about.isEmpty { Text(about).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1) }
                 }
                 Spacer(minLength: 0)
                 CloseButton(close: close)
@@ -80,6 +87,8 @@ struct TodoCard: View {
         .goesBack(picking) { picking = false }
         .animation(still ? nil : .easeOut(duration: 0.12), value: picking)
         .task { isSilent = await AppDelegate.shared?.notificationsAreRefused() == true }
+        // Cochée ou effacée ailleurs entre-temps : il n'y a plus rien à corriger.
+        .onChange(of: request.current.map { todo in box.todos.contains { $0.id == todo.id && $0.done == nil } }) { _, isOpen in if isOpen == false { close() } }
         .task {
             writing = true
             guard request.current == nil, !isMany, let before = drafts.first, before.isGuess, let conversation = request.conversation,
@@ -108,10 +117,13 @@ struct TodoCard: View {
 
     private var field: some View {
         TextField("Ce qu’il y a à faire", text: Binding { title } set: { next in
-            // Entrée valide la carte : une tâche tient en une phrase.
-            guard !next.contains("\n") else { return save(archives: isHere) }
-            if next != title { isTouched = true }
-            title = next
+            guard next != title else { return }
+            // Entrée valide la carte : une tâche tient en une phrase. Un texte collé sur plusieurs lignes n'en fait qu'une.
+            let lines = next.split(whereSeparator: \.isNewline), isEnter = next.contains(where: \.isNewline) && [title, ""].contains(lines.joined())
+            guard !isEnter else { return save(archives: isHere) }
+            (title, isTouched) = (lines.joined(separator: " "), true)
+            // « Appeler Karim demain » : la date se choisit toute seule.
+            if request.isFree, !isPicked, !picking { moment = Due.find(title, sent: now, now: now).flatMap { ReminderTime.on($0, now: now) } }
         }, axis: .vertical)
             .textFieldStyle(.plain).labelsHidden().accessibilityLabel("Ce qu’il y a à faire").font(.pli(14.5, 550)).lineLimit(1...4).focused($writing)
             .padding(.horizontal, 12).padding(.vertical, 10)
@@ -136,19 +148,26 @@ struct TodoCard: View {
             }.tip("Choisir un jour et une heure")
         }.accessibilityElement(children: .contain).accessibilityLabel("Pour quand")
     }
-    private func pick(_ date: Date?) { (moment, picking, isTouched) = (date, false, true) }
+    private func pick(_ date: Date?) { (moment, picking, isTouched, isPicked) = (date, false, true, true) }
     private func step(_ offset: Int) {
         let all = [nil] + choices.map { Optional($0.date) }
         let at = all.firstIndex(of: moment) ?? (offset > 0 ? -1 : all.count)
         pick(all[min(max(at + offset, 0), all.count - 1)])
     }
 
-    private func calendar(_ isShort: Bool) -> some View { MomentPicker(day: $day, hour: $hour, now: now, isShort: isShort) { (moment, isTouched) = ($0, true) } }
+    private func calendar(_ isShort: Bool) -> some View { MomentPicker(day: $day, hour: $hour, now: now, isShort: isShort) { (moment, isTouched, isPicked) = ($0, true, true) } }
 
+    /// Ce que la date change pour une tâche sans e-mail : une annonce, si ce Mac les accepte.
+    private var alert: String {
+        if let moment, isComing { return "\(isSilent ? "À faire" : "Pli te prévient") \(Dates.moment(moment, now: now))." }
+        if moment != nil { return "Ce jour est arrivé. Tu peux en choisir un autre." }
+        return picking ? "Choisis un jour." : "Avec une date, Pli te prévient à ce moment-là."
+    }
     /// Ce que la date change pour l'e-mail, en toutes lettres.
     @ViewBuilder private var outcome: some View {
         let mails = isMany ? "Les e-mails reviennent" : "L’e-mail revient"
-        let text: String = if let moment, isComing { "\(mails) dans Inbox \(Dates.moment(moment, now: now))\(waits && onlySilence ? ", si personne n’a répondu" : "")." }
+        let text: String = if request.isFree { alert }
+            else if let moment, isComing { "\(mails) dans Inbox \(Dates.moment(moment, now: now))\(waits && onlySilence ? ", si personne n’a répondu" : "")." }
             else if moment != nil { "Cette date est passée. Choisis-en une autre pour faire revenir l’e-mail." }
             else if picking { "Choisis un jour." }
             else { isMany ? "Avec une date, les e-mails reviennent dans Inbox." : "Avec une date, l’e-mail revient dans Inbox." }
@@ -185,8 +204,19 @@ struct TodoCard: View {
     private func save(archives: Bool) {
         guard canSave else { return }
         close()
+        if request.isFree { return write() }
         if drafts.isEmpty, let todo = request.current { box.change(todo, title: title, due: moment, unlessAnswered: todo.reminder?.unlessAnswered == true) }
         else { box.addTodos(drafts, title: isMany ? nil : title, due: moment, unlessAnswered: onlySilence, archives: archives) }
+    }
+    private func write() {
+        // Changée sur l'iPhone pendant que la carte était ouverte : seul ce que j'ai touché ici s'écrit.
+        if let old = request.current {
+            guard let now = box.todos.first(where: { $0.id == old.id }) else { return }
+            box.writeTodo(now, title: title == old.title ? now.title : title, due: moment == old.moment ? now.moment : moment)
+        } else if let new = box.writeTodo(title: !isPicked && moment != nil ? Due.without(title, now: now) : title, due: moment), box.isTodoList {
+            // Montrée dans la liste, là où elle s'est rangée.
+            box.open(new)
+        }
     }
 }
 
@@ -241,8 +271,9 @@ struct TodoCheck: View {
     if isGrouped, today { return nil }
     return Text((late && !isGrouped ? "en retard, " : "") + Dates.dueDay(due, now: now)).foregroundStyle(late ? Theme.destructive : today ? Theme.primary : Theme.muted).fontWeight(late || today ? .semibold : .regular)
 }
-/// Avec qui, pour quand, et si j'ai déjà répondu.
-@MainActor func todoDetail(_ box: Mailbox, _ todo: Todo, isGrouped: Bool = false) -> Text {
+/// Avec qui, pour quand, et si j'ai déjà répondu. `nil` : écrite par moi, et rien à en dire de plus.
+@MainActor func todoDetail(_ box: Mailbox, _ todo: Todo, isGrouped: Bool = false) -> Text? {
+    if todo.isFree { return todo.done.map { Text("fait \(Dates.dueDay($0, now: box.now))") } ?? todoWhen(box, todo, isGrouped: isGrouped) }
     let who = Text(todo.who)
     if let done = todo.done { return who + Text(" · fait \(Dates.dueDay(done, now: box.now))") }
     let line = todoWhen(box, todo, isGrouped: isGrouped).map { who + Text(" · ") + $0 } ?? who
@@ -259,11 +290,12 @@ struct TodoList: View {
     var body: some View {
         let groups = box.todoGroups, done = box.doneTodos
         if groups.isEmpty, done.isEmpty {
-            EmptyState(title: "Rien à faire", text: "Transforme un e-mail en tâche avec T. Avec une date, il revient dans Inbox ce jour-là.")
+            EmptyState(title: "Rien à faire", text: "Écris ce que tu as à faire avec N, ou transforme un e-mail en tâche avec T.")
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped()
+                .holdsKeys(focused).onKeyPress(phases: .down, action: press).task { await takeKeys() }
         } else {
             ScrollViewReader { scroller in
-                List(selection: Binding { box.pickedTodo } set: { id in if let todo = box.todos.first(where: { $0.id == id }) { box.open(todo) } }) {
+                List(selection: Binding { box.pickedTodo } set: { pick($0) }) {
                     if groups.isEmpty { Text("Tout est fait.").font(.pli(13)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).frame(height: 56).listRowSeparator(.hidden).selectionDisabled() }
                     ForEach(groups, id: \.when) { when, todos in
                         HStack(spacing: 6) { Text(when.title).font(.pli(12, 700)); Text("\(todos.count)").font(.pli(12, 600)).monospacedDigit() }
@@ -289,13 +321,10 @@ struct TodoList: View {
                 .listStyle(.inset).scrollContentBackground(.hidden).focused(focused)
                 .contextMenu(forSelectionType: UUID.self) { ids in
                     if let todo = box.todos.first(where: { ids.contains($0.id) }) { EntryList(groups: entries(todo)) }
-                } primaryAction: { _ in app.focusReply += 1 }
+                } primaryAction: { _ in answer() }
                 .onKeyPress(phases: .down, action: press)
                 .onDeleteCommand { if let todo = picked { box.remove(todo) } }
-                .task {
-                    await Task.yield()
-                    if !Task.isCancelled, !app.searchWhenVisible, !app.isCovered, !(NSApp.keyWindow?.firstResponder is NSText) { focused.wrappedValue = true }
-                }
+                .task { await takeKeys() }
                 .task(id: box.pickedTodo) {
                     guard let id = box.pickedTodo else { return }
                     await Task.yield()
@@ -306,6 +335,24 @@ struct TodoList: View {
     }
 
     private var picked: Todo? { box.todos.first { $0.id == box.pickedTodo } }
+    /// La liste vient d'apparaître : les touches sont pour elle. Le champ de la carte qui se ferme les garde encore un instant.
+    private func takeKeys() async {
+        await Task.yield()
+        // La liste d'avant peut aussi se dire encore active alors qu'elle s'en va : on regarde plusieurs fois.
+        for _ in 0..<12 where !Task.isCancelled && !app.searchWhenVisible && !app.isCovered {
+            if !focused.wrappedValue, !(NSApp.keyWindow?.firstResponder is NSText) { focused.wrappedValue = true }
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+    }
+    private func pick(_ id: UUID?) {
+        guard let todo = box.todos.first(where: { $0.id == id }) else { return }
+        // Une seule colonne : rien ne s'ouvre à côté, un clic mène donc à la carte. Les flèches, elles, ne font que passer.
+        let isClicked = app.isSingle && app.pointer.row == .todo(todo.id)
+        box.open(todo)
+        if todo.isFree, isClicked { app.show(todo) }
+    }
+    /// Répondre à l'e-mail d'une tâche. Celle que j'ai écrite n'en a pas : on la corrige.
+    private func answer() { if let picked, picked.isFree { app.show(picked) } else { app.focusReply += 1 } }
     private func press(_ press: KeyPress) -> KeyPress.Result {
         guard app.isFront, !app.isCovered, app.question == nil, !(NSApp.keyWindow?.firstResponder is NSText), press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
         switch press.characters.lowercased() {
@@ -313,8 +360,8 @@ struct TodoList: View {
         case "k": box.step(-1)
         case "t", "e": if let picked { box.check(picked, picked.done == nil) }
         case "b": if let picked, picked.done == nil { app.deciding = picked }
-        case "r", "\r": if box.openKey == nil { return .ignored }; app.focusReply += 1
-        case "n": app.compose()
+        case "r", "\r": if box.openKey == nil, picked?.isFree != true { return .ignored }; answer()
+        case "n": app.newTodo()
         case "/": app.search()
         case "?": app.showsShortcuts = true
         case "\u{1b}" where box.pickedTodo != nil: box.close()
@@ -336,8 +383,10 @@ struct TodoList: View {
             TodoCheck(box: box, todo: todo).padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(todo.title).font(.pli(13.5 * scale, 550)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                todoDetail(box, todo, isGrouped: true).font(.pli(12 * scale)).foregroundStyle(Theme.muted).lineLimit(1)
-            }.frame(maxWidth: .infinity, alignment: .leading)
+                todoDetail(box, todo, isGrouped: true)?.font(.pli(12 * scale)).foregroundStyle(Theme.muted).lineLimit(1)
+            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                // Déjà choisie, un clic de plus ne passe plus par la liste.
+                .simultaneousGesture(TapGesture().onEnded { if app.planning == nil { app.show(todo) } }, isEnabled: app.isSingle && todo.isFree && selected)
                 // La place du bouton est toujours gardée : un titre long ne change pas de forme sous la souris.
                 .padding(.trailing, todo.done == nil ? 28 : 0)
         }
@@ -356,10 +405,32 @@ struct TodoList: View {
         .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
         .listRowBackground(RowHighlight(pointer: app.pointer, selected: selected, row: .todo(todo.id)))
         .accessibilityElement(children: .ignore).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityLabel(todo.title).accessibilityValue(todoDetail(box, todo))
-        .accessibilityAction { box.open(todo) }
+        .accessibilityLabel(todo.title).accessibilityValue(todoDetail(box, todo) ?? Text("Sans date"))
+        .accessibilityAction { box.open(todo); if app.isSingle, todo.isFree { app.show(todo) } }
         .accessibilityAction(named: Text(todo.done == nil ? "C’est fait" : "Remettre à faire")) { box.check(todo, todo.done == nil) }
         .accessibilityActions { if todo.done == nil { Button(AppModel.briefs) { app.copyBrief(todo) } } }
+    }
+}
+
+/// À la place de l'e-mail, pour une tâche que j'ai écrite : ce qu'elle dit, pour quand, et de quoi la corriger.
+struct FreeTodo: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var todo: Todo
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Text(todo.title).font(.pli(17, 700)).multilineTextAlignment(.center).lineLimit(6)
+            when.font(.pli(13)).foregroundStyle(Theme.muted)
+            Button { if todo.done == nil { app.edit(todo) } else { box.check(todo, false) } } label: {
+                HStack(spacing: 7) { Text(todo.done == nil ? "Modifier" : "Remettre à faire"); if todo.done == nil { Text("↩").font(.pli(11.5, 650)).opacity(0.75) } }
+            }.buttonStyle(.pli).accessibilityLabel(todo.done == nil ? "Modifier" : "Remettre à faire").padding(.top, 14)
+        }.frame(width: 300).fixedSize(horizontal: false, vertical: true).padding(28).accessibilityElement(children: .contain)
+    }
+    private var when: Text {
+        if todo.done == nil, let moment = todo.moment, moment > box.now { return Text("À faire \(Dates.moment(moment, now: box.now))") }
+        if let done = todo.done { return Text("Fait \(Dates.dueDay(done, now: box.now))") }
+        return todoWhen(box, todo) ?? Text("Sans date")
     }
 }
 

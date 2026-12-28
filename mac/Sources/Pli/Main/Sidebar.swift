@@ -183,8 +183,8 @@ struct Sidebar: View {
     }
 
     private var top: some View {
-        Button { app.compose() } label: { Label("Écrire", systemImage: "square.and.pencil").font(.pli(13, 600)).frame(maxWidth: .infinity) }
-            .buttonStyle(SideButton(side: side)).tip("Nouveau message (⌘N)")
+        Button { app.write() } label: { Label(app.writesTodo ? "Nouvelle tâche" : "Écrire", systemImage: app.writesTodo ? "plus" : "square.and.pencil").font(.pli(13, 600)).frame(maxWidth: .infinity) }
+            .buttonStyle(SideButton(side: side)).tip(app.writesTodo ? "Nouvelle tâche (⌘N)" : "Nouveau message (⌘N)")
             .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 10).background { side.background.ignoresSafeArea() }
     }
 

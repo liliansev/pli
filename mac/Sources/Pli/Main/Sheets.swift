@@ -151,7 +151,7 @@ struct ShortcutsView: View {
                 ("2", "Se donner 2 minutes, ou arrêter")
             ])
             group("Écrire", [
-                ("R ou ↩", "Répondre"), ("N ou ⌘N", "Nouveau message"),
+                ("R ou ↩", "Répondre"), ("N ou ⌘N", "Nouveau message, ou nouvelle tâche dans À faire"),
                 (app.session.preferences.enterSends ? "↩" : "⌘↩", "Envoyer et archiver"), (app.session.preferences.enterSends ? "⌘↩" : "⇧⌘↩", "Envoyer, la discussion reste dans Inbox"),
                 ("⇧↩", "Aller à la ligne"), ("Échap", "Revenir à la liste")
             ])

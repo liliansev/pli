@@ -310,6 +310,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         if let id = urls.last(where: { $0.scheme?.lowercased() == "pli" }).flatMap({ TodoLink.find($0.absoluteString) }) { waitingTodo = id }
         openWaitingMail()
     }
+    /// Une tâche qu'on vient d'annoncer, et qui n'a pas d'e-mail à ouvrir.
+    func reveal(todo id: UUID) { waitingTodo = id; openWaitingMail() }
     func openWaitingMail() {
         guard let box, openWindow != nil else { return }
         if let id = waitingTodo {
@@ -318,6 +320,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
             if let todo = box.todos.first(where: { $0.id == id }) {
                 showMain()
                 if box.sorting != nil { box.stopSorting() }
+                // Sans e-mail, c'est dans la liste qu'elle se montre.
+                if todo.isFree { box.setView(Folder.todos.rawValue) }
                 box.open(todo)
             } else { box.say("Cette tâche n’est plus dans Pli.") }
         }
@@ -511,6 +515,17 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         if let known = open.first(where: { $0.message == draft.message.id }) ?? (message == nil ? open.first { $0.reminder != nil } : nil) { return deciding = known }
         planning = TodoRequest(drafts: [draft], conversation: first, only: only, isDated: dated)
     }
+    /// Une tâche à écrire, sans e-mail. Rien ne se ferme sous les doigts de quelqu'un qui écrit déjà.
+    func newTodo() {
+        guard box != nil, !showsCard, question == nil else { return }
+        showsDrawer = false
+        planning = TodoRequest()
+    }
+    /// Dans la liste « À faire », ce qu'on écrit est une tâche. Partout ailleurs, un message.
+    var writesTodo: Bool { box.map { $0.isTodoList && $0.sorting == nil } == true }
+    func write() { if writesTodo { newTodo() } else { compose() } }
+    /// Ce qu'une tâche ouvre : son e-mail, ou elle-même quand je l'ai écrite.
+    func show(_ todo: Todo) { if todo.isFree { if todo.done == nil { edit(todo) } } else { box?.open(todo) } }
     func edit(_ todo: Todo) { planning = TodoRequest(drafts: box?.savedTodo(todo).map { [$0] } ?? [], current: todo) }
     func label(_ list: [Conversation]) {
         let threads = list.flatMap { box?.scope($0) ?? [] }

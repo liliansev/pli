@@ -76,7 +76,7 @@ struct TodoChoice: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(todo.title).font(.pli(17, 700)).lineLimit(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                    about.font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                    about?.font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 CloseButton(close: close)
@@ -104,7 +104,8 @@ struct TodoChoice: View {
     }
 
     /// De qui, et pour quand elle était prévue.
-    private var about: Text {
+    private var about: Text? {
+        if todo.isFree { return todoWhen(box, todo) }
         let subject = draft.map { stripSubjectPrefix($0.message.subject) } ?? "", who = Text(subject.isEmpty ? todo.who : "\(todo.who) · \(subject)")
         return todoWhen(box, todo).map { $0 + Text(" · ") + who } ?? who
     }

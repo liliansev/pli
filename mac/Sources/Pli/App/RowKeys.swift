@@ -236,7 +236,7 @@ extension AppModel {
         case .archive, .plan: box.check(todo, todo.done == nil)
         case .later: if todo.done == nil { deciding = todo }
         case .trash: box.remove(todo)
-        case .answer: answer { box.open(todo) }
+        case .answer: if todo.isFree { show(todo) } else { answer { box.open(todo) } }
         case .spam, .label, .toggleRead, .unread: break
         }
     }

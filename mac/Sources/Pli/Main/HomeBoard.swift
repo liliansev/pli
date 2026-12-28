@@ -62,7 +62,7 @@ struct DueCard: View {
     }
 }
 
-/// Une tâche : pour quand, quoi, et de qui. Un clic ouvre son e-mail.
+/// Une tâche : pour quand, quoi, et de qui. Un clic ouvre son e-mail, ou la tâche elle-même si je l'ai écrite.
 private struct DueRow: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
@@ -71,23 +71,23 @@ private struct DueRow: View {
     private var over: Bool { app.pointer.row == .todo(todo.id) }
 
     var body: some View {
-        let (day, detail, tint) = deadline, who = todo.who + (box.isAnswered(todo) ? " · tu as répondu" : ""), isDated = todo.moment != nil || isBack
+        let (day, detail, tint) = deadline, who = todo.isFree ? nil : todo.who + (box.isAnswered(todo) ? " · tu as répondu" : ""), isDated = todo.moment != nil || isBack
         HStack(alignment: .top, spacing: 11) {
             // Dans la colonne des avatars : les textes restent alignés d'une carte à l'autre.
             TodoCheck(box: box, todo: todo, size: 22).frame(width: 34)
-            Button { box.open(todo) } label: {
+            Button { app.show(todo) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         // Sans échéance, rien ne presse : le mot reste discret.
                         Text(day).font(isDated ? .pli(15, 750) : .pli(13)).foregroundStyle(tint).fixedSize()
-                        if let more = isTight ? [detail, who].compactMap({ $0 }).joined(separator: " · ") : detail { Text(more).font(.pli(12.5)).foregroundStyle(Theme.muted).truncationMode(.tail) }
+                        if let more = isTight && who != nil ? [detail, who].compactMap({ $0 }).joined(separator: " · ") : detail { Text(more).font(.pli(12.5)).foregroundStyle(Theme.muted).truncationMode(.tail) }
                     }.lineLimit(1).frame(height: 22)
                     Text(todo.title).font(.pli(13.5, 550)).lineLimit(isTight ? 1 : 2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    if !isTight { Text(who).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1) }
+                    if !isTight, let who { Text(who).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1) }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, over ? 34 : 0).contentShape(.rect)
             }
-            .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 8)).tip("Ouvrir l’e-mail")
-            .accessibilityLabel("À faire : \(todo.title)").accessibilityValue([day, detail, todo.who].compactMap { $0 }.joined(separator: ", "))
+            .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 8)).tip(todo.isFree ? "Modifier la tâche" : "Ouvrir l’e-mail")
+            .accessibilityLabel("À faire : \(todo.title)").accessibilityValue([day, detail, who].compactMap { $0 }.joined(separator: ", "))
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .litGround(over, radius: 12)

@@ -46,7 +46,7 @@ extension RootView {
             if let box = app.box {
                 if let message = app.reading { Modal(title: "E-mail", peeks: true) { app.reading = nil } content: { FullEmail(box: box, message: message) { app.reading = nil } }.id(message.id) }
                 if let request = app.labelling { Modal(title: "Libellés") { app.labelling = nil } content: { LabelPicker(threads: request.threads) { app.labelling = nil } }.id(request.id) }
-                if let request = app.planning { Modal(title: "À faire", holds: true) { app.planning = nil } content: { TodoCard(box: box, request: request) { app.planning = nil } }.id(request.id) }
+                if let request = app.planning { Modal(title: request.name, holds: true) { app.planning = nil } content: { TodoCard(box: box, request: request) { app.planning = nil } }.id(request.id) }
                 if let todo = app.deciding { Modal(title: "Tâche") { app.deciding = nil } content: { TodoChoice(box: box, todo: todo) { app.deciding = nil } }.id(todo.id) }
                 if let what = app.cleaning {
                     Modal(title: what == .fresh ? "Repartir à neuf" : "Newsletters et notifications") { app.cleaning = nil } content: {
@@ -273,6 +273,8 @@ struct MailboxView: View {
                         SelectionCard(box: box)
                     } else if box.isDraftList {
                         EmptyState(title: "Choisis un brouillon", text: "Il s’ouvre ici, là où tu l’as laissé. ⌘A les sélectionne tous.", seed: "pli")
+                    } else if box.isTodoList, let todo = box.todos.first(where: { $0.id == box.pickedTodo }), todo.isFree {
+                        FreeTodo(box: box, todo: todo)
                     } else if box.isTodoList {
                         EmptyState(title: "Choisis une tâche", text: "L’e-mail qui la demande s’ouvre ici, au bon message.", seed: "pli")
                     } else if box.isDirectory {

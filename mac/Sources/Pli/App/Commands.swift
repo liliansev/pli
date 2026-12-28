@@ -26,7 +26,10 @@ struct PliCommands: Commands {
             if Updates.shared.isOn { Button(Updates.shared.isReady ? "Mettre à jour et relancer" : "Rechercher les mises à jour…") { Updates.shared.act() } }
         } }
         CommandGroup(replacing: .newItem) { Live {
-            Button("Nouveau message") { app.compose() }.keyboardShortcut("n").disabled(box == nil)
+            // Dans « À faire », ⌘N écrit une tâche. Une fenêtre d'écriture devant n'est pas concernée.
+            let isTodo = app.isFront && app.writesTodo
+            Button(isTodo ? "Nouvelle tâche" : "Nouveau message") { if isTodo { app.newTodo() } else { app.compose() } }.keyboardShortcut("n").disabled(box == nil)
+            Button(isTodo ? "Nouveau message" : "Nouvelle tâche") { if isTodo { app.compose() } else { app.showMain(); app.newTodo() } }.disabled(box == nil)
             Button("Relever le courrier") { Task { await box?.sync(); await box?.refresh() } }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(box == nil)
         } }
         CommandGroup(replacing: .undoRedo) { Live {
