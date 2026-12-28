@@ -78,6 +78,8 @@ extension NSColor {
     // Un danger ou une étoile se reconnaissent d'un thème à l'autre.
     static let destructive = color(.init(0.53, 0.2, 25), .init(0.735, 0.165, 24))
     static let star = color(.init(0.55, 0.125, 65), .init(0.82, 0.15, 85))
+    /// Ce qui arrive, dans un dessin. Il se distingue de `vivid` dans les trois thèmes, daltonisme compris.
+    static let incoming = color(.init(0.65, 0.17, 47), .init(0.72, 0.17, 50))
 
     /// La barre latérale reste sombre dans les deux apparences, mais pas de la même encre : ses couleurs suivent celle de la fenêtre.
     struct Side {

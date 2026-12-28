@@ -26,7 +26,7 @@ struct FlowCard: View {
     @State private var pointed: Date?
     @State private var late = false
 
-    static var received: Color { Theme.muted }
+    static var received: Color { Theme.incoming }
     static var treated: Color { Theme.vivid }
 
     var body: some View {
@@ -86,7 +86,7 @@ private struct FlowPlot: View {
                 }
                 Group {
                     if pointed != nil { Capsule().fill(Theme.muted.opacity(0.5)).frame(width: 1.5, height: size.height).offset(x: gap * CGFloat(here) - 0.75) }
-                    wave(received, FlowCard.received, 0.2, 2)
+                    wave(received, FlowCard.received, 0.3, 2, above: treated)
                     wave(treated, FlowCard.treated, 0.68, 2.5)
                     dot(received.list[here], FlowCard.received).offset(x: gap * CGFloat(here))
                     dot(treated.list[here], FlowCard.treated).offset(x: gap * CGFloat(here))
@@ -102,9 +102,11 @@ private struct FlowPlot: View {
     }
 
     /// Le dernier bout est en pointillé : la période n'est pas finie.
-    private func wave(_ levels: Levels, _ color: Color, _ strength: Double, _ width: CGFloat) -> some View {
+    /// `above` : son dégradé s'arrête à cette courbe, pour ne pas en ternir la couleur.
+    private func wave(_ levels: Levels, _ color: Color, _ strength: Double, _ width: CGFloat, above other: Levels? = nil) -> some View {
         ZStack {
             Wave(levels: levels, part: .area).fill(LinearGradient(colors: [color.opacity(strength), color.opacity(strength * 0.4), color.opacity(0)], startPoint: .top, endPoint: .bottom))
+                .mask { ZStack { Rectangle(); if let other { Wave(levels: other, part: .area).blendMode(.destinationOut) } }.compositingGroup() }
             Wave(levels: levels, part: .past).stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
             Wave(levels: levels, part: .now).stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round, dash: [0.5, width * 2.4]))
         }
