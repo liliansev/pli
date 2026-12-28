@@ -43,6 +43,8 @@ private let P = "p:p0@exemple.example", day: TimeInterval = 86_400
         box.sendNow(try #require(box.outbox.first?.id))
         try await wait("suivi") { !box.todos.isEmpty }
         await box.settle()
+        // Le message envoyé revient de Gmail un instant après la tâche.
+        try await wait("relu") { box.summaries["t0"]?.messages.count == 2 }
         let todo = try #require(box.openTodos.first), sent = try #require(box.summaries["t0"]?.messages.last)
         #expect(box.openTodos.count == 1 && todo.title == "Relancer p0 : S-t0" && todo.moment == due && todo.message == sent.id && todo.thread == "t0")
         #expect(todo.reminder?.unlessAnswered == true && todo.reminder?.landed == false && box.laterTodos.map(\.id) == [todo.id])

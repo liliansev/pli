@@ -90,7 +90,8 @@ extension Mailbox {
         for slip in slips { if let gone = TodoLink.trail(slip.note)?.gone, gone < now.addingTimeInterval(-30 * 86_400) { _ = erase(slip.id) } }
 
         let before = todos, new = adopt(arrived, erase)
-        let next = (todos + new).compactMap { todo -> Todo? in
+        var past: [Todo] = []
+        let kept = (todos + new).compactMap { todo -> Todo? in
             var next = todo
             let known = todo.copy.flatMap { copy in named[copy.id] ?? (copy.isGone || linked[todo.id] != nil ? nil : slips.first { $0.todo == todo.id }) }
             // Retirée sur l'autre appareil : ici aussi, sauf si on l'y a remise. Dans les deux cas, le mot a servi.
@@ -102,7 +103,7 @@ extension Mailbox {
                 next.copy = nil
                 // Ce qui est déjà fait n'a rien à y faire.
                 guard todo.done == nil else { return next }
-                let new = Slip(id: "", todo: todo.id, title: todo.title, due: todo.due, isDone: false, note: "\(todo.who)\n\(TodoLink.text(todo.id, TodoTrail(todo, box: box)))".trimmed)
+                let new = Slip(id: "", todo: todo.id, title: todo.title, due: todo.due, isDone: false, note: TodoLink.put(todo.repeats, of: todo.id, in: "\(todo.who)\n\(TodoLink.text(todo.id, TodoTrail(todo, box: box)))".trimmed))
                 next.copy = write(new).map { Todo.Copy($0, mine: todo.mark) }
                 return next
             }
@@ -110,9 +111,19 @@ extension Mailbox {
             var both = todo.matched(with: there)
             next.title = both.title
             next.move(to: both.due)
+            // Changée sur l'autre appareil, sa cadence change ici, sauf si j'y ai touché aussi.
+            let turns = TodoLink.cadence(there.note)
+            if todo.isFree, old != nil, turns?.code != todo.copy?.turns, todo.repeats?.code == todo.copy?.turns { next.repeats = turns }
+            if next.due == nil { next.repeats = nil }
+            // Cochée là-bas, une tâche qui se répète repart. Déjà repartie d'ici, c'était la même fois : celle qui est faite en garde la trace.
+            var isTurned = false
+            if both.isDone, todo.done == nil, next.repeats != nil {
+                if todo.due != todo.copy?.due, before.contains(where: { $0.done != nil && $0.isFree && $0.made == todo.made && $0.due == todo.copy?.due }) { isTurned = true } else if let one = next.turn(now: now) { isTurned = true; past.append(one) }
+                if isTurned { (both.isDone, both.due) = (false, next.due) }
+            }
             if both.isDone != (todo.done != nil) { next.set(done: both.isDone ? now : nil, held(todo), now: now) }
             // L'heure n'existe que dans l'adresse : Rappels ne garde que le jour.
-            let isMine = todo.mark != nil && todo.mark != todo.copy?.mine
+            let isMine = isTurned || todo.mark != nil && todo.mark != todo.copy?.mine
             if let at = old?.at, !isMine, at != todo.copy?.at || next.reminder == nil && next.due != todo.due { next.set(at: at, threads: old?.threads ?? todo.origin, now: now) }
             // Réglée là-bas, après coup : c'est à cette heure-là qu'il faut prévenir.
             let isTimed = todo.isFree && !isMine && there.time != nil && there.time != todo.copy?.time
@@ -128,10 +139,12 @@ extension Mailbox {
             if todo.isFree, isMine, there.time != nil { both.time = both.due == nil ? nil : trail.at }
             // Écrite à la main, elle reçoit son adresse sous ce que j'y avais noté.
             both.note = came?.slip.isByHand == true ? "\(there.note)\n\(TodoLink.text(todo.id, trail))".trimmed : TodoLink.put(trail, of: todo.id, in: there.note)
+            both.note = TodoLink.put(next.repeats, of: todo.id, in: both.note)
             // Refusée, la copie garde ce qu'elle dit vraiment : la différence sera réécrite la prochaine fois.
             next.copy = Todo.Copy(both == there ? there : write(both) ?? there, mine: next.mark)
             return next
         }
+        let next = kept + past
         mirrorsAfresh = false
         let trouble: MirrorTrouble? = isRefused ? .unwritable : nil
         if trouble != mirrorTrouble { mirrorTrouble = trouble }
@@ -155,6 +168,7 @@ extension Mailbox {
             var todo = Todo(id: id, title: slip.title.trimmed, message: trail.message, thread: trail.threads.first ?? "", who: who, made: clock())
             todo.due = slip.due
             if let at = trail.at { todo.set(at: at, threads: trail.threads, now: clock()) }
+            if isFree, slip.due != nil { todo.repeats = TodoLink.cadence(slip.note) }
             todo.copy = Todo.Copy(slip, mine: todo.mark)
             // Une date choisie ici, et pas là-bas, compte toujours.
             if let twin, slip.due == nil, let due = twin.due { (todo.due, todo.reminder) = (due, twin.reminder); todo.reminder?.id = id }
