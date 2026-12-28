@@ -197,6 +197,16 @@ private extension DemoServer {
         }
         try await quiet(box)
         func threads() -> Set<String> { Set(box.shown.flatMap(\.threads).map(\.id)).intersection(["seule", "deux", "devis"]) }
+        // Le trombone d'une ligne dit la même chose.
+        func marked() -> Set<String> { Set(box.shown.filter(box.hasFiles).flatMap(\.threads).map(\.id)).intersection(["seule", "deux", "devis"]) }
+        await box.lookFiles()
+        #expect(marked() == ["deux", "devis"])
+        box.ignoreInvitations(false)
+        await box.lookFiles()
+        #expect(marked() == ["seule", "deux", "devis"])
+        box.ignoreInvitations(true)
+        await box.lookFiles()
+        #expect(marked() == ["deux", "devis"])
         box.filter(Criteria { $0.files = true })
         try await wait("filtre") { box.status == .ready && threads() == ["deux", "devis"] }
         box.ignoreInvitations(false)

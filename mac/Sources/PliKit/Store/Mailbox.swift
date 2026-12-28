@@ -176,6 +176,9 @@ public struct Notice: Identifiable, Sendable {
     /// Gmail n'a pas répondu avant la fin du compte.
     public internal(set) var isFlowCut = false
     @ObservationIgnored var isCounting = false
+    /// Les sujets d'Inbox qui portent une pièce jointe. `lookFiles` les demande à Gmail.
+    public internal(set) var enclosed: Set<String> = []
+    @ObservationIgnored var enclosedAt = Date.distantPast
     /// La boîte de démonstration est trop petite pour avoir une année derrière elle.
     @ObservationIgnored var hasSampleFlow = false
     /// Les réponses annulées depuis l'accueil, revenues dans leur champ. La dernière est à la fin.
@@ -572,6 +575,7 @@ public struct Notice: Identifiable, Sendable {
     public func ignoreInvitations(_ on: Bool) {
         guard on != preferences.ignoresInvitations else { return }
         preferences.ignoresInvitations = on
+        enclosedAt = .distantPast
         // Un filtre « Pièce jointe » ne demande plus la même chose : sa liste repart de zéro, et une lecture en cours ne compte plus.
         for (key, old) in lists where key.criteria.files {
             var fresh = Listing()
