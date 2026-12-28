@@ -117,8 +117,8 @@ private struct AnswerBox: View {
         // Hors du bouton : cliquer dessus n'ouvre pas la discussion.
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 2) {
-                IconButton(title: "À faire (T)", symbol: "checklist", size: 30) { app.plan(item) }
-                IconButton(title: "C’est bon, retirer d’ici", symbol: "checkmark", size: 30) { box.settle(item) }
+                IconButton(title: "\(item.plan) (T)", symbol: item.todo == nil ? "checklist" : "clock", size: 30) { app.plan(item) }
+                IconButton(title: item.done, symbol: "checkmark", size: 30) { box.settle(item) }
             }.padding(.top, 11).padding(.trailing, 8)
         }
         .lights(.waiting(item.id))
@@ -162,6 +162,12 @@ private struct AnswerBox: View {
         // Le champ de réponse n'existe qu'une fois la discussion en place.
         Task { try? await Task.sleep(for: .milliseconds(120)); app.focusReply += 1 }
     }
+}
+
+/// Ce qu'on peut en faire sans répondre. Une relance est déjà une tâche : on la reporte, ou on cesse d'attendre.
+extension Home.Item {
+    var plan: String { todo == nil ? "À faire" : "Autre jour" }
+    var done: String { todo == nil ? "C’est bon, retirer d’ici" : "C’est fait, ne plus attendre" }
 }
 
 /// Une question courte : deux minutes devraient suffire.

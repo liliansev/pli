@@ -45,6 +45,7 @@ struct ComposeForm: View {
     @State private var formats: Set<Format> = []
     @State private var scrolled = false
     @State private var dropping = false
+    @State private var picksDay = false
     @State private var focus = 0
     @State private var peopleFocus = 0
     /// Le champ d'adresses où l'on tape.
@@ -58,7 +59,7 @@ struct ComposeForm: View {
     private func track(_ name: String) -> (Bool) -> Void { { on in if on { onPeople = name } else if onPeople == name { onPeople = nil } } }
 
     var body: some View {
-        let contacts = model.box?.contacts ?? [], answers = model.answered != nil
+        let contacts = model.box?.contacts ?? [], answers = model.answered != nil, follows = model.canFollow && model.follow != nil
         VStack(spacing: 0) {
             line("À", rank: 3) {
                 RecipientField(list: $model.to, typed: $model.typedTo, contacts: contacts, label: "Destinataires", startsFocused: takesKeys && model.to.isEmpty, focus: peopleFocus, onFocus: track("À"))
@@ -87,16 +88,17 @@ struct ComposeForm: View {
                 Theme.border.frame(width: 1, height: 16).padding(.horizontal, 6)
                 IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30) { Task { let (files, problem) = await LocalFile.choose(); model.add(files); if let problem { model.error = problem } } }
                 EmojiButton(size: 30) { field }
+                if let box = model.box, model.canFollow { FollowButton(box: box, date: $model.follow, picks: $picksDay, size: 30) }
                 Spacer(minLength: 8)
                 IconButton(title: "Supprimer ce message", symbol: "trash", size: 30) { if let beside { beside.delete() } else { model.discard() } }.padding(.trailing, 6)
-                if answers {
+                if answers, !follows {
                     Button("Envoyer") { send(archiving: false) }.buttonStyle(.pli).disabled(model.isBusy || model.isBlank)
                         .tip("Envoyer, l’e-mail d’origine reste dans Inbox (⇧⌘↩)").fixedSize().padding(.trailing, 6)
                 }
                 Button { send(archiving: true) } label: {
-                    Label(model.isBusy ? "Envoi…" : answers ? "Envoyer et archiver" : "Envoyer", systemImage: "paperplane.fill").font(.pli(13, 700)).padding(.horizontal, 16).frame(height: 32)
+                    Label(model.isBusy ? "Envoi…" : follows ? "Envoyer et suivre" : answers ? "Envoyer et archiver" : "Envoyer", systemImage: "paperplane.fill").font(.pli(13, 700)).padding(.horizontal, 16).frame(height: 32)
                         .foregroundStyle(model.isBlank ? Theme.muted : Theme.onSignal).background(model.isBlank ? Theme.fill : Theme.signal, in: .capsule).contentShape(.capsule)
-                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).tip(answers ? "Envoyer, et archiver l’e-mail d’origine (⌘↩)" : "Envoyer (⌘↩)").fixedSize()
+                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).tip(follows ? answers ? "Envoyer et suivre, en archivant l’e-mail d’origine (⌘↩)\nEnvoyer et suivre, sans archiver (⇧⌘↩)" : "Envoyer et suivre (⌘↩)" : answers ? "Envoyer, et archiver l’e-mail d’origine (⌘↩)" : "Envoyer (⌘↩)").fixedSize()
             }.padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 10).overlay(alignment: .top) { Theme.border.frame(height: 1) }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if beside != nil { app.footing = $0 } }
         }
@@ -120,6 +122,7 @@ struct ComposeForm: View {
         }
         .overlay { if dropping, !waits, cover?.isBehind != true { DropVeil() } }
         .announces(model.error)
+        .picksFollow(model.box, $picksDay, $model.follow) { focus += 1 }
     }
 
     private func add(_ files: [LocalFile]) { if files.isEmpty { model.error = LocalFile.refused } else { model.add(files) } }

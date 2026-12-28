@@ -381,6 +381,11 @@ struct PendingBubble: View {
             }
 
             HStack(spacing: 12) {
+                // Écrit dans sa fenêtre, rien d'autre ne dit qu'il est suivi.
+                if let day = FollowButton.day(pending.follow, now: box.clock()) {
+                    Label(Dates.dueDay(day, now: box.clock()), systemImage: "bell.fill").font(.pli(12.5, 650)).foregroundStyle(Theme.primary).tip("Il revient \(Dates.moment(day, now: box.clock())) si personne ne répond")
+                        .accessibilityLabel("Suivi : il revient \(Dates.moment(day, now: box.clock())) si personne ne répond")
+                }
                 switch pending.status {
                 case .failed(let message):
                     Text(message).foregroundStyle(Theme.destructive)

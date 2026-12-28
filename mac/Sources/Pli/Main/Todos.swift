@@ -122,8 +122,8 @@ struct TodoCard: View {
             let lines = next.split(whereSeparator: \.isNewline), isEnter = next.contains(where: \.isNewline) && [title, ""].contains(lines.joined())
             guard !isEnter else { return save(archives: isHere) }
             (title, isTouched) = (lines.joined(separator: " "), true)
-            // « Appeler Karim demain » : la date se choisit toute seule.
-            if request.isFree, !isPicked, !picking { moment = Due.find(title, sent: now, now: now).flatMap { ReminderTime.on($0, now: now) } }
+            // « Appeler Karim demain à 14h » : le moment se choisit tout seul.
+            if request.isFree, !isPicked, !picking { moment = TodoPhrase(title, now: now).moment }
         }, axis: .vertical)
             .textFieldStyle(.plain).labelsHidden().accessibilityLabel("Ce qu’il y a à faire").font(.pli(14.5, 550)).lineLimit(1...4).focused($writing)
             .padding(.horizontal, 12).padding(.vertical, 10)
@@ -142,8 +142,11 @@ struct TodoCard: View {
         return PillFlow {
             Pill("Sans date", on: moment == nil, outlined: true) { pick(nil) }
             ForEach(choices) { choice in Pill(choice.title, on: moment == choice.date, outlined: true) { pick(choice.date) } }
-            Pill(own.map { let name = Dates.dueDay($0, now: now); return name.prefix(1).uppercased() + name.dropFirst() } ?? "Autre…", on: own != nil, outlined: true) {
+            // Une heure à elle se dit : « Demain » tout court est déjà la pastille d'à côté.
+            Pill(own.map { let name = Calendar.current.component(.hour, from: $0) == 9 && Calendar.current.component(.minute, from: $0) == 0 ? Dates.dueDay($0, now: now) : Dates.brief($0, now: now); return name.prefix(1).uppercased() + name.dropFirst() } ?? "Autre…", on: own != nil, outlined: true) {
                 day = VacationCalendar(day: isComing ? moment : nil, now: now)
+                // L'heure dite dans la phrase, si le mois la propose.
+                if let near = own.map({ Calendar.current.component(.hour, from: $0) }), ReminderTime.hours.contains(near) { hour = near }
                 picking.toggle()
             }.tip("Choisir un jour et une heure")
         }.accessibilityElement(children: .contain).accessibilityLabel("Pour quand")
@@ -213,7 +216,7 @@ struct TodoCard: View {
         if let old = request.current {
             guard let now = box.todos.first(where: { $0.id == old.id }) else { return }
             box.writeTodo(now, title: title == old.title ? now.title : title, due: moment == old.moment ? now.moment : moment)
-        } else if let new = box.writeTodo(title: !isPicked && moment != nil ? Due.without(title, now: now) : title, due: moment), box.isTodoList {
+        } else if let new = box.writeTodo(title: !isPicked && moment != nil ? TodoPhrase(title, now: now).title : title, due: moment), box.isTodoList {
             // Montrée dans la liste, là où elle s'est rangée.
             box.open(new)
         }
@@ -276,7 +279,10 @@ struct TodoCheck: View {
     if todo.isFree { return todo.done.map { Text("fait \(Dates.dueDay($0, now: box.now))") } ?? todoWhen(box, todo, isGrouped: isGrouped) }
     let who = Text(todo.who)
     if let done = todo.done { return who + Text(" · fait \(Dates.dueDay(done, now: box.now))") }
-    let line = todoWhen(box, todo, isGrouped: isGrouped).map { who + Text(" · ") + $0 } ?? who
+    let when = todoWhen(box, todo, isGrouped: isGrouped)
+    // « Relancer Karim : Devis » dit déjà qui.
+    if let when, todo.reminder?.unlessAnswered == true, todo.title.contains(todo.who) { return when }
+    let line = when.map { who + Text(" · ") + $0 } ?? who
     return box.isAnswered(todo) ? line + Text(" · tu as répondu") : line
 }
 

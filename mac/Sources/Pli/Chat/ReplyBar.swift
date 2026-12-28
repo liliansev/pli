@@ -14,6 +14,7 @@ struct ReplyBar: View {
     @Environment(AppModel.self) private var app
     @State private var field: WritingField.Field?
     @State private var opening = false
+    @State private var picksDay = false
     /// Le clavier est dans le message, ou dans l'objet d'un nouveau sujet.
     @State private var isTyping = false
     @FocusState private var isNaming: Bool
@@ -46,8 +47,14 @@ struct ReplyBar: View {
         // Un sujet commence par son objet, tant qu'il est vide.
         .onChange(of: focus) { let reply = box.reply(key); if reply.target == nil, isNew(reply), reply.subject.isEmpty { isNaming = true } else { turn += 1 } }
         .onChange(of: isTyping || isNaming) { _, has in if has { app.writingIn = key } else { rest() } }
-        .onDisappear { rest() }
+        .onDisappear {
+            rest()
+            // Laissée sans rien écrire, la cloche ne suit rien.
+            if box.reply(key).follow != nil, !hasBegun(box.reply(key)) { update { $0.follow = nil } }
+        }
+        .picksFollow(box, $picksDay, follow) { turn += 1 }
     }
+    private var follow: Binding<Date?> { Binding { box.reply(key).follow } set: { date in update { $0.follow = date } } }
     private func rest() { if app.writingIn == key { app.writingIn = nil } }
     /// Échap retire d'abord la citation, puis rend le clavier.
     private func leave() {
@@ -65,6 +72,8 @@ struct ReplyBar: View {
         return HStack(spacing: 2) {
             IconButton(title: "Joindre un fichier", symbol: "paperclip", size: 32) { Task { let (files, problem) = await LocalFile.choose(); box.addFiles(files, key); if let problem { box.say(problem) } } }
             EmojiButton(size: 32) { field }
+            // Il faut un message pour en attendre la réponse, et quelqu'un d'autre pour la donner.
+            if key != "self", hasBegun(reply) || reply.follow != nil { FollowButton(box: box, date: follow, picks: $picksDay, isBare: room.isBare) }
             if begun, reply.target == nil, !isNew(reply), goesElsewhere { topic.padding(.leading, 4) }
             if let draft { resume(draft, room).padding(.leading, 4) }
             Spacer(minLength: 8)
@@ -81,17 +90,20 @@ struct ReplyBar: View {
     }
     /// Envoyer range aussi la discussion, comme pendant le tri, et le bouton le dit. À côté, de quoi envoyer sans la ranger.
     /// Une tâche à cocher y attend, ou elle n'est pas dans Inbox : envoyer, et rien d'autre.
+    /// Suivi, il n'y a plus qu'un bouton : attendre une réponse, c'est ne plus garder la discussion sous les yeux.
     private func sending(_ begun: Bool, _ room: Room) -> some View {
         let chooses = begun && box.canArchive(replying: key), archives = chooses || isSorting && !box.staysAfterReply
         let ready = box.canSend(key), onEnter = box.preferences.enterSends, open = chooses ? box.current : nil
-        let help: String? = open.flatMap { box.endsTodo($0) ? "Envoyer, archiver et cocher la tâche" : box.todos(of: $0).isEmpty ? nil : "Envoyer et archiver, la tâche reste dans À faire" }
+        let follows = box.reply(key).follow.flatMap { FollowButton.day($0, now: box.clock()) }
+        let help: String? = follows.map { "Envoyer\(archives ? ", archiver" : "") et suivre : sans réponse, il revient \(Dates.moment($0, now: box.clock()))" } ?? open.flatMap { box.endsTodo($0) ? "Envoyer, archiver et cocher la tâche" : box.todos(of: $0).isEmpty ? nil : "Envoyer et archiver, la tâche reste dans À faire" }
         return HStack(spacing: 6) {
-            if chooses {
+            if chooses, follows == nil {
                 Button { if app.justSent == nil { send(archiving: false) } } label: {
                     face("paperplane", room.isBare ? nil : "Envoyer") { if room == .full { Text(onEnter ? "⌘↩" : "⇧⌘↩").font(.pli(11.5, 600)).foregroundStyle(Theme.muted).accessibilityHidden(true) } }
                 }.buttonStyle(.pliTouch(9)).disabled(!ready).tip("Envoyer, la discussion reste dans Inbox (\(onEnter ? "⌘↩" : "⇧⌘↩"))").accessibilityLabel("Envoyer, la discussion reste dans Inbox")
             }
-            SendButton(enabled: ready, archives: archives, room: !begun && !isSorting || room == .icons ? .icon : room == .full ? .full : archives ? .title : .icon, key: onEnter ? "↩" : "⌘↩", help: help, from: box.notable(box.sender(key))) { if app.justSent == nil { send(archiving: true) } }
+            SendButton(enabled: ready, archives: archives, follows: follows != nil, room: !begun && !isSorting || room == .icons ? .icon : room == .full ? .full : archives || follows != nil ? .title : .icon, key: onEnter ? "↩" : "⌘↩", help: help,
+                       other: chooses && follows != nil ? "Envoyer et suivre, sans archiver (\(onEnter ? "⌘↩" : "⇧⌘↩"))" : nil, from: box.notable(box.sender(key))) { if app.justSent == nil { send(archiving: true) } }
         }
     }
     private func gesture(_ title: String, _ symbol: String, _ letter: String, _ room: Room, tip: String? = nil, _ run: @escaping () -> Void) -> some View {

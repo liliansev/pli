@@ -224,7 +224,7 @@ extension AppModel {
         case .trash: box.dismiss(item, .trash)
         case .spam: box.dismiss(item, .spam)
         case .plan: plan(item)
-        case .later: plan([item.conversation], message: item.message, dated: true)
+        case .later: if item.todo != nil { plan(item) } else { plan([item.conversation], message: item.message, dated: true) }
         case .label: labelling = LabelRequest(threads: item.threads)
         case .toggleRead: box.toggleRead(item)
         case .unread: box.markUnread(item)
@@ -262,7 +262,8 @@ extension AppModel {
         }
     }
 
-    func plan(_ item: Home.Item) { plan([item.conversation], message: item.message, dated: box?.mine.wrote(item.message) == true) }
+    /// Une relance est déjà notée : on lui choisit un autre jour.
+    func plan(_ item: Home.Item) { if let todo = item.todo { deciding = todo } else { plan([item.conversation], message: item.message) } }
     /// Ouvre, puis donne le clavier à la réponse : son champ n'existe qu'une fois la discussion en place.
     func answer(_ open: () -> Void) {
         open()

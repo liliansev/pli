@@ -462,7 +462,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         return [
             [Entry("Ouvrir la discussion", "bubble.left.and.bubble.right") { box.open(item.conversation.key) }],
             (box.isInInbox(item) ? [Entry("Archiver", "archivebox", shortcut: "E") { box.dismiss(item, .archive) }] : [])
-                + [Entry("À faire…", "checklist", shortcut: "T") { [weak self] in self?.plan(item) }, Entry("C’est bon, retirer d’ici", "checkmark") { box.settle(item) }],
+                + [Entry(item.todo == nil ? "À faire…" : "Autre jour…", item.todo == nil ? "checklist" : "clock", shortcut: "T") { [weak self] in self?.plan(item) }, Entry(item.done, "checkmark") { box.settle(item) }],
             [Entry("Mettre à la corbeille", "trash", destructive: true, shortcut: "⌫") { box.dismiss(item, .trash) }],
         ]
     }

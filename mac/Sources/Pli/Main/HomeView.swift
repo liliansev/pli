@@ -136,7 +136,8 @@ struct HomeView: View {
     }
     private func isCut(_ home: Home) -> Bool { !home.isReady && (home.isCut || box.isOffline) }
     private func summary(_ home: Home) -> String {
-        let (due, later) = (box.dueTodos.count, box.laterTodos.count)
+        // Une relance arrivée est déjà comptée parmi ceux qui n'ont pas répondu.
+        let (due, later) = (box.dueTodos.count { todo in !home.chases.contains { $0.todo?.id == todo.id } }, box.laterTodos.count)
         if home.isEmpty, due + later == 0 {
             if isCut(home) { return "Gmail ne répond pas. Je regarderai ce qui t’attend dès son retour." }
             return home.isReady ? "Rien ne t’attend pour l’instant." : "Je regarde ce qui t’attend."
@@ -205,7 +206,6 @@ struct HomeRow: View {
         isChase ? "il y a \(Dates.span(item.message.date, now: box.now))" : Dates.list(item.message.date, now: box.now)
     }
     private var spoken: String { "\(item.conversation.title), \(date)" + (item.isQuick ? ", rapide" : "") }
-    private let done = "C’est bon, retirer d’ici"
 
     var body: some View {
         let conversation = item.conversation
@@ -231,8 +231,8 @@ struct HomeRow: View {
         .overlay(alignment: .trailing) {
             if over {
                 HStack(spacing: 2) {
-                    IconButton(title: "À faire (T)", symbol: "checklist", size: 30) { plan() }
-                    IconButton(title: done, symbol: "checkmark", size: 30) { box.settle(item) }
+                    IconButton(title: "\(item.plan) (T)", symbol: item.todo == nil ? "checklist" : "clock", size: 30) { plan() }
+                    IconButton(title: item.done, symbol: "checkmark", size: 30) { box.settle(item) }
                 }.padding(.trailing, 8)
             }
         }
@@ -241,8 +241,8 @@ struct HomeRow: View {
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
         .accessibilityLabel(spoken).accessibilityValue(text)
         .accessibilityAction(.default, open)
-        .accessibilityAction(named: "À faire") { plan() }
-        .accessibilityAction(named: Text(done)) { box.settle(item) }
+        .accessibilityAction(named: Text(item.plan)) { plan() }
+        .accessibilityAction(named: Text(item.done)) { box.settle(item) }
     }
 
     private func plan() { app.plan(item) }

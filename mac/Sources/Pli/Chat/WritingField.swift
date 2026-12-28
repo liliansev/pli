@@ -357,6 +357,8 @@ struct SendButton: View {
     enum Room { case full, title, icon }
     var enabled: Bool
     var archives = false
+    /// Sans réponse, il reviendra.
+    var follows = false
     var room = Room.icon
     var key = ""
     /// Ce qu'il fait, quand son nom ne le dit pas tout entier.
@@ -367,12 +369,12 @@ struct SendButton: View {
     var from: String?
     var action: () -> Void
     @State private var over = false
-    private var name: String { archives ? "Envoyer et archiver" : "Envoyer" }
-    private var isPlain: Bool { room == .icon && !archives }
+    private var name: String { follows ? "Envoyer et suivre" : archives ? "Envoyer et archiver" : "Envoyer" }
+    private var isPlain: Bool { room == .icon && !archives && !follows }
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if room != .icon { Text(name).font(.pli(13, 650)) } else if archives { Image(systemName: "archivebox").font(.system(size: 13, weight: .semibold)) }
+                if room != .icon { Text(name).font(.pli(13, 650)) } else if archives || follows { Image(systemName: follows ? "bell" : "archivebox").font(.system(size: 13, weight: .semibold)) }
                 if room == .full { Text(key).font(.pli(12, 650)).opacity(0.7).accessibilityHidden(true) }
                 Image(systemName: "paperplane.fill").font(.system(size: 14))
             }
