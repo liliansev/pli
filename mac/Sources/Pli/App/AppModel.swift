@@ -255,7 +255,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     }
     func openWaitingKey() { if let waitingKey { reveal(waitingKey) } }
 
-    /* --- Les tâches, recopiées dans Rappels --- */
+    /* --- Les tâches, partagées avec l'iPhone par Rappels --- */
 
     @ObservationIgnored private lazy var reminders = AppleReminders(session.preferences) { [weak self] in self?.box?.matchSoon() }
     /// La démo n'écrit pas ses tâches inventées dans les vrais Rappels.
@@ -276,6 +276,12 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         #endif
     }
     func resumeCopy(_ box: Mailbox) { if session.preferences.copiesTodos, let mirror = mirror(for: box) { box.mirror(in: mirror) } }
+    /// Ce que l'iPhone a noté ou coché entre-temps.
+    func catchUpCopy() {
+        guard let box, session.preferences.copiesTodos else { return }
+        if !box.me.demo { reminders.refresh() }
+        box.matchSoon()
+    }
     /// Rend ce qui a empêché de commencer. Le Mac demande l'accès la première fois.
     func copyTodos(_ on: Bool) async -> MirrorTrouble? {
         guard let box, on, let mirror = mirror(for: box) else {
