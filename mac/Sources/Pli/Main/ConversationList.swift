@@ -548,7 +548,7 @@ struct ConversationRow: View {
 }
 
 private extension ConversationRow {
-    func noted(_ todo: Todo) -> String { "À faire : \(todo.title)" + (todo.moment.map { box.isLater(todo) ? ", \(Dates.moment($0, now: box.clock()))" : "" } ?? "") }
+    func noted(_ todo: Todo) -> String { "À faire : \(todo.title)" + (todo.moment.map { $0 > box.now ? ", \(Dates.moment($0, now: box.now))" : "" } ?? "") }
 }
 
 private extension View {

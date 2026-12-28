@@ -1,5 +1,11 @@
 import Foundation
 
+/// Les groupes de la liste « À faire », dans l'ordre de l'écran.
+public enum TodoGroup: CaseIterable, Sendable {
+    case late, today, undated, later
+    public var title: String { switch self { case .late: "En retard"; case .today: "Aujourd’hui"; case .undated: "Sans date"; case .later: "Plus tard" } }
+}
+
 /// Ce que mes e-mails me demandent de faire. La liste vit sur ce Mac : dans Gmail, le message est archivé, ou rien ne change.
 extension Mailbox {
     public internal(set) var todos: [Todo] {
@@ -8,9 +14,15 @@ extension Mailbox {
     }
     /// Ce qui se fait maintenant : ce qui presse, puis ce qui n'a pas de date, du plus récent au plus ancien.
     public var dueTodos: [Todo] { lined { !isLater($0) } }
-    /// Ce qui attend son heure.
+    /// À partir de demain.
     public var laterTodos: [Todo] { lined(isLater) }
     public var openTodos: [Todo] { dueTodos + laterTodos }
+    /// La liste, jour par jour. Un groupe vide ne se montre pas.
+    public var todoGroups: [(when: TodoGroup, todos: [Todo])] {
+        let all = Dictionary(grouping: openTodos, by: group)
+        return TodoGroup.allCases.compactMap { when in all[when].map { (when, $0) } }
+    }
+    func group(_ todo: Todo) -> TodoGroup { isLater(todo) ? .later : todo.moment == nil ? .undated : isLate(todo) ? .late : .today }
     /// Les échéances les plus proches, en retard d'abord. Ce qui n'a pas de date complète.
     public var urgentTodos: [Todo] { Array(lined { _ in true }.prefix(3)) }
     private func lined(_ test: (Todo) -> Bool) -> [Todo] {
@@ -18,7 +30,8 @@ extension Mailbox {
             ($0.moment ?? .distantFuture, -$0.made.timeIntervalSince1970, $0.id.uuidString) < ($1.moment ?? .distantFuture, -$1.made.timeIntervalSince1970, $1.id.uuidString)
         }
     }
-    public func isLater(_ todo: Todo) -> Bool { todo.done == nil && todo.moment.map { $0 > clock() } == true }
+    /// Ce qui se fait ce soir est déjà à faire : « plus tard » commence demain.
+    public func isLater(_ todo: Todo) -> Bool { todo.done == nil && todo.moment.map { $0 > now && !Calendar.current.isDate($0, inSameDayAs: now) } == true }
     public var doneTodos: [Todo] { todos.filter { $0.done != nil }.sorted { $0.done! > $1.done! } }
     /// Celles d'une discussion, encore à faire.
     public func todos(of conversation: Conversation) -> [Todo] {
@@ -27,7 +40,7 @@ extension Mailbox {
     }
     /// La plus pressée d'entre elles, pour la ligne d'une liste.
     public func todo(of conversation: Conversation) -> Todo? { conversation.threads.lazy.compactMap { self.planned[$0.id] }.first }
-    public func isLate(_ todo: Todo) -> Bool { todo.done == nil && todo.due.map { $0 < Calendar.current.startOfDay(for: clock()) } == true }
+    public func isLate(_ todo: Todo) -> Bool { todo.done == nil && todo.moment.map { $0 < Calendar.current.startOfDay(for: now) } == true }
     /// J'ai écrit dans ce sujet depuis : c'est peut-être fait.
     public func isAnswered(_ todo: Todo) -> Bool { answeredTodos.contains(todo.id) }
     func hasReply(_ todo: Todo) -> Bool {

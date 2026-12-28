@@ -226,6 +226,26 @@ private let ana = "ana@exemple.example", A = "p:ana@exemple.example"
         #expect(box.isLate(box.openTodos[0]) && !box.isLate(box.openTodos[1]) && box.laterTodos.map(\.title) == ["1"])
     }
 
+    /// Une tâche pour ce soir n'est pas « plus tard », et la liste ne dit jamais « rien » au-dessus d'une tâche.
+    @Test func groupsByDay() async throws {
+        let (box, _) = try await mailbox { server, me in for i in 0..<5 { await server.put("m\(i)", "t\(i)", from: "p\(i)@exemple.example", to: me, days: Double(i), ["INBOX"], "Peux-tu relire ?") } }
+        let one = Calendar.current.startOfDay(for: Date()).addingTimeInterval(3600)
+        box.clock = { one }
+        for (i, due) in [one.addingTimeInterval(8 * 3600), nil, one.addingTimeInterval(32 * 3600), one.addingTimeInterval(-86_400)].enumerated() {
+            let row = try #require(box.shown.first { $0.key == "p:p\(i)@exemple.example" })
+            box.addTodo(box.draftTodo(row), title: "\(i)", due: due, archives: false)
+        }
+        func groups() -> [String] { box.todoGroups.map { "\($0.when.title) : \($0.todos.map(\.title).joined(separator: ", "))" } }
+        #expect(groups() == ["En retard : 3", "Aujourd’hui : 0", "Sans date : 1", "Plus tard : 2"])
+        // Les flèches suivent l'ordre de l'écran.
+        #expect(box.todoGroups.flatMap(\.todos) == box.openTodos && box.dueTodos.count == 3)
+        // L'heure passée, elle reste à faire aujourd'hui. Le lendemain, elle est en retard.
+        box.clock = { one.addingTimeInterval(12 * 3600) }
+        #expect(groups()[1] == "Aujourd’hui : 0")
+        box.clock = { one.addingTimeInterval(86_400) }
+        #expect(groups() == ["En retard : 3, 0", "Aujourd’hui : 2", "Sans date : 1"])
+    }
+
     /// Mon propre message demande quelque chose aux autres : ce n'est pas à moi de le faire.
     @Test func myOwnWordsAreNotAnAsk() async throws {
         let (box, _) = try await mailbox { server, me in await server.put("a1", "a", from: me, to: ana, days: 1, ["SENT", "INBOX"], "Peux-tu m'envoyer le devis ?") }

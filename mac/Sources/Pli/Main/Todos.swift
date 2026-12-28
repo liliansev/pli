@@ -235,19 +235,21 @@ struct TodoCheck: View {
 }
 
 /// Quand s'y mettre, ou quand l'e-mail revient. `nil` : aucune date.
-@MainActor func todoWhen(_ box: Mailbox, _ todo: Todo) -> Text? {
-    let now = box.clock()
+/// `isGrouped` : le titre du groupe dit déjà « En retard » ou « Aujourd’hui ».
+@MainActor func todoWhen(_ box: Mailbox, _ todo: Todo, isGrouped: Bool = false) -> Text? {
+    let now = box.now
     if let one = todo.reminder, !one.landed { return Text(Dates.brief(one.due, now: now) + (one.unlessAnswered ? ", sauf réponse" : "")) }
     if todo.reminder?.unlessAnswered == true { return Text("toujours pas de réponse").foregroundStyle(Theme.primary).fontWeight(.semibold) }
     guard let due = todo.due else { return nil }
     let late = box.isLate(todo), today = Calendar.current.isDate(due, inSameDayAs: now)
-    return Text((late ? "en retard, " : "") + Dates.dueDay(due, now: now)).foregroundStyle(late ? Theme.destructive : today ? Theme.primary : Theme.muted).fontWeight(late || today ? .semibold : .regular)
+    if isGrouped, today { return nil }
+    return Text((late && !isGrouped ? "en retard, " : "") + Dates.dueDay(due, now: now)).foregroundStyle(late ? Theme.destructive : today ? Theme.primary : Theme.muted).fontWeight(late || today ? .semibold : .regular)
 }
 /// Avec qui, pour quand, et si j'ai déjà répondu.
-@MainActor func todoDetail(_ box: Mailbox, _ todo: Todo) -> Text {
+@MainActor func todoDetail(_ box: Mailbox, _ todo: Todo, isGrouped: Bool = false) -> Text {
     let who = Text(todo.who)
-    if let done = todo.done { return who + Text(" · fait \(Dates.dueDay(done, now: box.clock()))") }
-    let line = todoWhen(box, todo).map { who + Text(" · ") + $0 } ?? who
+    if let done = todo.done { return who + Text(" · fait \(Dates.dueDay(done, now: box.now))") }
+    let line = todoWhen(box, todo, isGrouped: isGrouped).map { who + Text(" · ") + $0 } ?? who
     return box.isAnswered(todo) ? line + Text(" · tu as répondu") : line
 }
 
@@ -260,21 +262,20 @@ struct TodoList: View {
     @AppStorage("showsDoneTodos") private var showsDone = false
 
     var body: some View {
-        let open = box.dueTodos, later = box.laterTodos, done = box.doneTodos
-        if open.isEmpty, later.isEmpty, done.isEmpty {
+        let groups = box.todoGroups, done = box.doneTodos
+        if groups.isEmpty, done.isEmpty {
             EmptyState(title: "Rien à faire", text: "Transforme un e-mail en tâche avec T. Avec une date, il revient dans Inbox ce jour-là.")
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped()
         } else {
             ScrollViewReader { scroller in
                 List(selection: Binding { box.pickedTodo } set: { id in if let todo = box.todos.first(where: { $0.id == id }) { box.open(todo) } }) {
-                    ForEach(open, content: row)
-                    if open.isEmpty { Text(later.isEmpty ? "Tout est fait." : "Rien à faire pour l’instant.").font(.pli(13)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).frame(height: 56).listRowSeparator(.hidden).selectionDisabled() }
-                    if !later.isEmpty {
-                        HStack(spacing: 6) { Text("Plus tard").font(.pli(12, 700)); Text("\(later.count)").font(.pli(12, 600)).monospacedDigit() }
+                    if groups.isEmpty { Text("Tout est fait.").font(.pli(13)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).frame(height: 56).listRowSeparator(.hidden).selectionDisabled() }
+                    ForEach(groups, id: \.when) { when, todos in
+                        HStack(spacing: 6) { Text(when.title).font(.pli(12, 700)); Text("\(todos.count)").font(.pli(12, 600)).monospacedDigit() }
                             .foregroundStyle(Theme.muted).padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading).frame(height: 34)
                             .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden).selectionDisabled()
-                            .accessibilityElement(children: .ignore).accessibilityLabel("Plus tard, \(plural(later.count, "tâche"))").accessibilityAddTraits(.isHeader)
-                        ForEach(later, content: row)
+                            .accessibilityElement(children: .ignore).accessibilityLabel("\(when.title), \(plural(todos.count, "tâche"))").accessibilityAddTraits(.isHeader)
+                        ForEach(todos, content: row)
                     }
                     if !done.isEmpty {
                         Button { showsDone.toggle() } label: {
@@ -339,7 +340,7 @@ struct TodoList: View {
             TodoCheck(box: box, todo: todo).padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(todo.title).font(.pli(13.5 * scale, 550)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                todoDetail(box, todo).font(.pli(12 * scale)).foregroundStyle(Theme.muted).lineLimit(1)
+                todoDetail(box, todo, isGrouped: true).font(.pli(12 * scale)).foregroundStyle(Theme.muted).lineLimit(1)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
