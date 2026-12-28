@@ -77,21 +77,21 @@ struct NoticeBar: View {
             if let notice = box.notice {
                 HStack(spacing: 14) {
                     if notice.isError { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.white.opacity(0.85)).accessibilityLabel("Erreur") }
-                    Text(notice.text).font(.pli(15, 500)).lineLimit(3).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(notice.text).font(.pli(15, 500)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     if let action = notice.action { Button(action) { box.runNoticeAction() }.buttonStyle(.word).font(.pli(15, 700)).foregroundStyle(Theme.signal).fixedSize() }
                 }
                 .foregroundStyle(.white).padding(.leading, 18).padding(.trailing, 18).padding(.vertical, notice.action == nil ? 14 : 3)
                 .background(Theme.deep, in: .rect(cornerRadius: 24, style: .continuous)).shadow(color: .black.opacity(0.22), radius: 12, y: 4)
                 .offset(y: pull).opacity(1 - pull / 90)
-                // Lu, il s'écarte du doigt.
-                .gesture(DragGesture(minimumDistance: 8).onChanged { pull = max(0, $0.translation.height) }.onEnded { move in
+                // Lu, il s’écarte du doigt. Prioritaire : le bouton suit le doigt, et « Annuler » partirait en le relâchant.
+                .highPriorityGesture(DragGesture(minimumDistance: 8).onChanged { pull = max(0, $0.translation.height) }.onEnded { move in
                     guard move.translation.height > 24 || move.predictedEndTranslation.height > 70 else { return withAnimation(.snappy(duration: 0.2)) { pull = 0 } }
                     box.hideNotice()
                 })
                 .transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity)).id(notice.id)
                 .onAppear {
                     pull = 0
-                     AccessibilityNotification.Announcement(notice.text).post()
+                    AccessibilityNotification.Announcement(notice.text).post()
                 }
             }
         }

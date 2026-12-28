@@ -17,7 +17,7 @@ struct ComposeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if part != .cc && part != .bcc || found.isEmpty { people("À", $model.to, $model.typedTo, .to) { if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.muted) } } }
+                    if part != .cc && part != .bcc || found.isEmpty { people("À", $model.to, $model.typedTo, .to) { if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.muted).frame(height: 36) } } }
                     if copies {
                         if part != .bcc || found.isEmpty, part != .to || found.isEmpty { people("Cc", $model.cc, $model.typedCc, .cc) {} }
                         if part == .bcc || found.isEmpty { people("Cci", $model.bcc, $model.typedBcc, .bcc) {} }
@@ -25,7 +25,7 @@ struct ComposeView: View {
                     if !found.isEmpty { ForEach(found, id: \.email) { suggestion($0) } } else { rest }
                 }
             }
-            .scrollDismissesKeyboard(.interactively).background(Theme.background)
+            .scrollDismissesKeyboard(.interactively).scrollEdgeEffectStyle(.soft, for: .all).background(Theme.background)
             .safeAreaBar(edge: .bottom, spacing: 0) { bar }
             .navigationTitle(model.title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -158,7 +158,7 @@ struct ComposeView: View {
         Task { _ = await model.send(archiving: archiving) }
     }
     private func row(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack(alignment: .top, spacing: 8, content: content).padding(.horizontal, 16).padding(.vertical, 8).overlay(alignment: .bottom) { Theme.border.frame(height: 1).padding(.leading, 16) }
+        HStack(alignment: .top, spacing: 8, content: content).padding(.horizontal, 16).padding(.vertical, 8).overlay(alignment: .bottom) { Theme.border.frame(height: 1).padding(.horizontal, 16) }
     }
 }
 

@@ -205,6 +205,20 @@ struct Question: Identifiable {
         isSorting = true
     }
 
+    /// On compte d'abord : la question dit exactement ce qui partira.
+    func askTrash(_ contact: Contact) {
+        guard let box else { return }
+        Task {
+            guard let found = await box.exchanges(with: contact), self.box === box else { return }
+            let count = found.threads.count, shared = found.threads.count { !box.others(than: contact, in: $0).isEmpty }
+            guard count > 0 else { return box.say("Aucun échange avec \(contact.name)" + found.limit) }
+            let what = count == 1 ? "ton seul sujet" : "tes \(count) sujets"
+            let many = shared == 0 ? "" : count == 1 ? " D’autres personnes y participent." : " \(shared) \(shared == 1 ? "réunit" : "réunissent") aussi d’autres personnes."
+            ask("Mettre \(what) avec \(contact.name) à la corbeille ?",
+                "Reçus, envoyés et archivés.\(many)\(found.isWhole ? "" : " Gmail ne répond pas : seuls ceux que cet iPhone connaît partiront.") Gmail les efface pour de bon au bout de 30 jours.",
+                "Mettre à la corbeille") { box.trashAll(contact, found) }
+        }
+    }
     /// On compte d'abord : la question dit exactement ce qui changera.
     func askReadArchives() {
         guard let box else { return }
@@ -217,7 +231,9 @@ struct Question: Identifiable {
     }
 
     func ask(_ title: String, _ text: String, _ action: String, destructive: Bool = true, _ run: @escaping @MainActor () -> Void) {
-        question = Question(title: title, text: text, action: action, destructive: destructive, run: run)
+        // Le trait d'union insécable : « e- » ne reste pas seul en bout de ligne.
+        func whole(_ text: String) -> String { text.replacing("e-mail", with: "e\u{2011}mail") }
+        question = Question(title: whole(title), text: whole(text), action: action, destructive: destructive, run: run)
     }
 
     func askLeave(_ leave: Unsubscribe, _ name: String, from: String? = nil) {

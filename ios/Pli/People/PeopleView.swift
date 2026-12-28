@@ -16,12 +16,25 @@ struct PeopleView: View {
             filters.plainRow()
             if box.asksUnread, box.hasUnreadArchives, !isSearching { Button("Marquer les archivés comme lus") { app.askReadArchives() }.buttonStyle(.pli()).frame(maxWidth: .infinity).padding(.vertical, 10).plainRow() }
             if contacts.isEmpty { empty.plainRow() }
-            ForEach(contacts) { contact in Button { app.open(contact.id) } label: { row(contact) }.buttonStyle(.row).plainRow() }
+            ForEach(contacts) { contact in
+                Button { app.open(contact.id) } label: { row(contact) }.buttonStyle(.row).plainRow()
+                    .swipeActions(edge: .leading, allowsFullSwipe: true) { Button("Écrire", systemImage: "square.and.pencil") { app.write(to: [contact.address]) }.tint(Theme.primary) }
+                    // Le geste porte sur toute l'histoire avec cette personne : il se confirme d'un appui.
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) { archive(contact) }
+                    .contextMenu { ContactMenu(box: box, contact: contact) }
+            }
             if !contacts.isEmpty { more.plainRow() }
         }
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .scrollDismissesKeyboard(.immediately)
+        .safeAreaInset(edge: .bottom, spacing: 0) { NoticeBar(box: box).padding(.bottom, box.notice == nil ? 0 : 10) }
         .navigationTitle("Contacts")
+    }
+
+    /* --- Tous nos échanges --- */
+
+    private func archive(_ contact: Contact) -> some View {
+        Button("Archiver tout", systemImage: "archivebox") { Task { await box.archiveAll(contact) } }.tint(Theme.primary)
     }
 
     /// Le champ du système ramenait le titre en petit au centre, au contraire des autres onglets.
@@ -77,5 +90,22 @@ struct PeopleView: View {
             else if box.isOffline { EmptyState(title: "Pas encore de contacts", text: "Ils arriveront au retour du réseau.") }
             else { EmptyState(title: "Pas encore de contacts", text: "Les personnes à qui tu écris, et celles qui t’écrivent, se rangeront ici.") }
         }.padding(.top, 80)
+    }
+}
+
+/// Appui long sur une personne : ici, un geste porte sur tous nos échanges, même anciens ou à plusieurs, et il le dit.
+struct ContactMenu: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var contact: Contact
+
+    var body: some View {
+        Button("Écrire", systemImage: "square.and.pencil") { app.write(to: [contact.address]) }
+        Button("Copier l’adresse", systemImage: "doc.on.doc") { UIPasteboard.general.string = contact.address.email; box.say("Adresse copiée") }
+        Divider()
+        if contact.unread > 0 { Button("Tout marquer comme lu", systemImage: "envelope.open") { Task { await box.markAllRead(contact) } } }
+        else { Button("Marquer comme non lu", systemImage: "envelope.badge") { Task { await box.markUnread(contact) } } }
+        Button("Archiver tous nos échanges", systemImage: "archivebox") { Task { await box.archiveAll(contact) } }
+        Button("Tout mettre à la corbeille…", systemImage: "trash", role: .destructive) { app.askTrash(contact) }
     }
 }
