@@ -126,10 +126,12 @@ struct ChatView: View {
         // Mesurer avant de composer le texte, dès la première image de la discussion.
         GeometryReader { area in
             let room = max(80, min(area.size.width, 1016) - 36 - 28)
+            // Pendant le tri, l'avis du geste d'avant se pose en bas : sa place est gardée, il ne couvre jamais le dernier message.
+            let foot: CGFloat = box.sorting == nil ? 12 : NoticeBar.height + 14
             if box.openKey == conversationKey {
                 ScrollView {
-                    content(room: room, height: max(0, area.size.height - 24))
-                        .frame(maxWidth: 980).padding(.horizontal, 18).padding(.vertical, 12)
+                    content(room: room, height: max(0, area.size.height - 12 - foot))
+                        .frame(maxWidth: 980).padding(.horizontal, 18).padding(.top, 12).padding(.bottom, foot)
                         .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .bottom)
                         .background(ScrollMark(scroll: scroll))
                         // Un clic à côté des messages quitte le champ : J, K et E répondent de nouveau.

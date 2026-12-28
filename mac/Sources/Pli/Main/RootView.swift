@@ -388,6 +388,8 @@ private struct SelectionAction: View {
 
 /// Message bref, avec de quoi revenir en arrière. Il se pose là où l'on ne lit pas : au pied de la liste quand elle est à l'écran.
 struct NoticeBar: View {
+    /// Sur une ligne, comme presque toujours.
+    static let height: CGFloat = 40
     @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
     var body: some View {
@@ -403,7 +405,7 @@ struct NoticeBar: View {
                     Text(notice.text).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     if let action = notice.action { Button(action) { box.runNoticeAction() }.buttonStyle(.pliWord).font(.pli(13, 700)).foregroundStyle(Theme.signal).fixedSize() }
                 }
-                .foregroundStyle(.white).environment(\.colorScheme, .dark).padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 40)
+                .foregroundStyle(.white).environment(\.colorScheme, .dark).padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: Self.height)
                 .background(Theme.deep, in: shape).overlay { shape.strokeBorder(.white.opacity(0.14)) }
                 .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
                 .transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity)).id(notice.id)
