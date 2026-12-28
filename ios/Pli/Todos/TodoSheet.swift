@@ -245,15 +245,16 @@ struct TodoRow: View {
     var run: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 4) {
+        // Les proportions de Todoist : un rond de 22, le texte à 49 points du bord, 61 points par tâche. Notre police est plus large que la sienne : 15 points ici valent 16 là-bas.
+        HStack(alignment: .top, spacing: 0) {
             TodoCheck(todo: todo, run: run)
             Button { app.show(todo) } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(todo.title).font(.pli(17, 550)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3)
-                    todoDetail(box, todo, day)?.font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(size.isAccessibilitySize ? 3 : 1)
-                }.multilineTextAlignment(.leading).padding(.top, 10).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(todo.title).font(.pli(15, 450)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3)
+                    todoDetail(box, todo, day)?.font(.pli(13)).foregroundStyle(Theme.muted).lineLimit(size.isAccessibilitySize ? 3 : 1)
+                }.multilineTextAlignment(.leading).padding(.top, 12.5).padding(.bottom, 11).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }.buttonStyle(.press).allowsHitTesting(!todo.isFree || todo.done == nil)
-        }.padding(.leading, 7).padding(.trailing, 16)
+        }.padding(.leading, 5).padding(.trailing, 16)
     }
 }
 
@@ -273,9 +274,9 @@ struct TodoCheck: View {
         } label: {
             ZStack {
                 Circle().fill(on ? Theme.primary : .clear)
-                Circle().strokeBorder(on ? Theme.primary : Theme.muted.opacity(0.75), lineWidth: 1.8)
-                if on { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.onPrimary) }
-            }.frame(width: 26, height: 26).frame(width: 44, height: 44).contentShape(.rect)
+                Circle().strokeBorder(on ? Theme.primary : Theme.muted.opacity(0.75), lineWidth: 1.6)
+                if on { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onPrimary) }
+            }.frame(width: 22, height: 22).frame(width: 44, height: 44).contentShape(.rect)
         }
         .buttonStyle(.plain).sensoryFeedback(.success, trigger: leaving) { _, now in now }.accessibilityLabel(todo.done == nil ? "C’est fait" : "Remettre à faire")
     }

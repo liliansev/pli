@@ -18,7 +18,7 @@ struct TodosView: View {
             }
             if !done.isEmpty {
                 Button { withAnimation(.snappy(duration: 0.2)) { showsDone.toggle() } } label: {
-                    HStack(spacing: 8) { title("Faites", "\(done.count)"); Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(showsDone ? 90 : 0)).padding(.top, 14); Spacer() }.contentShape(.rect)
+                    HStack(spacing: 8) { title("Faites", "\(done.count)"); Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(showsDone ? 90 : 0)).padding(.top, 13); Spacer() }.contentShape(.rect)
                 }.buttonStyle(.plain).plainRow().accessibilityValue(showsDone ? "Affichées" : "Masquées")
                 if showsDone { ForEach(done) { row($0, nil, isLast: $0.id == done.last?.id) } }
             }
@@ -50,8 +50,8 @@ struct TodosView: View {
     }
     private func title(_ text: String, _ detail: String) -> some View {
         let layout = aligned(.firstTextBaseline, 8)
-        return layout { Text(text).font(.pli(18, 700)); if !detail.isEmpty { Text(detail).font(.pli(16)).monospacedDigit().foregroundStyle(Theme.muted) } }
-            .padding(.leading, 16).padding(.top, 20).padding(.bottom, 4).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+        return layout { Text(text).font(.pli(15, 700)); if !detail.isEmpty { Text(detail).font(.pli(13)).monospacedDigit().foregroundStyle(Theme.muted) } }
+            .padding(.leading, 16).padding(.top, 16).padding(.bottom, 2).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
     private func head(_ day: TodoDay) -> some View {
         let layout = aligned(.lastTextBaseline, 8)
@@ -59,12 +59,12 @@ struct TodosView: View {
             title(day.title, day.detail)
             if !size.isAccessibilitySize { Spacer(minLength: 0) }
             // Un retard se rattrape rarement le jour même : tout repart d'un geste.
-            if day.when == .late { Button("Replanifier") { postpones = true }.buttonStyle(.word).font(.pli(16, 600)).foregroundStyle(Theme.vivid).padding(.horizontal, 16).padding(.vertical, size.isAccessibilitySize ? 0 : -10) }
+            if day.when == .late { Button("Replanifier") { postpones = true }.buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.vivid).padding(.horizontal, 16).padding(.vertical, size.isAccessibilitySize ? 0 : -10) }
         }
     }
     private func row(_ todo: Todo, _ day: TodoDay?, isLast: Bool) -> some View {
         TodoRow(box: box, todo: todo, day: day) { box.check(todo, todo.done == nil) }
-        .overlay(alignment: .bottom) { if !isLast { Theme.border.frame(height: 1).padding(.leading, 55).padding(.trailing, 16) } }.plainRow()
+        .overlay(alignment: .bottom) { if !isLast { Theme.border.frame(height: 1).padding(.leading, 49).padding(.trailing, 16) } }.plainRow()
         .swipeActions(edge: .leading) { Button(todo.done == nil ? "C’est fait" : "À refaire", systemImage: todo.done == nil ? "checkmark" : "arrow.uturn.backward") { box.check(todo, todo.done == nil) }.tint(Theme.primary) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("Supprimer", systemImage: "trash") { box.remove(todo) }.tint(Theme.destructive)
