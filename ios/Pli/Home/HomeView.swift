@@ -11,13 +11,14 @@ struct HomeView: View {
     private static let few = 4
 
     var body: some View {
-        let home = box.home, todos = box.urgentTodos
+        // Une relance arrivée est déjà comptée parmi ceux qui n'ont pas répondu.
+        let home = box.home, todos = box.urgentTodos, count = box.openTodos.count { todo in !home.chases.contains { $0.todo?.id == todo.id } }
         List {
             Text(summary(home)).font(.pli(17)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.bottom, 6).plainRow()
             people("À répondre", home.answers)
             people("À relancer", home.chases)
             if !todos.isEmpty {
-                title("À faire", box.dueTodos.count + box.laterTodos.count, more: "Tout voir", box.openTodos.count > todos.count) { app.place = .todos }.plainRow()
+                title("À faire", count, more: "Tout voir", count > todos.count) { app.place = .todos }.plainRow()
                 ForEach(todos) { todo in
                     TodoRow(box: box, todo: todo) { box.check(todo) }.plainRow()
                 }

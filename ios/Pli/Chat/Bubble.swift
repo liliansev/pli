@@ -327,7 +327,15 @@ struct PendingBubble: View {
                 .background { BubbleShape(fromMe: true, tail: pending.files.isEmpty).fill(Theme.mine).bubbleShadow() }
             }
             if !pending.files.isEmpty { LeavingCard(files: pending.files, most: Bubble.share(room)) { if !speaks { stamp.padding(.horizontal, 9).padding(.vertical, 2) } } }
-            state.buttonStyle(.word).font(.pli(15, 500)).padding(.horizontal, 12).background(Theme.bubble, in: .capsule).bubbleShadow()
+            Group {
+                // Écrit dans sa feuille, rien d'autre ne dit qu'il est suivi.
+                if !isFailed, let day = FollowButton.day(pending.follow, now: box.clock()) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 16) { bell(day); state }
+                        VStack(alignment: .leading, spacing: 0) { bell(day).padding(.top, 10); state }
+                    }
+                } else { state }
+            }.buttonStyle(.word).font(.pli(15, 500)).padding(.horizontal, 12).background(Theme.bubble, in: .rect(cornerRadius: 22, style: .continuous)).bubbleShadow()
         }.frame(maxWidth: .infinity, alignment: .trailing)
     }
 
@@ -339,12 +347,16 @@ struct PendingBubble: View {
                 Button("Réessayer") { box.sendNow(pending.id) }.fontWeight(.bold)
                 Button("Modifier", action: recall)
             case .offline:
-                Text("Partira au retour du réseau").foregroundStyle(Theme.muted)
+                Text("Partira au retour du réseau").foregroundStyle(Theme.muted).padding(.vertical, 10)
                 Button("Modifier", action: recall).fontWeight(.bold)
             case .waiting: Button("Annuler l’envoi", systemImage: "arrow.uturn.backward", action: recall).fontWeight(.bold)
             case .sending: Text("Envoi…").foregroundStyle(Theme.muted).frame(minHeight: 44)
             }
         }
+    }
+    private func bell(_ day: Date) -> some View {
+        HStack(spacing: 5) { Image(systemName: "bell.fill"); Text(Dates.dueDay(day, now: box.clock())).fontWeight(.semibold) }.foregroundStyle(Theme.primary).fixedSize()
+            .accessibilityElement(children: .ignore).accessibilityLabel("Suivi : il revient \(Dates.moment(day, now: box.clock())) si personne ne répond")
     }
     private var stamp: some View {
         HStack(spacing: 5) {

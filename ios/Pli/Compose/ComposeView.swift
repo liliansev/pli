@@ -152,16 +152,27 @@ struct ComposeView: View {
             }
             HStack(spacing: 6) {
                 AttachButton(busy: $isAttaching) { model.add($0) } fail: { model.error = $0 }.padding(.leading, -6)
-                FollowButton(box: box, date: $model.follow)
+                if model.canFollow { FollowButton(box: box, date: $model.follow) }
                 Spacer(minLength: 0)
-                let ready = !model.isBusy && !isAttaching && !model.isBlank, answers = model.answered != nil, follows = model.follow != nil
-                if answers, !follows { Button("Envoyer") { send(archiving: false) }.buttonStyle(.word).font(.pli(16, 600)).padding(.horizontal, 12).disabled(!ready) }
-                Button { send(archiving: true) } label: {
-                    Text(model.isBusy ? "Envoi…" : follows ? "Envoyer et suivre" : answers ? "Envoyer et archiver" : "Envoyer").font(.pli(16, 700)).fixedSize().padding(.horizontal, 22).frame(minHeight: 46)
-                        .foregroundStyle(ready ? Theme.onSignal : Theme.muted).background(ready ? Theme.signal : Theme.fill, in: .capsule).contentShape(.capsule)
-                }.buttonStyle(.press).disabled(!ready)
-            }
+                // Quand les mots ne tiennent plus, l'icône les remplace : d'abord à côté, puis sur le bouton fort.
+                ViewThatFits(in: .horizontal) { sending(); sending(isBrief: true); sending(isBrief: true, isShort: true) }
+            }.dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }.padding(.horizontal, 14).padding(.vertical, 8)
+        // Le message qui défile s'efface avant d'arriver sous les boutons.
+        .background { Theme.background.padding(.top, -14).mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14); Color.black }.padding(.top, -14) }.ignoresSafeArea() }
+    }
+    private func sending(isBrief: Bool = false, isShort: Bool = false) -> some View {
+        let ready = !model.isBusy && !isAttaching && !model.isBlank, answers = model.answered != nil, follows = model.canFollow && model.follow != nil
+        let title = model.isBusy ? "Envoi…" : follows ? "Envoyer et suivre" : answers ? "Envoyer et archiver" : "Envoyer"
+        return HStack(spacing: 6) {
+            if answers, !follows {
+                Button { send(archiving: false) } label: { if isBrief { Image(systemName: "paperplane") } else { Text("Envoyer").fixedSize() } }.buttonStyle(.word).font(.pli(16, 600)).padding(.horizontal, isBrief ? 4 : 12).disabled(!ready).accessibilityLabel("Envoyer")
+            }
+            Button { send(archiving: true) } label: {
+                Group { if isShort { Image(systemName: answers && !follows ? "archivebox.fill" : "paperplane.fill") } else { Text(title).fixedSize() } }.font(.pli(16, 700)).padding(.horizontal, 20).frame(minHeight: 46)
+                    .foregroundStyle(ready ? Theme.onSignal : Theme.muted).background(ready ? Theme.signal : Theme.fill, in: .capsule).contentShape(.capsule)
+            }.buttonStyle(.press).disabled(!ready).accessibilityLabel(title)
+        }
     }
     private func send(archiving: Bool) {
         commit(part)

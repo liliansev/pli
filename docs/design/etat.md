@@ -49,10 +49,13 @@ Dernière revue : 28/12/2026, quatre relectures de code corrigées, parcours pri
 - 28/12/2026 : les deux minutes sont en bas du tri et s'ouvrent sur un écran au cercle, avec le message à traiter.
 - 28/12/2026 : le tri ne repropose plus un e-mail resté dans Inbox et déjà noté dans À faire, sauf nouveau message depuis.
 
+- 28/12/2026 : pas de lien avec Todoist, tout le monde ne l'utilise pas (Lilian). Les tâches vivent dans À faire ; Todoist reste une référence de design.
+- 28/12/2026 : sur Mac aussi, Inbox réunit tout ; Notifications, Publicités et Newsletters restent dans la barre latérale (Lilian). À brancher par le fil Mac (`gatherInbox`).
+- 28/12/2026 : la cloche disparaît quand personne d'autre que moi ne reçoit le message. Le message en partance montre la cloche et le jour. Une relance arrivée compte dans « À relancer », pas aussi dans « À faire ».
+
 ## Décisions en attente
 
-- Tâches : garder Todoist et le relier à Pli, ou passer par À faire de Pli.
-- Sur Mac, Inbox doit-elle aussi tout réunir ? Le moteur le permet (`gatherInbox`), l'app Mac ne s'en sert pas.
+Aucune.
 
 Prochaine étape : avis de Lilian sur la liste jour par jour et les répétitions après usage sur son iPhone, puis essai d'une tâche répétée entre les deux vrais appareils après la prochaine version Mac.
 
