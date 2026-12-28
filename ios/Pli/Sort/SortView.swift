@@ -162,7 +162,7 @@ private struct SortStep: View {
     private func actions(_ conversation: Conversation, _ page: SortPage) -> some View {
         let todo = box.sortingTodo, asks = box.question(in: conversation) != nil && todo.map(box.isAnswered) != true
         let begun = !box.replyText(key).isEmpty || !box.reply(key).files.isEmpty
-        return GlassEffectContainer(spacing: 6) { HStack(spacing: 6) {
+        return GlassEffectContainer(spacing: 0) { HStack(spacing: 6) {
             action("Laisser", "arrow.right") { box.passSorting() }
             if todo == nil { action("À faire", "checklist") { app.plan(conversation) } }
             sprint
@@ -181,7 +181,7 @@ private struct SortStep: View {
             } else {
                 let stops = sorting.sprint?.isOver == false
                 tile(stops ? "Arrêter" : sorting.sprint == nil ? "2 min" : "+ 2 min") { Image(systemName: stops ? "stop.fill" : "timer").font(.system(size: 20, weight: .semibold)).foregroundStyle(stops ? Theme.foreground : Theme.vivid) }
-                    .accessibilityLabel(stops ? "Arrêter le compteur" : sorting.sprint == nil ? "Se donner 2 minutes" : "Encore 2 minutes")
+                    .accessibilityElement(children: .ignore).accessibilityLabel(stops ? "Arrêter le compteur" : sorting.sprint == nil ? "Se donner 2 minutes" : "Encore 2 minutes")
             }
         }.modifier(Tile(leads: false))
     }

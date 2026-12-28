@@ -315,6 +315,8 @@ struct TodoStrip: View {
     if todo.isFree { return todo.done.map { Text("fait \(Dates.dueDay($0, now: box.now))") } ?? todoWhen(box, todo, isGrouped: isGrouped) }
     let who = Text(todo.who)
     if let done = todo.done { return Text("\(who) · fait \(Dates.dueDay(done, now: box.now))") }
-    let line = todoWhen(box, todo, isGrouped: isGrouped).map { Text("\($0) · \(who)") } ?? who
+    let when = todoWhen(box, todo, isGrouped: isGrouped)
+    // « Relancer Karim » dit déjà avec qui.
+    let line = when.map { todo.reminder?.unlessAnswered == true && todo.title.contains(todo.who) ? $0 : Text("\($0) · \(who)") } ?? who
     return box.isAnswered(todo) ? Text("\(line) · tu as répondu") : line
 }

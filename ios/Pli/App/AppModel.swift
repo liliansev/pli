@@ -425,6 +425,15 @@ struct Question: Identifiable {
         let born = info.kp_proc.p_starttime
         print("démarrage \(step) : \(Int((Date().timeIntervalSince1970 - Double(born.tv_sec) - Double(born.tv_usec) / 1e6) * 1000)) ms")
     }
+    private func poseFollowed(_ box: Mailbox) async {
+        for _ in 0..<80 where box.status == .loading { try? await Task.sleep(for: .milliseconds(50)) }
+        guard let row = box.conversations.first(where: { box.isWaiting($0) && !$0.last.snippet.contains("réagi") }) else { return box.say("Aucun message sans réponse ici") }
+        let draft = box.draftTodo(row)
+        box.addTodo(draft, title: draft.title, due: Date().addingTimeInterval(1), unlessAnswered: true)
+        try? await Task.sleep(for: .seconds(1.2))
+        await box.landReminders()
+        box.hideNotice()
+    }
     /// « -onglet inbox », « -ouvre p:adresse », « -dossier TRASH », « -tri YES » : poser l'écran voulu pour une capture.
     private func pose() {
         let defaults = UserDefaults.standard
@@ -437,6 +446,8 @@ struct Question: Identifiable {
         }
         if let folder = defaults.string(forKey: "dossier") { box?.setView(folder) }
         if let key = defaults.string(forKey: "ouvre") { open(key) }
+        // « -suivi YES » : un message suivi dont le jour arrive aussitôt, sans réponse.
+        if defaults.bool(forKey: "suivi"), let box { Task { await poseFollowed(box) } }
         if defaults.bool(forKey: "tri") { sort() }
         if defaults.bool(forKey: "reglages") { showsSettings = true }
         if defaults.bool(forKey: "dossiers") { showsFolders = true }

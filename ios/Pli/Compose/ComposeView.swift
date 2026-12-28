@@ -152,11 +152,12 @@ struct ComposeView: View {
             }
             HStack(spacing: 6) {
                 AttachButton(busy: $isAttaching) { model.add($0) } fail: { model.error = $0 }.padding(.leading, -6)
+                FollowButton(box: box, date: $model.follow)
                 Spacer(minLength: 0)
-                let ready = !model.isBusy && !isAttaching && !model.isBlank, answers = model.answered != nil
-                if answers { Button("Envoyer") { send(archiving: false) }.buttonStyle(.word).font(.pli(16, 600)).padding(.horizontal, 12).disabled(!ready) }
+                let ready = !model.isBusy && !isAttaching && !model.isBlank, answers = model.answered != nil, follows = model.follow != nil
+                if answers, !follows { Button("Envoyer") { send(archiving: false) }.buttonStyle(.word).font(.pli(16, 600)).padding(.horizontal, 12).disabled(!ready) }
                 Button { send(archiving: true) } label: {
-                    Text(model.isBusy ? "Envoi…" : answers ? "Envoyer et archiver" : "Envoyer").font(.pli(16, 700)).fixedSize().padding(.horizontal, 22).frame(minHeight: 46)
+                    Text(model.isBusy ? "Envoi…" : follows ? "Envoyer et suivre" : answers ? "Envoyer et archiver" : "Envoyer").font(.pli(16, 700)).fixedSize().padding(.horizontal, 22).frame(minHeight: 46)
                         .foregroundStyle(ready ? Theme.onSignal : Theme.muted).background(ready ? Theme.signal : Theme.fill, in: .capsule).contentShape(.capsule)
                 }.buttonStyle(.press).disabled(!ready)
             }

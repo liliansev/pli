@@ -44,7 +44,13 @@ struct ReplyBar: View {
         .padding(.horizontal, writes ? 8 : 14).padding(.top, 10).padding(.bottom, 8).frame(maxWidth: 760).frame(maxWidth: .infinity)
         .animation(still ? nil : .snappy(duration: 0.2), value: writes)
         .onChange(of: focus) { part = isNew(box.reply(key)) && box.reply(key).target == nil && box.reply(key).subject.isEmpty ? .subject : .text }
-        .onChange(of: part) { _, now in if now != nil { scroll.stay() } else if !isSending, !isPicking { onRest() } }
+        .onChange(of: part) { _, now in
+            if now != nil { return scroll.stay() }
+            guard !isSending, !isPicking else { return }
+            // Refermé sans rien écrire : il n'y a rien à suivre.
+            if box.reply(key).follow != nil, !hasBegun(box.reply(key)) { update { $0.follow = nil } }
+            onRest()
+        }
         .onChange(of: isPicking) { _, now in if !now { part = .text } }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in scroll.resized() }
     }
@@ -93,6 +99,7 @@ struct ReplyBar: View {
     private func tools(_ begun: Bool) -> some View {
         HStack(spacing: 4) {
             AttachButton(busy: $isAttaching, isPicking: $isPicking) { box.addFiles($0, key) } fail: { box.say($0) }.padding(.leading, -6)
+            if key != "self" { FollowButton(box: box, date: Binding { box.reply(key).follow } set: { day in update { $0.follow = day } }, isPicking: $isPicking) }
             if begun, box.reply(key).target == nil, !isNew(box.reply(key)), goesElsewhere { topic }
             Spacer(minLength: 4)
             sending
@@ -100,23 +107,25 @@ struct ReplyBar: View {
     }
     /// Envoyer range aussi la discussion, et le bouton le dit. À côté, de quoi envoyer sans la ranger.
     /// Une tâche à cocher y attend, ou elle n'est pas dans Inbox : envoyer, et rien d'autre.
+    /// Suivie, elle reviendra d'elle-même : la ranger va de soi, un seul bouton suffit.
     private var sending: some View {
-        let chooses = box.canArchive(replying: key), archives = chooses || box.sorting != nil && !box.staysAfterReply, ready = box.canSend(key) && !isSending && !isAttaching
+        let follows = box.reply(key).follow != nil, puts = box.canArchive(replying: key), chooses = puts && !follows, archives = puts || box.sorting != nil && !box.staysAfterReply, ready = box.canSend(key) && !isSending && !isAttaching
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { if chooses { plain(ready, isShort: false) }; send(archives, ready, isShort: false) }
-            HStack(spacing: 8) { if chooses { plain(ready, isShort: true) }; send(archives, ready, isShort: false) }
-            HStack(spacing: 8) { if chooses { plain(ready, isShort: true) }; send(archives, ready, isShort: true) }
+            HStack(spacing: 8) { if chooses { plain(ready, isShort: false) }; send(archives, follows, ready, isShort: false) }
+            HStack(spacing: 8) { if chooses { plain(ready, isShort: true) }; send(archives, follows, ready, isShort: false) }
+            HStack(spacing: 8) { if chooses { plain(ready, isShort: true) }; send(archives, follows, ready, isShort: true) }
         }
     }
     private func plain(_ ready: Bool, isShort: Bool) -> some View {
         Button { send(archiving: false) } label: { Group { if isShort { Image(systemName: "paperplane") } else { Text("Envoyer").fixedSize() } }.font(.pli(16, 600)).padding(.horizontal, 14).frame(minHeight: 44).contentShape(.rect) }
             .buttonStyle(.press).foregroundStyle(ready ? Theme.foreground : Theme.muted).disabled(!ready).accessibilityLabel("Envoyer, la discussion reste dans Inbox")
     }
-    private func send(_ archives: Bool, _ ready: Bool, isShort: Bool) -> some View {
-        Button { send(archiving: true) } label: {
-            Group { if isShort { Image(systemName: archives ? "archivebox.fill" : "paperplane.fill") } else { Text(archives ? "Envoyer et archiver" : "Envoyer").fixedSize() } }.font(.pli(16, 700)).padding(.horizontal, 18).frame(minHeight: 44)
+    private func send(_ archives: Bool, _ follows: Bool, _ ready: Bool, isShort: Bool) -> some View {
+        let title = follows ? "Envoyer et suivre" : archives ? "Envoyer et archiver" : "Envoyer"
+        return Button { send(archiving: true) } label: {
+            Group { if isShort { Image(systemName: archives && !follows ? "archivebox.fill" : "paperplane.fill") } else { Text(title).fixedSize() } }.font(.pli(16, 700)).padding(.horizontal, 18).frame(minHeight: 44)
                 .foregroundStyle(ready ? Theme.onSignal : Theme.muted).background(ready ? Theme.signal : Theme.fill, in: .capsule).contentShape(.capsule)
-        }.buttonStyle(.press).disabled(!ready).accessibilityLabel(archives ? "Envoyer et archiver" : "Envoyer")
+        }.buttonStyle(.press).disabled(!ready).accessibilityLabel(follows && archives ? "Envoyer, archiver et suivre" : title)
     }
     private func send(archiving: Bool) {
         guard box.canSend(key), !isSending, !isAttaching else { return }

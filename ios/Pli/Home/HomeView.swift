@@ -46,11 +46,11 @@ struct HomeView: View {
             title(name, items.count, more: isWhole ? "Réduire" : "Tout voir", items.count > Self.few) { all.formSymmetricDifference([name]) }.plainRow()
             ForEach(isWhole ? items : Array(items.prefix(Self.few))) { item in
                 Button { open(item) } label: { HomeRow(box: box, item: item) }.buttonStyle(.row).plainRow()
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button("C’est bon", systemImage: "checkmark") { box.settle(item) }.tint(Theme.primary) }
-                    .swipeActions(edge: .leading, allowsFullSwipe: true) { Button("À faire", systemImage: "checklist") { app.plan(item.conversation, message: item.message) }.tint(Theme.primary) }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button(item.todo == nil ? "C’est bon" : "C’est fait", systemImage: "checkmark") { box.settle(item) }.tint(Theme.primary) }
+                    .swipeActions(edge: .leading, allowsFullSwipe: true) { Button(item.todo == nil ? "À faire" : "Autre jour", systemImage: item.todo == nil ? "checklist" : "calendar") { plan(item) }.tint(Theme.primary) }
                     .contextMenu {
-                        Button("À faire…", systemImage: "checklist") { app.plan(item.conversation, message: item.message) }
-                        Button("C’est bon, retirer d’ici", systemImage: "checkmark") { box.settle(item) }
+                        Button(item.todo == nil ? "À faire…" : "Autre jour…", systemImage: item.todo == nil ? "checklist" : "calendar") { plan(item) }
+                        Button(item.todo == nil ? "C’est bon, retirer d’ici" : "C’est fait, ne plus attendre", systemImage: "checkmark") { box.settle(item) }
                         let waits = item.threads.contains(where: \.isUnread)
                         Button(waits ? "Marquer comme lu" : "Marquer comme non lu", systemImage: waits ? "envelope.open" : "envelope.badge") { box.toggleRead(item) }
                         if box.isInInbox(item) { Button("Archiver", systemImage: "archivebox") { box.dismiss(item, .archive) } }
@@ -59,6 +59,8 @@ struct HomeView: View {
         }
     }
     private func open(_ item: Home.Item) { app.open(item.conversation.key) }
+    /// Une relance est déjà une tâche : il n'y a que son jour à changer.
+    private func plan(_ item: Home.Item) { if let todo = item.todo { app.decide(todo) } else { app.plan(item.conversation, message: item.message) } }
 
     private func title(_ text: String, _ count: Int, more: String, _ hasMore: Bool, _ run: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
