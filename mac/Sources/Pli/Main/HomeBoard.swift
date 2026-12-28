@@ -91,12 +91,13 @@ private struct DueRow: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
-        .overlay(alignment: .trailing) { if over { IconButton(title: "Modifier", symbol: "pencil", size: 30) { app.edit(todo) }.padding(.trailing, 8) } }
+        .overlay(alignment: .trailing) { if over { IconButton(title: "Replanifier", symbol: "clock", size: 30) { app.deciding = todo }.padding(.trailing, 8) } }
         .pointed { over = $0 }
         .contextMenu {
             Button("C’est fait", systemImage: "checkmark") { box.check(todo) }
+            Button("Replanifier…", systemImage: "clock") { app.deciding = todo }
             Button("Modifier…", systemImage: "pencil") { app.edit(todo) }
-            Button("Retirer de la liste", systemImage: "trash", role: .destructive) { box.remove(todo) }
+            Button("Supprimer la tâche", systemImage: "trash", role: .destructive) { box.remove(todo) }
         }
     }
 

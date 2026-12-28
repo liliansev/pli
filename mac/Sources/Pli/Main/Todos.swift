@@ -52,14 +52,14 @@ struct TodoCard: View {
     private var now: Date { box.clock() }
     private var isComing: Bool { moment.map { $0 > now } == true }
     private var canSave: Bool { isMany || !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    /// L'e-mail est encore dans Inbox : on choisit s'il y reste.
-    private var isHere: Bool { drafts.contains { $0.threads.contains(where: \.inInbox) } }
+    /// L'e-mail est encore dans Inbox : on choisit s'il y reste. Corriger une tâche déjà notée ne le déplace pas.
+    private var isHere: Bool { request.current == nil && drafts.contains { $0.threads.contains(where: \.inInbox) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("À faire").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
+                    Text(request.current == nil ? "À faire" : "Modifier la tâche").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
                     Text(about).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -143,19 +143,7 @@ struct TodoCard: View {
         pick(all[min(max(at + offset, 0), all.count - 1)])
     }
 
-    private func date(_ day: Date, _ hour: Int) -> Date? { Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: day) }
-    private func hours(_ day: Date) -> [Int] { ReminderTime.hours.filter { date(day, $0).map { $0 > now } == true } }
-    private func calendar(_ isShort: Bool) -> some View {
-        VStack(spacing: 8) {
-            DayGrid(day: $day, isShort: isShort) { hours($0).isEmpty } choose: { date in
-                let open = hours(date)
-                if !open.contains(hour) { hour = open[0] }
-                choose()
-            }
-            Segments("Heure", selection: $hour, (day.start.map(hours) ?? ReminderTime.hours).map { ("\($0) h", $0) })
-        }.onChange(of: hour, choose)
-    }
-    private func choose() { if let day = day.start { (moment, isTouched) = (date(day, hour), true) } }
+    private func calendar(_ isShort: Bool) -> some View { MomentPicker(day: $day, hour: $hour, now: now, isShort: isShort) { (moment, isTouched) = ($0, true) } }
 
     /// Ce que la date change pour l'e-mail, en toutes lettres.
     @ViewBuilder private var outcome: some View {
@@ -176,7 +164,7 @@ struct TodoCard: View {
     /// `keys` : la touche écrite à côté du titre, quand il y a la place.
     private func buttons(keys: Bool) -> some View {
         HStack(spacing: 10) {
-            if let todo = request.current { Button("Retirer") { close(); box.remove(todo) }.buttonStyle(.pliQuiet).padding(.leading, -10) }
+            if let todo = request.current { Button("Supprimer") { close(); box.remove(todo) }.buttonStyle(.pliQuiet).padding(.leading, -10) }
             if !isMany, let draft = drafts.first, box.isArchived(draft) { Text("E-mail déjà archivé").font(.pli(12.5)).foregroundStyle(Theme.muted) }
             Spacer(minLength: 0)
             if isHere {
@@ -325,7 +313,7 @@ struct TodoList: View {
         case "j": box.step(1)
         case "k": box.step(-1)
         case "t": if let picked { box.check(picked, picked.done == nil) }
-        case "b": if let picked, picked.done == nil { app.edit(picked, dated: true) }
+        case "b": if let picked, picked.done == nil { app.deciding = picked }
         case "r", "\r": if box.openKey == nil { return .ignored }; app.focusReply += 1
         case "n": app.compose()
         case "/": app.search()
@@ -338,8 +326,8 @@ struct TodoList: View {
 
     private func entries(_ todo: Todo) -> [[Entry]] {
         [[Entry(todo.done == nil ? "C’est fait" : "Remettre à faire", todo.done == nil ? "checkmark.circle" : "arrow.uturn.backward", shortcut: "T") { box.check(todo, todo.done == nil) }]
-            + (todo.done == nil ? [Entry("Modifier…", "pencil", shortcut: "B") { app.edit(todo) }] : []),
-         [Entry("Retirer de la liste", "trash", destructive: true, shortcut: "⌫") { box.remove(todo) }]]
+            + (todo.done == nil ? [Entry("Replanifier…", "clock", shortcut: "B") { app.deciding = todo }, Entry("Modifier…", "pencil") { app.edit(todo) }] : []),
+         [Entry("Supprimer la tâche", "trash", destructive: true, shortcut: "⌫") { box.remove(todo) }]]
     }
 
     private func row(_ todo: Todo) -> some View {
@@ -393,7 +381,7 @@ struct TodoBar: View {
             if question != nil, box.sorting == nil { pill(nil, Text("Pas encore"), help: "Garder la tâche") { box.keep(todo) } }
             else {
                 let help = todo.reminder?.landed == true ? "Plus tard" : todo.moment == nil ? "Choisir un jour" : "Changer le jour"
-                pill("clock", (question == nil ? todoWhen(box, todo) : nil) ?? Text(question == nil ? "Choisir un jour" : "Plus tard"), help: help, key: hasKeys ? "T" : nil) { app.edit(todo, dated: true) }
+                pill("clock", (question == nil ? todoWhen(box, todo) : nil) ?? Text(question == nil ? "Choisir un jour" : "Plus tard"), help: help, key: hasKeys ? "T" : nil) { app.deciding = todo }
                     // Les deux minutes sont passées : la remettre à un autre jour est le geste qui aide.
                     .overlay { if hasKeys, box.sorting?.sprint?.isOver == true, !SprintOver.isWriting(box) { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.primary.opacity(0.75), lineWidth: 1.5).allowsHitTesting(false) } }
             }
@@ -421,7 +409,7 @@ private struct TodoTick: View {
     @State private var leaving = false
 
     var body: some View {
-        let closes = box.closes(todo)
+        let closes = box.sorting != nil && box.closes(todo)
         Button(action: check) {
             HStack(spacing: 10) {
                 CheckDisc(on: leaving, over: over, size: 18)

@@ -47,6 +47,7 @@ extension RootView {
                 if let message = app.reading { Modal(title: "E-mail", peeks: true) { app.reading = nil } content: { FullEmail(box: box, message: message) { app.reading = nil } }.id(message.id) }
                 if let request = app.labelling { Modal(title: "Libellés") { app.labelling = nil } content: { LabelPicker(threads: request.threads) { app.labelling = nil } }.id(request.id) }
                 if let request = app.planning { Modal(title: "À faire", holds: true) { app.planning = nil } content: { TodoCard(box: box, request: request) { app.planning = nil } }.id(request.id) }
+                if let todo = app.deciding { Modal(title: "Tâche") { app.deciding = nil } content: { TodoChoice(box: box, todo: todo) { app.deciding = nil } }.id(todo.id) }
                 if let what = app.cleaning {
                     Modal(title: what == .fresh ? "Repartir à neuf" : "Newsletters et notifications") { app.cleaning = nil } content: {
                         if what == .fresh { FreshCard(box: box) { app.cleaning = nil } } else { ClutterCard(box: box) { app.cleaning = nil } }
@@ -58,7 +59,7 @@ extension RootView {
                 // Celui d'avant la carte attend dessous, sous le voile. Celui qu'elle provoque se lit par-dessus.
                 if app.isCovered, !app.showsDrawer, box.notice?.id != hushed { NoticeBar(box: box).padding(.bottom, 14).frame(maxHeight: .infinity, alignment: .bottom) }
             }
-        }.onChange(of: app.isCovered) { hushed = app.box?.notice?.id }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.planning?.id.uuidString, app.cleaning.map { "\($0)" }, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.showsShortcuts ? "?" : nil])
+        }.onChange(of: app.isCovered) { hushed = app.box?.notice?.id }.animation(.easeOut(duration: 0.14), value: [app.reading?.id, app.labelling?.id.uuidString, app.planning?.id.uuidString, app.deciding?.id.uuidString, app.cleaning.map { "\($0)" }, app.ruling?.id.uuidString, app.viewing?.id.uuidString, app.showsShortcuts ? "?" : nil])
     }
 }
 

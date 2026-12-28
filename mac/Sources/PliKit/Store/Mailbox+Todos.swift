@@ -153,8 +153,9 @@ extension Mailbox {
         var passed: String?
         if !isDirectory, !isTodoList {
             let rows = shown.filter { row in selection.contains(row.key) && row.threads.contains { goes.contains($0.id) } && Set(scope(row).map(\.id)).isSubset(of: goes) }
-            // Pendant le tri, la laisser dans Inbox, c'est aussi l'avoir vue : la suivante arrive.
-            if archives { if !rows.isEmpty { leave(Set(rows.map(\.key)), as: .todo) } } else if let at = sorting?.at, rows.contains(where: { $0.key == at }) { passed = at; passSorting() }
+            // Pendant le tri, la laisser dans Inbox, c'est aussi l'avoir vue : la suivante arrive. Un titre corrigé n'y suffit pas.
+            let isPlanned = next.contains { one in !before.contains { $0.id == one.id && $0.moment == one.moment } }
+            if archives { if !rows.isEmpty { leave(Set(rows.map(\.key)), as: .todo) } } else if isPlanned, let at = sorting?.at, rows.contains(where: { $0.key == at }) { passed = at; passSorting() }
         }
         // L'accueil ne redemande pas ce qui est déjà noté.
         let marked = next.map(\.message).filter { preferences.settled[me.email]?[$0] == nil }
@@ -210,13 +211,26 @@ extension Mailbox {
             if $0.moment != old { $0.heard = self.clock() }
         }
     }
+    /// Un autre jour pour une tâche déjà notée : son e-mail quitte Inbox s'il y est, et revient ce jour-là.
+    public func replan(_ todo: Todo, _ moment: Date) {
+        // Cochée ou renommée dans Rappels pendant que la carte était ouverte : c'est elle qui fait foi.
+        guard let todo = todos.first(where: { $0.id == todo.id && $0.done == nil }) else { return }
+        guard !isElsewhere, let draft = savedTodo(todo) else { return change(todo, title: todo.title, due: moment, unlessAnswered: todo.reminder?.unlessAnswered == true) }
+        addTodo(draft, title: todo.title, due: moment, unlessAnswered: todo.reminder?.unlessAnswered ?? draft.waits)
+    }
     public func remove(_ todo: Todo) {
-        guard let at = todos.firstIndex(where: { $0.id == todo.id }) else { return }
+        guard todos.contains(where: { $0.id == todo.id }) else { return }
+        let back = erase(todo)
+        rebuild()
+        show("Tâche supprimée", undo: back)
+    }
+    /// L'efface sans rien annoncer. Rend de quoi la remettre à sa place.
+    func erase(_ todo: Todo) -> () -> Void {
+        guard let at = todos.firstIndex(where: { $0.id == todo.id }) else { return {} }
         let gone = todos[at]
         tear(gone)
         todos.remove(at: at)
-        rebuild()
-        show("Tâche retirée") { [weak self] in
+        return { [weak self] in
             guard let self, !todos.contains(where: { $0.id == gone.id }) else { return }
             todos.insert(untorn(gone), at: min(at, todos.count))
             rebuild()

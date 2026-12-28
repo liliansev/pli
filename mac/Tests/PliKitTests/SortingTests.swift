@@ -235,6 +235,96 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(await has(server, "m0", "INBOX"))
     }
 
+    /// Supprimer la tâche règle aussi la discussion : elle s'archive, la suivante arrive, et « Annuler » ramène les deux.
+    @Test func deletingSettlesTheConversation() async throws {
+        let (box, server, todo) = try await planned()
+        box.settle(todo, removing: true)
+        box.settle(todo, removing: true)
+        #expect(box.openKey == key(1) && box.todos.isEmpty && box.sorting?.steps.map(\.key) == [key(0)] && box.notice?.text == "Tâche supprimée, discussion archivée")
+        try await quiet(box)
+        #expect(await !has(server, "m0", "INBOX"))
+        box.undoLast()
+        #expect(box.openKey == key(0) && box.openTodos == [todo] && box.sorting?.steps.isEmpty == true && box.sortingTodo?.id == todo.id)
+        try await quiet(box)
+        #expect(await has(server, "m0", "INBOX"))
+    }
+
+    /// Un autre jour : la même tâche, son titre intact, et son e-mail quitte Inbox jusque-là.
+    @Test func replanningKeepsTheTask() async throws {
+        let (box, server, todo) = try await planned()
+        let day = box.clock().addingTimeInterval(86_400)
+        box.replan(todo, day)
+        let next = try #require(box.openTodos.first)
+        #expect(box.openKey == key(1) && box.todos.count == 1 && next.id == todo.id && next.title == "Relire" && next.reminder?.due == day && next.reminder?.landed == false)
+        try await quiet(box)
+        #expect(await !has(server, "m0", "INBOX"))
+        box.undoLast()
+        #expect(box.openKey == key(0) && box.openTodos == [todo])
+        try await quiet(box)
+        #expect(await has(server, "m0", "INBOX"))
+        // Cochée ailleurs pendant que la carte était ouverte : elle ne renaît pas, et l'e-mail ne bouge pas.
+        box.check(todo)
+        box.replan(todo, day)
+        #expect(box.openKey == key(0) && box.openTodos.isEmpty && box.todos.count == 1)
+    }
+
+    /// Corriger le titre n'est pas trier : on reste sur la discussion.
+    @Test func renamingStaysPut() async throws {
+        let (box, server, todo) = try await planned()
+        box.addTodo(try #require(box.savedTodo(todo)), title: "Relire le contrat", due: nil, archives: false)
+        #expect(box.openKey == key(0) && box.sorting?.steps.isEmpty == true && box.openTodos.map(\.title) == ["Relire le contrat"] && box.sortingTodo?.id == todo.id)
+        try await quiet(box)
+        #expect(await has(server, "m0", "INBOX"))
+    }
+
+    /// Hors du tri aussi, décider d'une tâche range son e-mail. Depuis la liste « À faire », on reste sur la tâche. Si un autre sujet attend, elle s'en va seule.
+    @Test func settlingOutsideTheSort() async throws {
+        let (box, server) = try await three()
+        let row = try #require(box.shown.first)
+        let todo = try #require(box.addTodo(box.draftTodo(row), title: "Relire", due: nil, archives: false))
+        box.open(row.key)
+        try await quiet(box)
+        #expect(box.closes(todo))
+        box.settle(todo, removing: true)
+        #expect(box.openKey == key(1) && box.todos.isEmpty)
+        box.undoLast()
+        try await quiet(box)
+        #expect(box.openTodos == [todo])
+        #expect(await has(server, "m0", "INBOX"))
+        box.setView(Folder.todos.rawValue)
+        try await quiet(box)
+        box.open(todo)
+        for _ in 0..<200 where box.openKey != key(0) { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(!box.closes(todo) && box.leaving(with: todo).map(\.id) == ["t0"])
+        box.settle(todo)
+        #expect(box.openKey == key(0) && box.doneTodos.map(\.id) == [todo.id] && box.notice?.text == "C’est fait, e-mail archivé")
+        try await quiet(box)
+        #expect(await !has(server, "m0", "INBOX"))
+        box.undoLast()
+        try await quiet(box)
+        #expect(box.openTodos == [todo])
+        #expect(await has(server, "m0", "INBOX"))
+        box.goHome()
+        #expect(box.leaving(with: todo).map(\.id) == ["t0"])
+        box.setView(Folder.inbox.rawValue)
+        // Depuis le menu d'une autre ligne : celle qu'on lit reste ouverte.
+        box.open(key(1))
+        try await quiet(box)
+        box.settle(todo, removing: true)
+        #expect(box.openKey == key(1) && box.todos.isEmpty && box.notice?.text == "Tâche supprimée, e-mail archivé")
+        box.undoLast()
+        try await quiet(box)
+        await server.put("n0", "autre", from: "p0@exemple.example", to: box.me.email, days: -0.02, ["INBOX"], "Et le devis ?")
+        await box.refresh()
+        try await quiet(box)
+        box.open(key(0))
+        #expect(!box.closes(todo) && box.leaving(with: todo).isEmpty)
+        box.settle(todo, removing: true)
+        try await quiet(box)
+        #expect(box.openKey == key(0) && box.todos.isEmpty && box.notice?.text == "Tâche supprimée")
+        #expect(await has(server, "m0", "INBOX"))
+    }
+
     /// Un autre sujet de la même personne attend encore : la tâche se coche, et on y reste.
     @Test func tickingStaysWhenMoreIsWaiting() async throws {
         let (box, server) = try await three()

@@ -316,9 +316,9 @@ struct DiscussionKeys: ViewModifier {
             }
             let letter = press.characters.lowercased()
             if ["m", "u"].contains(letter) { box.leaveUnread(); return .handled }
-            // Déjà dans mes tâches : E la coche, T et B changent son jour.
+            // Déjà dans mes tâches : E la coche, T et B en décident.
             if let todo = box.sortingTodo, ["e", "t", "b"].contains(letter) {
-                if letter == "e" { box.finish(todo) } else { app.edit(todo, dated: true) }
+                if letter == "e" { box.finish(todo) } else { app.deciding = todo }
                 return .handled
             }
         }

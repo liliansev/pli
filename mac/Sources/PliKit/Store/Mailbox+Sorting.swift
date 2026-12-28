@@ -159,32 +159,46 @@ extension Mailbox {
 
     /* --- Déjà dans mes tâches --- */
 
-    /// Les tâches de ce qu'on trie, si leur e-mail est encore là. Une autre, née d'un sujet déjà rangé, n'y change rien.
+    /// Les tâches de ce qu'on trie, si leur e-mail est encore là.
     public var sortingTodos: [Todo] {
         guard let at = sorting?.at, let row = current, row.key == at else { return [] }
-        let here = Set(scope(row).filter(\.inInbox).map(\.id))
-        return todos(of: row).filter { !here.isDisjoint(with: held(by: $0)) }
+        return waiting(in: row)
     }
     /// Celle dont on s'occupe maintenant. Répondre suffit souvent : on propose d'abord de cocher celle-là.
     public var sortingTodo: Todo? { let all = sortingTodos; return all.first(where: isAnswered) ?? all.first }
+    /// Celles dont l'e-mail est dans Inbox. Une autre, née d'un sujet déjà rangé, n'y change rien.
+    private func waiting(in row: Conversation) -> [Todo] {
+        let here = inboxed(row)
+        return todos(of: row).filter { !here.isDisjoint(with: held(by: $0)) }
+    }
+    private func inboxed(_ row: Conversation) -> Set<String> { Set(scope(row).filter(\.inInbox).map(\.id)) }
     private func held(by todo: Todo) -> Set<String> { Set([todo.thread] + (todo.reminder?.threads ?? [])) }
 
-    /// « C'est fait », pendant le tri : la discussion est réglée avec sa tâche, elle s'archive et la suivante arrive.
+    /// « C'est fait ». Pendant le tri, la discussion est réglée avec sa tâche : elle s'archive et la suivante arrive.
     /// S'il reste autre chose à y voir, la tâche se coche et on y reste.
-    public func finish(_ todo: Todo) {
+    public func finish(_ todo: Todo) { sorting == nil ? check(todo) : settle(todo) }
+    /// La tâche s'en va, et son e-mail quitte Inbox avec elle. `removing` : elle n'a plus lieu d'être, on l'efface au lieu de la cocher.
+    public func settle(_ todo: Todo, removing: Bool = false) {
         // Déjà cochée à l'instant, au clavier et à la souris : une fois suffit.
         guard todos.contains(where: { $0.id == todo.id && $0.done == nil }) else { return }
-        guard closes(todo), let row = current else { return check(todo) }
-        let threads = scope(row)
-        leave([row.key])
-        let reopen = end([todo]), unshelve = shelve(threads)
+        let threads = leaving(with: todo), isWhole = closes(todo)
+        guard !threads.isEmpty else { return removing ? remove(todo) : check(todo) }
+        if isWhole, let row = current { leave([row.key]) }
+        let back = removing ? erase(todo) : end([todo]), unshelve = shelve(threads)
         rebuild()
-        show("C’est fait, discussion archivée") { unshelve?(); reopen() }
+        show((removing ? "Tâche supprimée, " : "C’est fait, ") + (isWhole ? "discussion archivée" : "e-mail archivé")) { unshelve?(); back() }
     }
-    /// Plus rien n'attend ici une fois cette tâche cochée : ni une autre tâche, ni un autre sujet.
+    /// Ce qui quitte Inbox avec elle : la discussion ouverte, si plus rien n'y attend. De loin (l'Accueil, « À faire », une autre ligne), son seul e-mail.
+    public func leaving(with todo: Todo) -> [ThreadSummary] {
+        guard !isElsewhere else { return [] }
+        if !isDirectory, !isTodoList, let row = current, todos(of: row).contains(where: { $0.id == todo.id }) { return closes(todo) ? scope(row) : [] }
+        let own = held(by: todo)
+        return openTodos.contains { $0.id != todo.id && !held(by: $0).isDisjoint(with: own) } ? [] : own.compactMap { summaries[$0] }.filter(\.inInbox)
+    }
+    /// Son e-mail est sous les yeux et dans Inbox, et plus rien n'attend ici sans elle : ni une autre tâche, ni un autre sujet.
     public func closes(_ todo: Todo) -> Bool {
-        guard let row = current, sortingTodos.map(\.id) == [todo.id] else { return false }
-        return Set(scope(row).filter(\.inInbox).map(\.id)).isSubset(of: held(by: todo))
+        guard !isElsewhere, !isDirectory, !isTodoList, let row = current, waiting(in: row).map(\.id) == [todo.id] else { return false }
+        return inboxed(row).isSubset(of: held(by: todo))
     }
     /// Répondre ne règle pas tout : une tâche attend qu'on la coche. Une relance revenue, elle, est faite dès qu'on écrit.
     public var staysAfterReply: Bool { sortingTodos.contains { $0.reminder.map { $0.landed && $0.unlessAnswered } != true } }

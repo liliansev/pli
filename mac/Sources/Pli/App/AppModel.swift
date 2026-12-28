@@ -36,6 +36,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     var question: Question?
     var labelling: LabelRequest?
     var planning: TodoRequest?
+    /// Une tâche déjà notée, dont on décide : un autre jour, faite, ou supprimée.
+    var deciding: Todo?
     /// La carte de ménage ouverte.
     var cleaning: Cleaning?
     var ruling: RuleRequest?
@@ -84,10 +86,10 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     }
     var showsShortcuts = false
     /// Une carte est posée sur la fenêtre.
-    var showsCard: Bool { reading != nil || labelling != nil || planning != nil || cleaning != nil || ruling != nil || viewing != nil || showsShortcuts }
+    var showsCard: Bool { reading != nil || labelling != nil || planning != nil || deciding != nil || cleaning != nil || ruling != nil || viewing != nil || showsShortcuts }
     /// Une carte ou le tiroir : rien derrière ne doit réagir.
     var isCovered: Bool { showsCard || showsDrawer }
-    func uncover() { (reading, labelling, planning, cleaning, ruling, viewing) = (nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
+    func uncover() { (reading, labelling, planning, deciding, cleaning, ruling, viewing) = (nil, nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
     /// Ce que « retour » referme avant de changer d'écran, le dernier ouvert à la fin.
     @ObservationIgnored var layers: [(id: UUID, close: @MainActor () -> Void)] = []
     /// Les écrans vus dans cette boîte.
@@ -434,22 +436,25 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     }
     private func tasks(_ list: [Conversation]) -> [Entry] {
         let sorted = sortingTodo(list), todo = sorted ?? (list.count == 1 ? box?.todo(of: list[0]) : nil)
-        return [Entry(todo == nil ? "À faire…" : "Modifier la tâche…", "checklist", shortcut: "T") { [weak self] in if let sorted { self?.edit(sorted) } else { self?.plan(list) } }]
-            + (todo.map { todo in [Entry("C’est fait", "checkmark.circle", shortcut: sorted == nil ? nil : "E") { [weak self] in self?.box?.finish(todo) }] } ?? [])
+        guard let todo else { return [Entry("À faire…", "checklist", shortcut: "T") { [weak self] in self?.plan(list) }] }
+        return [
+            Entry("C’est fait", "checkmark.circle", shortcut: sorted == nil ? nil : "E") { [weak self] in self?.box?.finish(todo) },
+            Entry("Replanifier la tâche…", "clock", shortcut: "T") { [weak self] in self?.deciding = todo },
+            Entry("Modifier la tâche…", "pencil") { [weak self] in self?.edit(todo) },
+        ]
     }
     /// La tâche de la discussion qu'on trie, si c'est d'elle qu'il s'agit.
     private func sortingTodo(_ list: [Conversation]) -> Todo? { list.count == 1 && list[0].key == box?.sorting?.at ? box?.sortingTodo : nil }
-    /// Fait une tâche de cette discussion, ou d'un de ses messages. Plusieurs discussions : une tâche chacune. Déjà notée ou revenue, c'est elle qu'on rouvre.
+    /// Fait une tâche de cette discussion, ou d'un de ses messages. Plusieurs discussions : une tâche chacune. Déjà notée ou revenue, il n'y a plus à la noter : on en décide.
     /// `only` : les sujets visés, quand ce n'est pas la liste affichée qui les dit. `dated` : une date est déjà choisie, pour que l'e-mail revienne.
     func plan(_ list: [Conversation], message: MessageMeta? = nil, only: [ThreadSummary]? = nil, dated: Bool = false) {
         guard let box, !box.isElsewhere, let first = list.first else { return }
         guard list.count == 1 else { return planning = TodoRequest(drafts: list.map { box.draftTodo($0) }, isDated: dated) }
         let draft = box.draftTodo(first, message: message, only: only), open = box.todos(of: first)
-        let known = open.first { $0.message == draft.message.id }
-        if known == nil, message == nil, let back = open.first(where: { $0.reminder != nil }) { return edit(back, dated: dated) }
-        planning = TodoRequest(drafts: [draft], conversation: first, only: only, current: known, isDated: dated)
+        if let known = open.first(where: { $0.message == draft.message.id }) ?? (message == nil ? open.first { $0.reminder != nil } : nil) { return deciding = known }
+        planning = TodoRequest(drafts: [draft], conversation: first, only: only, isDated: dated)
     }
-    func edit(_ todo: Todo, dated: Bool = false) { planning = TodoRequest(drafts: box?.savedTodo(todo).map { [$0] } ?? [], current: todo, isDated: dated) }
+    func edit(_ todo: Todo) { planning = TodoRequest(drafts: box?.savedTodo(todo).map { [$0] } ?? [], current: todo) }
     func label(_ list: [Conversation]) {
         let threads = list.flatMap { box?.scope($0) ?? [] }
         if !threads.isEmpty { labelling = LabelRequest(threads: threads) }

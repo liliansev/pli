@@ -147,7 +147,7 @@ struct ShortcutsView: View {
                 ("L ou ⌘L", "Libellés"), ("⌫", "Mettre à la corbeille"), ("⇧⌘J", "Signaler comme spam")
             ])
             group("Faire le tri, une discussion à la fois", [
-                ("⇧⌘T", "Commencer ou quitter"), ("E", "Archiver, ou cocher la tâche déjà notée"), ("T", "À faire, ou changer le jour de la tâche"), ("J ou →", "Laisser dans Inbox et passer"), ("K ou ←", "Revenir à la précédente"),
+                ("⇧⌘T", "Commencer ou quitter"), ("E", "Archiver, ou cocher la tâche déjà notée"), ("T", "À faire, ou décider de la tâche déjà notée"), ("J ou →", "Laisser dans Inbox et passer"), ("K ou ←", "Revenir à la précédente"),
                 ("2", "Se donner 2 minutes, ou arrêter")
             ])
             group("Écrire", [
@@ -166,6 +166,7 @@ struct ShortcutsView: View {
                 ("Espace", "Voir un message en grand"), ("⌘I", "Infos de la discussion"), ("⇧⌘I", "Pièces jointes de la discussion"), ("⇧⌘N", "Relever le courrier"), ("? ou ⌘/", "Raccourcis clavier")
             ])
             group("Sur la carte « À faire »", [("↩", "Enregistrer et archiver l’e-mail"), ("⌘↩", "Enregistrer, l’e-mail reste dans Inbox"), ("↑ ou ↓", "Changer la date")])
+            group("Sur une tâche déjà notée", [("↑ ou ↓", "Choisir un jour"), ("↩", "Remettre à ce jour-là"), ("E", "C’est fait"), ("⌫", "Supprimer la tâche")])
             group("Mettre en forme", [Format.bold, .italic, .strike, .title, .bullets, .numbers, .quote, .link, .code].map { ($0.keys, $0.title) })
         }
     }
