@@ -17,6 +17,15 @@ private func text(_ message: Message) -> MessageBody.Plain? {
         #expect(body?.segments.contains { $0.bold && $0.text == "parfait" } == true)
     }
 
+    /// Vingt réponses l'une dans l'autre, puis une citation à part : seul le nouveau texte reste, tout l'historique est gardé.
+    @Test func citationsEmboitees() {
+        let nested = (1...20).reduce("Début") { inner, n in "<div>Réponse \(n)</div><div class=\"gmail_quote\"><blockquote class=\"gmail_quote\">\(inner)</blockquote></div>" }
+        let body = text(message(html: "<div>Vu, merci.</div><div class=\"gmail_quote\">\(nested)</div><blockquote type=\"cite\">Autre passage</blockquote>"))
+        #expect(body?.plain == "Vu, merci." && body?.hasMore == true && body?.forwarded == false)
+        let kept = HTMLNode.parse("<div class=\"q\">un<div class=\"q\">deux</div></div><p><span class=\"q\">trois</span></p>").outermost { $0.attributes["class"] == "q" }
+        #expect(kept.map(\.textContent) == ["undeux", "trois"])
+    }
+
     @Test func citationEnTexteBrut() {
         let body = text(message("Bien reçu.\n\nLe lun. 1 déc. 2025 à 10:00, Léa <lea@x.fr>\na écrit :\n> Ancien\n> texte"))
         #expect(body?.plain == "Bien reçu." && body?.hasMore == true)

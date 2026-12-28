@@ -43,7 +43,10 @@ import Observation
     var senders: [String: String] { didSet { defaults.set(senders, forKey: "senders") } }
     public var notifications: Bool { didSet { defaults.set(notifications, forKey: "notifications") } }
     /// Textes commencés mais pas envoyés, par discussion.
-    var unsent: [String: String] { didSet { defaults.set(unsent, forKey: "unsent") } }
+    var unsent: [String: String] { didSet { defaults.set(unsent, forKey: "unsent"); noteBegun() } }
+    /// Les discussions où un texte est commencé. Une lettre de plus n'y change rien : ce qui ne regarde que cela ne se redessine pas à chaque frappe.
+    private(set) var begun: Set<String> = []
+    private func noteBegun() { let now = Set(unsent.keys); if now != begun { begun = now } }
 
     /// Les vues de chaque compte. `Mailbox.views` donne celles du compte ouvert.
     var views: [String: [SavedView]] { didSet { defaults.set(try? JSONEncoder().encode(views), forKey: "views") } }
@@ -140,5 +143,6 @@ import Observation
         sideOrder = defaults.dictionary(forKey: "sideOrder") as? [String: [String]] ?? [:]
         foldedGroups = Set((defaults.stringArray(forKey: "foldedGroups") ?? []).compactMap(SideGroup.init(rawValue:)))
         unsent = defaults.dictionary(forKey: "unsent") as? [String: String] ?? [:]
+        begun = Set(unsent.keys)
     }
 }

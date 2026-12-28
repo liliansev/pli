@@ -1502,6 +1502,7 @@ public struct Notice: Identifiable, Sendable {
                 // Une réponse récente peut manquer sur le Mac. Les messages déjà là s'affichent
                 // avant le départ de la requête, même si Gmail est hors ligne.
                 let local = await library.take(Message.self, from: .messages, wanted)
+                await Reader.prepare(Array(local.values))
                 guard !Task.isCancelled, !isClosed else { return }
                 remember(Array(local.values))
                 if let preview, let message = await preview.value, wanted.contains(message.id), local[message.id] == nil {
@@ -1515,6 +1516,7 @@ public struct Notice: Identifiable, Sendable {
                     if !local.isEmpty, displays(thread.id) { rebuildConversation(conversations) }
                     do {
                         let read = try await loader.missingBodies(missing, thread: thread.id)
+                        await Reader.prepare(read)
                         guard !Task.isCancelled, !isClosed else { return }
                         remember(read)
                         // Un message que Gmail ne rend plus ne doit pas être redemandé sans fin.
