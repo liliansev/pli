@@ -103,7 +103,7 @@ struct GeneralSettings: View {
     }
 
     private var copyDetail: String {
-        app.canCopyTodos || app.box == nil ? "Dans une liste « Pli » de l’app Rappels d’Apple, donc aussi sur ton iPhone avec iCloud. Cocher d’un côté coche de l’autre." : "Disponible avec ta boîte Gmail."
+        app.canCopyTodos || app.box == nil ? "Dans une liste « Pli » de l’app Rappels d’Apple. Avec iCloud, Pli sur ton iPhone a les mêmes : ce que tu notes, coches ou supprimes d’un côté suit de l’autre." : "Disponible avec ta boîte Gmail."
     }
     private func copyTodos(_ on: Bool) {
         (asking, trouble) = (true, nil)

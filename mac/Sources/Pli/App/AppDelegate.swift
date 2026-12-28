@@ -154,6 +154,8 @@ import UserNotifications
         NSApp.windows.first { $0.identifier?.rawValue == "main" }?.saveFrame(usingName: "main")
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) { app.catchUpCopy() }
+
     // Fenêtre fermée, Pli continue de relever le courrier.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -169,19 +171,20 @@ import UserNotifications
         return menu
     }
 
-    /// Quitter ne perd rien : ce qui attend part, ce qui est commencé devient un brouillon.
+    /// Quitter ne perd rien : ce qui attend part, ce qui est commencé devient un brouillon, l'iPhone sait ce qui vient d'être coché.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let box = app.box, box.hasUnsent || !box.composers.isEmpty else { return .terminateNow }
+        guard let box = app.box, box.hasUnsent || !box.composers.isEmpty || app.session.preferences.copiesTodos else { return .terminateNow }
         Task {
-            var isOver = false
+            var (isOver, isMatched) = (false, false)
+            Task { await box.matchNow(); isMatched = true }
             Task {
                 for model in Array(box.composers.values) { await model.close() }
                 await box.flush()
                 isOver = true
             }
             // Gmail muet : on n'empêche pas le Mac de s'éteindre pour autant.
-            let limit = Date().addingTimeInterval(20)
-            while !isOver, Date() < limit { try? await Task.sleep(for: .milliseconds(50)) }
+            let start = Date()
+            while !isOver && start.timeIntervalSinceNow > -20 || !isMatched && start.timeIntervalSinceNow > -3 { try? await Task.sleep(for: .milliseconds(50)) }
             // Les fenêtres se ferment l'une après l'autre : celles qui attendaient leur tour sont gardées sur ce Mac.
             if !isOver { box.park(); await box.saved() }
             let kept = box.outbox.count
