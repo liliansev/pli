@@ -19,7 +19,8 @@ Dernière revue : 28/12/2026, trois relectures de code (29 points) corrigées, p
 
 - « Repartir à neuf » jusqu'au bout sur l'iPhone : la démo n'a pas de courrier assez vieux. Le compte et le cas vide sont vérifiés, le geste lui-même est couvert par les essais de `PliKit`.
 - Règles, signature, réponse d'absence et libellés enregistrés dans un vrai Gmail depuis l'iPhone : essayés sur la démo seulement.
-- Tâches partagées par iCloud entre un vrai Mac et un vrai iPhone : essayé avec deux boîtes simulées, et avec Rappels sur un seul appareil.
+- Une tâche sans e-mail partagée entre un vrai Mac et un vrai iPhone : attend la version Mac qui les connaît. Les tâches nées d'un e-mail passent déjà dans les deux sens.
+- La notification d'une tâche sans e-mail, à l'heure dite.
 - Une vraie invitation reçue de Google Agenda ou d'Outlook : les essais lisent des exemples de leur format.
 
 ## Décisions prises
@@ -29,11 +30,15 @@ Dernière revue : 28/12/2026, trois relectures de code (29 points) corrigées, p
 - 28/12/2026 : l'iPhone reprend les fonctions du Mac (graphiques d'Accueil, filtres et vues, sélection multiple, ménage, fiche d'une personne, libellés, règles, signature, absence, 2 minutes). Restent propres au Mac : raccourcis clavier, mode Zen, répondre depuis l'Accueil.
 - 28/12/2026 : repris de Gmail à la demande de Lilian : lignes aérées, libellé et trombone sur la ligne, dossiers avec icônes et compteurs, réglages en rubriques colorées. Pas repris : la barre de recherche en haut, la recherche reste sous le pouce.
 
+- 28/12/2026 : une tâche s'écrit aussi sans e-mail, et un rappel écrit à la main dans la liste « Pli » de Rappels arrive dans Pli. Essayé dans les deux sens avec l'app Rappels du simulateur.
+- 28/12/2026 : bulles à la taille de WhatsApp (demande de Lilian) : texte plus grand, 84 % de la largeur, heure en coin au bout de la dernière ligne. L'étiquette du sujet s'efface avant de passer sous l'en-tête.
+- 28/12/2026 : sur iPhone, les boutons flottants sont des icônes seules (demande de Lilian). Le jaune va à « écrire » (`FloatingButton`, `isMain`), le tri passe en verre à côté. Les actions du tri et de l'envoi gardent leurs mots.
+
 ## Décisions en attente
 
 Aucune.
 
-Prochaine étape : avis de Lilian après usage sur son iPhone, puis essai du partage des tâches entre les deux vrais appareils.
+Prochaine étape : avis de Lilian après usage sur son iPhone, puis essai d'une tâche sans e-mail entre les deux vrais appareils après la prochaine version Mac.
 
 ## Reprise technique
 
