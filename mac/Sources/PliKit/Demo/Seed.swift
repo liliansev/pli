@@ -32,7 +32,14 @@ struct Seed: Decodable, Sendable {
         // Ces fichiers sont livrés avec l'app : leur absence serait une app mal assemblée.
         try! Data(contentsOf: Resources.bundle.url(forResource: "files", withExtension: nil)!.appending(path: name))
     }
-    static func load() -> Seed { try! JSONDecoder().decode(Seed.self, from: data("seed.json")) }
+    static func load() -> Seed {
+        var seed = try! JSONDecoder().decode(Seed.self, from: data("seed.json"))
+        #if DEBUG
+        // « -graine chemin » : des échanges fictifs de plus, pour essayer un cas que la démo n'a pas.
+        if let path = UserDefaults.standard.string(forKey: "graine"), let more = try? JSONDecoder().decode([Thread].self, from: Data(contentsOf: URL(filePath: path))) { seed.threads += more }
+        #endif
+        return seed
+    }
 }
 
 enum Resources {
