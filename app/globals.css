@@ -121,7 +121,7 @@
     --star: oklch(0.55 0.125 65);
 }
 
-/* Le site public prend l'anthracite de l'app Mac : le bleu nuit reste à la démonstration. */
+/* Le site public prend l'anthracite de l'app Mac : le bleu nuit reste à la version web, en pause. */
 [data-site] {
     --foreground: oklch(0.235 0.004 264);
     --card-foreground: oklch(0.235 0.004 264);

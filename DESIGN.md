@@ -387,13 +387,13 @@ Six motifs au trait : croisillons, vagues, anneaux, chevrons, tirets, écailles,
 Encre de colonne, coins de 14 px, action en jaune à droite. Sur ordinateur, elle se pose au pied de la liste ; au téléphone, en haut. Elle ne couvre jamais le champ où l'on écrit.
 
 ### Site public
-La page d'accueil est une conversation : le visiteur demande dans une bulle jaune, à droite, et le site répond en grand à gauche (`Exchange`, taille `answer`). Elle ne présente qu'une chose, l'app Mac, vendue à prix unique. Elle reste en clair, même quand la démonstration est en sombre. Textes à 1.0625rem.
+La page d'accueil est une conversation : le visiteur demande dans une bulle jaune, à droite, et le site répond en grand à gauche (`Exchange`, taille `answer`). Elle ne présente qu'une chose, l'app Mac, vendue à prix unique. Elle reste en clair, même quand la version web est en sombre. Textes à 1.0625rem.
 
-Le site a sa propre palette, dans le bloc `[data-site]` de `app/globals.css` : l'encre bleu nuit y devient un anthracite neutre et la doublure un gris. Le jaune ne change pas. La démonstration garde les couleurs décrites plus haut. Les fonds alternent : jaune postal pour l'ouverture et la fin, blanc pour les fonctions et le prix, gris de doublure pour l'accueil de l'app, les captures et les questions, anthracite pour les données.
+Le site a sa propre palette, dans le bloc `[data-site]` de `app/globals.css` : l'encre bleu nuit y devient un anthracite neutre et la doublure un gris. Le jaune ne change pas. La version web, en pause, garde les couleurs décrites plus haut. Les fonds alternent : jaune postal pour l'ouverture et la fin, blanc pour les fonctions et le prix, gris de doublure pour l'accueil de l'app, les captures et les questions, anthracite pour les données.
 
 Sur le site, les bulles ont quatre coins égaux : pas de pointe. Aucun titre ne finit par un point.
 
-- **Ouverture** : titre sur deux lignes, une phrase, les deux boutons (`Actions`), puis la fenêtre de l'app Mac en pleine largeur, filmée (`Film`, `lead`) : on ouvre une personne, on lui répond. Elle dépasse sur la section blanche, comme une lettre qui sort de son enveloppe.
+- **Ouverture** : titre sur deux lignes, une phrase, un seul bouton (`Actions`), puis la fenêtre de l'app Mac en pleine largeur, filmée (`Film`, `lead`) : on ouvre une personne, on lui répond. Elle dépasse sur la section blanche, comme une lettre qui sort de son enveloppe.
 - **Pli** (`Fold`) : l'échange en morceaux se replie en une seule discussion. Il s'adapte à sa boîte, pas à l'écran. Dessous, la vraie fenêtre (`Window`) et trois points courts (`Points`) : le sujet en haut, la signature repliée, les longs messages.
 - **Faire le tri** (`Film`) : une scène de l'app, en pleine largeur : trois discussions passent, l'enveloppe se ferme. C'est le premier argument de la page après « Une personne, pas un fil ». Elle se joue une fois, quand elle est presque entière à l'écran, et s'arrête sur sa dernière image. Un bouton la met en pause ou la relance. Sans animation, on voit la fin. Au téléphone, un cadrage en 4:5 la remplace. La légende dit que la scène est montée, avec une boîte inventée.
 - **Et tu y prends goût** : la moitié « avec plaisir » de la promesse. `Sprint` joue le compteur de deux minutes une fois, quand on le regarde, et s'arrête sur « Réglé en 1 min 12 » ; « Revoir » le relance. `Week` reprend « Ta semaine » de l'Accueil : les barres poussent une fois. Sans animation, on voit la fin. Jamais de classement entre personnes, ni de records.
@@ -405,7 +405,8 @@ Sur le site, les bulles ont quatre coins égaux : pas de pointe. Aucun titre ne 
 - **Captures** : toujours l'app Mac avec la boîte de démonstration, jamais le navigateur. Le texte alternatif le dit. Au téléphone, on recadre sur la partie utile au lieu de réduire toute la fenêtre. Une carte de l'app se montre détourée, sans la fenêtre autour (`Card`), et garde son arrondi à toutes les tailles. Les captures sont en sombre, sauf dans « Apparence ».
 - **Questions courtes** (`Answers`) : tout est lisible sans clic, bulle jaune puis bulle blanche.
 - **Prix** (`Offer`) : une seule carte anthracite, le montant en très grand, ce qui est compris, puis à côté ce qui se passe après un an. Tous les chiffres viennent de `lib/offer.ts`.
-- **Pas encore en vente** : écrit en toutes lettres sous le bouton, jamais un bouton grisé ni une fausse date.
+- **Pas encore en vente** : écrit en toutes lettres, sous le bouton du haut et dans la carte du prix. Jamais un bouton grisé ni une fausse date.
+- **Fin de page** (`Closing`) : l'offre en une phrase sur le jaune, et le même bouton qu'en haut.
 - **Choix** (`Choices`) : le même groupe de boutons pour le pli et l'apparence, 44 px de haut au moins.
 
 ### Mouvement

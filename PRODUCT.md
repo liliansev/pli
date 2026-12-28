@@ -6,14 +6,16 @@
 
 web
 
-Ce dépôt sert le site public et la démonstration dans le navigateur. Le produit, lui, est une app Mac native.
+Ce dépôt sert le site public. Le produit, lui, est une app Mac native.
 
 ## Cap
-Décidé le 25 décembre 2026 : une app Mac native et une page d'accueil, rien d'autre pour le moment. L'app web est en pause : on garde son code, on ne travaille plus ses écrans, et le site ne propose ni de s'y connecter ni de l'installer. Elle sert seulement de démonstration.
+Décidé le 25 décembre 2026 : une app Mac native et une page d'accueil, rien d'autre pour le moment. L'app web est en pause : on garde son code, on ne travaille plus ses écrans, et le site ne propose ni de s'y connecter ni de l'installer.
+
+Décidé le 28 décembre 2026 : plus de démo sur le site. Elle montrait l'ancienne version web, qui ne ressemble plus à l'app. Une démo ne revient que si elle est à jour. En ligne, `/app` renvoie à l'accueil tant qu'aucune clé Google n'est réglée (`next.config.ts`).
 
 ## Stack
 - App Mac (dossier `mac`, branche `claude/mac`) : Swift et SwiftUI, macOS 14 au minimum, aucune dépendance. Elle parle directement à Gmail.
-- Site et démonstration : Next.js 15 (App Router), TypeScript strict, Tailwind v4, shadcn/ui. La version web en pause utilise aussi Better Auth (session chiffrée en cookie) et TanStack Query, sans base de données.
+- Site : Next.js 15 (App Router), TypeScript strict, Tailwind v4, shadcn/ui. La version web en pause utilise aussi Better Auth (session chiffrée en cookie) et TanStack Query, sans base de données.
 
 Gmail est la seule source de vérité.
 
@@ -50,13 +52,13 @@ Une discussion = un correspondant. Tous ses échanges s'enchaînent en bulles, l
 Une seule source : `lib/offer.ts`. Le montant et chaque durée s'y changent en une ligne. `/tarifs` renvoie vers `/#prix`.
 
 ## Achat et téléchargement
-Pas encore : il manque la signature Apple, la validation Google et un moyen de paiement. Le site le dit tel quel, sans faux bouton d'achat et sans demander d'e-mail. Le jour venu, il suffit de remplir `BUY_URL` dans `lib/offer.ts` : le bouton principal devient « Acheter Pli ». D'ici là, le bouton principal est « Essayer la démo », suivi de « Voir le prix ».
+Pas encore : il manque la signature Apple, la validation Google et un moyen de paiement. Le site le dit tel quel, sans faux bouton d'achat et sans demander d'e-mail. Le jour venu, il suffit de remplir `BUY_URL` dans `lib/offer.ts` : le bouton principal devient « Acheter Pli ». D'ici là, le seul bouton est « Voir le prix ».
 
 ## Brand Commitments
 Interface « à la WhatsApp ou Telegram », « belle ». Le site doit être parfait sur téléphone.
 
 ## Evidence on Hand
-Aucune donnée réelle. La démo et les captures utilisent des personnes et entreprises fictives, présentées comme telles.
+Aucune donnée réelle. Les captures et les films utilisent des personnes et entreprises fictives, présentées comme telles.
 
 ## Product Principles
 1. Le geste de messagerie d'abord, la mécanique e-mail en second plan mais jamais cachée.

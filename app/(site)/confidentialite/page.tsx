@@ -41,9 +41,6 @@ export default function Privacy() {
       <h2>Logos des entreprises</h2>
       <p>Pour montrer le logo d&apos;une entreprise, {SITE_NAME} lit une fois l&apos;icône que donne son site, puis la garde sur ton Mac. Ce site voit donc une visite venant de ton adresse internet, sans cookie et sans savoir quel e&#x2060;-&#x2060;mail tu as reçu. Aucun service ne se place entre les deux. Un réglage coupe les logos.</p>
 
-      <h2>La démo dans le navigateur</h2>
-      <p>La démo de ce site montre une boîte inventée. Elle ne te demande aucun compte et ne lit aucun de tes e&#x2060;-&#x2060;mails. Un cookie retient pendant un jour que la démo est ouverte, et ton navigateur garde une copie des messages inventés. Ils sont effacés quand tu cliques sur «&nbsp;Quitter&nbsp;». Ce que tu écris dans la démo passe par le serveur du site, qui le garde en mémoire le temps de la démo sans l&apos;envoyer à personne : n&apos;y mets rien de confidentiel.</p>
-
       <h2>Règles de Google</h2>
       <p>L&apos;utilisation et le transfert des informations reçues des API Google respectent les <a href="https://developers.google.com/terms/api-services-user-data-policy">règles sur les données utilisateur des services d&apos;API Google</a>, y compris leurs exigences d&apos;utilisation limitée. Ces données ne servent ni à la publicité, ni à entraîner des modèles d&apos;intelligence artificielle, et personne ne les lit.</p>
 

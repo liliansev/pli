@@ -5,6 +5,7 @@ import { Lining } from "@/components/mail/lining"
 import { Actions } from "@/components/site/actions"
 import { Answers } from "@/components/site/answers"
 import { ForMyAI } from "@/components/site/brief"
+import { Closing } from "@/components/site/closing"
 import { Exchange, glued } from "@/components/site/exchange"
 import { Film, type Shot } from "@/components/site/film"
 import { Fold } from "@/components/site/fold"
@@ -13,7 +14,6 @@ import { Gestures, NewTask } from "@/components/site/gestures"
 import { Offer } from "@/components/site/offer"
 import { Sprint } from "@/components/site/sprint"
 import { Taste } from "@/components/site/taste"
-import { TryDemo } from "@/components/site/try-demo"
 import { Week } from "@/components/site/week"
 import { BUY_URL, FIXES, PRICE, REFUND } from "@/lib/offer"
 import { REPO_URL, SITE_NAME } from "@/lib/site"
@@ -42,7 +42,7 @@ import reply from "@/public/mac/repondre.webp"
 
 export const metadata: Metadata = {
   title: `${SITE_NAME} · Traite tes e-mails Gmail plus vite, et avec plaisir`,
-  description: "Une app Mac pour Gmail : chaque personne a sa discussion, en bulles. Un geste, et tu passes à la suivante. Un seul paiement, sans abonnement. Démo sans compte.",
+  description: "Une app Mac pour Gmail : chaque personne a sa discussion, en bulles. Un geste, et tu passes à la suivante. Un seul paiement, sans abonnement.",
   alternates: { canonical: "/" },
 }
 
@@ -104,7 +104,6 @@ const ANSWERS: [string, React.ReactNode][] = [
   ["Et si Google change ses règles ?", `Pli a besoin de l'accès que Google lui donne. Si un changement casse l'app, la réparation est gratuite pendant au moins ${FIXES} après l'achat. Si Google retirait cet accès, Pli ne pourrait plus lire ta boîte. Tes e-mails, eux, restent dans Gmail.`],
   ["Et si ça ne me va pas ?", `Tu es remboursé pendant ${REFUND}. Tu rouvres Gmail et tout est là : messages, libellés, brouillons. Tes choses à faire et tes vues, elles, sont seulement dans Pli.`],
   ["Qu'est-ce qu'il ne fait pas ?", "Il ne programme pas un envoi, et il ouvre une seule boîte Gmail à la fois, avec ses différentes adresses. Il n'existe pas sur téléphone, et il ne lit pas les adresses qui ne sont pas chez Google."],
-  ["La démo, c'est l'app Mac ?", "Non, c'est un aperçu dans ton navigateur. L'idée est la même, la boîte est inventée, et l'écran est un peu différent de celui de l'app Mac."],
   ["Je peux garder Gmail à côté ?", "Oui. Ce que tu lis, archives ou envoies dans Pli l'est aussi dans Gmail, sur le web comme sur ton téléphone."],
 ]
 
@@ -123,8 +122,8 @@ export default function Home() {
               Pli est une app Mac. Chaque personne a sa discussion, en bulles. Un geste, tu passes à la suivante, et ta boîte se vide sous tes yeux. <strong className="font-bold">{PRICE} une seule fois, sans abonnement.</strong>
             </p>
             <div>
-              <Actions><Link href="/#prix">Voir le prix</Link></Actions>
-              <p className="mt-3 max-w-[46ch] font-medium text-pretty max-sm:text-center">{BUY_URL ? `Remboursé pendant ${REFUND}. La démo s'ouvre sans compte.` : "Pas encore en vente. La démo s'ouvre dans ton navigateur, sans compte."}</p>
+              <Actions />
+              <p className="mt-3 max-w-[46ch] font-medium text-pretty max-sm:text-center">{BUY_URL ? `Remboursé pendant ${REFUND}.` : "Pas encore en vente. Regarde Pli à l'œuvre, juste en dessous."}</p>
             </div>
           </div>
           {/* La fenêtre dépasse sur la section suivante, comme une lettre qui sort de son enveloppe. */}
@@ -292,7 +291,7 @@ export default function Home() {
         <div className="relative mx-auto max-w-7xl edge-5 pt-[var(--spacing-section)] md:edge-8"><Answers id="questions" title="Questions" items={ANSWERS} /></div>
       </div>
 
-      <TryDemo />
+      <Closing />
     </main>
   )
 }

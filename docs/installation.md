@@ -4,7 +4,7 @@
 
 La version web tourne chez toi, avec ta propre clé Google. Compte une dizaine de minutes la première fois.
 
-Commence par [lancer le site et la démo](../README.md#ce-dépôt).
+Commence par [lancer le site](../README.md#ce-dépôt).
 
 ## 1. Créer un projet Google
 

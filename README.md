@@ -39,11 +39,11 @@ Tes e-mails vont de Gmail à ton Mac, sans serveur de Pli entre les deux. L'app 
 
 ## Ce dépôt
 
-La branche `main` et ce dossier contiennent le site et la démonstration dans le navigateur. L'app Mac avance dans [son propre dossier](https://github.com/liliansev/pli/tree/claude/mac/mac).
+La branche `main` et ce dossier contiennent le site, et une ancienne version web de Pli. L'app Mac avance dans [son propre dossier](https://github.com/liliansev/pli/tree/claude/mac/mac).
 
-La démonstration vient d'une version web de Pli, en pause. Son code reste là, avec [son guide](docs/installation.md), mais elle n'avance plus. Son écran est un peu différent de celui de l'app Mac.
+Cette version web est en pause et ne ressemble plus à l'app Mac. Le site n'y mène plus. Son code reste là, avec [son guide](docs/installation.md).
 
-Pour lancer le site et la démo, il faut [Node.js](https://nodejs.org) 20 ou plus récent et [pnpm](https://pnpm.io/fr/installation) :
+Pour lancer le site, il faut [Node.js](https://nodejs.org) 20 ou plus récent et [pnpm](https://pnpm.io/fr/installation) :
 
 ```bash
 git clone https://github.com/liliansev/pli.git
@@ -52,7 +52,7 @@ pnpm install
 pnpm dev
 ```
 
-Ouvre ensuite http://localhost:3000. La boîte de la démo est celle d'une personne inventée, et aucun e-mail n'est vraiment envoyé.
+Ouvre ensuite http://localhost:3000. L'ancienne version web est à l'adresse http://localhost:3000/app, avec la boîte d'une personne inventée : aucun e-mail n'est vraiment envoyé. Une fois le site construit pour être mis en ligne, cette adresse renvoie à l'accueil, sauf si tu as réglé une clé Google.
 
 | Dossier | Contenu |
 | --- | --- |
@@ -61,8 +61,8 @@ Ouvre ensuite http://localhost:3000. La boîte de la démo est celle d'une perso
 | `lib/site.ts` | Nom et liens |
 | `lib/offer.ts` | Prix, durées et adresse de paiement, vide pour l'instant |
 | `public/mac` | Les captures de l'app Mac |
-| `app/app`, `components/mail` | La démonstration, et la version web en pause |
-| `app/api`, `lib/gmail`, `lib/mail` | Ce qui les fait marcher, dont la fausse boîte |
+| `app/app`, `components/mail` | La version web en pause, et sa boîte d'essai |
+| `app/api`, `lib/gmail`, `lib/mail` | Ce qui la fait marcher |
 
 Le site est en Next.js 15, TypeScript, Tailwind CSS 4 et shadcn/ui. `PRODUCT.md` et `DESIGN.md` expliquent les choix de produit et de design.
 
@@ -76,6 +76,6 @@ Une faille de sécurité ? Ne l'écris pas dans un ticket public : utilise le [s
 
 [AGPL-3.0](LICENSE). Tu peux utiliser, modifier et redistribuer Pli. Si tu proposes une version modifiée en ligne, tu dois en publier le code.
 
-Les photos de la démo viennent d'Unsplash, via Lorem Picsum : André Spieker (chien), Galymzhan Abdugalimov (bureau), Wolfgang Lutz (montagne), Roberto Nickson (plage), Kevin Young (ville) et veeterzy (table). Les personnes et les entreprises de la démo sont inventées.
+Les photos de la boîte d'essai viennent d'Unsplash, via Lorem Picsum : André Spieker (chien), Galymzhan Abdugalimov (bureau), Wolfgang Lutz (montagne), Roberto Nickson (plage), Kevin Young (ville) et veeterzy (table). Les personnes et les entreprises qu'on y voit sont inventées.
 
 Pli est indépendant de Google. Gmail et Google Workspace sont des marques de Google LLC.

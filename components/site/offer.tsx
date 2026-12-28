@@ -1,8 +1,9 @@
 import { CheckIcon } from "lucide-react"
 import { Lining } from "@/components/mail/lining"
-import { Actions } from "@/components/site/actions"
+import { Button } from "@/components/ui/button"
 import { BUY_URL, FIXES, MACS, NEWS, PRICE, REFUND, RENEWAL } from "@/lib/offer"
 import { MAC_CODE_URL } from "@/lib/site"
+import { cn } from "@/lib/utils"
 
 const INCLUDED = [
   "Toutes les fonctions, sans version limitée",
@@ -33,8 +34,8 @@ export function Offer() {
           <ul className="mt-9 grid gap-x-8 gap-y-4 text-[1.0625rem] sm:grid-cols-2">
             {INCLUDED.map((item) => <li key={item} className="flex gap-3 text-pretty text-sidebar-accent-foreground"><CheckIcon aria-hidden strokeWidth={3} className="mt-1 size-4.5 shrink-0 text-sidebar-primary" /> {item}</li>)}
           </ul>
-          <Actions tone="night" className="mt-10" />
-          <p className="mt-5 max-w-[52ch] text-[1.0625rem] text-pretty">{BUY_URL ? "Tu paies, tu télécharges, tu connectes ton compte Gmail." : "Pli n'est pas encore en vente : il manque la signature d'Apple et l'accord de Google. On n'a pas de date à te donner. En attendant, la démo s'ouvre sans compte."}</p>
+          {BUY_URL ? <Button asChild className="mt-10 h-14 rounded-2xl bg-signal px-7 text-lg font-semibold text-signal-foreground hover:bg-signal/90 max-sm:w-full"><a href={BUY_URL}>Acheter Pli</a></Button> : null}
+          <p className={cn("max-w-[52ch] text-[1.0625rem] text-pretty", BUY_URL ? "mt-5" : "mt-10")}>{BUY_URL ? "Tu paies, tu télécharges, tu connectes ton compte Gmail." : "Pli n'est pas encore en vente : il manque la signature d'Apple et l'accord de Google. On n'a pas de date à te donner."}</p>
         </div>
 
         <div>

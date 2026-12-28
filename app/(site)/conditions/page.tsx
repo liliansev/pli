@@ -3,11 +3,11 @@ import { Letter } from "@/components/site/letter"
 import { BUY_URL, FIXES, MACS, NEWS, PRICE, REFUND, RENEWAL } from "@/lib/offer"
 import { CONTACT_LABEL, CONTACT_URL, PUBLISHER, REPO_URL, SITE_NAME } from "@/lib/site"
 
-export const metadata: Metadata = { title: `Conditions · ${SITE_NAME}`, description: "Les règles d'utilisation de Pli, dans le navigateur et sur Mac : suppressions, prix, licence et garanties.", alternates: { canonical: "/conditions" } }
+export const metadata: Metadata = { title: `Conditions · ${SITE_NAME}`, description: "Les règles d'utilisation de Pli : suppressions, prix, licence et garanties.", alternates: { canonical: "/conditions" } }
 
 export default function Terms() {
   return (
-    <Letter title="Conditions d'utilisation" date="26 décembre 2026" intro={`${SITE_NAME} est une app Mac pour ta boîte Gmail. En l'utilisant, tu acceptes ce qui suit.`}>
+    <Letter title="Conditions d'utilisation" date="28 décembre 2026" intro={`${SITE_NAME} est une app Mac pour ta boîte Gmail. En l'utilisant, tu acceptes ce qui suit.`}>
       <h2>Ce que fait l&apos;app</h2>
       <p>{SITE_NAME} affiche ta boîte Gmail et exécute les actions que tu demandes : envoyer, trier, supprimer. Il te faut un compte Google, dont les propres conditions continuent de s&apos;appliquer.</p>
 
@@ -32,14 +32,11 @@ export default function Terms() {
       <h2>Une première version</h2>
       <p>{BUY_URL ? "" : "Pour ouvrir l'app aujourd'hui, il faut assembler le code soi-même. "}Les essais avec un vrai compte Gmail viennent de commencer : elle peut contenir des erreurs.</p>
 
-      <h2>La démo</h2>
-      <p>La démo du site est un aperçu dans le navigateur, avec une boîte inventée. Elle est un peu différente de l&apos;app Mac et n&apos;envoie aucun e&#x2060;-&#x2060;mail.</p>
-
       <h2>Licence</h2>
       <p>Le code est distribué sous <a href={REPO_URL}>licence AGPL-3.0</a>. Tu peux l&apos;utiliser, le modifier et le partager, sans acheter de licence. Tu assembles alors l&apos;app toi-même. Si tu proposes une version modifiée en ligne, tu dois en publier le code.</p>
 
       <h2>Garanties</h2>
-      <p>Le code public et la démonstration sont fournis en l&apos;état. {SITE_NAME} dépend de Gmail : si Google est indisponible, change ses règles ou retire son accès à {SITE_NAME}, tout ou partie de l&apos;app peut s&apos;arrêter. Tes messages restent dans Gmail quoi qu&apos;il arrive.</p>
+      <p>Le code public est fourni en l&apos;état. {SITE_NAME} dépend de Gmail : si Google est indisponible, change ses règles ou retire son accès à {SITE_NAME}, tout ou partie de l&apos;app peut s&apos;arrêter. Tes messages restent dans Gmail quoi qu&apos;il arrive.</p>
 
       <h2>{PUBLISHER ? "Éditeur et contact" : "Contact"}</h2>
       {PUBLISHER ? <p>{SITE_NAME} est proposé par {PUBLISHER}.</p> : null}
