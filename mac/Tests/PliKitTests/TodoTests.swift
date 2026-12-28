@@ -45,6 +45,7 @@ private func at(_ day: Int, _ hour: Int = 10, month: Int = 12, year: Int = 2026)
         ("Sortir les poubelles à 9h", 22, 9, 0, "Sortir les poubelles", ["à 9h"]), ("Appeler Ana demain soir", 22, 18, 0, "Appeler Ana", ["demain soir"]), ("Appeler maman ce soir", 21, 18, 0, "Appeler maman", ["ce soir"]),
         ("Demain, rendre les livres", 22, 9, 0, "Rendre les livres", ["Demain"]), ("Déjeuner jeudi à midi", 24, 12, 0, "Déjeuner", ["jeudi", "à midi"]), ("Vers 16:45 jeudi rappeler Zoé", 24, 16, 45, "Rappeler Zoé", ["Vers 16:45", "jeudi"]),
         ("Confirmer le RDV du 5 janvier à 9h30 avec Ana", 36, 9, 30, "Confirmer le RDV du 5 janvier à 9h30 avec Ana", ["5 janvier", "à 9h30"]), ("Préparer la réunion de lundi à 14h", 28, 14, 0, "Préparer la réunion de lundi à 14h", ["lundi", "à 14h"]),
+        ("Préparer la réunion dans 4 jours", 25, 9, 0, "Préparer la réunion", ["dans 4 jours"]), ("Rappeler Ana dans une semaine à 14h", 28, 14, 0, "Rappeler Ana", ["dans une semaine", "à 14h"]), ("Renouveler l’assurance d’ici un mois", 52, 9, 0, "Renouveler l’assurance", ["d’ici un mois"]),
         ("Dîner demain soir à 8h", 22, 20, 0, "Dîner", ["demain soir", "à 8h"]), ("Appeler Ana ce soir à 8h30", 21, 20, 30, "Appeler Ana", ["ce soir", "à 8h30"]), ("Goûter jeudi après-midi à 4h", 24, 16, 0, "Goûter", ["jeudi après-midi", "à 4h"]),
         ("Courir demain matin à 7h", 22, 7, 0, "Courir", ["demain matin", "à 7h"]), ("Louer un gîte à 2h de Paris demain", 22, 9, 0, "Louer un gîte à 2h de Paris", ["demain"]), ("Bloquer 3h demain", 22, 9, 0, "Bloquer 3h", ["demain"]), ("Lundi de Pentecôte à vérifier", 28, 9, 0, "Lundi de Pentecôte à vérifier", ["Lundi"]),
     ] as [(String, Int, Int, Int, String, [String])])
@@ -53,7 +54,7 @@ private func at(_ day: Int, _ hour: Int = 10, month: Int = 12, year: Int = 2026)
         let wanted = calendar.date(byAdding: .day, value: day - 1, to: at(1)).flatMap { calendar.date(bySettingHour: hour, minute: minute, second: 0, of: $0) }
         #expect(found.moment == wanted && found.title == title && found.marks.map { String(said[$0]) } == marks, "\(said) → \(found)")
     }
-    @Test(arguments: ["Racheter du café", "Courir 2h", "Ouvert jusqu’à 18h", "Appeler à 25h", "Lire 24/7", "", "Aujourd’hui à 9h"])
+    @Test(arguments: ["Racheter du café", "Courir 2h", "Ouvert jusqu’à 18h", "Appeler à 25h", "Lire 24/7", "Répondre dans 2 jours ouvrés", "Venir dans le jour", "", "Aujourd’hui à 9h"])
     func aPhraseWithoutADate(_ said: String) { let found = TodoPhrase(said, now: at(21, 12), calendar); #expect(found.moment == nil && found.marks.isEmpty && found.title == said) }
 
     @Test func fallsBackOnTheSubject() {
