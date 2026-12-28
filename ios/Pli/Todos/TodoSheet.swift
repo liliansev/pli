@@ -232,8 +232,8 @@ struct TodoRow: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var todo: Todo
-    /// Le titre du groupe dit déjà le jour.
-    var isGrouped = false
+    /// Le groupe où elle se trouve : son titre dit peut-être déjà le jour.
+    var day: TodoDay?
     var run: () -> Void
 
     var body: some View {
@@ -242,7 +242,7 @@ struct TodoRow: View {
             Button { app.show(todo) } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(todo.title).font(.pli(17, 550)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3)
-                    todoDetail(box, todo, isGrouped: isGrouped)?.font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(1)
+                    todoDetail(box, todo, day)?.font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(1)
                 }.multilineTextAlignment(.leading).padding(.top, 10).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }.buttonStyle(.press).allowsHitTesting(!todo.isFree || todo.done == nil)
         }.padding(.leading, 7).padding(.trailing, 16)
@@ -297,26 +297,26 @@ struct TodoStrip: View {
 }
 
 /// Quand s'y mettre, ou quand l'e-mail revient. `nil` : aucune date.
-/// `isGrouped` : le titre du groupe dit déjà « En retard » ou « Aujourd’hui ».
-@MainActor func todoWhen(_ box: Mailbox, _ todo: Todo, isGrouped: Bool = false) -> Text? {
-    let now = box.now, mark = Image(systemName: "calendar")
+/// `day` : le groupe où elle est montrée. Ce que dit son titre ne se redit pas.
+@MainActor func todoWhen(_ box: Mailbox, _ todo: Todo, _ day: TodoDay? = nil) -> Text? {
+    let now = box.now, mark = Image(systemName: "calendar"), isTold = day?.isSingle == true
     if let one = todo.reminder, !one.landed {
-        let when = isGrouped && Calendar.current.isDate(one.due, inSameDayAs: now) ? Dates.timeOf(one.due) : Dates.brief(one.due, now: now)
-        return Text("\(mark) \(when)\(one.unlessAnswered ? ", sauf réponse" : "")")
+        let when = isTold ? Text(Dates.timeOf(one.due)) : Text("\(mark) \(Dates.brief(one.due, now: now))")
+        return one.unlessAnswered ? Text("\(when), sauf réponse") : when
     }
     if todo.reminder?.unlessAnswered == true { return Text("toujours pas de réponse").foregroundStyle(Theme.primary).fontWeight(.semibold) }
     guard let due = todo.due else { return nil }
     let late = box.isLate(todo), today = Calendar.current.isDate(due, inSameDayAs: now)
-    if isGrouped, today { return nil }
-    return Text("\(mark) \(late && !isGrouped ? "en retard, " : "")\(Dates.dueDay(due, now: now))").foregroundStyle(late ? Theme.destructive : today ? Theme.primary : Theme.muted).fontWeight(late || today ? .semibold : .regular)
+    if isTold { return nil }
+    return Text("\(mark) \(late && day == nil ? "en retard, " : "")\(Dates.dueDay(due, now: now))").foregroundStyle(late ? Theme.destructive : today ? Theme.primary : Theme.muted).fontWeight(late || today ? .semibold : .regular)
 }
 /// Pour quand, avec qui, et si j'ai déjà répondu. `nil` : écrite par moi, et sans date.
-@MainActor func todoDetail(_ box: Mailbox, _ todo: Todo, isGrouped: Bool = false) -> Text? {
-    if todo.isFree { return todo.done.map { Text("fait \(Dates.dueDay($0, now: box.now))") } ?? todoWhen(box, todo, isGrouped: isGrouped) }
+@MainActor func todoDetail(_ box: Mailbox, _ todo: Todo, _ day: TodoDay? = nil) -> Text? {
+    if todo.isFree { return todo.done.map { Text("fait \(Dates.dueDay($0, now: box.now))") } ?? todoWhen(box, todo, day) }
     let who = Text(todo.who)
     if let done = todo.done { return Text("\(who) · fait \(Dates.dueDay(done, now: box.now))") }
-    let when = todoWhen(box, todo, isGrouped: isGrouped)
+    let when = todoWhen(box, todo, day)
     // « Relancer Karim » dit déjà avec qui.
-    let line = when.map { todo.reminder?.unlessAnswered == true && todo.title.contains(todo.who) ? $0 : Text("\($0) · \(who)") } ?? who
+    let line = when.map { todo.title.contains(todo.who) ? $0 : Text("\($0) · \(who)") } ?? who
     return box.isAnswered(todo) ? Text("\(line) · tu as répondu") : line
 }

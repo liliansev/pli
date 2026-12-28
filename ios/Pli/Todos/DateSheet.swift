@@ -10,11 +10,14 @@ struct DateSheet: View {
     var waits = false
     /// Les moments tout prêts, quand l'écran d'avant ne les propose pas déjà.
     var isFull = true
+    var title = "Quand"
+    /// Faux : on choisit forcément un jour.
+    var allowsNone = true
     var onPick: (Date?) -> Void
     @State private var picked: Date?
 
-    init(box: Mailbox, moment: Date?, todo: Todo? = nil, waits: Bool = false, isFull: Bool = true, onPick: @escaping (Date?) -> Void) {
-        (self.box, self.todo, self.waits, self.isFull, self.onPick) = (box, todo, waits, isFull, onPick)
+    init(box: Mailbox, moment: Date?, todo: Todo? = nil, waits: Bool = false, isFull: Bool = true, title: String = "Quand", allowsNone: Bool = true, onPick: @escaping (Date?) -> Void) {
+        (self.box, self.todo, self.waits, self.isFull, self.title, self.allowsNone, self.onPick) = (box, todo, waits, isFull, title, allowsNone, onPick)
         _picked = State(initialValue: moment)
     }
 
@@ -32,7 +35,7 @@ struct DateSheet: View {
             }
             .background(Theme.background)
             .safeAreaInset(edge: .bottom, spacing: 0) { hour(isPast, busy) }
-            .navigationTitle("Quand").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Choisir", systemImage: "checkmark") { take(picked) }.disabled(picked == nil || isPast) }
@@ -100,7 +103,7 @@ struct DateSheet: View {
         if (2...5).contains(weekday), let day = calendar.date(byAdding: .day, value: 7 - weekday, to: now), let date = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) {
             list.append(Moment(title: "Ce week-end", symbol: "sofa", ink: Theme.name(230), date: date))
         }
-        return list.sorted { ($0.date ?? now) < ($1.date ?? now) } + [Moment(title: "Sans date", symbol: "nosign", ink: Theme.muted)]
+        return list.sorted { ($0.date ?? now) < ($1.date ?? now) } + (allowsNone ? [Moment(title: "Sans date", symbol: "nosign", ink: Theme.muted)] : [])
     }
     private static let format = Date.FormatStyle(locale: Locale(identifier: "fr_FR")).weekday(.abbreviated).hour().minute()
     private static func short(_ date: Date) -> String { date.formatted(format) }

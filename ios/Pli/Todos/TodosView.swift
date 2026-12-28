@@ -5,22 +5,21 @@ struct TodosView: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     @State private var showsDone = false
+    @State private var postpones = false
 
     var body: some View {
-        let groups = box.todoGroups, done = box.doneTodos
+        let days = box.todoDays, done = box.doneTodos
         List {
-            if groups.isEmpty {
-                EmptyState(title: done.isEmpty ? "Rien à faire" : "Tout est fait", text: "Écris une tâche ici, ou balaye un e-mail vers la droite pour qu’il en devienne une.").padding(.top, 90).plainRow()
-            }
-            ForEach(groups, id: \.when) { when, todos in
-                title(when.title, todos.count).plainRow()
-                ForEach(todos) { row($0, isLast: $0.id == todos.last?.id) }
+            if days.isEmpty { empty(done).plainRow() }
+            ForEach(days) { day in
+                head(day).plainRow()
+                ForEach(day.todos) { row($0, day, isLast: $0.id == day.todos.last?.id) }
             }
             if !done.isEmpty {
                 Button { withAnimation(.snappy(duration: 0.2)) { showsDone.toggle() } } label: {
-                    HStack(spacing: 8) { title("Faites", done.count).frame(maxWidth: nil); Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(showsDone ? 90 : 0)).padding(.top, 14); Spacer() }.contentShape(.rect)
+                    HStack(spacing: 8) { title("Faites", "\(done.count)"); Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(showsDone ? 90 : 0)).padding(.top, 14); Spacer() }.contentShape(.rect)
                 }.buttonStyle(.plain).plainRow().accessibilityValue(showsDone ? "Affichées" : "Masquées")
-                if showsDone { ForEach(done) { row($0, isLast: $0.id == done.last?.id) } }
+                if showsDone { ForEach(done) { row($0, nil, isLast: $0.id == done.last?.id) } }
             }
         }
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
@@ -32,14 +31,32 @@ struct TodosView: View {
             }.padding(.bottom, 10)
         }
         .navigationTitle("À faire")
+        .sheet(isPresented: $postpones) {
+            DateSheet(box: box, moment: nil, title: "Replanifier", allowsNone: false) { if let date = $0 { box.replan(box.openTodos.filter(box.isLate), date) } }.modifier(Dress())
+        }
     }
 
-    private func title(_ text: String, _ count: Int) -> some View {
-        HStack(spacing: 8) { Text(text).font(.pli(17, 700)); Text("\(count)").font(.pli(16, 500)).monospacedDigit().foregroundStyle(Theme.muted) }
-            .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 4).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+    @ViewBuilder private func empty(_ done: [Todo]) -> some View {
+        let today = box.doneToday
+        Group {
+            if done.isEmpty { EmptyState(title: "Rien à faire", text: "Écris une tâche ici, ou balaye un e-mail vers la droite pour qu’il en devienne une.") }
+            else { EmptyState(title: "Tout est fait", text: today == 0 ? "Tu peux souffler." : today == 1 ? "Une tâche terminée aujourd’hui.\nTu peux souffler." : "\(today) tâches terminées aujourd’hui.\nTu peux souffler.", isDone: true) }
+        }.padding(.top, 90)
     }
-    private func row(_ todo: Todo, isLast: Bool) -> some View {
-        TodoRow(box: box, todo: todo, isGrouped: true) { box.check(todo, todo.done == nil) }
+    private func title(_ text: String, _ detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) { Text(text).font(.pli(18, 700)); Text(detail).font(.pli(16)).monospacedDigit().foregroundStyle(Theme.muted) }
+            .padding(.leading, 16).padding(.top, 20).padding(.bottom, 4).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+    }
+    private func head(_ day: TodoDay) -> some View {
+        HStack(alignment: .lastTextBaseline, spacing: 8) {
+            title(day.title, day.detail)
+            Spacer(minLength: 0)
+            // Un retard se rattrape rarement le jour même : tout repart d'un geste.
+            if day.when == .late { Button("Replanifier") { postpones = true }.buttonStyle(.word).font(.pli(16, 600)).foregroundStyle(Theme.vivid).padding(.trailing, 16).padding(.vertical, -10) }
+        }
+    }
+    private func row(_ todo: Todo, _ day: TodoDay?, isLast: Bool) -> some View {
+        TodoRow(box: box, todo: todo, day: day) { box.check(todo, todo.done == nil) }
         .overlay(alignment: .bottom) { if !isLast { Theme.border.frame(height: 1).padding(.leading, 55).padding(.trailing, 16) } }.plainRow()
         .swipeActions(edge: .leading) { Button(todo.done == nil ? "C’est fait" : "À refaire", systemImage: todo.done == nil ? "checkmark" : "arrow.uturn.backward") { box.check(todo, todo.done == nil) }.tint(Theme.primary) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {

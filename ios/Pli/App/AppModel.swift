@@ -436,6 +436,21 @@ struct Question: Identifiable {
         await box.landReminders()
         box.hideNotice()
     }
+    /// « -taches YES » : une liste comme après quelques semaines. En retard, aujourd'hui, les jours qui viennent, plus tard, et des tâches faites.
+    private func poseTodos(_ box: Mailbox) async {
+        for _ in 0..<80 where box.conversations.count < 4 { try? await Task.sleep(for: .milliseconds(50)) }
+        func at(_ days: Int, _ hour: Int, _ minute: Int = 0) -> Date? { Calendar.current.date(byAdding: .day, value: days, to: Date()).flatMap { Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: $0) } }
+        for (row, day) in zip(box.conversations.filter { $0.kind == .person && !$0.isService }.prefix(4), [-1, 0, 1, 9]) {
+            let draft = box.draftTodo(row)
+            box.addTodo(draft, title: draft.title, due: day == 0 ? at(0, 23, 45) : at(day, 9), archives: false)
+        }
+        for (title, date) in [("Renouveler la carte de transport", at(-3, 9)), ("Racheter du café", nil), ("Appeler le garage pour la révision", at(0, 23, 30)), ("Préparer les étiquettes pour le marché de samedi, sans oublier les prix", at(1, 14, 30)), ("Déposer les affiches", at(3, 9)), ("Réserver le stand de printemps", at(20, 10)), ("Payer l’atelier", at(-1, 9)), ("Arroser les plantes", nil)] { box.writeTodo(title: title, due: date) }
+        for one in box.openTodos where ["Payer l’atelier", "Arroser les plantes"].contains(one.title) { box.check(one) }
+        // « -taches fini » : tout est coché.
+        if UserDefaults.standard.string(forKey: "taches") == "fini" { box.openTodos.forEach { box.check($0) } }
+        box.hideNotice()
+        place = .todos
+    }
     /// « -onglet inbox », « -ouvre p:adresse », « -dossier TRASH », « -tri YES » : poser l'écran voulu pour une capture.
     private func pose() {
         let defaults = UserDefaults.standard
@@ -450,6 +465,7 @@ struct Question: Identifiable {
         if let key = defaults.string(forKey: "ouvre") { open(key) }
         // « -suivi YES » : un message suivi dont le jour arrive aussitôt, sans réponse.
         if defaults.bool(forKey: "suivi"), let box { Task { await poseFollowed(box) } }
+        if defaults.string(forKey: "taches") != nil, let box { Task { await poseTodos(box) } }
         if defaults.bool(forKey: "tri") { sort() }
         if defaults.bool(forKey: "reglages") { showsSettings = true }
         if defaults.bool(forKey: "dossiers") { showsFolders = true }
