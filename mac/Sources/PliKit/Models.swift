@@ -188,6 +188,8 @@ public struct Me: Codable, Hashable, Sendable {
     public var historyId: String
     public var aliases: [String]
     public var demo: Bool
+    /// Celle d'où Gmail écrit quand on ne lui en demande pas d'autre.
+    public var usual: String?
 }
 
 public struct SyncResult: Sendable {

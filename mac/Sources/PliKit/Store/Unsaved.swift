@@ -67,7 +67,7 @@ extension Mailbox {
         for file in item.kept { files.append(LocalFile(name: file.name, mime: file.mime, data: try await content(file))) }
         files += item.files
         let id: String
-        var input = leaving(item.input)
+        var input = item.input
         do { id = try await api.saveDraft(input, files: files, id: input.draftId) }
         catch let error as GmailError where error.status == 404 && input.draftId != nil {
             // Le brouillon a été supprimé ailleurs entre-temps : ce texte en devient un nouveau.

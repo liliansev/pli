@@ -13,9 +13,12 @@ public enum Replying {
         return (to.isEmpty ? [message.from] : to, all ? unique(message.to + message.cc) : [])
     }
 
-    /// Celle de mes adresses d'où part la réponse : celle à laquelle on m'a écrit, comme dans Gmail.
-    public static func sender(_ message: MessageMeta, mine: Set<String>) -> String? {
-        ([message.from] + message.to + message.cc).map(\.email).first(where: mine.contains)
+    /// Celle de mes adresses d'où part la réponse : celle qui a reçu l'e-mail.
+    /// Je relance, ou l'e-mail ne le dit pas (une liste, une copie cachée) : celle du dernier e-mail reçu dans ce sujet, sinon celle d'où j'y ai écrit.
+    public static func sender(_ message: MessageMeta, in thread: [MessageMeta] = [], mine: Set<String>) -> String? {
+        let all = [message] + thread.reversed()
+        return all.lazy.filter { !mine.wrote($0) }.compactMap { ($0.to + $0.cc).map(\.email).first(where: mine.contains) }.first
+            ?? all.first(where: mine.wrote)?.from.email
     }
 
     /// Les adresses où partira la réponse, quand ce n'est pas celle qu'on voit : « Répondre à » peut en désigner une autre.

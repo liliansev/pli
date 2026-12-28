@@ -96,7 +96,7 @@ extension Mailbox {
         // Si l'app s'arrête au milieu, on ne saura pas s'il est parti : il ne doit pas repartir tout seul.
         await save { await $0.mark(id, .failed(GmailError.cut.message)) }.value
         do {
-            let sent = try await api.send(leaving(pending.input), files: pending.files)
+            let sent = try await api.send(pending.input, files: pending.files)
             await save { await $0.forget(id) }.value
             // Gmail supprime le brouillon en l'envoyant.
             if let draft = pending.input.draftId { drafts.removeAll { $0.id == draft } }
@@ -365,7 +365,7 @@ extension Mailbox {
         } else {
             let people = identity?.people ?? Conversations.fromKey(key).people
             input.to = people.isEmpty ? [Address(name: me.name, email: me.email)] : people
-            (input.subject, input.signature) = (reply.subject.trimmed, true)
+            (input.subject, input.signature, input.from) = (reply.subject.trimmed, true, chosenSender)
         }
         // Le texte a pu changer pendant la lecture du message d'origine.
         guard replyText(key) == text else { return nil }
@@ -506,16 +506,26 @@ extension Mailbox {
         if senders == nil { senders = try? await api.settings().sendAs }
         return Reader.plain(html: senders?.sending(from: from)?.signature ?? "")
     }
-    /// L'adresse à laquelle on m'a écrit, si j'ai choisi de répondre depuis elle.
-    public func sender(of message: MessageMeta) -> String? { preferences.keepsAddress ? Replying.sender(message, mine: mine) : nil }
+    /// D'où part une réponse à ce message : de mon adresse qui l'a reçu.
+    public func sender(of message: MessageMeta) -> String? {
+        Replying.sender(message, in: summaries[message.threadId]?.messages.filter { !$0.has("DRAFT") } ?? [], mine: mine)
+    }
     /// D'où partira la réponse à ce sujet : c'est à son dernier message qu'elle répond.
     func sender(of thread: ThreadSummary?) -> String? { thread?.messages.last { !$0.has("DRAFT") }.flatMap(sender(of:)) }
-    public func sender(_ key: String) -> String? { reply(key).target.map { sender(of: $0.meta) } ?? sender(of: topic(key)) }
-    /// Un message gardé avant que le choix soit éteint suit le choix d'aujourd'hui.
-    func leaving(_ input: Outgoing) -> Outgoing {
-        var input = input
-        if !preferences.keepsAddress { input.from = nil }
-        return input
+    /// D'où partira ce qui s'écrit dans cette discussion : une réponse, ou un nouveau sujet.
+    public func sender(_ key: String) -> String? { topic(key) == nil ? chosenSender : reply(key).target.map { sender(of: $0.meta) } ?? sender(of: topic(key)) }
+
+    /// D'où partent les nouveaux messages. Sans choix, d'où Gmail écrit d'habitude.
+    public var writesFrom: String {
+        get { chosenSender ?? me.usual ?? me.email }
+        set { preferences.senders[me.email] = newValue }
+    }
+    /// L'adresse choisie, tant qu'elle est encore à moi. `nil` : Gmail prend la sienne.
+    var chosenSender: String? { preferences.senders[me.email].flatMap { mine.contains($0) ? $0 : nil } }
+    /// Une adresse à annoncer : la principale va de soi. `nil` : Gmail prendra la sienne, qui peut être une autre.
+    public func notable(_ sender: String?) -> String? {
+        let from = sender ?? me.usual
+        return from == me.email ? nil : from
     }
 }
 
@@ -565,8 +575,8 @@ extension Mailbox {
     @ObservationIgnored private let forwardId: String?
     /// La signature se pose à l'envoi : elle n'est jamais dans le texte qu'on écrit.
     @ObservationIgnored private let signs: Bool
-    /// Une réponse commencée depuis une autre de mes adresses repart de celle-là.
-    @ObservationIgnored private let from: String?
+    /// Celle de mes adresses d'où il partira. Un brouillon garde la sienne. `nil` : Gmail choisit.
+    public let from: String?
     /// Il s'écrit à droite de la liste des brouillons, pas dans sa fenêtre.
     public internal(set) var isBesideList = false
     /// Ce que ce Mac gardait, sa place, et ce qu'il contenait en s'ouvrant.
@@ -574,7 +584,7 @@ extension Mailbox {
 
     init(_ box: Mailbox, to: [Address], cc: [Address] = [], bcc: [Address] = [], subject: String, text: String, forward: Message?) {
         (id, self.box, self.to, self.cc, self.bcc, self.subject, self.text, self.forward, forwardId, isDraft, signs) = (UUID(), box, to, cc, bcc, subject, text, forward, forward?.id, false, true)
-        from = nil
+        from = box.chosenSender
         below = forward.map(Below.init)
         carried = nil
         initial = fingerprint
@@ -593,7 +603,7 @@ extension Mailbox {
     init(_ box: Mailbox, draft: Draft) {
         let message = draft.message
         (id, self.box, to, cc, bcc, subject, forward, forwardId, isDraft) = (UUID(), box, message.to, message.cc, message.bcc, message.subject, nil, nil, true)
-        from = box.sender(of: message.meta)
+        from = box.mine.contains(message.from.email) ? message.from.email : nil
         let found = Reader.unfinished(message)
         (text, signs, carried) = (found.typed, found.signed, found.below)
         below = found.below.map(Below.init)

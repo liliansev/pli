@@ -42,11 +42,11 @@ struct GeneralSettings: View {
                 SettingsToggle(title: "Envoyer avec Entrée",
                                detail: preferences.enterSends ? "Entrée envoie et archive. ⌘ + Entrée envoie seulement. Maj + Entrée passe à la ligne." : "Entrée passe à la ligne. ⌘ + Entrée envoie et archive. ⇧⌘ + Entrée envoie seulement.",
                                isOn: $preferences.enterSends)
-                if let box = app.box, box.mine.count > 1 {
+                if let box = app.box, box.me.aliases.count > 1 {
                     Divider()
-                    SettingsToggle(title: "Répondre depuis l’adresse où l’on m’a écrit",
-                                   detail: preferences.keepsAddress ? "Si une réponse revient en erreur, l’adresse est à régler dans Gmail." : "Tout part de ton adresse principale.",
-                                   isOn: $preferences.keepsAddress)
+                    SettingsRow(title: "Écrire depuis", detail: "Pour les nouveaux messages. Une réponse part de l’adresse qui a reçu l’e-mail.") {
+                        PliMenu("Écrire depuis", selection: Binding { box.writesFrom } set: { box.writesFrom = $0 }, box.me.aliases.map { ($0, $0) })
+                    }
                 }
             }
 

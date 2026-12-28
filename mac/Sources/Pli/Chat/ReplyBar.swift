@@ -91,7 +91,7 @@ struct ReplyBar: View {
                     face("paperplane", room.isBare ? nil : "Envoyer") { if room == .full { Text(onEnter ? "⌘↩" : "⇧⌘↩").font(.pli(11.5, 600)).foregroundStyle(Theme.muted).accessibilityHidden(true) } }
                 }.buttonStyle(.pliTouch(9)).disabled(!ready).tip("Envoyer, la discussion reste dans Inbox (\(onEnter ? "⌘↩" : "⇧⌘↩"))").accessibilityLabel("Envoyer, la discussion reste dans Inbox")
             }
-            SendButton(enabled: ready, archives: archives, room: !begun && !isSorting || room == .icons ? .icon : room == .full ? .full : archives ? .title : .icon, key: onEnter ? "↩" : "⌘↩", help: help, from: box.sender(key)) { if app.justSent == nil { send(archiving: true) } }
+            SendButton(enabled: ready, archives: archives, room: !begun && !isSorting || room == .icons ? .icon : room == .full ? .full : archives ? .title : .icon, key: onEnter ? "↩" : "⌘↩", help: help, from: box.notable(box.sender(key))) { if app.justSent == nil { send(archiving: true) } }
         }
     }
     private func gesture(_ title: String, _ symbol: String, _ letter: String, _ room: Room, tip: String? = nil, _ run: @escaping () -> Void) -> some View {

@@ -68,7 +68,7 @@ public struct Notice: Identifiable, Sendable {
 
 /// La boîte ouverte : tout ce que l'écran affiche, et tout ce qu'on peut y faire.
 @MainActor @Observable public final class Mailbox {
-    public private(set) var me: Me
+    public internal(set) var me: Me
     /// Toutes mes adresses, alias compris.
     public let mine: Set<String>
     public let preferences: Preferences

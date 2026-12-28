@@ -184,7 +184,9 @@ actor DemoServer: GmailTransport {
         let text = seed.replies[replies % seed.replies.count]
         replies += 1
         let thread = messages.filter { $0.threadId == sent.threadId }
-        let (message, _) = Self.write(Seed.Mail(from: known ?? person, to: [seed.me], ago: 0, text: text), subject: stripSubjectPrefix(sent.header("Subject")), me: seed.me,
+        // On répond à l'adresse d'où c'est parti.
+        let me = Parse.addresses(sent.header("From")).first ?? seed.me
+        let (message, _) = Self.write(Seed.Mail(from: known ?? person, to: [me], ago: 0, text: text), subject: stripSubjectPrefix(sent.header("Subject")), me: seed.me,
                                       thread: sent.threadId, labels: ["INBOX", "UNREAD"], previous: thread, number: &nextId, now: Date())
         nextId += 1
         messages.append(message)

@@ -53,7 +53,7 @@ struct GmailAPI: Sendable {
             let email = who.emailAddress.lowercased()
             let name = aliases.first { $0.isPrimary == true }?.displayName ?? ""
             return Me(email: email, name: name.isEmpty ? transport.fallbackName : name, historyId: who.historyId,
-                      aliases: ([email] + aliases.map { $0.sendAsEmail.lowercased() }).unique, demo: transport.isDemo)
+                      aliases: ([email] + aliases.map { $0.sendAsEmail.lowercased() }).unique, demo: transport.isDemo, usual: aliases.sending(from: nil)?.sendAsEmail.lowercased())
         }
     }
 
