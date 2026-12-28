@@ -35,9 +35,25 @@ private func at(_ day: Int, _ hour: Int = 10, month: Int = 12, year: Int = 2026)
     @Test(arguments: [
         ("Appeler le plombier demain", "Appeler le plombier"), ("Payer le loyer aujourd’hui.", "Payer le loyer"), ("Voir Karim Lundi", "Voir Karim"), ("Courses après-demain", "Courses"), ("Appeler Ana demain matin", "Appeler Ana"),
         // Le jour fait partie de la phrase.
-        ("Préparer la réunion de lundi", "Préparer la réunion de lundi"), ("Rendre le devis avant jeudi", "Rendre le devis avant jeudi"), ("Appeler Ana demain soir", "Appeler Ana demain soir"), ("Demain", "Demain"), ("Voir lundi ou mardi", "Voir lundi ou mardi"), ("Relire", "Relire"),
+        ("Préparer la réunion de lundi", "Préparer la réunion de lundi"), ("Rendre le devis avant jeudi", "Rendre le devis avant jeudi"), ("Demain", "Demain"), ("Voir lundi ou mardi", "Voir lundi ou mardi"), ("Relire", "Relire"),
         ("Finir le rapport d’ici vendredi", "Finir le rapport d’ici vendredi"), ("Annuler la séance du prochain lundi", "Annuler la séance du prochain lundi"), ("Relire le contrat du 3 mai demain", "Relire le contrat du 3 mai demain"),
-    ]) func theDayLeavesTheTitle(_ said: String, _ wanted: String) { #expect(Due.without(said) == wanted) }
+    ]) func theDayLeavesTheTitle(_ said: String, _ wanted: String) { #expect(TodoPhrase(said, now: at(21, 12), calendar).title == wanted) }
+
+    /// Écrit le lundi 21 à midi.
+    @Test(arguments: [
+        ("Appeler Karim demain à 14h", 22, 14, 0, "Appeler Karim", ["demain", "à 14h"]), ("Appeler Karim demain 14h30", 22, 14, 30, "Appeler Karim", ["demain", "14h30"]), ("Appeler Karim à 18 h", 21, 18, 0, "Appeler Karim", ["à 18 h"]),
+        ("Sortir les poubelles à 9h", 22, 9, 0, "Sortir les poubelles", ["à 9h"]), ("Appeler Ana demain soir", 22, 18, 0, "Appeler Ana", ["demain soir"]), ("Appeler maman ce soir", 21, 18, 0, "Appeler maman", ["ce soir"]),
+        ("Demain, rendre les livres", 22, 9, 0, "Rendre les livres", ["Demain"]), ("Déjeuner jeudi à midi", 24, 12, 0, "Déjeuner", ["jeudi", "à midi"]), ("Vers 16:45 jeudi rappeler Zoé", 24, 16, 45, "Rappeler Zoé", ["Vers 16:45", "jeudi"]),
+        ("Confirmer le RDV du 5 janvier à 9h30 avec Ana", 36, 9, 30, "Confirmer le RDV du 5 janvier à 9h30 avec Ana", ["5 janvier", "à 9h30"]), ("Préparer la réunion de lundi à 14h", 28, 14, 0, "Préparer la réunion de lundi à 14h", ["lundi", "à 14h"]),
+        ("Louer un gîte à 2h de Paris demain", 22, 9, 0, "Louer un gîte à 2h de Paris", ["demain"]), ("Bloquer 3h demain", 22, 9, 0, "Bloquer 3h", ["demain"]), ("Lundi de Pentecôte à vérifier", 28, 9, 0, "Lundi de Pentecôte à vérifier", ["Lundi"]),
+    ] as [(String, Int, Int, Int, String, [String])])
+    func aPhraseSaysWhen(_ said: String, _ day: Int, _ hour: Int, _ minute: Int, _ title: String, _ marks: [String]) {
+        let found = TodoPhrase(said, now: at(21, 12), calendar)
+        let wanted = calendar.date(byAdding: .day, value: day - 1, to: at(1)).flatMap { calendar.date(bySettingHour: hour, minute: minute, second: 0, of: $0) }
+        #expect(found.moment == wanted && found.title == title && found.marks.map { String(said[$0]) } == marks, "\(said) → \(found)")
+    }
+    @Test(arguments: ["Racheter du café", "Courir 2h", "Ouvert jusqu’à 18h", "Appeler à 25h", "Lire 24/7", "", "Aujourd’hui à 9h"])
+    func aPhraseWithoutADate(_ said: String) { let found = TodoPhrase(said, now: at(21, 12), calendar); #expect(found.moment == nil && found.marks.isEmpty && found.title == said) }
 
     @Test func fallsBackOnTheSubject() {
         #expect(TodoTitle.suggest(nil, who: "Karim", subject: "Refonte du site") == "Refonte du site")

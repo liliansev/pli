@@ -189,33 +189,27 @@ public enum Due {
 
     /// `sent` : quand la phrase a été écrite. « Demain » se compte de là, pas d'aujourd'hui.
     public static func find(_ text: String, sent: Date, now: Date = Date(), _ calendar: Calendar = .current) -> Date? {
-        let flat = text.folded.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "\u{a0}", with: " ")
-        let start = calendar.startOfDay(for: sent)
-        guard let found = read(flat, start, calendar), found >= calendar.startOfDay(for: now) else { return nil }
-        return found
+        spot(flat(text), sent: sent, now: now, calendar)?.day
     }
-    private static let last = Pattern("^(.*\\S)\\s+(aujourd['’]hui|apr[eè]s-demain|demain( matin)?|\(days.joined(separator: "|")))[\\s.!]*$", .caseInsensitive)
-    private static let linking: Set<String> = ["de", "du", "des", "pour", "avant", "apres", "depuis", "jusqu'a", "a", "au", "sur", "ce", "le", "les", "chaque", "tous", "et", "ou", "que", "quel", "entre", "vers", "mais", "pas", "d'ici", "ici", "prochain", "dernier", "un", "cet", "cette", "par"]
-    /// « Appeler le plombier demain » : le jour est pris par la date, et serait faux le lendemain. Celui qui tient à la phrase reste : « la réunion de lundi ».
-    /// Une autre date dans la phrase l'a emporté : ce mot-là n'a pas servi.
-    public static func without(_ title: String, now: Date = Date()) -> String {
-        guard let found = last.first(title.trimmed), find(found[1], sent: now, now: now) == nil else { return title }
-        let word = found[1].folded.replacingOccurrences(of: "’", with: "'").split(separator: " ").last.map(String.init) ?? ""
-        return linking.contains(word) ? title : found[1]
+    static func flat(_ text: String) -> String { text.folded.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "\u{a0}", with: " ").replacingOccurrences(of: "\u{202f}", with: " ") }
+    /// Le jour, et les mots qui le disent.
+    static func spot(_ flat: String, sent: Date, now: Date, _ calendar: Calendar) -> (day: Date, words: Range<String.Index>)? {
+        guard let found = read(flat, calendar.startOfDay(for: sent), calendar), let day = found.0, day >= calendar.startOfDay(for: now) else { return nil }
+        return (day, found.1)
     }
-    private static func read(_ flat: String, _ start: Date, _ calendar: Calendar) -> Date? {
+    private static func read(_ flat: String, _ start: Date, _ calendar: Calendar) -> (Date?, Range<String.Index>)? {
         func add(_ count: Int) -> Date? { calendar.date(byAdding: .day, value: count, to: start) }
         let now = calendar.component(.weekday, from: start)
-        if let found = written.first(flat), let month = months.firstIndex(of: found[2]) { return near(found[1] == "1er" ? 1 : Int(found[1]) ?? 0, month + 1, nil, start, calendar) }
-        if let found = digits.first(flat), let day = Int(found[1]), let month = Int(found[2]) { return near(day, month, Int(found[3]).map { $0 < 100 ? 2000 + $0 : $0 }, start, calendar) }
-        if today.test(flat) { return start }
-        if after.test(flat) { return add(2) }
-        if tomorrow.test(flat) { return add(1) }
+        if let found = written.first(flat), let month = months.firstIndex(of: found[2]) { return (near(found[1] == "1er" ? 1 : Int(found[1]) ?? 0, month + 1, nil, start, calendar), found.range) }
+        if let found = digits.first(flat), let day = Int(found[1]), let month = Int(found[2]) { return (near(day, month, Int(found[3]).map { $0 < 100 ? 2000 + $0 : $0 }, start, calendar), found.range) }
+        if let found = today.first(flat) { return (start, found.range) }
+        if let found = after.first(flat) { return (add(2), found.range) }
+        if let found = tomorrow.first(flat) { return (add(1), found.range) }
         // Le prochain à porter ce nom, jamais le jour même.
-        if let found = weekday.first(flat), let day = days.firstIndex(of: found[1]) { let gap = (day + 1 - now + 7) % 7; return add(gap == 0 ? 7 : gap) }
+        if let found = weekday.first(flat), let day = days.firstIndex(of: found[1]) { let gap = (day + 1 - now + 7) % 7; return (add(gap == 0 ? 7 : gap), found.range) }
         // Le vendredi. Écrit le week-end, c'est celui d'après.
-        if week.test(flat) { return add((6 - now + 7) % 7) }
-        if month.test(flat) { return calendar.dateInterval(of: .month, for: start).flatMap { calendar.date(byAdding: .day, value: -1, to: $0.end) } }
+        if let found = week.first(flat) { return (add((6 - now + 7) % 7), found.range) }
+        if let found = month.first(flat) { return (calendar.dateInterval(of: .month, for: start).flatMap { calendar.date(byAdding: .day, value: -1, to: $0.end) }, found.range) }
         return nil
     }
     /// Sans année, la plus proche dans le futur : « le 12 janvier », écrit en décembre.
