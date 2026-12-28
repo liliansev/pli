@@ -21,10 +21,21 @@ public struct Sorting: Equatable, Sendable {
         public internal(set) var isOver = false
     }
 
+    /// Au bout de la file. Un nouvel e-mail ne rouvre pas un tri déjà fini.
+    public enum End: Sendable {
+        /// Gmail a peut-être plus ancien : on regarde avant de dire que c'est fini, et on enchaîne s'il y en a.
+        case looking
+        /// Vingt-cinq de faites, et il en reste : à la personne de dire si elle continue.
+        case pause
+        case clear
+        /// Rien de plus ici, sans pouvoir le jurer : hors connexion, ou trop loin à chercher.
+        case unsure
+    }
+
     public let id = UUID()
     public let began: Date
 
-    /// Ce qu'il y a à traiter, dans l'ordre. Un nouveau message n'y entre pas : le compte ne fait que descendre.
+    /// Ce qu'il y a à traiter, dans l'ordre. Ce qui arrive en route attend son bout, puis s'enchaîne.
     public internal(set) var queue: [String]
     /// Ce qu'on en a fait, dans l'ordre des gestes : « Annuler » reprend le dernier.
     public internal(set) var steps: [Step] = []
@@ -32,6 +43,12 @@ public struct Sorting: Equatable, Sendable {
     public internal(set) var passed: Set<String> = []
     /// Celle qu'on regarde. Rien : c'est la fin.
     public internal(set) var at: String?
+    /// N'a de sens qu'au bout.
+    public internal(set) var end = End.looking
+    /// La longueur de file où on souffle un peu.
+    var goal = batch
+    /// Le nombre de pages d'Inbox au-delà duquel on n'a pas encore vérifié que rien n'a été sauté. Une seule page ne saute rien.
+    var proven = 1
     /// Où on en est dans la file ; la fin vient après la dernière.
     public var place: Int { at.flatMap(queue.firstIndex) ?? queue.count }
     /// Le temps passé, sans les pauses : au-delà de deux minutes sur une discussion, on était sans doute ailleurs.
@@ -70,7 +87,6 @@ public struct Sorting: Equatable, Sendable {
         let all = stays[key] ?? 0
         steps.append(Step(key: key, move: move, seconds: all, sprinted: sprint.flatMap { $0.key == key && !$0.isOver ? all - $0.base : nil }))
     }
-    public func count(_ move: Move) -> Int { steps.count { $0.move == move } }
     func isDone(_ key: String) -> Bool { steps.contains { $0.key == key } }
 
     /// « 1 min 12 », « 42 s » : le temps d'une seule discussion.

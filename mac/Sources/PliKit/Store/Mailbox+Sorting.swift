@@ -9,14 +9,16 @@ extension Mailbox {
         filter(Criteria())
         selection = []
         // Ce qu'on a choisi de garder tout à l'heure ne se repropose pas, sauf s'il n'y a plus que ça.
-        let spared = keptToday, kept = Set(shown.filter { isKept($0, spared) }.map(\.key)), fresh = nextBatch(leaving: kept)
-        var next = Sorting(fresh.isEmpty ? nextBatch(leaving: []) : fresh, now: clock())
+        let spared = keptToday, all = shown.map(\.key), kept = Set(shown.filter { isKept($0, spared) }.map(\.key)), fresh = all.filter { !kept.contains($0) }
+        var next = Sorting(some(fresh.isEmpty ? all : fresh, of: Sorting.batch), now: clock())
         next.passed = kept.subtracting(next.queue)
-        guard let first = next.queue.first else { return atHome ? goHome() : () }
-        (next.at, next.isFromHome) = (first, atHome)
+        // Rien ici, mais Gmail en a peut-être plus loin.
+        guard !next.queue.isEmpty || canSeek else { return atHome ? goHome() : () }
+        (next.at, next.isFromHome) = (next.queue.first, atHome)
         sorting = next
-        selection = [first]
+        selection = next.at.map { [$0] } ?? []
         warmNext()
+        seek()
     }
 
     /* --- Deux minutes --- */
@@ -58,10 +60,90 @@ extension Mailbox {
         guard let sorting else { return 0 }
         return shown.count { !sorting.passed.contains($0.key) }
     }
-    private func nextBatch(leaving: Set<String>) -> [String] {
-        let keys = shown.map(\.key).filter { !leaving.contains($0) }
-        // Un petit reste ne mérite pas une seconde fournée.
-        return !hasMore && keys.count <= Sorting.batch + 5 ? keys : Array(keys.prefix(Sorting.batch))
+    /// Les premières, dans la limite de `room`. Un petit reste ne mérite pas une pause.
+    private func some(_ keys: [String], of room: Int) -> [String] { !hasMore && keys.count <= room + 5 ? keys : Array(keys.prefix(max(0, room))) }
+
+    /* --- Ce que Gmail a de plus ancien --- */
+
+    private var canSeek: Bool { hasMore && !moreFailed && !isOffline }
+    /// Inbox se charge par pages, où les newsletters prennent souvent toute la place. On lit la suite pendant que la personne trie :
+    /// la file se remplit d'avance, au lieu de reprendre une discussion à la fois.
+    private func seek() {
+        guard let id = sorting?.id, seekTask == nil, canSeek || needsProof else { return }
+        seekTask = Task {
+            // Huit pages sans personne : on ne cherche pas sans fin. Une page déjà en route ne compte pas, on l'attend.
+            var (pages, waits) = (0, 0)
+            while pages < 8, waits < 60, !Task.isCancelled, canSeek, let now = sorting, now.id == id, now.at == nil ? now.end == .looking : now.queue.count < now.goal {
+                let before = loaded
+                await loadMore()
+                if loaded == before { waits += 1; try? await Task.sleep(for: .milliseconds(150)) } else { pages += 1 }
+                if sorting?.id == id { fill() }
+            }
+            if !Task.isCancelled, needsProof {
+                await prove()
+                if sorting?.id == id { fill() }
+            }
+            guard !Task.isCancelled else { return }
+            seekTask = nil
+            guard sorting?.id == id, sorting?.at == nil, sorting?.end == .looking else { return }
+            if canSeek || needsProof { sorting?.end = .unsure } else { settleSorting() }
+        }
+    }
+    private var pagesRead: Int { lists[ListKey(view: Folder.inbox.rawValue)]?.pages ?? 0 }
+    private var needsProof: Bool { isReadThrough && !isOffline && pagesRead > (sorting?.proven ?? 0) }
+    /// Gmail ne promet rien sur ses pages quand on archive entre deux : une discussion a pu passer au travers.
+    /// Avant de dire que tout est trié, on compare avec la liste complète d'Inbox, qui ne donne que des numéros.
+    private func prove() async {
+        let (key, pages, started) = (ListKey(view: Folder.inbox.rawValue), pagesRead, epoch)
+        do {
+            let all = try await api.index("in:inbox", priority: .background).map(\.thread).unique
+            let known = Set(lists[key]?.ids ?? []), missed = all.filter { !known.contains($0) }
+            // Ce que ce Mac connaît déjà est au moins aussi frais : un archivage n'est peut-être pas encore parti.
+            let read = try await loader.summaries(missed.filter { summaries[$0] == nil }, .background)
+            guard !Task.isCancelled, !isClosed else { return }
+            receive(read, since: started)
+            place(missed.compactMap { summaries[$0] })
+            sorting?.proven = pages
+        } catch { _ = note(error) }
+    }
+    /// D'autres vont peut-être encore rejoindre la file : la dernière ne l'est pas forcément.
+    public var isFilling: Bool { sorting.map { (hasMore || needsProof) && $0.queue.count < $0.goal } ?? false }
+    /// Celles qu'on vient de trouver rejoignent la file. Au bout, on enchaîne.
+    private func fill() {
+        guard let now = sorting else { return }
+        if now.at == nil { return settleSorting() }
+        let known = Set(now.queue), more = some(shown.map(\.key).filter { !known.contains($0) && !now.passed.contains($0) }, of: now.goal - now.queue.count)
+        guard !more.isEmpty else { return }
+        sorting?.queue += more
+        warmNext()
+    }
+
+    /* --- Au bout --- */
+
+    /// Enchaîne, souffle, ou finit. `key` : celle qu'on quitte à l'instant, pas encore sortie de la liste.
+    func settleSorting(besides key: String? = nil) {
+        guard let now = sorting, now.at == nil, now.end == .looking, !goOn(besides: key) else { return }
+        if status == .ready, isReadThrough, !moreFailed, pagesRead <= now.proven { sorting?.end = .clear }
+        else if isOffline || moreFailed { sorting?.end = .unsure }
+        else if case .failed = status { sorting?.end = .unsure }
+        else { seek() }
+    }
+    /// S'il en reste, les suivantes entrent dans la file. Faux : il n'y a plus rien ici.
+    private func goOn(besides key: String?) -> Bool {
+        guard var next = sorting else { return false }
+        // Déjà réglée et de nouveau là : quelqu'un y a répondu entre-temps.
+        let left = shown.map(\.key).filter { $0 != key && !next.passed.contains($0) && (!next.queue.contains($0) || next.isDone($0)) }
+        guard !left.isEmpty else { return false }
+        let keys = some(left, of: next.goal - next.queue.count)
+        guard let first = keys.first else { sorting?.end = .pause; return true }
+        next.tick(clock())
+        next.steps.removeAll { keys.contains($0.key) }
+        next.queue = next.queue.filter { !keys.contains($0) } + keys
+        next.at = first
+        sorting = next
+        selection = [first]
+        warmNext()
+        return true
     }
 
     /* --- Avancer --- */
@@ -122,17 +204,20 @@ extension Mailbox {
         let rest = sortingRest.filter { $0 != key }
         let from = now.queue.firstIndex(of: key) ?? 0
         // La suite d'abord, puis ce qu'une annulation a ramené plus haut.
-        go(to: rest.first { (now.queue.firstIndex(of: $0) ?? 0) > from } ?? rest.first)
+        go(to: rest.first { (now.queue.firstIndex(of: $0) ?? 0) > from } ?? rest.first, from: key)
     }
-    private func go(to key: String?) {
+    private func go(to key: String?, from last: String? = nil) {
         sorting?.tick(clock())
         if let key, sorting?.passed.remove(key) != nil { keep(key, false) }
         sorting?.at = key
         sprintTask?.cancel()
         sorting?.sprint = nil
         selection = key.map { [$0] } ?? []
+        if key == nil {
+            sorting?.end = .looking
+            settleSorting(besides: last)
+        } else { warmNext() }
         noteSitting()
-        if key == nil, hasMore { Task { await loadMore() } } else { warmNext() }
     }
     /// La suivante se lit pendant qu'on regarde celle-ci.
     private func warmNext() {
@@ -151,29 +236,22 @@ extension Mailbox {
     func sortingChanged(from old: Sorting?) {
         guard sorting == nil, let old else { return }
         sprintTask?.cancel()
+        seekTask?.cancel()
+        seekTask = nil
         lastSorting = old
     }
-    /// Tout est réglé, et Gmail n'a rien de plus ancien à montrer.
-    public var isSortingClear: Bool {
-        guard let sorting, sorting.at == nil, status == .ready, isReadThrough, !moreFailed else { return false }
-        return sortingLeft == 0 && !shown.contains { sorting.passed.contains($0.key) }
-    }
-    /// La fournée suivante, ou ce qui est arrivé pendant le tri. `again` : aussi ce qu'on avait laissé.
-    public func continueSorting(again: Bool = false) {
-        guard let now = sorting else { return }
-        let keys = again ? shown.map(\.key).filter(now.passed.contains) : nextBatch(leaving: now.passed)
-        guard let first = keys.first else { return }
-        var next = now
-        next.tick(clock())
-        next.sprint = nil
-        next.passed.subtract(keys)
-        // Un message de plus dans une discussion déjà réglée : elle se compte de nouveau à traiter.
-        next.steps.removeAll { keys.contains($0.key) }
-        next.queue = now.queue.filter { !keys.contains($0) } + keys
-        next.at = first
-        sorting = next
-        selection = [first]
-        warmNext()
+    /// Tout est vu, et Gmail n'a rien de plus ancien à montrer.
+    public var isSortingClear: Bool { sorting.map { $0.at == nil && $0.end == .clear } ?? false }
+    /// Après une pause : les vingt-cinq suivantes. Ou un peu plus loin, si on n'avait pas tout lu.
+    public func continueSorting() {
+        guard let now = sorting, now.at == nil else { return }
+        sorting?.goal = now.queue.count + Sorting.batch
+        sorting?.end = .looking
+        guard moreFailed else { return settleSorting() }
+        Task {
+            await loadMore(asked: true)
+            if sorting?.id == now.id { settleSorting() }
+        }
     }
 
     /* --- Répondre et annuler --- */

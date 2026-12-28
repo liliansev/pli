@@ -112,8 +112,10 @@ struct MailboxView: View {
             .onChange(of: box.place, initial: true) { _, place in if let place { app.trail.visit(place, alone: place.isHome || room == .one) } }
             .onChange(of: box.openKey) { app.filesTopic = nil; if box.openKey != nil { app.showsFilters = false } }
             .onChange(of: box.sorting) { old, now in
-                guard let now, let old, now.steps.count > old.steps.count else { return }
-                Sounds.play(isEnd: now.at == nil)
+                guard let now, let old else { return }
+                // Tant qu'on regarde s'il en reste, ce n'est pas la fin : elle sonne une fois sûre.
+                let isEnd = now.at == nil && now.end != .looking, waited = old.at == nil && old.end == .looking && !now.steps.isEmpty
+                if now.steps.count > old.steps.count || isEnd && waited { Sounds.play(isEnd: isEnd) }
             }
             .behind(app.showsDrawer)
             .overlay(alignment: .leading) { drawer }

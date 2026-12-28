@@ -5,6 +5,7 @@ import Testing
 private extension Journal { func sitting(_ id: UUID) -> Sitting? { sittings.first { $0.id == id } } }
 
 private func has(_ server: DemoServer, _ id: String, _ label: String) async -> Bool { await server.kept()[id]?.contains(label) == true }
+private extension Mailbox { var isAtEnd: Bool { sorting != nil && sorting?.at == nil } }
 private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
 
 @MainActor @Suite struct SortingTests {
@@ -142,8 +143,9 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         let sorting = try #require(box.sorting)
         #expect(sorting.spent == 180 && box.openKey == nil && box.sortingRest.isEmpty && box.sortingLeft == 0)
         #expect(box.shown.map(\.key) == [key(0)])
-        // Ce qu'on avait laissé se reprend.
-        box.continueSorting(again: true)
+        // Ce qu'on a laissé l'a été exprès : c'est fini quand même. Revenir en arrière le reprend.
+        #expect(box.isSortingClear)
+        box.backSorting()
         #expect(box.openKey == key(0) && box.sortingRest == [key(0)])
         box.dismiss(box.selected, .archive)
         #expect(box.sorting?.at == nil && box.shown.isEmpty)
@@ -152,7 +154,8 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(box.openKey == key(0) && box.sorting?.at == key(0))
     }
 
-    @Test func whatArrivesDoesNotJoin() async throws {
+    /// Un nouveau message n'allonge pas la file. Au bout, il s'enchaîne sans repasser par l'écran de fin.
+    @Test func whatArrivesComesLast() async throws {
         let (box, server) = try await three()
         box.startSorting()
         let total = box.sortingRest.count
@@ -160,10 +163,26 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         await box.sync()
         try await quiet(box)
         #expect(box.shown.contains { $0.key == "p:nouveau@exemple.example" } && box.sortingRest.count == total)
-        while box.sorting?.at != nil { box.step(1) }
-        #expect(box.sortingLeft == 1)
-        box.continueSorting()
-        #expect(box.openKey == "p:nouveau@exemple.example")
+        for _ in 0..<total { box.step(1) }
+        #expect(box.openKey == "p:nouveau@exemple.example" && box.sortingRest.count == 1)
+        box.dismiss(box.selected, .archive)
+        #expect(box.isSortingClear)
+    }
+
+    /// Réglée, puis la personne répond pendant le tri : elle revient au bout, et ne compte qu'une fois.
+    @Test func anAnswerComesBack() async throws {
+        let (box, server) = try await three()
+        box.startSorting()
+        let total = box.sortingRest.count
+        box.dismiss(box.selected, .archive)
+        try await quiet(box)
+        await server.put("r1", "t0", from: "p0@exemple.example", to: box.me.email, days: -0.02, ["INBOX", "UNREAD"], "Merci, et ça ?")
+        await box.sync()
+        try await quiet(box)
+        for _ in 1..<total { box.dismiss(box.selected, .archive) }
+        #expect(box.openKey == key(0) && box.sorting?.steps.count == total - 1)
+        box.dismiss(box.selected, .archive)
+        #expect(box.isSortingClear && box.sorting?.steps.count == total)
     }
 
     @Test func aReplyArchivesAndStaysUndoable() async throws {
@@ -173,7 +192,7 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         for _ in 0..<200 where box.bodies["m0"] == nil { try await Task.sleep(for: .milliseconds(5)) }
         box.setReplyText("C’est relu.", key(0))
         await box.sendReply(key(0))
-        #expect(box.openKey == key(1) && box.outbox.count == 1 && box.sorting?.count(.reply) == 1)
+        #expect(box.openKey == key(1) && box.outbox.count == 1 && box.sorting?.steps.count { $0.move == .reply } == 1)
         #expect(!box.shown.contains { $0.key == key(0) })
         box.undoLast()
         #expect(box.openKey == key(0) && box.outbox.isEmpty && box.replyText(key(0)) == "C’est relu.")
@@ -185,6 +204,99 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         for _ in 0..<200 where !box.outbox.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
         box.undoLast()
         #expect(box.openKey == key(0) && box.notice?.text.contains("déjà partie") == true)
+    }
+
+    /* --- Plusieurs pages --- */
+
+    /// `news` newsletters toutes fraîches, puis `people` personnes plus anciennes : Gmail donne vingt-cinq sujets à la fois.
+    private func deep(news: Int, people: Int, cut: Flaky? = nil) async throws -> Mailbox {
+        let transport = cut ?? Flaky(), me = "camille@atelier-roche.example"
+        for i in 0..<news {
+            await transport.demo.put("n\(i)", "n\(i)", from: "lettre\(i)@boutique.example", to: me, days: -0.01 + Double(i) * 0.0001, ["INBOX", "CATEGORY_PROMOTIONS"], "Moins 20 %", headers: ["List-Unsubscribe": "<https://boutique.example/stop>"])
+        }
+        for i in 0..<people { await transport.demo.put("m\(i)", "t\(i)", from: "p\(i)@exemple.example", to: me, days: 200 + Double(i), ["INBOX"], "Peux-tu relire ?") }
+        let box = try await open(transport)
+        box.split(true)
+        try await quiet(box)
+        return box
+    }
+
+    /// Une discussion, ou une vraie fin.
+    private func settled(_ box: Mailbox) async throws { try await wait("la suite") { box.sorting?.at != nil || box.sorting?.end != .looking } }
+
+    /// Les newsletters prennent les premières pages. Les gens trouvés derrière s'enchaînent, sans écran entre deux.
+    @Test func goesThroughThePages() async throws {
+        let box = try await deep(news: 60, people: 8)
+        let first = box.shown.count
+        #expect(box.hasMore && !box.shown.contains { $0.key == key(7) })
+        box.startSorting()
+        try await settled(box)
+        var count = 0
+        while let at = box.sorting?.at, count < 60 {
+            box.dismiss(box.selected, .archive)
+            count += 1
+            #expect(box.sorting?.at != at)
+            try await settled(box)
+            if box.isAtEnd, box.sorting?.end == .pause { box.continueSorting() }
+        }
+        #expect(count > first && box.isSortingClear && box.shown.isEmpty && !box.hasMore)
+        #expect(box.sorting?.steps.count == count && box.sorting?.steps.contains { $0.key == key(7) } == true)
+    }
+
+    /// Rien que des newsletters à l'écran : le tri part quand même chercher les gens.
+    @Test func startsBeforeAnyoneIsFound() async throws {
+        let box = try await deep(news: 60, people: 2)
+        while let row = box.shown.first { box.dismiss([row], .archive) }
+        try await quiet(box)
+        #expect(box.hasMore)
+        box.startSorting()
+        #expect(box.sorting?.at == nil && box.sorting?.end == .looking)
+        try await wait("quelqu'un") { box.sorting?.at != nil }
+        #expect(box.openKey == box.sorting?.at)
+    }
+
+    @Test func breathesEveryTwentyFive() async throws {
+        let box = try await deep(news: 0, people: 60)
+        box.startSorting()
+        for turn in 1...2 {
+            for _ in 0..<Sorting.batch {
+                #expect(box.sorting?.at != nil)
+                box.dismiss(box.selected, .archive)
+                try await settled(box)
+            }
+            #expect(box.isAtEnd && box.sorting?.end == .pause && box.sorting?.steps.count == turn * Sorting.batch && box.sortingLeft > 0)
+            box.continueSorting()
+            #expect(box.sorting?.at != nil)
+        }
+        for _ in 0..<100 where !box.isSortingClear {
+            if box.sorting?.at != nil { box.dismiss(box.selected, .archive) }
+            try await settled(box)
+            if box.isAtEnd, box.sorting?.end == .pause { box.continueSorting() }
+        }
+        // Archiver entre deux pages décale les suivantes : personne n'a été sauté pour autant.
+        #expect(box.isSortingClear && box.shown.isEmpty)
+        let done = Set(box.sorting?.steps.map(\.key) ?? [])
+        #expect((0..<60).allSatisfy { done.contains(key($0)) })
+    }
+
+    /// Le réseau coupé, on ne dit pas « Tout est trié ». Quand il revient, « Chercher plus loin » reprend.
+    @Test func cannotTellWithoutTheNetwork() async throws {
+        let flaky = Flaky()
+        let box = try await deep(news: 60, people: 3, cut: flaky)
+        flaky.isCut = true
+        box.startSorting()
+        for _ in 0..<60 where box.sorting?.at != nil { box.passSorting() }
+        try await settled(box)
+        #expect(box.isAtEnd)
+        #expect(box.sorting?.end == .unsure && !box.isSortingClear)
+        flaky.isCut = false
+        await box.sync()
+        try await quiet(box)
+        for _ in 0..<5 where box.sorting?.at == nil && box.sorting?.end == .unsure {
+            box.continueSorting()
+            try await settled(box)
+        }
+        #expect(box.sorting?.at != nil)
     }
 
     @Test func leavingEndsIt() async throws {
@@ -267,7 +379,7 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         while box.sorting?.at != nil { box.passSorting() }
         box.sprint()
         #expect(box.sorting?.sprint == nil)
-        box.continueSorting(again: true)
+        box.backSorting()
         #expect(box.sorting?.at != nil && box.sorting?.sprint == nil)
     }
 
@@ -304,11 +416,11 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         await server.put("n1", "n", from: "nouveau@exemple.example", to: box.me.email, days: -0.02, ["INBOX", "UNREAD"], "Coucou")
         await box.sync()
         try await quiet(box)
-        #expect(box.sortingLeft == 1 && !box.isSortingClear && box.journal.sitting(id) == done)
-        // Reprendre, puis s'arrêter là : cette fois, Inbox n'est plus vide.
-        box.continueSorting()
-        box.passSorting()
-        #expect(box.journal.sitting(id)?.count == done.count)
+        // C'était fini : l'écran ne repart pas tout seul.
+        #expect(box.sortingLeft == 1 && box.isSortingClear && box.openKey == nil && box.journal.sitting(id) == done)
+        box.stopSorting()
+        box.startSorting()
+        #expect(box.openKey == "p:nouveau@exemple.example")
     }
 
     /// Rouvert sans réseau : ce que ce Mac avait gardé ne dit pas qu'Inbox est vide.

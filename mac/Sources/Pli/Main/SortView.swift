@@ -75,12 +75,12 @@ struct SortBar: View {
                     .scaleEffect(cheers || still ? 1 : 0.4).opacity(cheers ? 1 : 0)
             }
             .frame(width: 24, height: 24).animation(still ? nil : .snappy(duration: 0.22), value: part)
-            if hasText { Text(rest == 1 ? "La dernière" : "Encore \(rest)").font(.pli(14, 700)).monospacedDigit()
+            if hasText { Text(rest == 1 && !box.isFilling ? "La dernière" : "Encore \(rest)").font(.pli(14, 700)).monospacedDigit()
                 .contentTransition(still ? .identity : .numericText(countsDown: true)).animation(still ? nil : .snappy(duration: 0.22), value: rest)
                 .fixedSize() }
         }
         .tip("\(plural(sorting.steps.count, "discussion réglée", "discussions réglées")) sur \(sorting.queue.count)")
-        .accessibilityElement(children: .ignore).accessibilityLabel(rest == 1 ? "La dernière discussion" : "Encore \(rest) discussions")
+        .accessibilityElement(children: .ignore).accessibilityLabel(rest == 1 && !box.isFilling ? "La dernière discussion" : "Encore \(plural(rest, "discussion"))")
     }
     private func cheer() {
         withAnimation(still ? nil : .snappy(duration: 0.16)) { cheers = true }
@@ -114,42 +114,45 @@ struct SortBar: View {
     }
 }
 
-/// Le bout du tri. Une phrase, l'enveloppe se ferme, et c'est tout.
+/// Le bout du tri. L'enveloppe se ferme, une phrase, un bouton. Une question seulement si c'est à la personne de choisir.
 struct SortEnd: View {
-    @Environment(AppModel.self) private var app
     var box: Mailbox
     var sorting: Sorting
-    /// Combien de fois on est allé voir plus loin s'il restait quelque chose.
-    @State private var looks = 0
     @FocusState private var hasKeys: Bool
 
-    private var left: Int { box.sortingLeft }
-    private var passed: Int { sorting.passed.count { key in box.shown.contains { $0.key == key } } }
-    /// Gmail a peut-être des discussions plus anciennes : on regarde avant de dire que c'est fini.
-    private var isLooking: Bool { left == 0 && box.hasMore && !box.moreFailed && !box.isOffline && looks < 6 }
-    private var isClear: Bool { box.isSortingClear }
-    /// Plus rien ici, mais Gmail n'a pas encore pu le confirmer.
-    private var isUnsure: Bool { !isClear && left == 0 && passed == 0 && box.isOffline }
+    private var passed: Int { box.shown.count { sorting.passed.contains($0.key) } }
+    /// Il reste quelque chose à faire d'ici : l'autre bouton continue.
+    private var next: String? { sorting.end == .pause ? "Continuer" : sorting.end == .unsure && !box.isOffline ? "Chercher plus loin" : nil }
+
     var body: some View {
         ZStack {
             Backdrop(seed: "pli")
             VStack(spacing: 0) {
-                ClosingEnvelope(closes: isClear).padding(.bottom, 22)
+                ClosingEnvelope(closes: sorting.end == .clear).padding(.top, sorting.end == .clear ? -16 : 0).padding(.bottom, 22)
                 Text(title).font(.pli(22, 700)).accessibilityAddTraits(.isHeader)
-                Text(text).font(.pli(13.5)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 5)
-                if kinds.count > 1 { tally.padding(.top, 20) }
-                buttons.padding(.top, 24)
-                more
+                if !text.isEmpty { Text(text).font(.pli(13.5)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).lineSpacing(2).fixedSize(horizontal: false, vertical: true).padding(.top, 6) }
+                HStack(spacing: 8) {
+                    if sorting.end == .looking { ProgressView().controlSize(.small).frame(height: 32) }
+                    else if let next {
+                        Button("M’arrêter là", action: finish).buttonStyle(.pli)
+                        Button(next) { box.continueSorting() }.buttonStyle(.pliPrimary)
+                    } else { Button("Terminer", action: finish).buttonStyle(.pliPrimary) }
+                }.padding(.top, 24)
             }
-            .padding(.horizontal, 32).padding(.vertical, 30).frame(width: 400)
+            .padding(.horizontal, 32).padding(.vertical, 30).frame(width: 380)
             .background(Theme.background, in: .rect(cornerRadius: 22, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.border) }
         }
         .ignoresSafeArea()
         // La discussion vient de partir avec le clavier : cet écran le reprend, sinon Entrée et Échap ne font rien.
         .holdsKeys($hasKeys)
-        .onKeyPress(keys: [.return, .escape], phases: .down) { press in
-            if press.key == .escape { finish() } else if isLooking { return .ignored } else if left > 0 { box.continueSorting() } else { finish() }
+        .onKeyPress(keys: [.return, .escape, .leftArrow], phases: .down) { press in
+            switch press.key {
+            case .escape: finish()
+            // Comme pendant le tri : la précédente encore dans Inbox.
+            case .leftArrow: box.backSorting()
+            default: if sorting.end == .looking { return .ignored } else if next != nil { box.continueSorting() } else { finish() }
+            }
             return .handled
         }
         .task {
@@ -157,67 +160,27 @@ struct SortEnd: View {
         }
         // La même barre que pendant le tri : les boutons de la fenêtre ne bougent pas.
         .navigationTitle("").toolbar { ToolbarItem(placement: .navigation) { Button(action: finish) { Image(systemName: "xmark") }.tip("Terminer").accessibilityLabel("Terminer") } }
-        .task(id: "\(box.loaded) \(looks)") {
-            guard isLooking else { return }
-            await box.loadMore()
-            if !Task.isCancelled { looks += 1 }
-        }
-        .onDisappear { box.lookClutter(false) }
-        .onAppear { box.lookClutter(true); AccessibilityNotification.Announcement("\(title) \(text)").post() }
+        .onChange(of: sorting.end, initial: true) { AccessibilityNotification.Announcement("\(title). \(text)").post() }
     }
 
-    private var title: String { isLooking ? "Je regarde s’il en reste" : isClear ? "Tout est traité" : left == 0 && !box.hasMore ? "C’est fait" : "Bien avancé" }
+    private var title: String {
+        switch sorting.end {
+        case .looking: "Je regarde s’il en reste"
+        case .pause: "On continue ?"
+        case .clear: "Tout est trié"
+        case .unsure: "C’est tout pour l’instant"
+        }
+    }
     private var text: String {
-        let count = sorting.steps.count
+        let count = sorting.steps.count, left = box.sortingLeft
         let done = count == 0 ? nil : "\(plural(count, "discussion réglée", "discussions réglées")) en \(Sorting.duration(sorting.spent))."
-        let rest: String? = if isLooking { nil }
-            else if left > 0 { "Il en reste \(left)\(box.hasMore ? " au moins" : "") dans Inbox." }
-            else if box.hasMore, !isUnsure { "Les plus anciennes sont encore à lire." }
-            else if passed > 0 { "\(passed == 1 ? "Une seule reste" : "\(passed) restent") dans Inbox, comme tu l’as voulu." }
-            else if isUnsure { "Hors connexion : la suite d’Inbox se lira au retour du réseau." }
-            else { count == 0 ? "Inbox est vide." : nil }
-        return [done, rest].compactMap { $0 }.joined(separator: " ")
-    }
-
-    private var kinds: [(name: String, count: Int)] {
-        func one(_ move: Sorting.Move, _ one: String, _ many: String) -> (String, Int)? { let count = sorting.count(move); return count == 0 ? nil : (count > 1 ? many : one, count) }
-        return [one(.reply, "réponse", "réponses"), one(.todo, "à faire", "à faire"), one(.archive, "archivée", "archivées"), one(.trash, "jetée", "jetées")].compactMap { $0 }
-    }
-    private var tally: some View {
-        HStack(spacing: 0) {
-            ForEach(kinds, id: \.name) { kind in
-                VStack(spacing: 1) {
-                    Text("\(kind.count)").font(.pli(17, 700)).monospacedDigit()
-                    Text(kind.name).font(.pli(12)).foregroundStyle(Theme.muted)
-                }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
-            }
-        }.padding(.vertical, 11).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous))
-    }
-
-    @ViewBuilder private var buttons: some View {
-        HStack(spacing: 8) {
-            if isLooking { ProgressView().controlSize(.small).frame(height: 32) }
-            else if left > 0 {
-                Button("Terminer", action: finish).buttonStyle(.pli)
-                Button("Continuer") { box.continueSorting() }.buttonStyle(.pliPrimary)
-            } else {
-                if passed > 0 { Button(passed == 1 ? "Revoir celle qui reste" : "Revoir celles qui restent") { box.continueSorting(again: true) }.buttonStyle(.pli) }
-                Button("Terminer", action: finish).buttonStyle(.pliPrimary)
-            }
+        let rest: String? = switch sorting.end {
+        case .looking: nil
+        case .pause: "Il en reste \(left)\(box.hasMore ? " au moins" : "") dans Inbox."
+        case .clear: passed == 0 ? nil : "Tu en as gardé \(passed == 1 ? "une" : "\(passed)") dans Inbox."
+        case .unsure: box.isOffline ? "La suite se lira au retour du réseau." : "Je n’ai pas encore lu les e-mails plus anciens."
         }
-    }
-    /// Les conversations sont réglées. Reste ce que personne n'a écrit, et ce qui dort depuis longtemps.
-    @ViewBuilder private var more: some View {
-        let topics = box.clutter.topics
-        if !isLooking, topics > 0 || left > 0 {
-            // L'un sous l'autre plutôt que coupés.
-            ViewThatFits(in: .horizontal) { HStack(spacing: 4) { others(topics) }; VStack(spacing: 0) { others(topics) } }
-                .buttonStyle(.pliQuiet).padding(.top, 8).padding(.bottom, -8)
-        }
-    }
-    @ViewBuilder private func others(_ topics: Int) -> some View {
-        if topics > 0 { Button("Newsletters et notifications (\(topics)\(box.clutter.more ? "+" : ""))") { app.clean(.clutter) }.fixedSize() }
-        if left > 0 { Button("Repartir à neuf…") { app.clean(.fresh) }.fixedSize() }
+        return [done, rest].compactMap { $0 }.joined(separator: "\n")
     }
     private func finish() { box.stopSorting() }
 }

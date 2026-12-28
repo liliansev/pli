@@ -292,6 +292,7 @@ public struct Notice: Identifiable, Sendable {
     /// Ceux qui se règlent en deux minutes.
     @ObservationIgnored var brisk: Set<String> = []
     @ObservationIgnored var sprintTask: Task<Void, Never>?
+    @ObservationIgnored var seekTask: Task<Void, Never>?
     /// Le tri qu'on vient de quitter, et celui dont on a effacé les chiffres.
     @ObservationIgnored var lastSorting: Sorting?
     @ObservationIgnored var forgottenSorting: UUID?
@@ -1290,8 +1291,11 @@ public struct Notice: Identifiable, Sendable {
         countWaiting()
         rebuildConversation(groups)
         if isDirectory { refreshDirectory() }
-        // Gmail vient de confirmer qu'il n'y a rien de plus ancien.
-        if sorting != nil, sorting?.at == nil { noteSitting() }
+        // Gmail vient peut-être de confirmer qu'il n'y a rien de plus ancien. Le geste en cours finit d'abord : il n'a pas encore tout rangé.
+        if sorting != nil, sorting?.at == nil {
+            noteSitting()
+            if sorting?.end == .looking { Task { settleSorting() } }
+        }
     }
 
     /// L'adresse de la personne ouverte dans le carnet. On y voit tous nos échanges, même à plusieurs.
@@ -1611,7 +1615,7 @@ public struct Notice: Identifiable, Sendable {
         downloads.stop()
         preparing?.task.cancel()
         prepared = nil
-        [todoTask, mirrorTask, historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask, homeTask, askTask, sprintTask].forEach { $0?.cancel() }
+        [todoTask, mirrorTask, historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask, homeTask, askTask, sprintTask, seekTask].forEach { $0?.cancel() }
         pulling?.cancel()
         bodyTasks.values.forEach { $0.cancel() }
     }
