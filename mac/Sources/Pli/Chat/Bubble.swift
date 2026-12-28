@@ -175,7 +175,8 @@ struct Bubble: View {
         case .rich:
             // L'e-mail est la bulle : il va d'un bord à l'autre.
             let first = item.quoted == nil && !(isGroup && !fromMe && item.head)
-            MailWeb(box: box, message: message, previewWidth: most, over: over, crop: crop(below(pieces, most)), isOpen: isOpen, open: unfold, rounding: first ? 18 : 0).frame(width: most)
+            MailWeb(box: box, message: message, previewWidth: most, over: over, crop: crop(below(pieces, most)), isOpen: isOpen, open: unfold, rounding: first ? 18 : 0,
+                    entries: entries(message), react: canReact(message) ? { box.react(message, $0) } : nil).frame(width: most)
         case .text(let text):
             if let bare { Text(bare).font(.system(size: 44)).padding(.horizontal, 4) }
             else if let words {
@@ -271,11 +272,7 @@ struct Bubble: View {
             if isGroup, !fromMe { first.append(Entry("Répondre en privé", "person") { reply(message, false) }) }
         }
         first.append(Entry("Transférer", "arrowshape.turn.up.right") { app.compose(forward: message) })
-        first.append(Entry("Copier le texte", "doc.on.doc") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(Reader.plain(message), forType: .string)
-            box.say("Texte copié")
-        })
+        first.append(.copyText(message, box))
         var second = [Entry(starred ? "Retirer des favoris" : "Ajouter aux favoris", starred ? "star.slash" : "star") { box.star(id, !starred) }]
         if !trashed, let conversation = box.current { second.append(Entry("À faire…", "checklist") { app.plan([conversation], message: item.meta) }) }
         if !fromMe, !trashed { second.append(Entry("Marquer comme non lu", "envelope.badge") { box.markUnread(message: id) }) }

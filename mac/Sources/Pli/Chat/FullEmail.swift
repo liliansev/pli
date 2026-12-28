@@ -105,7 +105,7 @@ struct FullEmail: View {
     }
 
     @ViewBuilder private var page: some View {
-        if message.html.isEmpty { Text(message.text).font(.pli(textSize)).textSelection(.enabled).padding(26) } else { MailWeb(box: box, message: message, full: true) }
+        if message.html.isEmpty { Text(message.text).font(.pli(textSize)).textSelection(.enabled).padding(26) } else { MailWeb(box: box, message: message, full: true, entries: [[.copyText(message, box)]]) }
     }
 
     /// Le message et sa signature d'abord. Ce qu'il cite est replié : c'est déjà dans la discussion.
@@ -151,5 +151,15 @@ struct FullEmail: View {
                 .frame(maxWidth: 560, alignment: fromMe ? .trailing : .leading).frame(maxWidth: .infinity, alignment: fromMe ? .trailing : .leading)
             }
         }.padding(12).background(Theme.chat, in: .rect(cornerRadius: 16))
+    }
+}
+
+extension Entry {
+    @MainActor static func copyText(_ message: Message, _ box: Mailbox) -> Entry {
+        Entry("Copier le texte", "doc.on.doc") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(Reader.plain(message), forType: .string)
+            box.say("Texte copié")
+        }
     }
 }

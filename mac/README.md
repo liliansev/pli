@@ -164,6 +164,10 @@ La barre latérale montre d'abord ce qui sert tous les jours : Accueil, Inbox, �
 
 Une action groupée ne touche que les sujets que la liste montrait. Sur une petite fenêtre, la barre latérale devient un tiroir.
 
+## Clic droit sur un message
+
+Il propose les mêmes actions que la petite flèche à côté du message, que ce soit une simple bulle ou un e-mail mis en page. Sur une sélection, un lien ou une image, on peut aussi les copier. Le menu du navigateur (« Recharger ») n'apparaît plus : `Page.willOpenMenu`, dans `Chat/MailWeb.swift`.
+
 ## Mettre en forme
 
 On écrit en Markdown, dans un nouveau message comme dans une réponse : `**gras**`, `_italique_`, `~~barré~~`, `# titre`, `- liste`, `1. liste`, `> citation`, `[texte](adresse)`, `` `code` ``. Le champ montre le résultat pendant la frappe, et le destinataire reçoit un e-mail mis en forme, sans les signes. Les boutons sous le texte, le clic droit et les raccourcis (⌘B, ⌘I, ⌘K…) posent les signes à ta place.
