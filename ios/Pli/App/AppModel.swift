@@ -469,6 +469,8 @@ struct Question: Identifiable {
         // « -suivi YES » : un message suivi dont le jour arrive aussitôt, sans réponse.
         if defaults.bool(forKey: "suivi"), let box { Task { await poseFollowed(box) } }
         if defaults.string(forKey: "taches") != nil, let box { Task { await poseTodos(box) } }
+        // « -mesure p:adresse » : compte ce que coûte chaque image, voir `Meter`.
+        if let key = defaults.string(forKey: "mesure"), let box { Task { await Meter().run(box, self, key) } }
         if defaults.bool(forKey: "tri") { sort() }
         if defaults.bool(forKey: "reglages") { showsSettings = true }
         if defaults.bool(forKey: "dossiers") { showsFolders = true }

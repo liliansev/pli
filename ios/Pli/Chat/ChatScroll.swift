@@ -26,7 +26,10 @@ import UIKit
     @ObservationIgnored private var marks: [String: Weak] = [:]
     @ObservationIgnored private var bands: [String: Weak] = [:]
     @ObservationIgnored private var ends: [String: Weak] = [:]
+    /// Le sujet du premier message posé, quand son début ne l'est pas encore.
+    @ObservationIgnored private var lead: (id: String, view: Weak)?
     @ObservationIgnored private var before: CGFloat = 0
+    @ObservationIgnored private var lends = false
     /// Le message qui vient de se déplier, et la ligne où il était coupé, depuis son début.
     @ObservationIgnored private var unfolded: (id: String, cut: CGFloat)?
     private struct Weak { weak var view: UIView? }
@@ -36,6 +39,7 @@ import UIKit
         case .message: marks[id] = Weak(view: view)
         case .band: bands[id] = Weak(view: view)
         case .end: ends[id] = Weak(view: view)
+        case .lead: lead = (id, Weak(view: view))
         }
     }
     fileprivate func attach(_ scroller: UIScrollView) {
@@ -50,6 +54,14 @@ import UIKit
     }
     func detach() { watches = []; scroller = nil }
 
+    /// La personne fait défiler, du doigt ou sur son élan.
+    private func isLed(_ scroller: UIScrollView) -> Bool {
+        #if DEBUG
+        if Meter.isScrolling { return true }
+        #endif
+        return scroller.isTracking || scroller.isDecelerating
+    }
+
     private var inset: UIEdgeInsets { scroller?.adjustedContentInset ?? .zero }
     private var whole: CGFloat { scroller?.contentSize.height ?? 0 }
     private var seen: CGFloat { max(0, (scroller?.bounds.height ?? 0) - inset.top - inset.bottom) }
@@ -57,7 +69,7 @@ import UIKit
     private var y: CGFloat { (scroller?.contentOffset.y ?? 0) + inset.top }
 
     /// La place disponible a changé : le clavier s'ouvre, le champ grandit, un message arrive.
-    func resized() { settle(); settleSoon() }
+    func resized() { settleSoon(); settle() }
     /// Les messages ne prennent leur place définitive qu'après l'annonce du changement de taille : on recale une fois tout posé.
     private func settleSoon() {
         guard !waits else { return }
@@ -84,7 +96,7 @@ import UIKit
     private func moved() {
         guard let scroller else { return }
         // La personne défile : c'est elle qui décide.
-        if scroller.isTracking || scroller.isDecelerating {
+        if isLed(scroller) {
             pin = room - y < 60 ? .bottom : .free
             unfolded = nil
             if pin == .bottom { onEnd() }
@@ -94,6 +106,8 @@ import UIKit
         stick()
     }
     private func stick() {
+        // La taille a changé, les messages n'ont pas encore pris leur place : l'étiquette clignoterait.
+        guard !waits else { return }
         let line = y + Self.rest
         var (above, below): ((id: String, frame: CGRect)?, CGFloat) = (nil, .infinity)
         for (id, band) in bands {
@@ -101,6 +115,7 @@ import UIKit
             if frame.minY > line - 0.5 { below = min(below, frame.minY) }
             else if frame.minY > above?.frame.minY ?? -.infinity { above = (id, frame) }
         }
+        if above == nil, let lead, let frame = frame(lead.view.view), frame.minY <= line { above = (lead.id, frame) }
         let next = above.flatMap { band -> Stuck? in
             let end = min(below, frame(ends[band.id]?.view)?.maxY ?? .infinity)
             return end <= y ? nil : Stuck(id: band.id, push: min(0, (end - line - band.frame.height).rounded()))
@@ -117,7 +132,7 @@ import UIKit
     private func center(_ frame: CGRect) -> CGFloat { frame.minY - max(60, (seen - frame.height) / 2) }
 
     private func settle() {
-        guard let scroller, seen > 0, !scroller.isTracking, !scroller.isDecelerating else { return }
+        guard let scroller, seen > 0, !isLed(scroller) else { return }
         let target: CGFloat? = switch pin {
         case .free: nil
         case .bottom: room
@@ -153,6 +168,15 @@ import UIKit
     func start(at aim: String?) { pin = aim.map(Pin.message) ?? .start }
     /// Avant d'ajouter des messages au-dessus : ce qu'on lit ne doit pas bouger.
     func holdPlace() { pin = .fromBottom(whole - y) }
+    /// Pareil, sans défaire ce qui tient déjà la discussion en place.
+    func hold() { if pin == .free { holdPlace(); lends = true } }
+    /// Tout est posé : la personne retrouve sa liberté, et un message qui arrive en bas ne déplace pas ce qu'elle lit.
+    func letGo() {
+        if lends, case .fromBottom = pin { pin = .free }
+        lends = false
+    }
+    /// Du doigt, sur son élan, ou en chemin vers un message : ce n'est pas le moment d'ajouter quoi que ce soit.
+    var isMoving: Bool { scroller.map { isLed($0) || $0.isScrollAnimating } ?? true }
     /// Avant qu'un message ne se déplie ou ne se replie : son début reste à sa hauteur, puis la suite vient sous les yeux.
     func hold(_ id: String, folding: Bool) {
         guard let frame = frame(id) else { return }
@@ -173,7 +197,7 @@ struct ScrollMark: UIViewRepresentable {
     var scroll: ChatScroll
     var id: String?
     var role = Role.message
-    enum Role { case message, band, end }
+    enum Role { case message, band, end, lead }
     final class Mark: UIView {
         var onWindow: (Mark) -> Void = { _ in }
         override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { onWindow(self) } }

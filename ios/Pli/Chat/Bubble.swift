@@ -61,10 +61,8 @@ struct Bubble: View {
     var item: TimelineItem
     var parsed: MessageBody?
     var isGroup: Bool
-    /// Le dernier message se montre plus largement : c'est lui qu'on vient lire.
-    var isLast = false
-    /// Ce que la discussion montre d'un coup, sous le titre du dernier message.
-    var space: CGFloat = 480
+    /// Ce que la discussion montre d'un coup, sous le titre du dernier message : c'est lui qu'on vient lire. Rien pour les autres.
+    var space: CGFloat?
     /// Largeur disponible dans la discussion.
     var room: CGFloat
     var isFlashing: Bool
@@ -80,8 +78,8 @@ struct Bubble: View {
     @State private var isOpen = false
     /// Un e-mail mis en page dit lui-même s'il dépasse : seule sa page connaît sa hauteur.
     @State private var isTall = false
-    /// Le dernier à l'ouverture : l'arrivée d'une réponse ne le replie pas sous les yeux.
-    @State private var stays = false
+    /// La place qu'il avait en étant le dernier : l'arrivée d'une réponse ne le replie pas sous les yeux.
+    @State private var stays: CGFloat?
     /// Le fond de l'e-mail, prolongé jusqu'au pied de la bulle.
     @State private var sheet: Color?
 
@@ -111,9 +109,10 @@ struct Bubble: View {
         .padding(.bottom, item.reactions.isEmpty ? 0 : 26)
     }
 
-    private func crop(_ space: CGFloat) -> Crop { isLast || stays ? .roomy(space) : .small }
-    /// Ce qui reste au message une fois ses pièces jointes posées dessous : elles aussi se voient sans défiler.
-    private func below(_ pieces: Pieces, _ most: CGFloat) -> CGFloat { space - min(EnclosureCard<EmptyView>.height(pieces, most), 230) }
+    /// Un dernier message prend ce qui reste une fois ses pièces jointes posées dessous : elles aussi se voient sans défiler.
+    private func crop(_ pieces: Pieces, _ most: CGFloat, _ margin: CGFloat) -> Crop {
+        (space ?? stays).map { .roomy($0 - min(EnclosureCard<EmptyView>.height(pieces, most), 230) - margin) } ?? .small
+    }
     /// Un message qui n'apporte que des fichiers n'a pas de bulle vide au-dessus d'eux.
     private func speaks(_ pieces: Pieces) -> Bool {
         guard !pieces.isEmpty, case .text(let text) = parsed else { return true }
@@ -128,7 +127,7 @@ struct Bubble: View {
         let most = isRich ? min(room, 620) : Self.share(room)
         // La mienne, je la connais.
         let sign = fromMe ? [] : item.message.map(Reader.signature) ?? []
-        let crop = crop(below(pieces, most) - (isRich ? 0 : 40))
+        let crop = crop(pieces, most, isRich ? 0 : 40)
         let isCut = bare == nil && plain.map { crop.isExceeded(by: $0.plain, item.id, width: most - 24) } == true
         // Ses images attendent mon accord.
         let waits = isRich && item.message.map { ShowImages.isNeeded(for: $0, box, app) } == true
@@ -157,7 +156,7 @@ struct Bubble: View {
         .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: tail).fill(inked ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
         .contentShape(.contextMenuPreview, BubbleShape(fromMe: fromMe, tail: tail))
         .contextMenu { if let message = item.message { menu(message) } }
-        .onChange(of: isLast, initial: true) { if isLast { stays = true } }
+        .onChange(of: space, initial: true) { if let space { stays = space } }
         .accessibilityElement(children: .contain).accessibilityLabel("\(fromMe ? "Toi" : displayName(item.meta.from)), \(Dates.full(item.meta.date))")
     }
 
