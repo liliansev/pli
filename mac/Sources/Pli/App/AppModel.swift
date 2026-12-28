@@ -106,6 +106,12 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     var focusReply = 0
     /// La discussion où l'on est en train d'écrire : le clavier est dans son champ, les lettres n'y sont plus des gestes.
     var writingIn: String?
+    /// La discussion d'où un message vient de partir : le second clic d'un double clic ne doit rien ranger, ni ici ni dans la suivante.
+    private(set) var justSent: String?
+    func sent(from key: String) {
+        justSent = key
+        Task { try? await Task.sleep(for: .milliseconds(700)); if justSent == key { justSent = nil } }
+    }
     /// Le sujet que la discussion ouverte doit montrer, ou un de ses messages.
     private(set) var placeShown: (thread: String, message: String?, count: Int) = ("", nil, 0)
     func go(to thread: String, message: String? = nil) { placeShown = (thread, message, placeShown.count + 1) }

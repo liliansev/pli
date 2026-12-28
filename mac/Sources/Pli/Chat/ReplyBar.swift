@@ -14,15 +14,14 @@ struct ReplyBar: View {
     @Environment(AppModel.self) private var app
     @State private var field: WritingField.Field?
     @State private var opening = false
-    /// Le message vient de partir : un double clic sur « Envoyer » ne doit pas ranger la discussion.
-    @State private var hasJustSent = false
     /// Le clavier est dans le message, ou dans l'objet d'un nouveau sujet.
     @State private var isTyping = false
     @FocusState private var isNaming: Bool
     /// Chaque incrément rend le clavier au message.
     @State private var turn = 0
 
-    private enum Room { case full, short, icons }
+    /// Du plus large au plus étroit. `tight` : les petits boutons n'ont plus que leur icône, mais le jaune dit encore tout ce qu'il fait.
+    private enum Room { case full, short, tight, icons; var isBare: Bool { self == .tight || self == .icons } }
     private var isSorting: Bool { box.sorting != nil }
 
     var body: some View {
@@ -34,12 +33,12 @@ struct ReplyBar: View {
             detour
             WritingField(text: text, placeholder: reply.target == nil && isNew(reply) ? "Écrire ton message…" : "Répondre…", size: size, maxHeight: 190, minLines: 3, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: turn, label: "Écrire un message") {
                 if $0.isEmpty { box.say(LocalFile.refused) } else { box.addFiles($0, key) }
-            } onSend: { send() } onEscape: { leave() } onReady: { ready in Task { field = ready } } onKeys: { isTyping = $0 }
+            } onSend: { other in send(archiving: !other) } onEscape: { leave() } onReady: { ready in Task { field = ready } } onKeys: { isTyping = $0 }
             .padding(.horizontal, 15).padding(.top, 3)
             if !reply.files.isEmpty {
                 FileChips(names: reply.files.map { ($0.id.uuidString, $0.name, $0.mime, $0.data.count) }, tint: Theme.background) { id in update { $0.files.removeAll { $0.id.uuidString == id } } }.padding(.horizontal, 12).padding(.bottom, 6)
             }
-            ViewThatFits(in: .horizontal) { tools(reply, .full); tools(reply, .short); tools(reply, .icons) }.padding(.horizontal, 6).padding(.bottom, 6)
+            ViewThatFits(in: .horizontal) { tools(reply, .full); tools(reply, .short); tools(reply, .tight); tools(reply, .icons) }.padding(.horizontal, 6).padding(.bottom, 6)
         }
         // Un clic n'importe où dans le cadre, et on écrit.
         .background { shape.fill(Theme.fill).onTapGesture { field?.window?.makeFirstResponder(field) } }
@@ -61,7 +60,7 @@ struct ReplyBar: View {
     private func hasBegun(_ reply: Reply) -> Bool { !box.replyText(key).allSatisfy(\.isWhitespace) || !reply.files.isEmpty || reply.target != nil || isNew(reply) }
 
     private func tools(_ reply: Reply, _ room: Room) -> some View {
-        let begun = hasBegun(reply) || hasJustSent, open = isSorting || begun || box.openKey != key ? nil : box.current
+        let begun = hasBegun(reply) || app.justSent == key, open = isSorting || begun || box.openKey != key ? nil : box.current
         let plans = open.map { box.todos(of: $0).isEmpty } == true, shelves = open != nil && box.canArchive
         return HStack(spacing: 2) {
             IconButton(title: "Joindre un fichier", symbol: "paperclip", size: 32) { Task { let (files, problem) = await LocalFile.choose(); box.addFiles(files, key); if let problem { box.say(problem) } } }
@@ -76,14 +75,28 @@ struct ReplyBar: View {
                     if shelves { let ends = box.endsTodo(open); gesture(ends ? "Archiver et cocher" : "Archiver", "archivebox", "E", room, tip: ends ? "Archiver et cocher la tâche" : plans ? nil : "Archiver, la tâche reste dans À faire") { box.dismiss([open], .archive) } }
                 }.padding(.trailing, 4)
             } else {
-                // Pendant le tri, envoyer range aussi la discussion, sauf si une tâche y attend : le bouton le dit.
-                SendButton(enabled: box.canSend(key), title: room != .full || !begun && !isSorting ? nil : isSorting && !box.staysAfterReply ? "Envoyer et archiver" : "Envoyer", key: box.preferences.enterSends ? "↩" : "⌘↩") { send() }
+                sending(begun, room)
             }
         }.frame(minHeight: 34)
     }
+    /// Envoyer range aussi la discussion, comme pendant le tri, et le bouton le dit. À côté, de quoi envoyer sans la ranger.
+    /// Une tâche à cocher y attend, ou elle n'est pas dans Inbox : envoyer, et rien d'autre.
+    private func sending(_ begun: Bool, _ room: Room) -> some View {
+        let chooses = begun && box.canArchive(replying: key), archives = chooses || isSorting && !box.staysAfterReply
+        let ready = box.canSend(key), onEnter = box.preferences.enterSends, open = chooses ? box.current : nil
+        let help: String? = open.flatMap { box.endsTodo($0) ? "Envoyer, archiver et cocher la tâche" : box.todos(of: $0).isEmpty ? nil : "Envoyer et archiver, la tâche reste dans À faire" }
+        return HStack(spacing: 6) {
+            if chooses {
+                Button { if app.justSent == nil { send(archiving: false) } } label: {
+                    face("paperplane", room.isBare ? nil : "Envoyer") { if room == .full { Text(onEnter ? "⌘↩" : "⇧⌘↩").font(.pli(11.5, 600)).foregroundStyle(Theme.muted).accessibilityHidden(true) } }
+                }.buttonStyle(.pliTouch(9)).disabled(!ready).tip("Envoyer, la discussion reste dans Inbox (\(onEnter ? "⌘↩" : "⇧⌘↩"))").accessibilityLabel("Envoyer, la discussion reste dans Inbox")
+            }
+            SendButton(enabled: ready, archives: archives, room: !begun && !isSorting || room == .icons ? .icon : room == .full ? .full : archives ? .title : .icon, key: onEnter ? "↩" : "⌘↩", help: help) { if app.justSent == nil { send(archiving: true) } }
+        }
+    }
     private func gesture(_ title: String, _ symbol: String, _ letter: String, _ room: Room, tip: String? = nil, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            face(symbol, room == .icons ? nil : title) {
+        Button { if app.justSent == nil { run() } } label: {
+            face(symbol, room.isBare ? nil : title) {
                 // Dans le champ, une lettre s'écrit.
                 if room == .full, !isTyping { Text(letter).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).accessibilityHidden(true) }
             }
@@ -111,14 +124,14 @@ struct ReplyBar: View {
         change(&next)
         box.setReply(next, key)
     }
-    private func send() {
-        hasJustSent = true
-        Task { try? await Task.sleep(for: .milliseconds(700)); hasJustSent = false }
+    private func send(archiving: Bool) {
+        guard box.canSend(key) else { return }
+        app.sent(from: key)
         Task {
-            await box.sendReply(key)
+            await box.sendReply(key, archiving: archiving)
             onSent()
-            // Toujours là pendant le tri : une tâche attend. Le clavier revient aux gestes, qui savent la cocher.
-            if box.sorting?.at == key, !box.canSend(key) { app.focusList += 1 }
+            // Toujours là pendant le tri : une tâche attend. Le clavier revient aux gestes, qui savent la cocher. Rangée, il passe à la suivante.
+            if box.sorting?.at == key ? !box.canSend(key) : box.sorting == nil && box.openKey != key { app.focusList += 1 }
         }
     }
 
@@ -144,7 +157,7 @@ struct ReplyBar: View {
     private func resume(_ draft: DraftSummary, _ room: Room) -> some View {
         let bare = stripSubjectPrefix(draft.message.subject), text = draft.message.snippet.isEmpty ? bare : draft.message.snippet
         return Button { opening = true; Task { await app.resume(draft); opening = false } } label: {
-            face("doc.text", room == .icons ? nil : opening ? "Ouverture…" : room == .full ? "Reprendre le brouillon" : "Brouillon")
+            face("doc.text", room.isBare ? nil : opening ? "Ouverture…" : room == .full ? "Reprendre le brouillon" : "Brouillon")
         }
         .buttonStyle(.pliTouch(9)).disabled(opening).tip(text.isEmpty ? "Reprendre ton brouillon" : "Ton brouillon : « \(text) »").accessibilityLabel("Reprendre le brouillon").accessibilityValue(text)
     }

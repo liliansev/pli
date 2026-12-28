@@ -134,21 +134,23 @@ private struct AnswerBox: View {
                              label: isChase ? "Relancer \(name)" : "Répondre à \(name)") {
                     // Un fichier se joint là où on le voit : dans la discussion, avec ce qui est déjà écrit.
                     if $0.isEmpty { box.say(LocalFile.refused) } else { box.addFiles($0, key); open() }
-                } onSend: { send() } onEscape: { app.focusList += 1 } onReady: { ready in Task { field = ready } }
+                } onSend: { other in send(archiving: !other) } onEscape: { app.focusList += 1 } onReady: { ready in Task { field = ready } }
                 EmojiButton { field }.padding(.bottom, 3)
             }
             // Sur une seule ligne, l'arrondi fait toute la hauteur : « continuous » y laisserait un trait à chaque bout.
             .padding(.leading, 14).padding(.trailing, 4).overlay { RoundedRectangle(cornerRadius: 17, style: .circular).strokeBorder(Theme.border) }
-            SendButton(enabled: box.hasAnswer(item)) { send() }
+            // Une seule ligne, un seul bouton : l'autre touche est dans l'infobulle.
+            let onEnter = box.preferences.enterSends, archives = box.canArchive(answering: item)
+            SendButton(enabled: box.hasAnswer(item), archives: archives, key: onEnter ? "↩" : "⌘↩", help: archives && box.endsTodo(answering: item) ? "Envoyer, archiver et cocher la tâche" : nil, other: archives ? "Envoyer seulement (\(onEnter ? "⌘↩" : "⇧⌘↩"))" : nil) { send(archiving: true) }
         }
         .tip(others.isEmpty ? "" : "Lue aussi par \(others)")
     }
     /// À plusieurs, qui d'autre lira la réponse.
     private var others: String { item.conversation.kind == .group ? "" : (question?.readers ?? []).filter { $0.email != item.message.from.email }.map(firstName).joined(separator: ", ") }
 
-    private func send() {
+    private func send(archiving: Bool) {
         guard box.hasAnswer(item) else { return }
-        Task { await box.answer(item); if box.replyText(item.id).isEmpty { onSent() } }
+        Task { await box.answer(item, archiving: archiving); if box.replyText(item.id).isEmpty { onSent() } }
     }
     private func open() {
         box.open(item.conversation.key)

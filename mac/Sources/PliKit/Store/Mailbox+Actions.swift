@@ -20,7 +20,7 @@ extension Mailbox {
         perform(Deed(messages: ids, threads: messages.isEmpty ? threads.map(\.id) : [], add: add, remove: remove))
     }
 
-    private func carrying(_ threads: [ThreadSummary], _ label: String) -> [String] {
+    func carrying(_ threads: [ThreadSummary], _ label: String) -> [String] {
         threads.flatMap(\.messages).filter { $0.has(label) }.map(\.id)
     }
     private func lacking(_ threads: [ThreadSummary], _ label: String) -> [String] {

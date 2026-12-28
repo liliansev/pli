@@ -115,15 +115,21 @@ extension Mailbox {
     }
     /// Il y a de quoi envoyer.
     public func hasAnswer(_ item: Home.Item) -> Bool { !replyText(item.id).trimmed.isEmpty }
+    /// Son e-mail est encore dans Inbox : envoyer peut l'en sortir. Lui seul : c'est tout ce que l'accueil montre de la discussion.
+    public func canArchive(answering item: Home.Item) -> Bool { summaries[item.message.threadId].map { isSettled(byReplyingTo: [$0]) } == true }
+    /// Et ça cocherait sa relance : elle est faite dès qu'on écrit.
+    public func endsTodo(answering item: Home.Item) -> Bool { summaries[item.message.threadId].map { !ending(with: [$0]).isEmpty } == true }
     /// La réponse part dans le sujet de la question, à tous ceux qui la lisaient. L'accueil passe à la suivante.
-    public func answer(_ item: Home.Item) async {
-        let key = item.id
+    public func answer(_ item: Home.Item, archiving: Bool = false) async {
+        let key = item.id, archives = archiving && canArchive(answering: item)
         guard hasAnswer(item), !isBegunElsewhere(item), let thread = summaries[item.message.threadId], let id = await launch(key, in: thread) else { return }
-        let text = isOffline ? "Ta réponse partira au retour du réseau" : "Réponse envoyée à \(item.conversation.title)"
+        let ends = archives ? ending(with: [thread]).count : 0, back = archives ? shelve([thread], with: id) : nil
+        let text = (isOffline ? "Ta réponse partira au retour du réseau" : "Réponse envoyée à \(item.conversation.title)" + (back == nil ? "" : ", e-mail archivé")) + checked(ends)
         // Sans délai d'annulation, elle est déjà loin.
-        guard preferences.undoSeconds > 0 || isOffline else { return show(text) }
+        guard preferences.undoSeconds > 0 || isOffline || back != nil else { return show(text) }
         show(text, seconds: max(4, Double(preferences.undoSeconds))) { [weak self] in
-            if self?.recallToReply(id) == false { self?.show("Ta réponse était déjà partie.") } else { self?.givenBack.append(key) }
+            guard let self else { return }
+            if recallToReply(id) { givenBack.append(key) } else { tooLate(id, back, "Ta réponse était déjà partie.", "L’e-mail est revenu dans Inbox.") }
         }
     }
 

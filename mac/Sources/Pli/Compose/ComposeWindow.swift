@@ -58,7 +58,7 @@ struct ComposeForm: View {
     private func track(_ name: String) -> (Bool) -> Void { { on in if on { onPeople = name } else if onPeople == name { onPeople = nil } } }
 
     var body: some View {
-        let contacts = model.box?.contacts ?? []
+        let contacts = model.box?.contacts ?? [], answers = model.answered != nil
         VStack(spacing: 0) {
             line("À", rank: 3) {
                 RecipientField(list: $model.to, typed: $model.typedTo, contacts: contacts, label: "Destinataires", startsFocused: takesKeys && model.to.isEmpty, focus: peopleFocus, onFocus: track("À"))
@@ -72,7 +72,7 @@ struct ComposeForm: View {
                 .prompt("Objet", when: model.subject.isEmpty).font(.pli(17, 700)).accessibilityLabel("Objet")
                 .onSubmit { focus += 1 }.padding(.horizontal, margin).padding(.top, 16).padding(.bottom, 6)
             if let error = model.error { Label(error, systemImage: "exclamationmark.circle").font(.pli(12.5, 500)).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, margin).padding(.top, 3).padding(.bottom, 6) }
-            WritingField(text: $model.text, placeholder: "Écris ton message", size: Look.shared.textSize, inset: NSSize(width: margin, height: 8), maxLine: 54 * Look.shared.textSize, focus: focus, label: "Message", tail: tail) { add($0) } onSend: { send() } onEscape: { beside?.leave() } onReady: { ready in Task { field = ready; if takesKeys, !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
+            WritingField(text: $model.text, placeholder: "Écris ton message", size: Look.shared.textSize, inset: NSSize(width: margin, height: 8), maxLine: 54 * Look.shared.textSize, focus: focus, label: "Message", tail: tail) { add($0) } onSend: { other in send(archiving: !other) } onEscape: { beside?.leave() } onReady: { ready in Task { field = ready; if takesKeys, !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
                 // Le texte qui défile s'arrête à un filet, au lieu de buter contre l'objet.
                 .overlay(alignment: .top) { Theme.border.frame(height: 1).opacity(scrolled ? 1 : 0) }
             if !model.kept.isEmpty || !model.files.isEmpty { chips }
@@ -83,13 +83,18 @@ struct ComposeForm: View {
                 EmojiButton(size: 30) { field }
                 Spacer(minLength: 8)
                 IconButton(title: "Supprimer ce message", symbol: "trash", size: 30) { if let beside { beside.delete() } else { model.discard() } }.padding(.trailing, 6)
-                Button(action: send) {
-                    Label(model.isBusy ? "Envoi…" : "Envoyer", systemImage: "paperplane.fill").font(.pli(13, 700)).padding(.horizontal, 16).frame(height: 32)
+                if answers {
+                    Button("Envoyer") { send(archiving: false) }.buttonStyle(.pli).disabled(model.isBusy || model.isBlank)
+                        .tip("Envoyer, l’e-mail d’origine reste dans Inbox (⇧⌘↩)").fixedSize().padding(.trailing, 6)
+                }
+                Button { send(archiving: true) } label: {
+                    Label(model.isBusy ? "Envoi…" : answers ? "Envoyer et archiver" : "Envoyer", systemImage: "paperplane.fill").font(.pli(13, 700)).padding(.horizontal, 16).frame(height: 32)
                         .foregroundStyle(model.isBlank ? Theme.muted : Theme.onSignal).background(model.isBlank ? Theme.fill : Theme.signal, in: .capsule).contentShape(.capsule)
-                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).keyboardShortcut(canSendByKey ? KeyboardShortcut(.return) : nil).tip("Envoyer (⌘↩)").fixedSize()
+                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).tip(answers ? "Envoyer, et archiver l’e-mail d’origine (⌘↩)" : "Envoyer (⌘↩)").fixedSize()
             }.padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 10).overlay(alignment: .top) { Theme.border.frame(height: 1) }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if beside != nil { app.footing = $0 } }
         }
+        .background { SendKeys(isOn: canSendByKey && !waits && !model.isBusy && !model.isBlank && cover?.isBehind != true) { other in send(archiving: !other) } }
         .onKeyPress(.escape) { guard let beside else { return .ignored }; beside.leave(); return .handled }
         .onChange(of: app.focusReply) { if beside != nil, !waits { write() } }
         .disabled(waits)
@@ -112,9 +117,9 @@ struct ComposeForm: View {
     }
 
     private func add(_ files: [LocalFile]) { if files.isEmpty { model.error = LocalFile.refused } else { model.add(files) } }
-    private func send() {
+    private func send(archiving: Bool) {
         Task {
-            guard await model.send() else { return }
+            guard await model.send(archiving: archiving) else { return }
             // On écrit peut-être déjà le suivant : le clavier n'est plus à prendre.
             if let beside { if let box = app.box, box.isDraftList, box.pickedDrafts.isEmpty { beside.leave() } } else if app.box?.openKey != nil, !app.isCovered { app.showMain() }
         }
@@ -158,4 +163,23 @@ struct ComposeForm: View {
             model.files.removeAll { $0.id.uuidString == id }
         }.padding(.horizontal, margin - 4).padding(.bottom, 10)
     }
+}
+
+/// ⌘↩ et ⇧⌘↩, lus sur la touche elle-même : déclarés sur deux boutons voisins, SwiftUI prend parfois l'un pour l'autre.
+private struct SendKeys: NSViewRepresentable {
+    var isOn: Bool
+    /// Vrai avec Maj : envoyer, et rien d'autre.
+    var send: (_ other: Bool) -> Void
+
+    final class Catcher: NSView {
+        var isOn = false
+        var send: (Bool) -> Void = { _ in }
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            guard isOn, event.keyCode == 36, event.modifierFlags.contains(.command) else { return super.performKeyEquivalent(with: event) }
+            if !event.isARepeat { send(event.modifierFlags.contains(.shift)) }
+            return true
+        }
+    }
+    func makeNSView(context: Context) -> Catcher { Catcher() }
+    func updateNSView(_ view: Catcher, context: Context) { (view.isOn, view.send) = (isOn, send) }
 }

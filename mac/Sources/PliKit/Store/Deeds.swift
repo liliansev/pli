@@ -289,6 +289,9 @@ extension Mailbox {
         let lost = mails.filter { if case .failed = $0.status { $0.input.reaction != nil } else { false } }.map(\.id)
         for id in lost { save { await $0.forget(id) } }
         outbox = mails.filter { mail in !lost.contains(mail.id) && !outbox.contains { $0.id == mail.id } } + outbox
+        // Ce qu'un message a rangé en partant doit pouvoir revenir à l'écran s'il ne part pas.
+        let tidied = outbox.flatMap { $0.tidied?.threads ?? [] }
+        if !tidied.isEmpty { meet(await library.take(ThreadSummary.self, from: .summaries, tidied).values) }
         unsaved = await library.unsaved().filter { item in !unsaved.contains { $0.id == item.id } && composers[item.id] == nil } + unsaved
     }
 

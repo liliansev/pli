@@ -22,6 +22,9 @@ public struct Pending: Codable, Identifiable, Sendable {
     /// La réponse visait un message précis, ou seulement son auteur : la reprendre ne doit pas l'adresser à tout le monde.
     var targetId: String?
     var toAll: Bool?
+    /// Ce qu'il a rangé en partant : les messages sortis d'Inbox, leurs discussions et les tâches cochées. Gardé avec lui, pour tout remettre s'il ne part pas.
+    struct Tidied: Codable, Sendable { var messages: [String]; var threads: [String]; var todos: [UUID] }
+    var tidied: Tidied?
 }
 
 /// Ce qu'on est en train d'écrire dans une discussion.
@@ -135,15 +138,19 @@ extension Mailbox {
         guard let at = outbox.firstIndex(where: { $0.id == id }) else { return }
         outbox[at].status = status
         let key = outbox[at].key, isHidden = key == "none"
+        // Il n'est pas parti : ce qu'il avait rangé revient dans Inbox, sinon rien n'y rappellerait qu'une réponse attend.
+        let back = if case .failed = status { restore(id) } else { false }
         rebuild()
         // Destinataires cachés : aucune discussion ne montre où il en est.
         if isHidden {
             if case .failed(let text) = status { offerAgain(id, text) } else { show("Ton message partira au retour du réseau.") }
         } else if case .failed = status, openKey != key {
             // La discussion est déjà loin, parfois archivée : elle seule dit qu'il n'est pas parti.
-            show("Un message n’est pas parti.", isError: true, seconds: 30, action: "Voir", isUndo: false) { [weak self] in self?.open(key) }
+            show("Un message n’est pas parti." + (back ? " La discussion est revenue dans Inbox." : ""), isError: true, seconds: 30, action: "Voir", isUndo: false) { [weak self] in self?.open(key) }
         }
-        await save { await $0.mark(id, status) }.value
+        // En entier, pas seulement son état : ce qui est déjà revenu dans Inbox ne doit pas y revenir au prochain lancement.
+        guard let mail = outbox.first(where: { $0.id == id }) else { return }
+        await save { await $0.keep(mail, status) }.value
     }
     /// Jamais par ⌘Z : renvoyer un message n'est pas revenir en arrière.
     private func offerAgain(_ id: UUID, _ text: String) {
@@ -151,10 +158,11 @@ extension Mailbox {
     }
     /// Au lancement : l'app s'est arrêtée pendant un envoi, et la liste des discussions ne le montre pas.
     func tellDoubts() {
+        let back = outbox.filter { if case .failed = $0.status { restore($0.id, noting: true) } else { false } }.map(\.id)
         let doubts = outbox.compactMap { pending in if case .failed(let text) = pending.status { (pending, text) } else { nil } }
         guard let (pending, text) = doubts.first(where: { $0.0.key == "none" }) ?? doubts.first else { return }
         guard pending.key != "none" else { return offerAgain(pending.id, text) }
-        show("Un message n’est peut-être pas parti.", isError: true, seconds: 30, action: "Voir", isUndo: false) { [weak self] in self?.open(pending.key) }
+        show("Un message n’est peut-être pas parti." + (back.contains(pending.id) ? " La discussion est revenue dans Inbox." : ""), isError: true, seconds: 30, action: "Voir", isUndo: false) { [weak self] in self?.open(pending.key) }
     }
 
     /// Reprend un message tant qu'il n'est pas parti, ou s'il a échoué.
@@ -162,7 +170,9 @@ extension Mailbox {
         guard let at = outbox.firstIndex(where: { $0.id == id }), outbox[at].status != .sending else { return nil }
         sendTasks[id]?.cancel()
         sendTasks[id] = nil
+        restore(id)
         let pending = outbox.remove(at: at)
+        takenBack.insert(id)
         save { await $0.forget(id) }
         rebuild()
         return pending
@@ -258,9 +268,76 @@ extension Mailbox {
         replies[key, default: Reply()].files = next
     }
 
-    public func sendReply(_ key: String) async {
+    /// Envoyer peut aussi ranger la discussion ouverte : elle est dans Inbox, et on répond à ce qu'elle contient.
+    public func canArchive(replying key: String) -> Bool {
+        guard sorting == nil, openKey == key, !isElsewhere, topic(key) != nil, let row = current else { return false }
+        return isSettled(byReplyingTo: scope(row))
+    }
+    /// Il y a de quoi ranger, sans rien cocher en douce : répondre ne dit pas qu'une tâche revenue est faite. Une relance, elle, l'est dès qu'on écrit.
+    func isSettled(byReplyingTo threads: [ThreadSummary]) -> Bool {
+        let here = threads.filter(\.inInbox)
+        return !here.isEmpty && ending(with: here).allSatisfy { $0.reminder?.unlessAnswered == true }
+    }
+
+    /// `archiving` : la discussion quitte Inbox avec la réponse, si elle y est. Pendant le tri, c'est toujours le cas.
+    public func sendReply(_ key: String, archiving: Bool = false) async {
+        // Ce qu'on avait sous les yeux en appuyant : lire le message d'origine peut prendre un instant.
+        let ids = archiving && canArchive(replying: key) ? current.map(scope)?.map(\.id) ?? [] : []
         guard canSend(key), let id = await launch(key, in: topic(key)) else { return }
-        sortedReply(id, key)
+        let threads = ids.compactMap { summaries[$0] }
+        if sorting?.at == key { sortedReply(id, key) } else if isSettled(byReplyingTo: threads) { tidy(threads, after: id, key) }
+    }
+    /// La réponse est en route : la discussion quitte Inbox et la suivante arrive. « Annuler » rend les deux.
+    func tidy(_ threads: [ThreadSummary], after pending: UUID, _ key: String, as move: Sorting.Move = .archive) {
+        let ends = ending(with: threads.filter(\.inInbox)).count
+        leave([key], as: move)
+        let back = shelve(threads, with: pending)
+        show((isOffline ? "Ta réponse partira au retour du réseau" : "Réponse envoyée, discussion archivée") + checked(ends), seconds: max(6, Double(preferences.undoSeconds))) { [weak self] in
+            guard let self else { return }
+            if !recallToReply(pending) { tooLate(pending, back, "Ta réponse était déjà partie.", "La discussion est revenue dans Inbox.") }
+            // Pendant le tri, c'est lui qui y ramène. Sauf si elle était déjà revenue, après un envoi raté.
+            else if sorting == nil { open(key) } else { unsettle(key) }
+        }
+    }
+    /// Le même geste, pour un message écrit dans sa fenêtre. S'il ne restait que cet e-mail à voir dans la discussion ouverte, on passe à la suivante.
+    func tidy(_ thread: ThreadSummary, with pending: UUID) -> Pending.Tidied? {
+        if let row = current, Set(scope(row).filter(\.inInbox).map(\.id)) == [thread.id] { leave([row.key]) }
+        return shelve([thread], with: pending)
+    }
+    /// Range ce à quoi répond ce message, et le note avec lui : même si l'app s'arrête, un envoi raté remettra tout.
+    func shelve(_ threads: [ThreadSummary], with pending: UUID) -> Pending.Tidied? {
+        let here = threads.filter(\.inInbox), tidied = Pending.Tidied(messages: carrying(here, "INBOX"), threads: here.map(\.id), todos: ending(with: here).map(\.id))
+        guard shelve(here) != nil else { return nil }
+        if let at = outbox.firstIndex(where: { $0.id == pending }) {
+            outbox[at].tidied = tidied
+            if !isClosed { save { [mail = outbox[at]] in await $0.keep(mail, .offline) } }
+        }
+        return tidied
+    }
+    /// Remet ce que ce message avait rangé, une seule fois. Faux : il n'avait rien rangé, ou c'est déjà revenu.
+    /// `noting` : il reste ici sans repartir, le disque doit donc l'apprendre aussi. En plein envoi, c'est `hold` qui l'écrit, s'il échoue.
+    @discardableResult private func restore(_ id: UUID, noting: Bool = false) -> Bool {
+        guard !isClosed, let at = outbox.firstIndex(where: { $0.id == id }), let tidied = outbox[at].tidied else { return false }
+        outbox[at].tidied = nil
+        untidied.insert(id)
+        if noting { save { [mail = outbox[at]] in await $0.keep(mail, mail.status) } }
+        putBack(tidied)
+        return true
+    }
+    private func putBack(_ tidied: Pending.Tidied) {
+        change(messages: tidied.messages, add: ["INBOX"])
+        // Inbox a pu se relire sans elles, ou l'app redémarrer : il faut aussi les y replacer.
+        place(tidied.threads.compactMap { summaries[$0] })
+        tidied.todos.forEach { edit($0) { $0.done = nil } }
+    }
+    /// « Annuler », trop tard pour le message : ce qu'il avait rangé revient quand même.
+    func tooLate(_ id: UUID, _ tidied: Pending.Tidied?, _ gone: String, _ back: String) {
+        // Repris entre-temps depuis sa bulle : tout est déjà revenu.
+        guard !takenBack.contains(id) else { return show("Ton message est déjà revenu dans son champ.") }
+        // Déjà revenu après un premier échec : depuis, la personne a pu le ranger elle-même.
+        guard let tidied, !untidied.contains(id) else { return show(gone) }
+        if !restore(id) { putBack(tidied) }
+        show(gone + " " + back)
     }
     /// Ce qui est écrit pour cette discussion part dans ce sujet, ou dans un nouveau. Rend l'envoi, ou rien s'il n'a pas pu partir.
     func launch(_ key: String, in thread: ThreadSummary?) async -> UUID? {
@@ -541,9 +618,14 @@ extension Mailbox {
         return out + files
     }
 
+    /// L'e-mail auquel répond ce brouillon, ou celui qu'on transmet, s'il est encore dans Inbox : l'envoyer peut l'en sortir.
+    public var answered: ThreadSummary? {
+        guard let box, box.sorting == nil, let id = forward?.threadId ?? draftId.flatMap({ id in box.drafts.first { $0.id == id } })?.message.threadId, let thread = box.summaries[id] else { return nil }
+        return box.isSettled(byReplyingTo: [thread]) ? thread : nil
+    }
     /// Envoie. Faux : il manque quelque chose, la fenêtre reste ouverte avec l'explication.
-    public func send() async -> Bool {
-        let sent = await leave()
+    public func send(archiving: Bool = false) async -> Bool {
+        let sent = await leave(archiving: archiving)
         guard !sent, closesAfter, !isDone else { return sent }
         // Refermée entre-temps, elle ne peut plus rien expliquer : on le dit à sa place, sinon on le croirait parti.
         closesAfter = false
@@ -552,7 +634,7 @@ extension Mailbox {
         if let why { box?.show("Ton message n’est pas parti. \(why)", isError: true, seconds: 30, action: "Rouvrir", isUndo: false) { [weak box, id = draftId ?? Unsaved.mark + id.uuidString] in box?.find(draft: id) } }
         return false
     }
-    private func leave() async -> Bool {
+    private func leave(archiving: Bool) async -> Bool {
         guard let box, !isBusy else { return false }
         if let wrong = [read(to, typedTo), read(cc, typedCc), read(bcc, typedBcc)].map(\.rest).first(where: { !$0.isEmpty }) {
             error = "« \(wrong) » n’est pas une adresse e-mail."
@@ -571,11 +653,14 @@ extension Mailbox {
             let onlyHidden = (input.to + input.cc).isEmpty
             let key = Conversations.key(for: people)
             let pending = box.enqueue(onlyHidden ? "none" : key, input, all, window: true)
+            // Après l'attente des fichiers : l'e-mail a pu changer, ou être rangé, entre-temps.
+            let thread = archiving ? answered : nil
             finish()
-            if onlyHidden || isBesideList {
-                // Destinataires cachés : aucune discussion où montrer le message en partance. Depuis la liste des brouillons, on y reste.
-                box.show(box.isOffline ? "Ton message partira au retour du réseau." : "Message envoyé", seconds: Double(max(box.preferences.undoSeconds, 3))) { [weak box] in
-                    if box?.recall(pending) != nil { box?.reopen(self) } else { box?.say("Le message est déjà parti.") }
+            let ends = thread.map { box.ending(with: [$0]).count } ?? 0, back = thread.flatMap { box.tidy($0, with: pending) }
+            if onlyHidden || isBesideList || back != nil {
+                // Destinataires cachés : aucune discussion où montrer le message en partance. Depuis la liste des brouillons, on y reste. L'e-mail rangé, il n'y a plus rien à y voir.
+                box.show((box.isOffline ? "Ton message partira au retour du réseau" : "Message envoyé" + (back == nil ? "" : ", e-mail archivé")) + box.checked(ends), seconds: Double(max(box.preferences.undoSeconds, back == nil ? 3 : 6))) { [weak box] in
+                    if box?.recall(pending) != nil { box?.reopen(self) } else { box?.tooLate(pending, back, "Le message est déjà parti.", "L’e-mail est revenu dans Inbox.") }
                 }
             } else { box.reveal(key) }
             return true

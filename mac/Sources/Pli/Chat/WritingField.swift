@@ -20,7 +20,8 @@ struct WritingField: NSViewRepresentable {
     /// Ce qui suivra le texte dans l'e-mail : montré à sa suite, sans pouvoir s'y écrire.
     var tail: AnyView?
     var onFiles: ([LocalFile]) -> Void
-    var onSend: () -> Void
+    /// Vrai pour l'autre touche : ⌘↩ quand ↩ envoie déjà, ⇧⌘↩ quand ↩ passe à la ligne.
+    var onSend: (_ other: Bool) -> Void
     var onEscape: () -> Void = {}
     /// Donne accès au champ pour y glisser un emoji.
     var onReady: (Field) -> Void = { _ in }
@@ -37,7 +38,8 @@ struct WritingField: NSViewRepresentable {
         var inset = NSSize.zero
         var maxLine = CGFloat.infinity { didSet { if maxLine != oldValue { fitLine() } } }
         var onFiles: ([LocalFile]) -> Void = { _ in }
-        var onSend: () -> Void = {}
+        /// ⌘↩, avec ou sans Maj.
+        var onSend: (_ shift: Bool) -> Void = { _ in }
         var onKeys: ((Bool) -> Void)?
         // Au tour suivant : le clavier peut changer de main pendant une mise en page.
         override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did, let onKeys { Task { onKeys(true) } }; return did }
@@ -195,7 +197,7 @@ struct WritingField: NSViewRepresentable {
             return true
         }
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
-            if event.keyCode == 36, event.modifierFlags.contains(.command), window?.firstResponder === self { onSend(); return true }
+            if event.keyCode == 36, event.modifierFlags.contains(.command), window?.firstResponder === self { if !event.isARepeat { onSend(event.modifierFlags.contains(.shift)) }; return true }
             if window?.firstResponder === self, let format = Format(event) { perform(format); return true }
             return super.performKeyEquivalent(with: event)
         }
@@ -232,7 +234,7 @@ struct WritingField: NSViewRepresentable {
     func updateNSView(_ scroller: NSScrollView, context: Context) {
         guard let field = scroller.documentView as? Field else { return }
         context.coordinator.parent = self
-        (field.placeholder, field.onFiles, field.onSend, field.maxLine, field.onKeys) = (placeholder, onFiles, onSend, maxLine, onKeys)
+        (field.placeholder, field.onFiles, field.onSend, field.maxLine, field.onKeys) = (placeholder, onFiles, { [enterSends, onSend] in onSend(enterSends || $0) }, maxLine, onKeys)
         field.isBehind = context.environment.cover?.isBehind == true
         if field.isEditable != context.environment.isEnabled { field.isEditable = context.environment.isEnabled }
         let ink = Theme.Ink.bubble
@@ -307,7 +309,11 @@ struct WritingField: NSViewRepresentable {
         func textView(_ field: NSTextView, doCommandBy selector: Selector) -> Bool {
             switch selector {
             case #selector(NSResponder.insertNewline):
-                if parent.enterSends, NSApp.currentEvent?.modifierFlags.contains(.shift) != true { parent.onSend(); return true }
+                if parent.enterSends, NSApp.currentEvent?.modifierFlags.contains(.shift) != true {
+                    // Restée enfoncée, la touche se répète : elle enverrait ce qui attend dans la discussion suivante.
+                    if NSApp.currentEvent.map({ $0.type == .keyDown && $0.isARepeat }) != true { parent.onSend(false) }
+                    return true
+                }
                 guard let field = field as? Field, let edit = Markdown.newline(in: field.string, field.selectedRange()) else { return false }
                 field.apply(edit)
                 return true
@@ -346,22 +352,31 @@ struct EmojiButton: View {
     }
 }
 
+/// Le bouton jaune. Il dit s'il range aussi la discussion ; sans la place de l'écrire, une icône le montre.
 struct SendButton: View {
+    enum Room { case full, title, icon }
     var enabled: Bool
-    /// Ce que fait l'envoi, quand il ne fait pas qu'envoyer, et sa touche.
-    var title: String?
+    var archives = false
+    var room = Room.icon
     var key = ""
+    /// Ce qu'il fait, quand son nom ne le dit pas tout entier.
+    var help: String?
+    /// L'autre envoi, quand il n'a pas de bouton à lui.
+    var other: String?
     var action: () -> Void
     @State private var over = false
+    private var name: String { archives ? "Envoyer et archiver" : "Envoyer" }
+    private var isPlain: Bool { room == .icon && !archives }
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if let title { Text(title).font(.pli(13, 650)); Text(key).font(.pli(12, 650)).opacity(0.7).accessibilityHidden(true) }
+                if room != .icon { Text(name).font(.pli(13, 650)) } else if archives { Image(systemName: "archivebox").font(.system(size: 13, weight: .semibold)) }
+                if room == .full { Text(key).font(.pli(12, 650)).opacity(0.7).accessibilityHidden(true) }
                 Image(systemName: "paperplane.fill").font(.system(size: 14))
             }
-            .lineLimit(1).fixedSize().padding(.leading, title == nil ? 0 : 14).padding(.trailing, title == nil ? 0 : 11).frame(minWidth: 34).frame(height: 34)
+            .lineLimit(1).fixedSize().padding(.leading, isPlain ? 0 : room == .icon ? 11 : 14).padding(.trailing, isPlain ? 0 : 11).frame(minWidth: 34).frame(height: 34)
             .foregroundStyle(enabled ? Theme.onSignal : Theme.muted).background(enabled ? Theme.signal : Theme.fill, in: .capsule)
             .brightness(over && enabled ? -0.04 : 0).contentShape(.capsule).contentShape(.focusEffect, .capsule)
-        }.buttonStyle(.plain).disabled(!enabled).pointed { over = $0 }.tip([title ?? "Envoyer", key.isEmpty ? nil : "(\(key))"].compactMap { $0 }.joined(separator: " ")).accessibilityLabel(title ?? "Envoyer")
+        }.buttonStyle(.plain).disabled(!enabled).pointed { over = $0 }.tip((help ?? name) + (key.isEmpty ? "" : " (\(key))") + (other.map { "\n" + $0 } ?? "")).accessibilityLabel(help ?? name)
     }
 }

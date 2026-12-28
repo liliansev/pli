@@ -336,6 +336,10 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var undoSteps: [UndoStep] = []
     @ObservationIgnored var noticeTask: Task<Void, Never>?
     @ObservationIgnored var sendTasks: [UUID: Task<Void, Never>] = [:]
+    /// Les messages repris avant de partir : « Annuler » n'a plus rien à y défaire.
+    @ObservationIgnored var takenBack: Set<UUID> = []
+    /// Les messages dont le rangement a déjà été défait.
+    @ObservationIgnored var untidied: Set<UUID> = []
     /// Brouillons abandonnés, encore récupérables.
     var discarding: [String: Task<Void, Never>] = [:]
     @ObservationIgnored var draftTask: Task<Void, Never>?
@@ -1012,7 +1016,9 @@ public struct Notice: Identifiable, Sendable {
             // Dans un dossier, Gmail a le dernier mot : ce Mac n'a servi qu'à patienter, sauf si on a déjà fait défiler ce qu'il connaît.
             if !isSearch, !now.wentOnHere { now.here = [] }
             let here = isSearch ? now.here : now.here.filter { !now.doubtful.contains($0) }
-            now.ids = more ? (now.ids + ids).unique : keepsRest ? (ids + now.ids).unique : (ids + here).unique
+            // Remis dans cette liste pendant la lecture : la page, plus ancienne que le geste, ne le sait pas.
+            let late = more || isSearch ? [] : touched.filter { $0.value > started && summaries[$0.key].map { belongs($0, to: key.view) } == true }.map(\.key)
+            now.ids = more ? (now.ids + ids).unique : keepsRest ? (ids + now.ids).unique : (ids + here + late).unique
             if !isSearch { (now.hereNext, now.isHereOver) = (nil, false) }
             let doubts = more ? [] : now.doubtful.subtracting(ids).sorted()
             if !more { now.doubtful = [] }

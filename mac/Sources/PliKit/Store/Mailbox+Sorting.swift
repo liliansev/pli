@@ -241,6 +241,12 @@ extension Mailbox {
         keep(row.key, false)
         markUnread([row])
     }
+    /// Elle n'est plus réglée : ma réponse n'est pas partie. On y retourne.
+    func unsettle(_ key: String) {
+        guard sorting?.isDone(key) == true, shown.contains(where: { $0.key == key }) else { return }
+        sorting?.steps.removeAll { $0.key == key }
+        go(to: key)
+    }
     /// Un geste vient de régler cette discussion.
     func sorted(_ key: String, _ move: Sorting.Move) {
         guard sorting?.at == key else { return }
@@ -309,15 +315,7 @@ extension Mailbox {
     func sortedReply(_ pending: UUID, _ key: String) {
         guard sorting?.at == key, let row = shown.first(where: { $0.key == key }) else { return }
         guard !staysAfterReply else { return remember("Réponse envoyée") { [weak self] in self?.takeBack(pending, key) } }
-        let threads = scope(row), ends = ending(with: threads.filter(\.inInbox)).count
-        leave([key], as: .reply)
-        let unshelve = shelve(threads)
-        show((isOffline ? "Ta réponse partira au retour du réseau" : "Réponse envoyée, discussion archivée") + checked(ends), seconds: max(6, Double(preferences.undoSeconds))) { [weak self] in
-            guard let self else { return }
-            let isBack = recallToReply(pending)
-            unshelve?()
-            if !isBack { show("Ta réponse était déjà partie. La discussion est revenue dans Inbox.") }
-        }
+        tidy(scope(row), after: pending, key, as: .reply)
     }
     /// ⌘Z après une réponse restée à l'écran : elle revient dans son champ, et on y revient aussi.
     private func takeBack(_ pending: UUID, _ key: String) {

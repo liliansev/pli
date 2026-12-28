@@ -8,6 +8,8 @@ final class Flaky: GmailTransport, @unchecked Sendable {
     var fails: GmailRequest.Method?
     var error = GmailError.offline
     var onlyFailsOnce = false
+    /// Gmail coupe au milieu du prochain envoi, et de lui seul.
+    var failsSending = false
     /// Tout le réseau est coupé.
     var isCut = false
     /// Gmail ne répond ni oui ni non.
@@ -25,6 +27,7 @@ final class Flaky: GmailTransport, @unchecked Sendable {
     let fallbackName = "Camille Roche"
     func send(_ request: GmailRequest) async throws -> Data {
         if isCut { throw GmailError.offline }
+        if failsSending, request.path.last == "send" { failsSending = false; throw GmailError.cut }
         if request.method == hangs { lock.withLock { hung = true }; try await Task.sleep(for: .seconds(60)) }
         if request.method == fails {
             if onlyFailsOnce { fails = nil }

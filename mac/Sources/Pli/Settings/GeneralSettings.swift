@@ -40,7 +40,7 @@ struct GeneralSettings: View {
                                choices: [("Jamais", 0), ("5 s", 5), ("10 s", 10), ("30 s", 30)])
                 Divider()
                 SettingsToggle(title: "Envoyer avec Entrée",
-                               detail: preferences.enterSends ? "Maj + Entrée passe à la ligne." : "Entrée passe à la ligne. ⌘ + Entrée envoie le message.",
+                               detail: preferences.enterSends ? "Entrée envoie et archive. ⌘ + Entrée envoie seulement. Maj + Entrée passe à la ligne." : "Entrée passe à la ligne. ⌘ + Entrée envoie et archive. ⇧⌘ + Entrée envoie seulement.",
                                isOn: $preferences.enterSends)
             }
 

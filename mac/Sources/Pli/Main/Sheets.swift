@@ -152,7 +152,7 @@ struct ShortcutsView: View {
             ])
             group("Écrire", [
                 ("R ou ↩", "Répondre"), ("N ou ⌘N", "Nouveau message"),
-                (app.session.preferences.enterSends ? "↩ ou ⌘↩" : "⌘↩", "Envoyer la réponse"),
+                (app.session.preferences.enterSends ? "↩" : "⌘↩", "Envoyer et archiver"), (app.session.preferences.enterSends ? "⌘↩" : "⇧⌘↩", "Envoyer, la discussion reste dans Inbox"),
                 ("⇧↩", "Aller à la ligne"), ("Échap", "Revenir à la liste")
             ])
         }
