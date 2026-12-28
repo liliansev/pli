@@ -150,7 +150,7 @@ export default function Home() {
           </Exchange>
 
           <div className="mt-10 md:mt-14">
-            <Film {...SORTING} title="la scène du tri" alt="L'app Mac de Pli pendant le tri : trois discussions passent en grand, l'une après l'autre. À la fin, l'enveloppe se ferme sur « Tout est trié ».">
+            <Film {...SORTING} title="la scène du tri" alt="L'app Mac de Pli pendant le tri : trois discussions passent en grand. On répond à Sofia, la demande du Cabinet Verdier devient une tâche pour vendredi, la dernière s'archive. L'enveloppe se ferme sur « Tout est trié ».">
               Le nombre qui reste baisse à chaque geste. Au bout de 25, Pli te demande si tu continues. <span className="text-muted-foreground">Scène montée à partir de l&apos;app, avec une boîte inventée.</span>
             </Film>
           </div>
