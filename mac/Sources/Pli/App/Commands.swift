@@ -22,6 +22,9 @@ struct PliCommands: Commands {
     private var typing: UndoManager? { (NSApp.keyWindow?.firstResponder as? NSTextView).flatMap { $0.isEditable ? $0.undoManager : nil } }
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) { Live {
+            if Updates.shared.isOn { Button(Updates.shared.isReady ? "Mettre à jour et relancer" : "Rechercher les mises à jour…") { Updates.shared.act() } }
+        } }
         CommandGroup(replacing: .newItem) { Live {
             Button("Nouveau message") { app.compose() }.keyboardShortcut("n").disabled(box == nil)
             Button("Relever le courrier") { Task { await box?.sync(); await box?.refresh() } }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(box == nil)

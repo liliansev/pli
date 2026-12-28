@@ -4,4 +4,5 @@ build
 .swiftpm
 DerivedData
 google-client.json
+maj.json
 .DS_Store

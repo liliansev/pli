@@ -25,6 +25,7 @@ import UserNotifications
         TabKey.install()
         SideButtons.install(app)
         RowKeys.install(app)
+        Updates.shared.start()
         let session = app.session
         session.onOpen = { [weak self] box in self?.wire(box) }
         session.onClose = { [weak self] in

@@ -98,6 +98,8 @@ private struct WebPage: NSViewRepresentable {
     @Binding var size: MailSize
     /// Un lien cliqué, et le texte qu'il affichait.
     var follow: (URL, String) -> Void
+    /// Le menu du clic droit.
+    var actions: () -> [NSMenuItem]
     private var content: Coordinator.Page { .init(id: id, html: html, paint: paint) }
 
     /// Le défilement traverse l'e-mail : c'est la discussion qui bouge.
@@ -106,6 +108,18 @@ private struct WebPage: NSViewRepresentable {
         /// Coupée, la page garde toute sa hauteur sous la bulle : un clic n'y atteint que ce qu'on voit.
         override func hitTest(_ point: NSPoint) -> NSView? { visibleRect.contains(convert(point, from: superview)) ? super.hitTest(point) : nil }
         override func keyDown(with event: NSEvent) { if !KeyReturn.give(event) { super.keyDown(with: event) } }
+        /// Les actions du message, au lieu de celles d'un navigateur : ici, « Recharger » ne veut rien dire. Copier reste possible.
+        var actions: () -> [NSMenuItem] = { [] }
+        private static let kept = ["WKMenuItemIdentifierCopy": "Copier la sélection", "WKMenuItemIdentifierCopyLink": "Copier le lien", "WKMenuItemIdentifierCopyImage": "Copier l’image"]
+        override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+            let copies = menu.items.filter { item in
+                guard let title = item.identifier.flatMap({ Self.kept[$0.rawValue] }) else { return false }
+                item.title = title
+                return true
+            }
+            let own = actions()
+            menu.items = copies + (copies.isEmpty || own.isEmpty ? [] : [.separator()]) + own
+        }
         /// Recouverte, la page n'entend plus la souris : ses liens ne s'allument pas et le curseur reste une flèche.
         var isBehind = false { didSet { if isBehind != oldValue { hush() } } }
         private var hushed: [NSTrackingArea] = []
@@ -188,6 +202,7 @@ private struct WebPage: NSViewRepresentable {
     }
     func updateNSView(_ page: Page, context: Context) {
         context.coordinator.parent = self
+        page.actions = actions
         page.isBehind = context.environment.cover?.isBehind == true
         let wanted = content
         guard context.coordinator.loaded != wanted else { return context.coordinator.fill() }
@@ -206,6 +221,7 @@ private struct WebPage: NSViewRepresentable {
         coordinator.task?.cancel()
         page.onWidth = {}
         page.onReady = {}
+        page.actions = { [] }
         page.isBehind = false
         page.navigationDelegate = nil
         if let cache = coordinator.parent.cache, let content = coordinator.loaded,
@@ -363,6 +379,9 @@ struct MailWeb: View {
     var open: () -> Void = {}
     /// Le haut de l'e-mail suit celui de la bulle.
     var rounding: CGFloat = 0
+    /// Ce que propose le clic droit, comme la petite flèche à côté du message.
+    var entries: [[Entry]] = []
+    var react: ((String) -> Void)?
     @State private var size = MailSize()
     @State private var pictures: [Int: String] = [:]
     @State private var showsImages = false
@@ -417,7 +436,9 @@ struct MailWeb: View {
                 ZStack(alignment: .top) {
                     paper
                     // Ni la lecture en grand ni une autorisation d'images ponctuelle ne survivent à la fermeture.
-                    WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, size: $size, follow: app.follow)
+                    WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, size: $size, follow: app.follow) {
+                        (react.map { [.reactions($0), .separator()] } ?? []) + EntryItem.items(entries)
+                    }
                         .frame(height: max(size.height, 60)).offset(y: -top).opacity(size.height > 0 ? 1 : 0)
                     if size.height == 0 { ProgressView().controlSize(.small).environment(\.colorScheme, paint == nil ? .light : .dark).frame(height: shown) }
                 }

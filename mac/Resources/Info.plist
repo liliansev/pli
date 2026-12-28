@@ -21,6 +21,15 @@
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSRemindersFullAccessUsageDescription</key><string>Pli recopie tes tâches dans une liste « Pli » de Rappels, et suit ce que tu y coches. Il ne touche à aucune autre liste.</string>
 	<key>NSHumanReadableCopyright</key><string>Pli</string>
+	<!-- Mises à jour (Sparkle). L'adresse où les chercher, SUFeedURL, n'est posée que dans la version livrée : voir scripts/release.sh. -->
+	<key>SUPublicEDKey</key><string>NcSFRRER5IYL9SNYB2mOz1IYyASrbeUuS8nz9d2YoTY=</string>
+	<key>SURequireSignedFeed</key><true/>
+	<key>SUVerifyUpdateBeforeExtraction</key><true/>
+	<key>SUAllowsPackageUpdates</key><false/>
+	<key>SUEnableInstallerLauncherService</key><true/>
+	<key>SUEnableAutomaticChecks</key><true/>
+	<key>SUAutomaticallyUpdate</key><true/>
+	<key>SUScheduledCheckInterval</key><integer>14400</integer>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

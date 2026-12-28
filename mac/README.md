@@ -1,6 +1,6 @@
 # Pli pour Mac
 
-La boîte Gmail comme une messagerie, en Swift et SwiftUI (AppKit là où il le faut). Aucune dépendance.
+La boîte Gmail comme une messagerie, en Swift et SwiftUI (AppKit là où il le faut). Une seule dépendance, Sparkle, pour les mises à jour ; `PliKit` n'en a aucune.
 
 ## Ouvrir l'app
 
@@ -25,6 +25,19 @@ L'identifiant Google de l'app reste hors du dépôt. Crée `google-client.json` 
 - Une copie locale des messages permet d'ouvrir la boîte et les discussions tout de suite. Pli télécharge d'avance les trois derniers mois, à un rythme qui laisse la priorité à ce que tu ouvres. La période se choisit dans Réglages > Compte.
 - Cette copie est compressée, exclue des sauvegardes Time Machine et effacée à la déconnexion. Un message supprimé dans Gmail en disparaît aussi.
 - `open build/Pli.app --args -lectureSeule YES` ouvre une vraie boîte sans pouvoir la modifier.
+
+## Donner Pli à quelqu'un
+
+`scripts/release.sh` prépare une version pour puces Apple et Intel, sans rien mettre en ligne :
+
+- `build/livraison/Pli.dmg` pour la première installation : on ouvre l'image, on glisse Pli dans Applications, on l'ouvre de là ;
+- `build/flux/`, à mettre en ligne en entier : l'app y trouve les versions suivantes.
+
+Deux choses restent hors du dépôt : `maj.json`, avec l'adresse du flux (`{ "feed": "https://…/appcast.xml" }`), et la clé privée `~/.config/pli/maj-cle`. **Cette clé est à sauvegarder** : perdue, les apps déjà installées refuseraient toute mise à jour. Sa moitié publique est dans `Info.plist`.
+
+Pli regarde toutes les quatre heures, télécharge en silence et s'installe quand on quitte. Prête avant, la version se pose aussi avec **Mettre à jour**, en bas de la barre latérale (`App/Updates.swift`, avec [Sparkle](https://sparkle-project.org)). Le flux et les archives sont signés : abîmés ou modifiés, ils sont refusés. Sans adresse de flux, comme dans `build/Pli.app`, rien de tout cela ne démarre.
+
+Tant que Pli n'est pas validé par Apple (compte développeur payant), macOS bloque la première ouverture : **Réglages Système > Confidentialité et sécurité > Ouvrir quand même**, une seule fois. L'adresse Gmail doit aussi figurer parmi les utilisateurs test du projet Google.
 
 ## macOS 14 au minimum
 
@@ -151,6 +164,10 @@ La barre latérale montre d'abord ce qui sert tous les jours : Accueil, Inbox, �
 
 Une action groupée ne touche que les sujets que la liste montrait. Sur une petite fenêtre, la barre latérale devient un tiroir.
 
+## Clic droit sur un message
+
+Il propose les mêmes actions que la petite flèche à côté du message, que ce soit une simple bulle ou un e-mail mis en page. Sur une sélection, un lien ou une image, on peut aussi les copier. Le menu du navigateur (« Recharger ») n'apparaît plus : `Page.willOpenMenu`, dans `Chat/MailWeb.swift`.
+
 ## Mettre en forme
 
 On écrit en Markdown, dans un nouveau message comme dans une réponse : `**gras**`, `_italique_`, `~~barré~~`, `# titre`, `- liste`, `1. liste`, `> citation`, `[texte](adresse)`, `` `code` ``. Le champ montre le résultat pendant la frappe, et le destinataire reçoit un e-mail mis en forme, sans les signes. Les boutons sous le texte, le clic droit et les raccourcis (⌘B, ⌘I, ⌘K…) posent les signes à ta place.
@@ -229,6 +246,7 @@ Dans la discussion, un e-mail mis en page n'est qu'un aperçu. Espace ouvre en g
 | --- | --- |
 | `scripts/typecheck.sh` | Vérifie le code en quelques secondes. |
 | `scripts/check.sh` | Compile et lance les essais. |
+| `scripts/release.sh` | Prépare une version à donner et son flux de mises à jour. |
 | `scripts/build-app.sh debug` | Assemble l'app d'essai, avec ses propres réglages, dans `build/debug`. |
 | `scripts/pilote.sh` | Pilote l'app d'essai en arrière-plan et prend des photos. |
 | `scripts/pilote.sh dis "avance 2"` | Dans la démo, avance l'horloge de deux jours, pour voir revenir un e-mail. |
