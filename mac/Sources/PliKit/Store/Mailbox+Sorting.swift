@@ -220,9 +220,9 @@ extension Mailbox {
             }
         }.map(\.key))
     }
-    /// Les sujets d'une tâche qui n'est pas encore à faire, et depuis quand elle est notée. Son jour venu, l'e-mail se repropose avec elle.
+    /// Les sujets d'une tâche qui n'est pas encore à faire, et depuis quand elle est notée, ou reportée. Son jour venu, l'e-mail se repropose avec elle.
     private var noted: [String: Date] {
-        todos.filter { $0.done == nil && ($0.moment == nil || isLater($0)) }.reduce(into: [:]) { out, todo in for thread in held(by: todo) { out[thread] = max(out[thread] ?? .distantPast, todo.made) } }
+        todos.filter { $0.done == nil && ($0.moment == nil || isLater($0)) }.reduce(into: [:]) { out, todo in for thread in held(by: todo) { out[thread] = max(out[thread] ?? .distantPast, todo.made, todo.heard ?? .distantPast) } }
     }
     /// Le dernier message reçu. Y répondre n'en fait pas une discussion nouvelle.
     private func heard(in thread: ThreadSummary) -> String? { (thread.messages.last { !mine.wrote($0) } ?? thread.messages.last)?.id }
