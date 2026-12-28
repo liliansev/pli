@@ -65,7 +65,7 @@ struct GeneralSettings: View {
             }
 
             SettingsGroup(title: "À faire") {
-                SettingsToggle(title: "Copier mes tâches dans Rappels", detail: copyDetail,
+                SettingsToggle(title: "Synchroniser avec Rappels", detail: copyDetail,
                                isOn: Binding { preferences.copiesTodos && app.canCopyTodos } set: { copyTodos($0) })
                     .disabled(asking || !app.canCopyTodos)
                 if let trouble = trouble ?? app.box?.mirrorTrouble { copyTrouble(trouble).padding(.bottom, 10) }
@@ -96,14 +96,14 @@ struct GeneralSettings: View {
                     Button("Annuler", role: .cancel) {}
                     Button("Rétablir", role: .destructive) { app.resetSettings() }
                 } message: {
-                    Text("Général, Apparence et l’ordre de la barre latérale reviennent comme au premier jour.\n\nTes e-mails, tes tâches, tes vues, ta signature, tes règles et tes libellés ne changent pas. Les notifications du Mac et la copie dans Rappels restent comme tu les as choisies.")
+                    Text("Général, Apparence et l’ordre de la barre latérale reviennent comme au premier jour.\n\nTes e-mails, tes tâches, tes vues, ta signature, tes règles et tes libellés ne changent pas. Les notifications du Mac et la synchronisation avec Rappels restent comme tu les as choisies.")
                 }
             }
         }.task { await check() }
     }
 
     private var copyDetail: String {
-        app.canCopyTodos || app.box == nil ? "Dans une liste « Pli » de l’app Rappels d’Apple. Avec iCloud, Pli sur ton iPhone a les mêmes : ce que tu notes, coches ou supprimes d’un côté suit de l’autre." : "Disponible avec ta boîte Gmail."
+        app.canCopyTodos || app.box == nil ? "Tes tâches sont dans la liste « Pli » de l’app Rappels, sur tous tes appareils connectés à iCloud. Cochées sur l’un, elles le sont partout." : "Disponible avec ta boîte Gmail."
     }
     private func copyTodos(_ on: Bool) {
         (asking, trouble) = (true, nil)
@@ -111,7 +111,7 @@ struct GeneralSettings: View {
     }
     @ViewBuilder private func copyTrouble(_ trouble: MirrorTrouble) -> some View {
         switch trouble {
-        case .noAccess: AccessRefused(text: "Ce Mac refuse à Pli l’accès à Rappels : rien n’y est copié.", page: "com.apple.settings.PrivacySecurity.extension?Privacy_Reminders")
+        case .noAccess: AccessRefused(text: "Ce Mac refuse à Pli l’accès à Rappels : tes tâches restent ici.", page: "com.apple.settings.PrivacySecurity.extension?Privacy_Reminders")
         case .noList: Text("La liste « Pli » a été effacée dans Rappels. Tes tâches sont toujours ici.").settingsHint()
         case .unwritable: Text("Rappels ne répond pas bien. Pli réessaiera au prochain changement.").font(.pli(12.5)).foregroundStyle(Theme.destructive).fixedSize(horizontal: false, vertical: true)
         }
