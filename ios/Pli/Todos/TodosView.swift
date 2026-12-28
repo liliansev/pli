@@ -3,6 +3,7 @@ import SwiftUI
 
 struct TodosView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var size
     var box: Mailbox
     @State private var showsDone = false
     @State private var postpones = false
@@ -43,16 +44,22 @@ struct TodosView: View {
             else { EmptyState(title: "Tout est fait", text: today == 0 ? "Tu peux souffler." : today == 1 ? "Une tâche terminée aujourd’hui.\nTu peux souffler." : "\(today) tâches terminées aujourd’hui.\nTu peux souffler.", isDone: true) }
         }.padding(.top, 90)
     }
+    /// Côte à côte, ou l'un sous l'autre en très grand texte : un mot ne se coupe pas en deux.
+    private func aligned(_ alignment: VerticalAlignment, _ spacing: CGFloat) -> AnyLayout {
+        size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: alignment, spacing: spacing))
+    }
     private func title(_ text: String, _ detail: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) { Text(text).font(.pli(18, 700)); Text(detail).font(.pli(16)).monospacedDigit().foregroundStyle(Theme.muted) }
+        let layout = aligned(.firstTextBaseline, 8)
+        return layout { Text(text).font(.pli(18, 700)); if !detail.isEmpty { Text(detail).font(.pli(16)).monospacedDigit().foregroundStyle(Theme.muted) } }
             .padding(.leading, 16).padding(.top, 20).padding(.bottom, 4).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
     private func head(_ day: TodoDay) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: 8) {
+        let layout = aligned(.lastTextBaseline, 8)
+        return layout {
             title(day.title, day.detail)
-            Spacer(minLength: 0)
+            if !size.isAccessibilitySize { Spacer(minLength: 0) }
             // Un retard se rattrape rarement le jour même : tout repart d'un geste.
-            if day.when == .late { Button("Replanifier") { postpones = true }.buttonStyle(.word).font(.pli(16, 600)).foregroundStyle(Theme.vivid).padding(.trailing, 16).padding(.vertical, -10) }
+            if day.when == .late { Button("Replanifier") { postpones = true }.buttonStyle(.word).font(.pli(16, 600)).foregroundStyle(Theme.vivid).padding(.horizontal, 16).padding(.vertical, size.isAccessibilitySize ? 0 : -10) }
         }
     }
     private func row(_ todo: Todo, _ day: TodoDay?, isLast: Bool) -> some View {

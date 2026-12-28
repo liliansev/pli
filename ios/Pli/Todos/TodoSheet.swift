@@ -237,6 +237,7 @@ private struct MomentChoice: View {
 /// Une tâche dans une liste : la cocher, ou l'ouvrir. Sous son titre, quand, puis avec qui.
 struct TodoRow: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var size
     var box: Mailbox
     var todo: Todo
     /// Le groupe où elle se trouve : son titre dit peut-être déjà le jour.
@@ -249,7 +250,7 @@ struct TodoRow: View {
             Button { app.show(todo) } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(todo.title).font(.pli(17, 550)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3)
-                    todoDetail(box, todo, day)?.font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(1)
+                    todoDetail(box, todo, day)?.font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(size.isAccessibilitySize ? 3 : 1)
                 }.multilineTextAlignment(.leading).padding(.top, 10).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }.buttonStyle(.press).allowsHitTesting(!todo.isFree || todo.done == nil)
         }.padding(.leading, 7).padding(.trailing, 16)

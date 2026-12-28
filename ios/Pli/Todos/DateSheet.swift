@@ -18,11 +18,17 @@ struct DateSheet: View {
     var onPick: (Date?) -> Void
     @State private var picked: Date?
     @State private var turns: Cadence?
+    /// Ce qu'on nous a donné, et ce qu'on en montre : son heure passée, une tâche n'a plus que son jour, et rouvrirait à minuit.
+    private let given: Date?
+    private let shown: Date?
 
     init(box: Mailbox, moment: Date?, todo: Todo? = nil, waits: Bool = false, isFull: Bool = true, title: String = "Quand", allowsNone: Bool = true, cadence: Binding<Cadence?>? = nil, onPick: @escaping (Date?) -> Void) {
         (self.box, self.todo, self.waits, self.isFull, self.title, self.allowsNone, self.cadence, self.onPick) = (box, todo, waits, isFull, title, allowsNone, cadence, onPick)
-        _picked = State(initialValue: moment)
-        _turns = State(initialValue: cadence?.wrappedValue)
+        let rule = cadence?.wrappedValue
+        given = moment
+        shown = todo != nil && todo?.reminder == nil ? moment.map { rule?.moment(on: $0) ?? Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: $0) ?? $0 } : moment
+        _picked = State(initialValue: shown)
+        _turns = State(initialValue: rule)
     }
 
     var body: some View {
@@ -43,11 +49,13 @@ struct DateSheet: View {
                     hour(isPast, busy)
                     if cadence != nil { again(now) }
                 }.background(Theme.background).overlay(alignment: .top) { Theme.border.frame(height: 1) }
+                // Toujours à l'écran, cette barre laisse la place au calendrier.
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Choisir", systemImage: "checkmark") { take(picked) }.disabled(picked == nil || isPast) }
+                ToolbarItem(placement: .confirmationAction) { Button("Choisir", systemImage: "checkmark") { take(picked) }.disabled(picked == nil || isPast && !(picked == shown && turns != cadence?.wrappedValue)) }
             }
         }
         .sensoryFeedback(.selection, trigger: picked)
@@ -77,7 +85,9 @@ struct DateSheet: View {
     }
     /// Les cadences qui vont avec le jour choisi : « tous les jeudis », « le 31 de chaque mois ».
     private func again(_ now: Date) -> some View {
-        let choices = Cadence.choices(for: picked ?? Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: now) ?? now)
+        // Reportée une fois à une autre heure, elle garde celle de sa règle.
+        let day = picked ?? now, base = turns?.moment(on: day) ?? picked ?? Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
+        let choices = Cadence.choices(for: base)
         let picking = Binding<Cadence?> { turns } set: { next in
             turns = next
             // Sans jour choisi, c'est la cadence qui le donne.
@@ -105,7 +115,7 @@ struct DateSheet: View {
 
     private func take(_ date: Date?) {
         cadence?.wrappedValue = date == nil ? nil : turns
-        onPick(date)
+        onPick(date == shown ? given : date)
         dismiss()
     }
     /// Le jour choisi garde l'heure. Aujourd'hui, si elle est passée, c'est la prochaine heure pleine.

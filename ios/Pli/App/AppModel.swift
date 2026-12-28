@@ -446,6 +446,7 @@ struct Question: Identifiable {
         }
         for (title, date) in [("Renouveler la carte de transport", at(-3, 9)), ("Racheter du café", nil), ("Appeler le garage pour la révision", at(0, 23, 30)), ("Préparer les étiquettes pour le marché de samedi, sans oublier les prix", at(1, 14, 30)), ("Déposer les affiches", at(3, 9)), ("Réserver le stand de printemps", at(20, 10)), ("Payer l’atelier", at(-1, 9)), ("Arroser les plantes", nil)] { box.writeTodo(title: title, due: date) }
         if let date = at(0, 23, 50) { box.writeTodo(title: "Sauvegarder les photos", due: date, repeats: Cadence(.day, from: date)) }
+        if let date = at(-1, 8) { box.writeTodo(title: "Arroser les semis", due: date, repeats: Cadence(.day, every: 2, from: date)) }
         if let date = at(3, 9) { box.writeTodo(title: "Envoyer les factures du mois", due: date, repeats: Cadence(.month, from: date)) }
         for one in box.openTodos where ["Payer l’atelier", "Arroser les plantes"].contains(one.title) { box.check(one) }
         // « -taches fini » : tout est coché.
