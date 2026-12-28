@@ -18,6 +18,10 @@ import { Week } from "@/components/site/week"
 import { BUY_URL, FIXES, PRICE, REFUND } from "@/lib/offer"
 import { REPO_URL, SITE_NAME } from "@/lib/site"
 import { cn } from "@/lib/utils"
+import homeStart from "@/public/mac/film/accueil-debut.webp"
+import homeEnd from "@/public/mac/film/accueil-fin.webp"
+import homeSmallStart from "@/public/mac/film/accueil-petit-debut.webp"
+import homeSmallEnd from "@/public/mac/film/accueil-petit-fin.webp"
 import peopleStart from "@/public/mac/film/contacts-debut.webp"
 import peopleEnd from "@/public/mac/film/contacts-fin.webp"
 import peopleSmallStart from "@/public/mac/film/contacts-petit-debut.webp"
@@ -30,7 +34,6 @@ import sortingStart from "@/public/mac/film/tri-debut.webp"
 import sortingEnd from "@/public/mac/film/tri-fin.webp"
 import sortingSmallStart from "@/public/mac/film/tri-petit-debut.webp"
 import sortingSmallEnd from "@/public/mac/film/tri-petit-fin.webp"
-import home from "@/public/mac/accueil.webp"
 import todo from "@/public/mac/afaire.webp"
 import fresh from "@/public/mac/neuf.webp"
 import batch from "@/public/mac/newsletters.webp"
@@ -54,6 +57,10 @@ const SORTING: { large: Shot; small: Shot } = {
 }
 
 
+const HOME: { large: Shot; small: Shot } = {
+  large: { video: "/mac/film/accueil.mp4", start: homeStart, end: homeEnd },
+  small: { video: "/mac/film/accueil-petit.mp4", start: homeSmallStart, end: homeSmallEnd },
+}
 const PEOPLE: { large: Shot; small: Shot } = {
   large: { video: "/mac/film/contacts.mp4", start: peopleStart, end: peopleEnd },
   small: { video: "/mac/film/contacts-petit.mp4", start: peopleSmallStart, end: peopleSmallEnd },
@@ -169,10 +176,11 @@ export default function Home() {
           <Exchange id="attente" question="Par où je commence ?" answer={<>Par les gens <br className="max-sm:hidden" />qui t&apos;attendent</>}>
             Pli s&apos;ouvre sur un seul écran. Il repère les questions restées sans réponse, celles des autres et les tiennes, puis met tes tâches les plus pressées à côté.
           </Exchange>
-          <figure className="mt-10 md:mt-14">
-            <Window src={home} sizes="(min-width: 1280px) 1216px, (min-width: 640px) 95vw, 200vw" frame="max-sm:aspect-[1175/1265]" crop="max-sm:-mt-[21.3%] max-sm:-ml-[38.7%] max-sm:h-auto max-sm:w-[203.1%] max-sm:max-w-none" alt="L'app Mac de Pli : l'Accueil. Léa attend une réponse, elle s'écrit sur place. Dessous, une question que tu as posée il y a quatre jours. À côté, les choses à faire ; en bas, la courbe des mails reçus et traités, et la semaine." />
-            <figcaption className="mt-4 max-w-[72ch] text-[1.0625rem] font-medium text-pretty">Pli repère les demandes avec des règles simples, sur ton Mac. Une question tournée autrement peut lui échapper.</figcaption>
-          </figure>
+          <div className="mt-10 md:mt-14">
+            <Film {...HOME} title="la scène de l'accueil" alt="L'app Mac de Pli : l'Accueil. Trois personnes attendent une réponse. On écrit à Karim sur place, et la question de Léa s'ouvre à son tour. À côté, les choses à faire ; en bas, la courbe des mails reçus et traités, et la semaine.">
+              Pli repère les demandes avec des règles simples, sur ton Mac. Une question tournée autrement peut lui échapper. <span className="text-muted-foreground">Scène montée à partir de l&apos;app, avec une boîte inventée.</span>
+            </Film>
+          </div>
           <Points items={WAITING} className="mt-12 md:mt-14" />
         </div>
       </section>
