@@ -17,7 +17,7 @@ export default function Privacy() {
 
       <h2>Où passent tes messages</h2>
       <p>L&apos;app Mac parle directement à Google : tes messages et ton accès ne passent par aucun serveur de {SITE_NAME}. Il n&apos;y a ni publicité, ni mesure d&apos;audience. Aucune intelligence artificielle ne lit tes e&#x2060;-&#x2060;mails.</p>
-      <p>« Copier pour mon IA » place une tâche et l&apos;échange d&apos;où elle vient dans le presse-papiers de ton Mac, sans les adresses de l&apos;en-tête ni les signatures. {SITE_NAME} n&apos;envoie rien : c&apos;est toi qui colles le texte où tu veux, et le service que tu choisis a ses propres règles.</p>
+      <p>«&nbsp;Copier pour mon IA&nbsp;» place une tâche et l&apos;échange d&apos;où elle vient dans le presse-papiers de ton Mac, sans les adresses de l&apos;en-tête ni les signatures. {SITE_NAME} n&apos;envoie rien : c&apos;est toi qui colles le texte où tu veux, et le service que tu choisis a ses propres règles.</p>
 
       <h2>Ce qui reste sur ton Mac</h2>
       <ul>
@@ -33,7 +33,7 @@ export default function Privacy() {
       <p>Quand tu te déconnectes, l&apos;accès, la copie des messages, les pièces jointes ouvertes, les réponses commencées, les choix par expéditeur, tes choses à faire, tes vues, tes chiffres et les logos sont effacés. Tes préférences d&apos;affichage restent. Si l&apos;accès expire tout seul, la copie des messages et les pièces jointes ouvertes restent aussi.</p>
 
       <h2>L&apos;app Rappels d&apos;Apple</h2>
-      <p>Une option, coupée au départ, recopie tes choses à faire dans une liste « {SITE_NAME} » de l&apos;app Rappels. {SITE_NAME} ne lit et ne touche aucune autre liste. Si l&apos;app Rappels est synchronisée avec iCloud, Apple reçoit aussi cette liste. Ce qui est déjà recopié reste dans Rappels quand tu te déconnectes de {SITE_NAME} : efface la liste là-bas si tu n&apos;en veux plus.</p>
+      <p>Une option, coupée au départ, recopie tes choses à faire dans une liste «&nbsp;{SITE_NAME}&nbsp;» de l&apos;app Rappels. {SITE_NAME} ne lit et ne touche aucune autre liste. Si l&apos;app Rappels est synchronisée avec iCloud, Apple reçoit aussi cette liste. Ce qui est déjà recopié reste dans Rappels quand tu te déconnectes de {SITE_NAME} : efface la liste là-bas si tu n&apos;en veux plus.</p>
 
       <h2>Images dans les e&#x2060;-&#x2060;mails</h2>
       <p>Une image distante est chargée chez l&apos;expéditeur, qui peut alors savoir que tu as ouvert son message. {SITE_NAME} bloque donc ces images au départ. Tu peux les afficher pour un e&#x2060;-&#x2060;mail, les autoriser pour un expéditeur, ou tout autoriser dans les réglages. Les images cachées, d&apos;un seul point, ne se chargent jamais.</p>
@@ -42,7 +42,7 @@ export default function Privacy() {
       <p>Pour montrer le logo d&apos;une entreprise, {SITE_NAME} lit une fois l&apos;icône que donne son site, puis la garde sur ton Mac. Ce site voit donc une visite venant de ton adresse internet, sans cookie et sans savoir quel e&#x2060;-&#x2060;mail tu as reçu. Aucun service ne se place entre les deux. Un réglage coupe les logos.</p>
 
       <h2>La démo dans le navigateur</h2>
-      <p>La démo de ce site montre une boîte inventée. Elle ne te demande aucun compte et ne lit aucun de tes e&#x2060;-&#x2060;mails. Un cookie retient pendant un jour que la démo est ouverte, et ton navigateur garde une copie des messages inventés. Ils sont effacés quand tu cliques sur « Quitter ». Ce que tu écris dans la démo passe par le serveur du site, qui le garde en mémoire le temps de la démo sans l&apos;envoyer à personne : n&apos;y mets rien de confidentiel.</p>
+      <p>La démo de ce site montre une boîte inventée. Elle ne te demande aucun compte et ne lit aucun de tes e&#x2060;-&#x2060;mails. Un cookie retient pendant un jour que la démo est ouverte, et ton navigateur garde une copie des messages inventés. Ils sont effacés quand tu cliques sur «&nbsp;Quitter&nbsp;». Ce que tu écris dans la démo passe par le serveur du site, qui le garde en mémoire le temps de la démo sans l&apos;envoyer à personne : n&apos;y mets rien de confidentiel.</p>
 
       <h2>Règles de Google</h2>
       <p>L&apos;utilisation et le transfert des informations reçues des API Google respectent les <a href="https://developers.google.com/terms/api-services-user-data-policy">règles sur les données utilisateur des services d&apos;API Google</a>, y compris leurs exigences d&apos;utilisation limitée. Ces données ne servent ni à la publicité, ni à entraîner des modèles d&apos;intelligence artificielle, et personne ne les lit.</p>

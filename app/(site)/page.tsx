@@ -146,7 +146,7 @@ export default function Home() {
         <Lining seed="newsletters" />
         <div className="relative mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
           <Exchange id="finir" question="Plus vite, comment ?" answer={<>Un geste, et tu passes <br className="max-sm:hidden" />à la suivante</>}>
-            « Faire le tri » ouvre tes discussions en grand, l&apos;une après l&apos;autre. Réponds, note une tâche ou archive&nbsp;: la suivante arrive toute seule. Tout s&apos;annule.
+            «&nbsp;Faire le tri&nbsp;» ouvre tes discussions en grand, l&apos;une après l&apos;autre. Réponds, note une tâche ou archive&nbsp;: la suivante arrive toute seule. Tout s&apos;annule.
           </Exchange>
 
           <div className="mt-10 md:mt-14">
