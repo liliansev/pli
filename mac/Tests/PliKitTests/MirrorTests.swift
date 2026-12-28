@@ -15,13 +15,14 @@ import Testing
     func slips(known: [String]) async throws -> [Slip] {
         await Task.yield()
         if let failure { throw failure }
-        return Array(slips.values)
+        return slips.values.map { slip in var one = slip; one.note = notes[slip.id] ?? ""; one.todo = TodoLink.find(one.note) ?? slip.todo; return one }
     }
     func write(_ slip: Slip, note: String) throws -> String {
         if refuses { throw CocoaError(.fileWriteUnknown) }
         writes += 1
         var next = slip
-        if slip.id.isEmpty { count += 1; next.id = "r\(count)"; notes[next.id] = note }
+        if slip.id.isEmpty { count += 1; next.id = "r\(count)" }
+        if !note.isEmpty { notes[next.id] = note }
         next.todo = TodoLink.find(notes[next.id] ?? "")
         slips[next.id] = next
         return next.id
@@ -50,7 +51,7 @@ private func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, 
     @Test func aTaskIsCopiedOnceWithItsWayBack() async throws {
         let (box, pad, todo) = try await ready()
         #expect(pad.all.map(\.title) == ["Envoyer le devis"] && pad.all[0].due == day(1) && !pad.all[0].isDone)
-        #expect(pad.notes["r1"]?.contains(TodoLink.text(todo.id)) == true)
+        #expect(TodoLink.find(pad.notes["r1"] ?? "") == todo.id)
         for _ in 0..<3 { await box.matchTodos() }
         #expect(pad.slips.count == 1 && pad.writes == 1)
     }
@@ -224,6 +225,7 @@ private func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, 
     @Test func aRenamedCopyIsRecognised() async throws {
         let (box, pad, _) = try await ready()
         pad.slips = pad.slips.reduce(into: [:]) { out, one in var slip = one.value; slip.id = "neuf"; out["neuf"] = slip }
+        pad.notes["neuf"] = pad.notes["r1"]
         pad.slips["neuf"]?.isDone = true
         await box.matchTodos()
         #expect(pad.slips.count == 1 && box.doneTodos.count == 1 && box.todos.first?.copy?.id == "neuf")
@@ -237,6 +239,184 @@ private func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, 
         #expect(box.todos.count == 1 && pad.slips.count == 3)
     }
 
+    /* --- Le même compte sur deux appareils, une seule liste --- */
+
+    private func pair() async throws -> (mac: Mailbox, phone: Mailbox, pad: Pad, todo: Todo) {
+        let (mac, pad, todo) = try await ready()
+        let (phone, _) = try await mailbox { server, me in
+            await server.put("a1", "a", from: "ana@exemple.example", to: me, days: 2, ["INBOX"], "Tu peux m'envoyer le devis ?")
+            await server.put("b1", "b", from: "bruno@exemple.example", to: me, days: 3, ["INBOX"], "Merci de relire le contrat.")
+        }
+        try await quiet(phone)
+        return (mac, phone, pad, todo)
+    }
+    private func link(_ phone: Mailbox, _ mac: Mailbox, _ pad: Pad) async {
+        phone.mirror(in: pad)
+        for _ in 0..<2 { await phone.matchNow(); await mac.matchNow() }
+    }
+
+    @Test func aTaskReachesTheOtherDeviceWhole() async throws {
+        let (mac, phone, pad, todo) = try await pair()
+        await link(phone, mac, pad)
+        let one = try #require(phone.openTodos.first)
+        #expect(phone.openTodos.count == 1 && one.id == todo.id && one.title == todo.title && one.due == day(1) && one.who == todo.who && one.thread == "a" && one.message == "a1")
+        #expect(one.reminder?.due == todo.reminder?.due && phone.subject(of: one) != nil && pad.slips.count == 1)
+        // Rien ne bouge plus une fois d'accord.
+        let writes = pad.writes
+        for _ in 0..<3 { await phone.matchNow(); await mac.matchNow() }
+        #expect(pad.writes == writes && phone.openTodos.count == 1 && mac.openTodos.count == 1)
+    }
+
+    @Test func checkingOrMovingItCountsOnBoth() async throws {
+        let (mac, phone, pad, todo) = try await pair()
+        await link(phone, mac, pad)
+        let at = Calendar.current.date(bySettingHour: 14, minute: 30, second: 0, of: day(3))!
+        mac.change(todo, title: "Envoyer le devis signé", due: at)
+        await mac.matchNow(); await phone.matchNow(); await mac.matchNow()
+        #expect(phone.openTodos.first?.title == "Envoyer le devis signé" && phone.openTodos.first?.moment == at && mac.openTodos.first?.moment == at)
+        // Sans date, puis de nouveau : l'heure est celle qu'on vient de choisir.
+        phone.change(todo, title: "Envoyer le devis signé", due: nil)
+        await phone.matchNow(); await mac.matchNow()
+        #expect(mac.openTodos.first?.moment == nil)
+        let next = Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: day(5))!
+        phone.change(todo, title: "Envoyer le devis signé", due: next)
+        await phone.matchNow(); await mac.matchNow(); await phone.matchNow()
+        #expect(mac.openTodos.first?.moment == next && phone.openTodos.first?.moment == next)
+        phone.check(todo)
+        await phone.matchNow(); await mac.matchNow()
+        #expect(mac.openTodos.isEmpty && mac.doneTodos.count == 1)
+    }
+
+    /// Retirée d'un côté, elle l'est de l'autre, et rien ne traîne dans Rappels. « Annuler » la rend aux deux.
+    @Test func removingItRemovesItOnBoth() async throws {
+        let (mac, phone, pad, todo) = try await pair()
+        await link(phone, mac, pad)
+        phone.remove(todo)
+        await phone.matchNow()
+        #expect(pad.all.map(\.isDone) == [true])
+        await mac.matchNow()
+        #expect(mac.todos.isEmpty && pad.slips.isEmpty)
+        for _ in 0..<2 { await phone.matchNow(); await mac.matchNow() }
+        #expect(phone.todos.isEmpty && mac.todos.isEmpty && pad.slips.isEmpty)
+    }
+    @Test func undoingARemovalGivesItBackToBoth() async throws {
+        let (mac, phone, pad, todo) = try await pair()
+        await link(phone, mac, pad)
+        phone.remove(todo)
+        await phone.matchNow()
+        phone.undoLast()
+        for _ in 0..<2 { await phone.matchNow(); await mac.matchNow() }
+        #expect(phone.openTodos.map(\.id) == [todo.id] && mac.openTodos.map(\.id) == [todo.id] && pad.slips.count == 1)
+    }
+    /// Effacée dans Rappels même : personne ne l'a retirée de Pli, elle reste des deux côtés.
+    @Test func erasedInRemindersItStaysOnBoth() async throws {
+        let (mac, phone, pad, _) = try await pair()
+        await link(phone, mac, pad)
+        pad.slips = [:]
+        for _ in 0..<2 { await phone.matchNow(); await mac.matchNow() }
+        #expect(phone.openTodos.count == 1 && mac.openTodos.count == 1 && pad.slips.isEmpty)
+    }
+
+    /// Quand les deux n'ont pas la même heure en tête, la note ne change qu'une fois : sinon chaque appareil réveille l'autre sans fin.
+    @Test func aPassedHourOrAMissingTopicIsNotFoughtOver() async throws {
+        let (mac, phone, pad, todo) = try await pair()
+        await link(phone, mac, pad)
+        // L'heure est passée sur l'iPhone, resté hors ligne ; le Mac connaît un second sujet.
+        mac.preferences.todos[mac.me.email]?[0].reminder?.threads = ["a", "b"]
+        phone.clock = { day(1).addingTimeInterval(20 * 3_600) }
+        mac.change(todo, title: todo.title, due: day(1).addingTimeInterval(19 * 3_600))
+        mac.preferences.todos[mac.me.email]?[0].reminder?.threads = ["a", "b"]
+        for _ in 0..<2 { await mac.matchNow(); await phone.matchNow() }
+        let writes = pad.writes
+        for _ in 0..<4 { await mac.matchNow(); await phone.matchNow() }
+        #expect(pad.writes == writes && TodoLink.trail(pad.notes["r1"] ?? "")?.at == "1900" && TodoLink.trail(pad.notes["r1"] ?? "")?.threads == ["a", "b"])
+        #expect(mac.openTodos.first?.moment == day(1).addingTimeInterval(19 * 3_600))
+    }
+
+    /// Revenu des deux côtés, puis reporté d'un seul : l'autre le laisse repartir au lieu de le croire fait.
+    @Test func postponingAReturnedTaskCountsOnBoth() async throws {
+        let (mac, phone, pad, todo) = try await pair()
+        await link(phone, mac, pad)
+        for box in [mac, phone] { box.preferences.todos[box.me.email]?[0].reminder?.landed = true }
+        let next = Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: day(1))!
+        phone.change(todo, title: todo.title, due: next)
+        // Gmail l'a déjà sorti d'Inbox.
+        mac.summaries["a"]?.messages[0].labelIds = []
+        mac.tidyReminders()
+        #expect(mac.openTodos.count == 1)
+        for _ in 0..<2 { await phone.matchNow(); await mac.matchNow() }
+        #expect(mac.openTodos.first?.moment == next && mac.openTodos.first?.reminder?.landed == false && phone.openTodos.first?.moment == next)
+    }
+
+    /// Les messages d'avant ne répondent pas à une relance qui vient d'arriver.
+    @Test func aChaseFromTheOtherDeviceStillWaits() async throws {
+        let (mac, phone, pad, todo) = try await pair()
+        mac.change(todo, title: "Relancer Ana", due: day(3).addingTimeInterval(9 * 3_600), unlessAnswered: true)
+        await link(phone, mac, pad)
+        phone.tidyReminders()
+        #expect(phone.openTodos.first?.reminder?.unlessAnswered == true && mac.openTodos.count == 1)
+    }
+
+    /// iCloud a donné un autre nom à la copie juste avant qu'on la retire.
+    @Test(arguments: [false, true]) func aRemovalSurvivesARenamedCopy(_ isAfter: Bool) async throws {
+        let (mac, phone, pad, todo) = try await pair()
+        await link(phone, mac, pad)
+        func rename() { pad.slips = ["neuf": { var one = $0; one.id = "neuf"; return one }(pad.slips["r1"]!)]; pad.notes["neuf"] = pad.notes["r1"] }
+        phone.remove(todo)
+        if isAfter { await phone.matchNow(); rename() } else { rename(); await phone.matchNow() }
+        for _ in 0..<2 { await mac.matchNow(); await phone.matchNow() }
+        #expect(phone.todos.isEmpty && mac.todos.isEmpty && pad.slips.isEmpty)
+    }
+
+    /// Notée des deux côtés avant de se connaître, avec ou sans copie : une seule tâche, sous le même nom.
+    @Test(arguments: [false, true]) func theSameRequestNotedTwiceIsOneTask(_ isCopied: Bool) async throws {
+        let (mac, phone, pad, _) = try await pair()
+        let row = try #require(phone.shown.first { $0.key == "p:ana@exemple.example" })
+        let own = try #require(phone.addTodo(phone.draftTodo(row), title: "Le devis d’Ana", due: nil))
+        if isCopied {
+            let apart = Pad()
+            phone.mirror(in: apart)
+            await phone.matchNow()
+            // iCloud réunit les deux listes.
+            let slip = try #require(apart.slips["r1"])
+            (pad.slips["autre"], pad.notes["autre"]) = (Slip(id: "autre", todo: own.id, title: slip.title, due: slip.due, isDone: false), apart.notes["r1"])
+            phone.preferences.todos[phone.me.email]?[0].copy?.id = "autre"
+        }
+        await link(phone, mac, pad)
+        await link(phone, mac, pad)
+        #expect(phone.openTodos.count == 1 && mac.openTodos.count == 1 && phone.openTodos.first?.id == mac.openTodos.first?.id && phone.openTodos.first?.title == mac.openTodos.first?.title)
+        #expect(pad.slips.count == 1)
+    }
+
+    /// Une tâche d'avant cette version ne disait pas d'où elle venait : le Mac complète sa note, sans toucher à ce que j'y ai écrit.
+    @Test func anOldCopyLearnsWhereItComesFrom() async throws {
+        let (mac, phone, pad, todo) = try await pair()
+        pad.notes["r1"] = "Ana\n\(TodoLink.text(todo.id))\nPenser à la TVA"
+        phone.mirror(in: pad)
+        await phone.matchNow()
+        #expect(phone.todos.isEmpty)
+        await mac.matchNow(); await phone.matchNow()
+        #expect(phone.openTodos.map(\.id) == [todo.id] && pad.notes["r1"]?.hasSuffix("\nPenser à la TVA") == true && TodoLink.find(pad.notes["r1"] ?? "") == todo.id)
+        #expect(pad.notes["r1"]?.contains(mac.me.email) == false)
+    }
+
+    @Test func doneOrForeignCopiesAreNotAdopted() async throws {
+        let (_, phone, pad, todo) = try await pair()
+        let trail = TodoTrail(todo, box: TodoTrail.box("quelquun@exemple.example"))
+        pad.notes["r1"] = "Ana\n\(TodoLink.text(todo.id, trail))"
+        phone.mirror(in: pad)
+        await phone.matchNow()
+        #expect(phone.todos.isEmpty)
+        pad.notes["r1"] = "Ana\n\(TodoLink.text(todo.id, TodoTrail(todo, box: TodoTrail.box(phone.me.email))))"
+        pad.slips["r1"]?.isDone = true
+        await phone.matchNow()
+        #expect(phone.todos.isEmpty)
+        // Décochée là-bas : elle est de nouveau à faire, ici aussi.
+        pad.slips["r1"]?.isDone = false
+        await phone.matchNow()
+        #expect(phone.openTodos.count == 1)
+    }
+
     /// Sans qu'on le demande : ajouter suffit.
     @Test func itFollowsByItself() async throws {
         let (box, pad, todo) = try await ready()
@@ -247,6 +427,28 @@ private func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, 
         box.change(todo, title: "Plus suivi", due: nil)
         try await Task.sleep(for: .milliseconds(450))
         #expect(pad.slips["r1"]?.title == "Tout seul")
+    }
+
+    @Test func aTrailReadsBackAsWritten() async throws {
+        let (_, _, todo) = try await ready()
+        var trail = TodoTrail(todo, box: TodoTrail.box("camille@atelier-roche.example"))
+        for (threads, message, at) in [(["18c3f0a1b2c3d4e5"], "18c3f0a1b2c3d4e5", nil), (["18c3f0a1b2c3d4e5", "19b"], "ffffffffffffffff", "0930r"), (["a"], "a1", "0000")] as [([String], String, String?)] {
+            for (isShared, gone) in [(false, nil), (true, Date(timeIntervalSince1970: 1_798_000_000))] as [(Bool, Date?)] {
+                (trail.threads, trail.message, trail.at, trail.isShared, trail.gone) = (threads, message, at, isShared, gone)
+                let note = "Ana\n\(TodoLink.text(todo.id, trail))\nÀ voir"
+                #expect(TodoLink.trail(note) == trail && TodoLink.find(note) == todo.id)
+                #expect(TodoLink.put(trail, in: note) == note)
+            }
+        }
+        // Deux lignes au plus sous la tâche, dans Rappels.
+        (trail.threads, trail.message, trail.at, trail.gone) = (["18c3f0a1b2c3d4e5"], "18c3f0a1b2c3d4e6", "0930", nil)
+        let text = TodoLink.text(todo.id, trail)
+        #expect(text.count <= 66)
+        #expect(TodoLink.trail(String(text.dropLast(3))) == nil && TodoLink.trail(TodoLink.text(todo.id)) == nil)
+        #expect(TodoLink.put(trail, in: "Sans adresse") == "Sans adresse")
+        // Des numéros qui ne sont pas de Gmail : le lien ouvre toujours la tâche, sans la partager.
+        trail.message = "message-1"
+        #expect(TodoLink.text(todo.id, trail) == TodoLink.text(todo.id))
     }
 
     @Test func aLinkOnlyNamesATask() {

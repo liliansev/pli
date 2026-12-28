@@ -26,6 +26,15 @@ public struct Todo: Codable, Hashable, Sendable, Identifiable {
         var isDone: Bool
         /// Effacée là-bas : on ne la refait pas.
         var isGone = false
+        /// L'heure du retour qu'elle disait, et la mienne ce jour-là : l'une peut être passée ici sans que j'y aie touché.
+        var at: String?
+        var mine: String?
+        /// Un autre appareil la suit aussi.
+        var isShared: Bool?
+        init(_ slip: Slip, mine: String? = nil) {
+            let trail = TodoLink.trail(slip.note)
+            (id, title, due, isDone, at, self.mine, isShared) = (slip.id, slip.title, slip.due, slip.isDone, trail?.at, mine, trail?.isShared)
+        }
     }
 
     /// Avec son heure si l'e-mail revient, sinon le jour.

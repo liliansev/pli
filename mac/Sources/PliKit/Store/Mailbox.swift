@@ -319,6 +319,8 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var mirrorTask: Task<Void, Never>?
     /// On vient de redemander la copie : ce qui manque là-bas est à refaire, pas effacé.
     @ObservationIgnored var mirrorsAfresh = false
+    /// Les sujets de tâches venues d'un autre appareil, déjà demandés à Gmail.
+    @ObservationIgnored var askedThreads: Set<String> = []
     public internal(set) var mirrorTrouble: MirrorTrouble?
 
     /// Compte les écritures : une lecture commencée avant l'une d'elles ne doit pas défaire ce qu'on vient de faire.
