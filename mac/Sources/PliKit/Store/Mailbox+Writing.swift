@@ -26,7 +26,7 @@ public struct Pending: Codable, Identifiable, Sendable {
     struct Tidied: Codable, Sendable { var messages: [String]; var unseen: [String]?; var threads: [String]; var todos: [UUID] }
     var tidied: Tidied?
     /// « Envoyer et suivre » : le moment où il revient si personne n'a répondu.
-    var follow: Date?
+    public var follow: Date?
 }
 
 /// Ce qu'on est en train d'écrire dans une discussion.
@@ -69,7 +69,9 @@ extension Mailbox {
     @discardableResult func enqueue(_ key: String, _ input: Outgoing, _ files: [LocalFile] = [], window: Bool = false, reply: Reply? = nil, follow: Date? = nil) -> UUID {
         // Une réaction part tout de suite : il n'y a rien à relire.
         let delay = input.reaction == nil ? Double(preferences.undoSeconds) : 0
-        let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay), window: window, targetId: reply?.target?.id, toAll: reply?.toAll, follow: follow ?? reply?.follow)
+        // Choisi puis laissé là, le jour a pu passer. Et de moi à moi, personne ne répondrait jamais.
+        let wished = canFollow(input.to + input.cc + input.bcc) ? (follow ?? reply?.follow).map { $0 > clock() ? $0 : ReminderTime.usual(now: clock(), waits: true) ?? $0 } : nil
+        let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay), window: window, targetId: reply?.target?.id, toAll: reply?.toAll, follow: wished)
         outbox.append(pending)
         rebuild()
         // Sur le disque dès maintenant : même si l'app s'arrête pendant le délai, il partira.
@@ -140,6 +142,8 @@ extension Mailbox {
         }
         sendTasks[id] = nil
     }
+    /// Quelqu'un d'autre que moi le reçoit : une réponse peut venir. Sans destinataire encore, on ne sait pas.
+    func canFollow(_ people: [Address]) -> Bool { people.isEmpty || people.contains { !mine.contains($0.email) } }
     /// Il est chez Gmail : sa relance commence. Avant, annuler ou échouer ne devait rien laisser dans la liste.
     private func follow(_ pending: Pending, _ id: String, in thread: String) {
         let now = clock()
@@ -409,7 +413,7 @@ extension Mailbox {
     }
     /// Ce qui est écrit pour cette discussion part dans ce sujet, ou dans un nouveau. Rend l'envoi, ou rien s'il n'a pas pu partir.
     func launch(_ key: String, in thread: ThreadSummary?) async -> UUID? {
-        let reply = reply(key)
+        var reply = reply(key)
         let text = replyText(key)
         var input = Outgoing()
         input.text = text.trimmed
@@ -431,6 +435,8 @@ extension Mailbox {
         }
         // Le texte a pu changer pendant la lecture du message d'origine.
         guard replyText(key) == text else { return nil }
+        // La cloche aussi.
+        reply.follow = self.reply(key).follow
         replies[key] = nil
         setReplyText("", key)
         return enqueue(key, input, reply.files, reply: reply)
@@ -701,7 +707,11 @@ extension Mailbox {
     /// Un nouveau message où seule l'adresse d'envoi a changé ne contient toujours rien à garder.
     public var isUnchanged: Bool { fingerprint == initial || !isDraft && fingerprint.dropFirst() == initial.dropFirst() }
     /// Rien d'écrit depuis qu'il est ouvert, ici ou déjà gardé par ce Mac.
-    public var isSaved: Bool { isUnchanged || asKept?.print == fingerprint }
+    public var isSaved: Bool { isUnchanged || isAsKept }
+    /// Comme ce Mac l'a gardé, cloche comprise.
+    private var isAsKept: Bool { asKept.map { $0.print == fingerprint && $0.item.follow == follow } == true }
+    /// Suivre un message que je suis seul à recevoir n'aurait pas de fin.
+    public var canFollow: Bool { box?.canFollow(to + cc + bcc) != false || !(typedTo + typedCc + typedBcc).trimmed.isEmpty }
 
     /// Chaque adresse a la sienne.
     public func loadSignature() async {
@@ -804,7 +814,7 @@ extension Mailbox {
         // L'envoi se prépare encore : c'est lui qui dira s'il reste quelque chose à garder.
         if isBusy { closesAfter = true; box.shelve(snapshot()); return nil }
         // Seulement regardé, sans réseau : il reprend sa place, sans rien annoncer.
-        let isIdle = box.isOffline && asKept?.print == fingerprint
+        let isIdle = box.isOffline && isAsKept
         let changed = !isUnchanged
         finish()
         if isIdle, let asKept { box.shelve(asKept.item, at: asKept.at); return nil }
@@ -825,8 +835,10 @@ extension Mailbox {
     @ObservationIgnored private var backedUp: [String] = []
     /// Une panne n'emporte rien : ce qu'on tape est aussi sur le disque, quelques secondes plus tard.
     public func backUp() {
-        guard let box, !isDone, !isBusy, !box.isClosed, !isSaved, backedUp != fingerprint else { return }
-        backedUp = fingerprint
+        guard let box, !isDone, !isBusy, !box.isClosed, !isSaved else { return }
+        let print = fingerprint + [follow.map { "\($0)" } ?? ""]
+        guard backedUp != print else { return }
+        backedUp = print
         box.backUp(snapshot())
     }
     func store(_ item: Unsaved) async {

@@ -189,6 +189,48 @@ private let P = "p:p0@exemple.example", day: TimeInterval = 86_400
         #expect(box.openTodos.first?.moment == due && box.preferences.followed.isEmpty)
     }
 
+    /// Le jour choisi est passé avant l'envoi : l'avis et la relance disent le même, à venir.
+    @Test func neverAnnouncesAPastDay() async throws {
+        let (box, _) = try await one()
+        write(box, "Tu me confirmes la date ?", for: Date().addingTimeInterval(-2 * day))
+        await box.sendReply(P, archiving: true)
+        let due = try #require(ReminderTime.usual(now: Date(), waits: true)), said = Dates.dueDay(due)
+        #expect(box.outbox.first?.follow == due && box.notice?.text.contains(said) == true)
+    }
+
+    /// De moi à moi, personne ne répondrait : rien n'est suivi.
+    @Test func neverFollowsMyself() async throws {
+        let (box, _) = try await one()
+        let model = try #require(box.composers[box.compose(to: [Address(name: box.me.name, email: box.me.email)], subject: "Note", text: "À relire")])
+        #expect(!model.canFollow)
+        model.follow = Date().addingTimeInterval(day)
+        #expect(await model.send())
+        #expect(box.outbox.first?.follow == nil)
+        model.to = []
+        #expect(model.canFollow)
+    }
+
+    /// Sans réseau, changer seulement la cloche d'un brouillon gardé ici compte aussi.
+    @Test func aKeptDraftRemembersItsBell() async throws {
+        let transport = Flaky(answerAfter: 600), (box, _) = try await one(transport)
+        transport.isCut = true
+        box.linkChanged(false)
+        let model = try #require(box.composers[box.compose(to: [Address(name: "Zoé Neuf", email: "zoe@neuf.example")], subject: "Devis")])
+        (model.text, model.follow) = ("Tu peux me l’envoyer ?", Date().addingTimeInterval(2 * day))
+        await model.close()
+        #expect(box.unsaved.map { $0.follow != nil } == [true])
+        let id = try #require(box.shownDrafts.first { $0.message.subject == "Devis" }).id
+        let window = try #require(await box.compose(draft: id)), again = try #require(box.composers[window])
+        #expect(again.follow != nil && again.isSaved)
+        again.follow = nil
+        #expect(!again.isSaved)
+        await again.close()
+        #expect(box.unsaved.map { $0.follow != nil } == [false])
+        let same = try #require(box.shownDrafts.first { $0.message.subject == "Devis" }).id
+        let next = try #require(await box.compose(draft: same)), last = try #require(box.composers[next])
+        #expect(last.follow == nil && last.text == "Tu peux me l’envoyer ?")
+    }
+
     /// Un message écrit dans sa fenêtre se suit aussi, et la rouvrir garde le choix.
     @Test func fromItsWindow() async throws {
         let (box, _) = try await one(), due = Date().addingTimeInterval(day)
