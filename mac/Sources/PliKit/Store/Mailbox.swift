@@ -1641,6 +1641,8 @@ public struct Notice: Identifiable, Sendable {
 
     /* --- Dire --- */
 
+    /// Un « Annuler » reste plus longtemps pour qui écoute l'écran au lieu de le regarder.
+    @ObservationIgnored public var noticePace = 1.0
     func show(_ text: String, isError: Bool = false, seconds: Double = 6, action: String? = nil, isUndo: Bool = true, undo: (() -> Void)? = nil) {
         let next = Notice(text: text, isError: isError, action: undo == nil ? nil : action ?? "Annuler")
         notice = next
@@ -1650,7 +1652,7 @@ public struct Notice: Identifiable, Sendable {
         }
         noticeTask?.cancel()
         noticeTask = Task {
-            try? await Task.sleep(for: .seconds(seconds))
+            try? await Task.sleep(for: .seconds(undo == nil ? seconds : seconds * noticePace))
             if !Task.isCancelled, notice?.id == next.id { notice = nil }
         }
     }

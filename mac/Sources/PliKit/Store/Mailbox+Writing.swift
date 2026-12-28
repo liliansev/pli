@@ -785,8 +785,8 @@ extension Mailbox {
             let thread = archiving ? answered : nil
             finish()
             let ends = thread.map { box.ending(with: [$0]).count } ?? 0, back = thread.flatMap { box.tidy($0, with: pending) }
-            if onlyHidden || isBesideList || back != nil {
-                // Destinataires cachés : aucune discussion où montrer le message en partance. Depuis la liste des brouillons, on y reste. L'e-mail rangé, il n'y a plus rien à y voir.
+            if onlyHidden || isBesideList || back != nil || box.sorting != nil {
+                // Destinataires cachés : aucune discussion où montrer le message en partance. Pendant le tri, on n'en perd pas le fil. Depuis la liste des brouillons, on y reste. L'e-mail rangé, il n'y a plus rien à y voir.
                 box.show((box.isOffline ? "Ton message partira au retour du réseau" : "Message envoyé" + (back == nil ? "" : ", e-mail archivé")) + box.checked(ends) + box.followed(pending), seconds: Double(max(box.preferences.undoSeconds, back == nil ? 3 : 6))) { [weak box] in
                     if box?.recall(pending) != nil { box?.reopen(self) } else { box?.tooLate(pending, back, "Le message est déjà parti.", "L’e-mail est revenu dans Inbox.") }
                 }
