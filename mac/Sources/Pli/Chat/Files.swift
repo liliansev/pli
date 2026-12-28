@@ -125,6 +125,8 @@ extension NSSavePanel {
 /// Les fichiers prêts à partir.
 struct FileChips: View {
     var names: [(id: String, name: String, mime: String, size: Int)]
+    /// Posées sur un fond déjà teinté, elles prennent l'autre.
+    var tint = Theme.fill
     var remove: (String) -> Void
     var body: some View {
         ScrollView(.horizontal) {
@@ -135,7 +137,7 @@ struct FileChips: View {
                         Text(file.name).font(.pli(12, 500)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 170)
                         Text(formatSize(file.size)).font(.pli(11)).foregroundStyle(Theme.muted)
                         Button { remove(file.id) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted).frame(width: 24, height: 24).contentShape(.rect) }.buttonStyle(.pliTouch(12)).padding(.horizontal, -5).tip("Retirer").accessibilityLabel("Retirer \(file.name)")
-                    }.padding(.horizontal, 9).frame(height: 28).background(Theme.fill, in: .rect(cornerRadius: 8))
+                    }.padding(.horizontal, 9).frame(height: 28).background(tint, in: .rect(cornerRadius: 8))
                 }
             }
         }.scrollIndicators(.never)

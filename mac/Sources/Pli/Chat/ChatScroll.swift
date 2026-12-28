@@ -185,6 +185,12 @@ import SwiftUI
         onEnd()
         settleSoon()
     }
+    /// Le champ s'ouvre ou grandit : ce à quoi on répond reste juste au-dessus, au lieu de passer dessous.
+    func stay() {
+        guard pin != .bottom, room - y < 60 else { return }
+        pin = .bottom
+        onEnd()
+    }
     func toBottom() { pin = .bottom; glide(to: room); onEnd() }
     func show(_ id: String) {
         pin = .message(id)

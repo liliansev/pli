@@ -102,6 +102,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// Chaque incrément demande le focus.
     var focusSearch = 0
     var focusReply = 0
+    /// La discussion où l'on est en train d'écrire : le clavier est dans son champ, les lettres n'y sont plus des gestes.
+    var writingIn: String?
     /// Le sujet que la discussion ouverte doit montrer, ou un de ses messages.
     private(set) var placeShown: (thread: String, message: String?, count: Int) = ("", nil, 0)
     func go(to thread: String, message: String? = nil) { placeShown = (thread, message, placeShown.count + 1) }
@@ -198,6 +200,14 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     func open(_ composer: UUID) {
         openedComposers.insert(composer)
         openWindow?(id: "compose", value: composer)
+    }
+    /// Écrit à la même personne, sans répondre à ce qui est ouvert.
+    func writeAnew(_ box: Mailbox) {
+        guard let key = box.openKey else { return }
+        var reply = box.reply(key)
+        (reply.topic, reply.target) = (.new, nil)
+        box.setReply(reply, key)
+        focusReply += 1
     }
     func view(_ message: Message) { reading = message }
     /// Une règle à partir d'un e-mail reçu.

@@ -9,6 +9,8 @@ struct WritingField: NSViewRepresentable {
     var size: CGFloat = 14
     /// Grandit avec le texte jusqu'à cette hauteur ; `nil` : remplit la place.
     var maxHeight: CGFloat?
+    /// La place prise même vide : de quoi voir ce qu'on écrit.
+    var minLines = 1
     var inset = NSSize(width: 0, height: 0)
     /// Au-delà, une ligne est trop longue pour se relire : dans une grande fenêtre, le texte s'arrête avant le bord.
     var maxLine = CGFloat.infinity
@@ -22,18 +24,24 @@ struct WritingField: NSViewRepresentable {
     var onEscape: () -> Void = {}
     /// Donne accès au champ pour y glisser un emoji.
     var onReady: (Field) -> Void = { _ in }
+    /// Vrai quand il prend le clavier, faux quand il le rend.
+    var onKeys: ((Bool) -> Void)?
     /// Les mises en forme sous le curseur.
     var onFormats: ((Set<Format>) -> Void)?
     /// Vrai dès que le début du texte est passé au-dessus du champ.
     var onScrolled: ((Bool) -> Void)?
 
     final class Field: CoverableText {
-        var placeholder = ""
+        var placeholder = "" { didSet { if placeholder != oldValue { needsDisplay = true; setAccessibilityPlaceholderValue(placeholder) } } }
         var size: CGFloat = 14
         var inset = NSSize.zero
         var maxLine = CGFloat.infinity { didSet { if maxLine != oldValue { fitLine() } } }
         var onFiles: ([LocalFile]) -> Void = { _ in }
         var onSend: () -> Void = {}
+        var onKeys: ((Bool) -> Void)?
+        // Au tour suivant : le clavier peut changer de main pendant une mise en page.
+        override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did, let onKeys { Task { onKeys(true) } }; return did }
+        override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did, let onKeys { Task { onKeys(false) } }; return did }
         override var isBehind: Bool { didSet { if isBehind != oldValue { enclosingScrollView?.documentCursor = isBehind ? .arrow : .iBeam } } }
         private let ownUndo = UndoManager()
         override var undoManager: UndoManager? { ownUndo }
@@ -224,7 +232,7 @@ struct WritingField: NSViewRepresentable {
     func updateNSView(_ scroller: NSScrollView, context: Context) {
         guard let field = scroller.documentView as? Field else { return }
         context.coordinator.parent = self
-        (field.placeholder, field.onFiles, field.onSend, field.maxLine) = (placeholder, onFiles, onSend, maxLine)
+        (field.placeholder, field.onFiles, field.onSend, field.maxLine, field.onKeys) = (placeholder, onFiles, onSend, maxLine, onKeys)
         field.isBehind = context.environment.cover?.isBehind == true
         if field.isEditable != context.environment.isEnabled { field.isEditable = context.environment.isEnabled }
         let ink = Theme.Ink.bubble
@@ -248,7 +256,8 @@ struct WritingField: NSViewRepresentable {
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
         guard let maxHeight, let width = proposal.width, width > 10, width < 10_000 else { return nil }
-        return CGSize(width: width, height: min(Markup.height(text, size, width - inset.width * 2) + inset.height * 2, maxHeight))
+        let line = width - inset.width * 2, least = minLines > 1 ? Markup.height(String(repeating: "\n", count: minLines - 1), size, line) : 0
+        return CGSize(width: width, height: min(max(least, Markup.height(text, size, line)) + inset.height * 2, maxHeight))
     }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -339,13 +348,20 @@ struct EmojiButton: View {
 
 struct SendButton: View {
     var enabled: Bool
+    /// Ce que fait l'envoi, quand il ne fait pas qu'envoyer, et sa touche.
+    var title: String?
+    var key = ""
     var action: () -> Void
     @State private var over = false
     var body: some View {
         Button(action: action) {
-            Image(systemName: "paperplane.fill").font(.system(size: 14)).frame(width: 34, height: 34)
-                .foregroundStyle(enabled ? Theme.onSignal : Theme.muted).background(enabled ? Theme.signal : Theme.fill, in: .circle)
-                .brightness(over && enabled ? -0.04 : 0).contentShape(.circle)
-        }.buttonStyle(.plain).disabled(!enabled).pointed { over = $0 }.tip("Envoyer").accessibilityLabel("Envoyer")
+            HStack(spacing: 8) {
+                if let title { Text(title).font(.pli(13, 650)); Text(key).font(.pli(12, 650)).opacity(0.7).accessibilityHidden(true) }
+                Image(systemName: "paperplane.fill").font(.system(size: 14))
+            }
+            .lineLimit(1).fixedSize().padding(.leading, title == nil ? 0 : 14).padding(.trailing, title == nil ? 0 : 11).frame(minWidth: 34).frame(height: 34)
+            .foregroundStyle(enabled ? Theme.onSignal : Theme.muted).background(enabled ? Theme.signal : Theme.fill, in: .capsule)
+            .brightness(over && enabled ? -0.04 : 0).contentShape(.capsule).contentShape(.focusEffect, .capsule)
+        }.buttonStyle(.plain).disabled(!enabled).pointed { over = $0 }.tip([title ?? "Envoyer", key.isEmpty ? nil : "(\(key))"].compactMap { $0 }.joined(separator: " ")).accessibilityLabel(title ?? "Envoyer")
     }
 }

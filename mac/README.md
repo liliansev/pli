@@ -61,6 +61,8 @@ L'avatar est **rond** pour une personne, **carré** pour un service, et fait de 
 
 Dans une discussion, chaque sujet commence par une étiquette à sa couleur, et ses messages suivent sans rien autour. L'étiquette reste en haut pendant qu'on lit la suite, jusqu'à ce que le sujet suivant la pousse dehors. `Topics.swift` choisit les couleurs : deux sujets voisins n'ont jamais la même, et un sujet garde la sienne.
 
+La zone d'écriture ne redit pas le sujet de la réponse, déjà écrit au-dessus. Il n'y apparaît que si elle part ailleurs que là où on lit : un sujet choisi exprès, ou plus bas que l'écran. Un brouillon en attente est un petit bouton à côté du trombone, « Reprendre le brouillon ». Pour changer de sujet : l'étiquette, ou **Discussion > Écrire dans un nouveau sujet**.
+
 Dans **Réglages > Général**, coche **Réseaux sociaux**, **Publicités** ou **Newsletters** pour les afficher à part. Les catégories décochées restent dans **Notifications**. Désactive « Séparer Inbox et Notifications » pour retrouver une seule liste. La pastille du Dock et les alertes du Mac suivent Inbox quand le tri est activé.
 
 Pli trie les sujets déjà chargés et les suivants, sans modifier Gmail. Il reprend les catégories sociales et promotionnelles de Gmail et repère les newsletters grâce aux en-têtes de diffusion et à l’adresse d’envoi. Un reçu et une publicité d’une même adresse peuvent donc se trouver dans deux listes distinctes. Un clic droit sur une discussion permet de choisir une catégorie pour cet expéditeur ou de revenir au tri automatique.
@@ -90,6 +92,8 @@ En bas, deux dessins disent où tu en es. **Tes mails** trace deux courbes, les 
 ## Faire le tri
 
 La ligne jaune en bas de la barre latérale, ou ⇧⌘T, montre les discussions d'Inbox **une par une**, en plein écran, avec un compteur de ce qui reste. E archive, T en fait une tâche, B la remet à plus tard, → passe, ← revient, M laisse non lu, Échap quitte. Répondre fait avancer. À la fin, l'enveloppe se ferme et une phrase dit ce qui a été fait. La ligne jaune dit combien il en reste, et combien de temps ça te prend d'habitude (la moyenne de tes douze derniers tris, à partir de cinq discussions). Barre latérale masquée, elle passe sur l'accueil. Quand Inbox est vide, elle laisse la place à « Tout est trié ». Le petit son se coupe dans Réglages > Général. Le code est dans `Rules/Sorting.swift`, `Mailbox+Sorting.swift`, `Main/SortCall.swift` et `Main/SortView.swift`.
+
+**R** ouvre la zone de réponse, avec trois lignes de place. Tant qu'on écrit, les lettres sont du texte : les gestes du bas s'effacent, et le bouton jaune « Envoyer et archiver » est le seul qui appelle. Échap, ou « Autres actions », les ramène sans perdre ce qui est écrit ; « Répondre » devient alors « Continuer ». `ReplyBar.swift` dit à `SortBar` où est le clavier (`AppModel.writingIn`).
 
 Pendant qu'on trie, Pli lit la suite d'Inbox en arrière-plan et enchaîne : les pages de newsletters ne coupent plus le tri. L'écran de fin n'a qu'un bouton ; toutes les 25 discussions, il demande plutôt si on continue. « Tout est trié » ne s'affiche qu'une fois Inbox lue jusqu'au bout et comparée à la liste complète de Gmail, parce qu'archiver entre deux pages peut en décaler la suite. Sinon, l'écran dit pourquoi il n'en est pas sûr.
 

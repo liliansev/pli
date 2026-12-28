@@ -87,6 +87,7 @@ struct PliCommands: Commands {
             Button("Repartir à neuf…") { app.showMain(); app.clean(.fresh) }.disabled(box == nil)
             Divider()
             Button("Répondre") { app.focusReply += 1 }.keyboardShortcut("r").disabled(!canSort || rows.count > 1)
+            Button("Écrire dans un nouveau sujet") { if let box { app.writeAnew(box) } }.disabled(!canSort || rows.count > 1 || box?.openKey == nil)
             Button("Transférer le dernier message") {
                 if let last = box?.timeline.last(where: { $0.message != nil })?.message { app.compose(forward: last) }
             }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!canSort || rows.count > 1)

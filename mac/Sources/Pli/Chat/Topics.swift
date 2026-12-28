@@ -61,7 +61,7 @@ struct TopicTag: View {
         let inbox = thread.messages.contains { $0.has("INBOX") }
         let files = box.pieces.shown.contains { $0.thread == thread.id } ? [Entry("Pièces jointes du sujet", "paperclip") { app.show(.files, topic: thread.id) }] : []
         return [
-            (reply.map { run in [Entry("Écrire dans ce sujet", "arrowshape.turn.up.left") { run() }] } ?? []) + files + [
+            (reply.map { run in [Entry("Écrire dans ce sujet", "arrowshape.turn.up.left") { run() }, Entry("Écrire dans un nouveau sujet", "plus.bubble") { app.writeAnew(box) }] } ?? []) + files + [
                 Entry("Libellés du sujet…", "tag") { app.labelling = LabelRequest(threads: [thread]) },
                 inbox ? Entry("Archiver ce sujet", "archivebox") { box.archive([thread]) } : Entry("Remettre dans Inbox", "tray.and.arrow.down") { box.unarchive([thread]) },
             ],
@@ -70,8 +70,24 @@ struct TopicTag: View {
     }
 }
 
+/// Un sujet qui part à l'instant : son titre, déjà à sa place. Sa couleur vient avec lui.
+struct NewTopicTag: View {
+    var name: String
+    var body: some View {
+        let bare = stripSubjectPrefix(name)
+        Hug(limit: 460) {
+            HStack(spacing: 7) {
+                Image(systemName: "envelope.fill").font(.system(size: 11.5, weight: .semibold)).frame(width: 15)
+                Text(bare.isEmpty ? "Sans objet" : bare).font(.pli(13.5, 700)).lineLimit(1)
+            }.padding(.leading, 10).padding(.trailing, 13).frame(height: TopicTag.height)
+        }
+        .foregroundStyle(Theme.muted).background(Theme.bubble, in: .rect(cornerRadius: 12, style: .continuous)).bubbleShadow()
+        .accessibilityElement(children: .combine).accessibilityLabel("Nouveau sujet : \(bare.isEmpty ? "sans objet" : bare)").accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// Un contenu à sa propre largeur, coupé au-delà d'une limite.
-private struct Hug: Layout {
+struct Hug: Layout {
     var limit: CGFloat
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         subviews[0].sizeThatFits(ProposedViewSize(width: min(proposal.width ?? limit, limit), height: proposal.height))

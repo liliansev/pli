@@ -22,7 +22,7 @@ struct ChatView: View {
     /// Pendant le tri, le champ ne s'ouvre qu'une fois « Répondre » choisi.
     private var canWrite: Bool { !box.isElsewhere && (kind != .channel && box.sorting == nil || writing || !box.replyText(conversationKey).isEmpty || !box.reply(conversationKey).files.isEmpty) }
     /// Un seul sujet : rien à séparer.
-    private var isAlone: Bool { Set(box.displayTimeline.map(\.thread.id) + outgoing.compactMap { topic($0)?.id }).count < 2 }
+    private var isAlone: Bool { Set(box.displayTimeline.map(\.thread.id) + outgoing.compactMap { topic($0)?.id ?? (startsTopic($0) ? $0.id.uuidString : nil) }).count < 2 }
     private var outgoing: [Pending] { box.outbox.filter { $0.key == conversationKey && $0.input.reaction == nil } }
 
     var body: some View {
@@ -94,6 +94,7 @@ struct ChatView: View {
     }
     private func write() {
         guard !box.isElsewhere else { return }
+        scroll.stay()
         writing = true
         Task { focus += 1 }
     }
@@ -231,9 +232,10 @@ struct ChatView: View {
         let topics = list.map(topic)
         return ForEach(Array(list.enumerated()), id: \.element.id) { i, pending in
             let thread = topics[i]
-            let opens = i == 0 ? thread?.id != after || thread == nil : thread?.id != topics[i - 1]?.id
+            let opens = thread == nil || thread?.id != (i == 0 ? after : topics[i - 1]?.id)
             VStack(spacing: 0) {
                 if opens, let thread, !isAlone { TopicTag(box: box, thread: thread, resumes: true, isAlone: false, onReply: answer(thread)) }
+                if startsTopic(pending) { NewTopicTag(name: pending.input.subject) }
                 PendingBubble(box: box, pending: pending, room: room, space: space, size: textSize, hold: { scroll.hold(pending.id.uuidString, folding: $0) }) { if box.recallToReply(pending.id) { write() } }
                     .background(ScrollMark(scroll: scroll, id: pending.id.uuidString, role: .leaving)).padding(.top, 10)
             }
@@ -243,6 +245,8 @@ struct ChatView: View {
     private func topic(_ pending: Pending) -> ThreadSummary? {
         pending.input.replyToId.flatMap { id in box.current?.threads.first { $0.messages.contains { $0.id == id } } }
     }
+
+    private func startsTopic(_ pending: Pending) -> Bool { pending.input.replyToId == nil }
 
     private var firstMessage: some View {
         VStack(spacing: 4) {
@@ -265,8 +269,7 @@ struct ChatView: View {
             VStack(spacing: 0) {
                 if box.isOffline { offline }
                 planning
-                if let conversation = box.current, let draft = box.draft(for: conversation) ?? box.draft(key: conversationKey) { DraftBar(draft: draft) }
-                ReplyBar(box: box, key: conversationKey, focus: focus, size: textSize) { scroll.leave() }.frame(maxWidth: .infinity)
+                ReplyBar(box: box, key: conversationKey, focus: focus, size: textSize, scroll: scroll, isAlone: isAlone) { scroll.leave() }.frame(maxWidth: .infinity)
             }
         } else if box.sorting != nil { planning.padding(.bottom, isPlanned ? 8 : 0).frame(maxWidth: .infinity) }
         else { VStack(spacing: 0) { planning; channelBar } }
@@ -301,21 +304,6 @@ struct ChatView: View {
     private var unsubscribe: Unsubscribe? {
         let sender = box.identity?.people.first?.email
         return box.timeline.last { $0.message?.unsubscribe != nil && $0.meta.from.email == sender }?.message?.unsubscribe
-    }
-}
-
-/// Un brouillon commencé ici ou dans Gmail attend sa suite, sans qu'on aille le chercher dans son dossier.
-private struct DraftBar: View {
-    @Environment(AppModel.self) private var app
-    var draft: DraftSummary
-    @State private var busy = false
-    var body: some View {
-        let bare = stripSubjectPrefix(draft.message.subject)
-        HStack {
-            (Text("Brouillon : ").fontWeight(.semibold).foregroundStyle(Theme.destructive) + Text(draft.message.snippet.isEmpty ? (bare.isEmpty ? "vide" : bare) : draft.message.snippet)).font(.pli(12.5)).lineLimit(1)
-            Spacer()
-            Button(busy ? "Ouverture…" : "Reprendre") { busy = true; Task { await app.resume(draft); busy = false } }.buttonStyle(.pliWord).font(.pli(12.5, 700)).disabled(busy)
-        }.padding(.horizontal, 12).frame(height: 32).background(Theme.fill, in: .rect(cornerRadius: 10)).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
     }
 }
 

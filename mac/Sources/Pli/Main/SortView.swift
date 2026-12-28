@@ -18,7 +18,7 @@ enum Sounds {
     }
 }
 
-/// Sous la discussion : combien il en reste, et ce qu'on peut en faire.
+/// Sous la discussion : combien il en reste, et ce qu'on peut en faire. Pendant qu'on écrit, les lettres sont du texte : les gestes s'effacent, et l'envoi est le seul bouton qui appelle.
 struct SortBar: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
@@ -53,14 +53,19 @@ struct SortBar: View {
             count(box.sortingRest.count, hasText: room != .tight)
             SprintButton(box: box, sprint: sorting.sprint, verdict: verdict)
             Spacer(minLength: 0)
-            actions(room).fixedSize()
-            Spacer(minLength: 0)
-            HStack(spacing: 2) {
-                IconButton(title: "Revenir à la précédente (K)", symbol: "chevron.left", size: 30) { box.backSorting() }.disabled(isFirst).opacity(isFirst ? 0 : 1).accessibilityHidden(isFirst)
-                action("Laisser", "arrow.right", "J", room, help: "Laisser dans Inbox et passer à la suivante") { box.passSorting() }
+            if isWriting {
+                action("Autres actions", "arrow.uturn.backward", "Échap", room, help: "Revenir aux autres actions, sans perdre ce qui est écrit") { app.focusList += 1 }.fixedSize()
+            } else {
+                actions(room).fixedSize()
+                Spacer(minLength: 0)
+                HStack(spacing: 2) {
+                    IconButton(title: "Revenir à la précédente (K)", symbol: "chevron.left", size: 30) { box.backSorting() }.disabled(isFirst).opacity(isFirst ? 0 : 1).accessibilityHidden(isFirst)
+                    action("Laisser", "arrow.right", "J", room, help: "Laisser dans Inbox et passer à la suivante") { box.passSorting() }
+                }
             }
         }
     }
+    private var isWriting: Bool { app.writingIn != nil && app.writingIn == sorting.at }
 
     /// Rien derrière : la flèche de retour attend, sa place est gardée.
     private var isFirst: Bool { sorting.queue.first == sorting.at }
@@ -93,11 +98,13 @@ struct SortBar: View {
     /// Le geste le plus probable est mis en avant : répondre si on me demande quelque chose, archiver sinon. Les deux minutes passées, planifier.
     private func actions(_ room: Room) -> some View {
         let row = box.current, asks = row.map { box.question(in: $0) != nil } == true
+        // Un texte attend juste au-dessus, avec son bouton d'envoi : un seul appel à la fois.
+        let begun = sorting.at.map { !box.replyText($0).isEmpty || !box.reply($0).files.isEmpty } == true
         let late = sorting.sprint?.isOver == true && !SprintOver.isWriting(box)
         return HStack(spacing: room == .tight ? 4 : 6) {
-            action("Répondre", "arrowshape.turn.up.left", "R", room, leads: asks && !late) { app.focusReply += 1 }
+            action(begun ? "Continuer" : "Répondre", "arrowshape.turn.up.left", "R", room, leads: asks && !late && !begun, help: begun ? "Continuer ta réponse" : nil) { app.focusReply += 1 }
             action("À faire", "checklist", "T", room, hints: late) { app.plan(box.selected) }
-            action("Archiver", "archivebox", "E", room, leads: !asks && !late) { box.dismiss(box.selected, .archive) }
+            action("Archiver", "archivebox", "E", room, leads: !asks && !late && !begun) { box.dismiss(box.selected, .archive) }
         }
     }
     private func action(_ title: String, _ symbol: String, _ key: String, _ room: Room, leads: Bool = false, hints: Bool = false, help: String? = nil, _ run: @escaping @MainActor () -> Void) -> some View {
