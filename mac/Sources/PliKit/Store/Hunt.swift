@@ -148,7 +148,7 @@ extension Criteria {
     }
 
     /// Gmail écarte un message dès qu'il porte une invitation : celui qui apporte aussi un document se demande à part.
-    private static let documents = ["has:attachment -filename:ics", "has:attachment filename:ics {" + ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "txt", "zip", "pages", "numbers", "key"].map { "filename:\($0)" }.joined(separator: " ") + "}"]
+    static let documents = ["has:attachment -filename:ics", "has:attachment filename:ics {" + ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "txt", "zip", "pages", "numbers", "key"].map { "filename:\($0)" }.joined(separator: " ") + "}"]
 
     /// La même demande pour ce Mac. `nil` quand elle dépend de quelque chose que seul Gmail sait :
     /// qui a écrit en dernier demande d'avoir tout lu.
