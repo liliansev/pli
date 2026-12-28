@@ -39,7 +39,7 @@ struct SettingsView: View {
                 }
                 if app.canShareTodos {
                     Section {
-                        Toggle("Partager avec mon Mac", isOn: Binding { box.preferences.copiesTodos && refusal != .noAccess } set: { share($0) }).disabled(isLinking)
+                        Toggle("Synchroniser avec Rappels", isOn: Binding { box.preferences.copiesTodos && refusal != .noAccess } set: { share($0) }).disabled(isLinking)
                         if refusal == .noAccess { Button("Autoriser dans Réglages") { if let page = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(page) } } }
                     } header: { Text("À faire") } footer: { Text(sharing).font(.pli(14)).foregroundStyle(Theme.muted) }
                 }
@@ -61,7 +61,7 @@ struct SettingsView: View {
         case .noAccess: "Pli n’a pas accès à Rappels sur cet iPhone : tes tâches restent ici."
         case .noList: "La liste « Pli » a été effacée dans Rappels. Tes tâches sont toujours ici."
         case .unwritable: "Rappels ne répond pas bien. Pli réessaiera au prochain changement."
-        case nil: "Tes tâches passent par une liste « Pli » de l’app Rappels, avec iCloud. Active aussi la copie dans Rappels sur le Mac : ce que tu notes, coches ou supprimes d’un côté suit de l’autre."
+        case nil: "Tes tâches sont dans la liste « Pli » de l’app Rappels, sur tous tes appareils connectés à iCloud. Cochées sur l’un, elles le sont partout."
         }
     }
     private func share(_ on: Bool) {
