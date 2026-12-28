@@ -172,7 +172,7 @@ extension Mailbox {
         return todos(of: row).filter { !here.isDisjoint(with: held(by: $0)) }
     }
     private func inboxed(_ row: Conversation) -> Set<String> { Set(scope(row).filter(\.inInbox).map(\.id)) }
-    private func held(by todo: Todo) -> Set<String> { Set([todo.thread] + (todo.reminder?.threads ?? [])) }
+    private func held(by todo: Todo) -> Set<String> { Set(todo.origin + (todo.reminder?.threads ?? [])) }
 
     /// « C'est fait ». Pendant le tri, la discussion est réglée avec sa tâche : elle s'archive et la suivante arrive.
     /// S'il reste autre chose à y voir, la tâche se coche et on y reste.

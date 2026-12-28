@@ -234,9 +234,90 @@ private func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, 
     @Test func someoneElsesTasksAreLeftAlone() async throws {
         let (box, pad, _) = try await ready()
         pad.slips["x"] = Slip(id: "x", todo: UUID(), title: "D’un autre Mac", due: nil, isDone: false)
-        pad.slips["y"] = Slip(id: "y", todo: nil, title: "Écrite dans Rappels", due: nil, isDone: false)
+        // Une adresse que cette version ne sait pas lire vient d'un Pli plus récent.
+        (pad.slips["y"], pad.notes["y"]) = (Slip(id: "y", todo: nil, title: "D’une autre version", due: nil, isDone: false), "pli://tache/plus-tard")
         await box.matchTodos()
         #expect(box.todos.count == 1 && pad.slips.count == 3)
+    }
+
+    /* --- Sans e-mail --- */
+
+    @Test func aTaskIWriteMyselfReachesTheOtherDevice() async throws {
+        let (mac, phone, pad, _) = try await pair()
+        await link(phone, mac, pad)
+        let due = try #require(ReminderTime.on(day(2)))
+        let own = try #require(phone.writeTodo(title: " Appeler le plombier ", due: due))
+        #expect(own.isFree && own.title == "Appeler le plombier" && phone.notice?.text.contains("faire") == true)
+        await phone.matchNow(); await mac.matchNow()
+        let there = try #require(mac.openTodos.first { $0.id == own.id })
+        #expect(there.isFree && there.who.isEmpty && there.title == own.title && there.moment == due && mac.openTodos.count == 2)
+        #expect(pad.notes.values.contains { TodoLink.find($0) == own.id && $0.hasPrefix("pli://tache/") && !$0.contains("\n") })
+        // Corrigée ici, cochée là-bas, puis retirée : l'autre suit chaque fois.
+        mac.writeTodo(there, title: "Appeler le chauffagiste", due: nil)
+        await mac.matchNow(); await phone.matchNow()
+        #expect(phone.openTodos.first { $0.id == own.id }?.title == "Appeler le chauffagiste" && phone.openTodos.first { $0.id == own.id }?.moment == nil)
+        phone.check(own)
+        await phone.matchNow(); await mac.matchNow()
+        #expect(mac.doneTodos.map(\.id) == [own.id])
+        phone.remove(own)
+        await phone.matchNow(); await mac.matchNow()
+        #expect(mac.todos.count == 1 && phone.todos.count == 1)
+        let writes = pad.writes
+        for _ in 0..<3 { await mac.matchNow(); await phone.matchNow() }
+        #expect(pad.writes == writes)
+    }
+
+    /// Deux tâches écrites à la main n'ont pas de message en commun : l'une ne doit pas passer pour l'autre.
+    @Test func twoOwnTasksAreNeverConfused() async throws {
+        let (mac, phone, pad, _) = try await pair()
+        mac.writeTodo(title: "Une", due: nil)
+        phone.writeTodo(title: "Deux", due: nil)
+        await link(phone, mac, pad)
+        #expect(Set(mac.openTodos.map(\.title)) == ["Envoyer le devis", "Une", "Deux"] && Set(phone.openTodos.map(\.id)) == Set(mac.openTodos.map(\.id)))
+    }
+
+    @Test func aReminderWrittenByHandBecomesATask() async throws {
+        let (mac, phone, pad, _) = try await pair()
+        await link(phone, mac, pad)
+        var slip = Slip(id: "main", todo: nil, title: "Acheter du pain", due: day(1), isDone: false)
+        (slip.time, slip.common) = ("1430", "nuage")
+        (pad.slips["main"], pad.notes["main"]) = (slip, "Complet, tranché")
+        pad.slips["fait"] = Slip(id: "fait", todo: nil, title: "Déjà fait", due: nil, isDone: true)
+        await mac.matchNow()
+        let todo = try #require(mac.openTodos.first { $0.title == "Acheter du pain" })
+        #expect(todo.isFree && todo.moment == Calendar.current.date(bySettingHour: 14, minute: 30, second: 0, of: day(1)))
+        #expect(pad.notes["main"]?.hasPrefix("Complet, tranché\npli://tache/") == true && TodoLink.find(pad.notes["main"] ?? "") == todo.id)
+        await phone.matchNow()
+        #expect(phone.openTodos.contains { $0.id == todo.id && $0.moment == todo.moment })
+        let writes = pad.writes
+        for _ in 0..<3 { await mac.matchNow(); await phone.matchNow() }
+        #expect(mac.todos.count == 2 && phone.todos.count == 2 && pad.writes <= writes + 1)
+        // L'heure réglée après coup dans Rappels compte sur les deux ; celle choisie dans Pli se dit à Rappels.
+        func at(_ hour: Int, _ minute: Int) -> Date? { Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: day(1)) }
+        pad.slips["main"]?.time = "1615"
+        await phone.matchNow(); await mac.matchNow(); await phone.matchNow()
+        #expect(mac.openTodos.first { $0.id == todo.id }?.moment == at(16, 15) && phone.openTodos.first { $0.id == todo.id }?.moment == at(16, 15))
+        mac.writeTodo(todo, title: "Acheter du pain", due: at(18, 0))
+        await mac.matchNow(); await phone.matchNow(); await mac.matchNow()
+        #expect(pad.slips["main"]?.time == "1800" && phone.openTodos.first { $0.id == todo.id }?.moment == at(18, 0) && mac.openTodos.first { $0.id == todo.id }?.moment == at(18, 0))
+    }
+
+    /// Les deux appareils la voient avant que la note de l'un n'arrive chez l'autre.
+    @Test func seenByBothAtOnceItStaysOneTask() async throws {
+        let (mac, phone, pad, _) = try await pair()
+        let apart = Pad()
+        await link(phone, mac, pad)
+        (apart.slips, apart.notes) = (pad.slips, pad.notes)
+        for one in [pad, apart] { var slip = Slip(id: one === pad ? "ici" : "là", todo: nil, title: "Pain", due: nil, isDone: false); slip.common = "nuage"; one.slips[slip.id] = slip }
+        phone.mirror(in: apart)
+        await mac.matchNow(); await phone.matchNow()
+        await link(phone, mac, pad)
+        #expect(mac.openTodos.filter(\.isFree).count == 1 && phone.openTodos.filter(\.isFree).map(\.id) == mac.openTodos.filter(\.isFree).map(\.id))
+        // La retirer de l'un la retire de l'autre.
+        let one = try #require(phone.openTodos.filter(\.isFree).first)
+        phone.remove(one)
+        await phone.matchNow(); await mac.matchNow()
+        #expect(!mac.todos.contains(where: \.isFree) && !phone.todos.contains(where: \.isFree))
     }
 
     /* --- Le même compte sur deux appareils, une seule liste --- */
@@ -432,7 +513,7 @@ private func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, 
     @Test func aTrailReadsBackAsWritten() async throws {
         let (_, _, todo) = try await ready()
         var trail = TodoTrail(todo, box: TodoTrail.box("camille@atelier-roche.example"))
-        for (threads, message, at) in [(["18c3f0a1b2c3d4e5"], "18c3f0a1b2c3d4e5", nil), (["18c3f0a1b2c3d4e5", "19b"], "ffffffffffffffff", "0930r"), (["a"], "a1", "0000")] as [([String], String, String?)] {
+        for (threads, message, at) in [([], "", nil), ([], "", "0930"), (["18c3f0a1b2c3d4e5"], "18c3f0a1b2c3d4e5", nil), (["18c3f0a1b2c3d4e5", "19b"], "ffffffffffffffff", "0930r"), (["a"], "a1", "0000")] as [([String], String, String?)] {
             for (isShared, gone) in [(false, nil), (true, Date(timeIntervalSince1970: 1_798_000_000))] as [(Bool, Date?)] {
                 (trail.threads, trail.message, trail.at, trail.isShared, trail.gone) = (threads, message, at, isShared, gone)
                 let note = "Ana\n\(TodoLink.text(todo.id, trail))\nÀ voir"

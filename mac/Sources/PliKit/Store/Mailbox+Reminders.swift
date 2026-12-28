@@ -7,7 +7,7 @@ extension Mailbox {
     /// Les tâches dont l'e-mail n'est pas encore revenu.
     public var pendingTodos: [Todo] { todos.filter { $0.done == nil && $0.reminder?.landed == false } }
     /// La discussion d'une tâche, si elle est sur ce Mac.
-    public func subject(of todo: Todo) -> Conversation? { subject(of: todo.reminder?.threads ?? [todo.thread]) }
+    public func subject(of todo: Todo) -> Conversation? { subject(of: todo.reminder?.threads ?? todo.origin) }
     private func subject(of threads: [String]) -> Conversation? {
         Conversations.group(threads.compactMap { summaries[$0] }, mine: mine, grouping: preferences.grouping, view: "ALL", knows: knows).first
     }
@@ -78,7 +78,7 @@ extension Mailbox {
             guard let one = next[i].reminder else {
                 // Datée ailleurs, ou par une ancienne version : son e-mail revient aussi.
                 if let day = next[i].due, day > now, let at = ReminderTime.on(day, now: now) {
-                    next[i].reminder = Reminder(id: next[i].id, threads: [next[i].thread], known: [], made: now, due: at, stays: true)
+                    next[i].reminder = Reminder(id: next[i].id, threads: next[i].origin, known: [], made: now, due: at, stays: true)
                 }
                 continue
             }
