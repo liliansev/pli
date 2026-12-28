@@ -17,7 +17,7 @@ struct ChatScreen: View {
 
     var body: some View {
         ChatMessages(box: box, key: key, isOpen: box.openKey == key, scroll: scroll, canWrite: canWrite, write: write)
-            .safeAreaBar(edge: .bottom, spacing: 0) { bottom }
+            .safeAreaBar(edge: .bottom, spacing: 0) { bottom.chatFloor() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -44,7 +44,7 @@ struct ChatScreen: View {
                 Text(box.identity?.title ?? "").font(.pli(16, 700))
                 if kind == .group { Text("\((box.identity?.people.count ?? 0) + 1) participants").font(.pli(12)).foregroundStyle(Theme.muted) }
             }.lineLimit(1)
-        }.padding(.leading, 4).padding(.trailing, 16).frame(height: 44).glassEffect(.regular.interactive(), in: .capsule).dynamicTypeSize(...DynamicTypeSize.xxLarge).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+        }.padding(.leading, 4).padding(.trailing, 16).frame(height: 44).glassEffect(.overChat.interactive(), in: .capsule).dynamicTypeSize(...DynamicTypeSize.xxLarge).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private var bottom: some View {
@@ -96,6 +96,13 @@ struct ChatScreen: View {
                 app.ask("Supprimer définitivement ?", "« \(conversation.title) » sera effacé de Gmail. On ne pourra pas revenir en arrière.", "Supprimer") { let threads = box.scope(conversation); app.opened = nil; box.close(); box.destroy(threads) }
             }.buttonStyle(.pli(.glassDanger, wide: true))
         }.padding(.horizontal, 16).padding(.vertical, 10).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+}
+
+extension View {
+    /// Le bas d'une discussion. Le texte s'efface avant lui : flou derrière le champ, il se lisait comme un défaut.
+    func chatFloor() -> some View {
+        background { Theme.chat.mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 26); Color.black } }.padding(.top, -8).ignoresSafeArea().allowsHitTesting(false) }
     }
 }
 

@@ -38,7 +38,7 @@ struct ChatMessages: View {
         .overlay(alignment: .bottomTrailing) {
             if scroll.isAway {
                 Button { scroll.toBottom() } label: { Image(systemName: "arrow.down").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 46, height: 46) }
-                    .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Aller au dernier message").padding(14).transition(.opacity)
+                    .buttonStyle(.plain).glassEffect(.overChat.interactive(), in: .circle).accessibilityLabel("Aller au dernier message").padding(14).transition(.opacity)
             }
         }
         .animation(.easeOut(duration: 0.15), value: scroll.isAway)

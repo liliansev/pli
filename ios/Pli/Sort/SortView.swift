@@ -74,7 +74,7 @@ private struct SortStep: View {
             .animation(.snappy(duration: 0.3), value: isTimed)
             .gesture(SideDrag(isOn: !isWriting && !page.isLeaving && !isTimed) { drag($0, page) })
             .sensoryFeedback(.impact(weight: .medium), trigger: page.isArmed) { _, now in now }
-            .safeAreaBar(edge: .bottom, spacing: 0) { bottom(page) }
+            .safeAreaBar(edge: .bottom, spacing: 0) { bottom(page).chatFloor() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Arrêter le tri", systemImage: "xmark") { app.isSorting = false } }

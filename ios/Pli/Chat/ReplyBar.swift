@@ -30,7 +30,7 @@ struct ReplyBar: View {
             if let target = reply.target { quoted(target, all: reply.toAll) } else if isNew(reply) { heading }
             detour
             HStack(alignment: .bottom, spacing: 8) {
-                field(reply, writes).glassEffect(writes ? .identity : .regular.interactive(), in: .rect(cornerRadius: 24, style: .continuous))
+                field(reply, writes).glassEffect(writes ? .identity : .overChat.interactive(), in: .rect(cornerRadius: 24, style: .continuous))
                 if !writes { resting }
             }
             if writes {
@@ -40,7 +40,7 @@ struct ReplyBar: View {
                 tools(begun).padding(.top, 2)
             }
         }
-        .padding(writes ? 8 : 0).glassEffect(writes ? .regular : .identity, in: card)
+        .padding(writes ? 8 : 0).glassEffect(writes ? .overChat : .identity, in: card)
         .padding(.horizontal, writes ? 8 : 14).padding(.top, 10).padding(.bottom, 8).frame(maxWidth: 760).frame(maxWidth: .infinity)
         .animation(still ? nil : .snappy(duration: 0.2), value: writes)
         .onChange(of: focus) { part = isNew(box.reply(key)) && box.reply(key).target == nil && box.reply(key).subject.isEmpty ? .subject : .text }
@@ -81,7 +81,7 @@ struct ReplyBar: View {
     }
     private func round(_ title: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.foreground).frame(width: 48, height: 48).contentShape(.circle) }
-            .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel(title)
+            .buttonStyle(.plain).glassEffect(.overChat.interactive(), in: .circle).accessibilityLabel(title)
     }
     /// Commencé ici ou dans Gmail, il attend sa suite.
     private var draft: DraftSummary? {

@@ -175,6 +175,11 @@ extension UIFont {
     }
 }
 
+extension Glass {
+    /// Le verre posé sur une discussion : une bulle passe dessous sans brouiller ce qu'il porte.
+    @MainActor static var overChat: Glass { .regular.tint(Theme.bubble.opacity(0.8)) }
+}
+
 extension Font {
     /// Wix Madefor, livrée avec l'app sous licence libre OFL. Elle suit la taille de texte réglée sur l'iPhone.
     static func pli(_ size: CGFloat, _ weight: Int = 400) -> Font { .custom("WixMadeforText-Regular", size: size, relativeTo: style(size)).weight(value(weight)) }

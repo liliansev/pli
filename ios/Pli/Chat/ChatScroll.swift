@@ -27,6 +27,8 @@ import UIKit
     @ObservationIgnored private var bands: [String: Weak] = [:]
     @ObservationIgnored private var ends: [String: Weak] = [:]
     @ObservationIgnored private var before: CGFloat = 0
+    /// Le message qui vient de se déplier, et la ligne où il était coupé, depuis son début.
+    @ObservationIgnored private var unfolded: (id: String, cut: CGFloat)?
     private struct Weak { weak var view: UIView? }
 
     fileprivate func mark(_ id: String, _ view: UIView, _ role: ScrollMark.Role) {
@@ -60,7 +62,7 @@ import UIKit
     private func settleSoon() {
         guard !waits else { return }
         waits = true
-        RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { self.waits = false; self.settle(); self.release() } }
+        RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { self.waits = false; self.settle(); self.release(); self.follow() } }
     }
     /// Le message a sa nouvelle hauteur, et la discussion est tout en bas : les prochains messages la font suivre, comme avant.
     private func release() {
@@ -69,11 +71,22 @@ import UIKit
         pin = .bottom
         onEnd()
     }
+    /// La suite d'un message déplié s'ouvrait sous la barre de réponse : elle monte jusqu'à sa fin, ou jusqu'à laisser la dernière ligne lue en haut de l'écran.
+    private func follow() {
+        guard let (id, cut) = unfolded, whole != before, let scroller, !scroller.isTracking, let frame = frame(id) else { return }
+        unfolded = nil
+        let goal = min(frame.maxY + 14 - seen, frame.minY + cut - seen * 0.22)
+        guard goal > y + 1 else { return }
+        guard goal < room - 1 else { return toBottom() }
+        pin = .held(id, frame.minY - goal)
+        glide(to: goal)
+    }
     private func moved() {
         guard let scroller else { return }
         // La personne défile : c'est elle qui décide.
         if scroller.isTracking || scroller.isDecelerating {
             pin = room - y < 60 ? .bottom : .free
+            unfolded = nil
             if pin == .bottom { onEnd() }
         }
         let away = room - y > 500
@@ -140,10 +153,11 @@ import UIKit
     func start(at aim: String?) { pin = aim.map(Pin.message) ?? .start }
     /// Avant d'ajouter des messages au-dessus : ce qu'on lit ne doit pas bouger.
     func holdPlace() { pin = .fromBottom(whole - y) }
-    /// Avant qu'un message ne se déplie ou ne se replie : son début reste à sa hauteur, et la lecture continue où elle en était.
+    /// Avant qu'un message ne se déplie ou ne se replie : son début reste à sa hauteur, puis la suite vient sous les yeux.
     func hold(_ id: String, folding: Bool) {
         guard let frame = frame(id) else { return }
         before = whole
+        unfolded = folding ? nil : (id, frame.height - 44)
         pin = .held(id, folding ? max(frame.minY - y, Self.rest + TopicTag.height + 6) : frame.minY - y)
     }
     /// Avant qu'une signature ne se montre ou ne se cache : le bas du message ne bouge pas, le mot reste sous le doigt.
