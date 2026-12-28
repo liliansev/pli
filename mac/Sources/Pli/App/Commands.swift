@@ -94,7 +94,7 @@ struct PliCommands: Commands {
             Divider()
             let threads = rows.flatMap { box?.scope($0) ?? [] }
             let disabled = !canSort || threads.isEmpty
-            Button("Archiver") { box?.dismiss(list, .archive) }.keyboardShortcut("a", modifiers: [.command, .control]).disabled(disabled || !threads.contains(where: \.inInbox))
+            Button(list.count == 1 && box?.endsTodo(list[0]) == true ? "Archiver et cocher la tâche" : "Archiver") { box?.dismiss(list, .archive) }.keyboardShortcut("a", modifiers: [.command, .control]).disabled(disabled || !threads.contains(where: \.inInbox) || box?.sortingTodo != nil)
             Button("À faire…") { app.plan(list) }.keyboardShortcut("t", modifiers: [.command, .control]).disabled(!canSort)
             Button("À faire plus tard…") { app.plan(list, dated: true) }.keyboardShortcut("r", modifiers: [.command, .control]).disabled(!canSort)
             Button("Libellés…") { app.label(list) }.keyboardShortcut("l").disabled(disabled)

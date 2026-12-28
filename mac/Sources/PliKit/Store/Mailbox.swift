@@ -1617,6 +1617,12 @@ public struct Notice: Identifiable, Sendable {
     func showError(_ error: any Error) { if let text = note(error) { show(text, isError: true) } }
     public func say(_ text: String) { show(text) }
 
+    /// De quoi revenir en arrière par ⌘Z, sans message : l'écran montre déjà ce qui vient de se passer.
+    func remember(_ title: String, undo: @escaping () -> Void) {
+        undoSteps = undoSteps.filter(\.isOpen).suffix(19) + [UndoStep(title, UUID(), true, undo)]
+        undoTitle = title
+    }
+
     /// Le bouton du message bref.
     public func runNoticeAction() {
         let step = undoSteps.last { $0.notice == notice?.id }

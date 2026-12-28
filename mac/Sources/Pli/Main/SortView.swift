@@ -60,7 +60,7 @@ struct SortBar: View {
                 Spacer(minLength: 0)
                 HStack(spacing: 2) {
                     IconButton(title: "Revenir à la précédente (K)", symbol: "chevron.left", size: 30) { box.backSorting() }.disabled(isFirst).opacity(isFirst ? 0 : 1).accessibilityHidden(isFirst)
-                    action("Laisser", "arrow.right", "J", room, help: "Laisser dans Inbox et passer à la suivante") { box.passSorting() }
+                    action("Laisser", "arrow.right", "J", room, help: box.sortingTodo == nil ? "Laisser dans Inbox et passer à la suivante" : "Laisser dans Inbox, la tâche reste à faire") { box.passSorting() }
                 }
             }
         }
@@ -96,16 +96,18 @@ struct SortBar: View {
     }
 
     /// Le geste le plus probable est mis en avant : répondre si on me demande quelque chose, archiver sinon. Les deux minutes passées, planifier.
-    /// Revenue pour une tâche, la discussion ne pousse pas à archiver : ce serait la cocher. La case est juste au-dessus.
+    /// Déjà dans mes tâches : rien à noter de plus, et la ranger se fait en cochant, juste au-dessus. Il reste à répondre, ou à laisser.
     private func actions(_ room: Room) -> some View {
-        let row = box.current, asks = row.map { box.question(in: $0) != nil } == true, isDue = row.map(box.endsTodo) == true
+        let todo = box.sortingTodo, asks = box.current.map { box.question(in: $0) != nil } == true && todo.map(box.isAnswered) != true
         // Un texte attend juste au-dessus, avec son bouton d'envoi : un seul appel à la fois.
         let begun = sorting.at.map { !box.replyText($0).isEmpty || !box.reply($0).files.isEmpty } == true
         let late = sorting.sprint?.isOver == true && !SprintOver.isWriting(box)
         return HStack(spacing: room == .tight ? 4 : 6) {
             action(begun ? "Continuer" : "Répondre", "arrowshape.turn.up.left", "R", room, leads: asks && !late && !begun, help: begun ? "Continuer ta réponse" : nil) { app.focusReply += 1 }
-            action("À faire", "checklist", "T", room, hints: late) { app.plan(box.selected) }
-            action("Archiver", "archivebox", "E", room, leads: !asks && !late && !begun && !isDue, help: isDue ? "Archiver et cocher la tâche" : nil) { box.dismiss(box.selected, .archive) }
+            if todo == nil {
+                action("À faire", "checklist", "T", room, hints: late) { app.plan(box.selected) }
+                action("Archiver", "archivebox", "E", room, leads: !asks && !late && !begun) { box.dismiss(box.selected, .archive) }
+            }
         }
     }
     private func action(_ title: String, _ symbol: String, _ key: String, _ room: Room, leads: Bool = false, hints: Bool = false, help: String? = nil, _ run: @escaping @MainActor () -> Void) -> some View {

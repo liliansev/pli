@@ -37,7 +37,7 @@ extension Mailbox {
         show(words(threads, "Archivé", "# sujets archivés") + checked(ends) + limit, undo: undo)
     }
     /// Ranger un e-mail revenu coche sa tâche : autant le dire.
-    private func checked(_ count: Int) -> String { count == 0 ? "" : count == 1 ? ", tâche faite" : ", \(count) tâches faites" }
+    func checked(_ count: Int) -> String { count == 0 ? "" : count == 1 ? ", tâche faite" : ", \(count) tâches faites" }
     /// Archive sans rien annoncer. Rend de quoi revenir en arrière, ou rien s'il n'y avait rien à archiver.
     func shelve(_ threads: [ThreadSummary]) -> (() -> Void)? {
         let threads = threads.filter(\.inInbox)

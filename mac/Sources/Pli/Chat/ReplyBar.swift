@@ -62,8 +62,8 @@ struct ReplyBar: View {
             if reply.target == nil, !isNew(reply), goesElsewhere { topic.padding(.leading, 4) }
             if let draft { resume(draft, room).padding(.leading, 4) }
             Spacer(minLength: 8)
-            // Pendant le tri, envoyer range aussi la discussion : le bouton le dit.
-            SendButton(enabled: box.canSend(key), title: isSorting && room == .full ? "Envoyer et archiver" : nil, key: box.preferences.enterSends ? "↩" : "⌘↩") { send() }
+            // Pendant le tri, envoyer range aussi la discussion, sauf si une tâche y attend : le bouton le dit.
+            SendButton(enabled: box.canSend(key), title: isSorting && room == .full ? box.staysAfterReply ? "Envoyer" : "Envoyer et archiver" : nil, key: box.preferences.enterSends ? "↩" : "⌘↩") { send() }
         }
     }
 
@@ -81,7 +81,14 @@ struct ReplyBar: View {
         change(&next)
         box.setReply(next, key)
     }
-    private func send() { Task { await box.sendReply(key); onSent() } }
+    private func send() {
+        Task {
+            await box.sendReply(key)
+            onSent()
+            // Toujours là pendant le tri : une tâche attend. Le clavier revient aux gestes, qui savent la cocher.
+            if box.sorting?.at == key, !box.canSend(key) { app.focusList += 1 }
+        }
+    }
 
     private func quoted(_ message: Message, all: Bool) -> some View {
         let readers = box.readers(of: message, all: all).map(firstName)

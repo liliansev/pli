@@ -44,7 +44,11 @@ extension Mailbox {
     /// J'ai écrit dans ce sujet depuis : c'est peut-être fait.
     public func isAnswered(_ todo: Todo) -> Bool { answeredTodos.contains(todo.id) }
     func hasReply(_ todo: Todo) -> Bool {
-        todo.done == nil && summaries[todo.thread]?.messages.contains { $0.date > (todo.heard ?? todo.made) && mine.wrote($0) && isShown($0, in: "ALL") } == true
+        guard todo.done == nil else { return false }
+        let since = todo.heard ?? todo.made
+        // Dès l'envoi, sans attendre que Gmail l'ait pris.
+        return summaries[todo.thread]?.messages.contains { $0.date > since && mine.wrote($0) && isShown($0, in: "ALL") } == true
+            || outbox.contains { $0.createdAt > since && answeredThread($0) == todo.thread }
     }
 
     /* --- Proposer --- */
@@ -134,6 +138,8 @@ extension Mailbox {
             todo.title = text
             // Plusieurs d'un coup, sans date : celles qui en ont une la gardent.
             if title != nil || due != nil || known == nil { todo.plan(due, own.compactMap { summaries[$0] }, unlessAnswered: unlessAnswered && draft.waits, now: now) }
+            // Un autre jour : ce n'est donc pas fini, même si j'ai répondu.
+            if let known, todo.moment != known.moment { todo.heard = now }
             // Revenu, et rangé d'ici sans autre date : la tâche reste, son e-mail n'a plus à revenir. Sinon, l'archiver la cocherait.
             if archives, todo.reminder?.landed == true { todo.reminder = nil }
             next.append(todo)
@@ -190,12 +196,18 @@ extension Mailbox {
     }
     /// « Pas encore » : la réponse est partie, la tâche reste.
     public func keep(_ todo: Todo) { edit(todo.id) { $0.heard = self.clock() } }
+    /// Dit pendant que la réponse partait : son arrivée ne repose pas la question.
+    func stillOpen(_ thread: String, since start: Date, until end: Date) {
+        for todo in todos where todo.thread == thread { if let heard = todo.heard, heard >= start, heard < end { edit(todo.id) { $0.heard = end } } }
+    }
     /// Quand son e-mail n'est plus sur ce Mac : `addTodo` fait le reste du temps.
     public func change(_ todo: Todo, title: String, due: Date?, unlessAnswered: Bool = false) {
         let text = title.trimmed
         edit(todo.id) {
             if !text.isEmpty { $0.title = text }
+            let old = $0.moment
             $0.plan(due, unlessAnswered: unlessAnswered, now: self.clock())
+            if $0.moment != old { $0.heard = self.clock() }
         }
     }
     public func remove(_ todo: Todo) {

@@ -148,13 +148,46 @@ extension Mailbox {
 
     /* --- Avancer --- */
 
-    /// Sans y toucher : elle reste dans Inbox.
+    /// Sans y toucher : elle reste dans Inbox. Si j'y ai répondu et que sa tâche demandait « c'est fait ? », c'est « pas encore ».
     public func passSorting() {
         guard let key = sorting?.at else { return }
+        sortingTodos.filter(isAnswered).forEach(keep)
         sorting?.passed.insert(key)
         keep(key, true)
         advance(from: key)
     }
+
+    /* --- Déjà dans mes tâches --- */
+
+    /// Les tâches de ce qu'on trie, si leur e-mail est encore là. Une autre, née d'un sujet déjà rangé, n'y change rien.
+    public var sortingTodos: [Todo] {
+        guard let at = sorting?.at, let row = current, row.key == at else { return [] }
+        let here = Set(scope(row).filter(\.inInbox).map(\.id))
+        return todos(of: row).filter { !here.isDisjoint(with: held(by: $0)) }
+    }
+    /// Celle dont on s'occupe maintenant. Répondre suffit souvent : on propose d'abord de cocher celle-là.
+    public var sortingTodo: Todo? { let all = sortingTodos; return all.first(where: isAnswered) ?? all.first }
+    private func held(by todo: Todo) -> Set<String> { Set([todo.thread] + (todo.reminder?.threads ?? [])) }
+
+    /// « C'est fait », pendant le tri : la discussion est réglée avec sa tâche, elle s'archive et la suivante arrive.
+    /// S'il reste autre chose à y voir, la tâche se coche et on y reste.
+    public func finish(_ todo: Todo) {
+        // Déjà cochée à l'instant, au clavier et à la souris : une fois suffit.
+        guard todos.contains(where: { $0.id == todo.id && $0.done == nil }) else { return }
+        guard closes(todo), let row = current else { return check(todo) }
+        let threads = scope(row)
+        leave([row.key])
+        let reopen = end([todo]), unshelve = shelve(threads)
+        rebuild()
+        show("C’est fait, discussion archivée") { unshelve?(); reopen() }
+    }
+    /// Plus rien n'attend ici une fois cette tâche cochée : ni une autre tâche, ni un autre sujet.
+    public func closes(_ todo: Todo) -> Bool {
+        guard let row = current, sortingTodos.map(\.id) == [todo.id] else { return false }
+        return Set(scope(row).filter(\.inInbox).map(\.id)).isSubset(of: held(by: todo))
+    }
+    /// Répondre ne règle pas tout : une tâche attend qu'on la coche. Une relance revenue, elle, est faite dès qu'on écrit.
+    public var staysAfterReply: Bool { sortingTodos.contains { $0.reminder.map { $0.landed && $0.unlessAnswered } != true } }
 
     /* --- Garder dans Inbox --- */
 
@@ -162,12 +195,14 @@ extension Mailbox {
     var keptToday: Set<String> { Set((preferences.kept[me.email] ?? [:]).filter { Calendar.current.isDate($0.value, inSameDayAs: clock()) }.keys) }
     func isKept(_ row: Conversation, _ kept: Set<String>) -> Bool {
         let here = row.threads.filter { $0.inInbox && isAmongPeople($0) }
-        return !here.isEmpty && here.allSatisfy { $0.messages.last.map { kept.contains($0.id) } == true }
+        return !here.isEmpty && here.allSatisfy { heard(in: $0).map(kept.contains) == true }
     }
+    /// Le dernier message reçu. Y répondre n'en fait pas une discussion nouvelle.
+    private func heard(in thread: ThreadSummary) -> String? { (thread.messages.last { !mine.wrote($0) } ?? thread.messages.last)?.id }
     private func keep(_ key: String, _ on: Bool) {
         guard let row = shown.first(where: { $0.key == key }) else { return }
         var all = (preferences.kept[me.email] ?? [:]).filter { Calendar.current.isDate($0.value, inSameDayAs: clock()) }
-        for id in row.threads.filter(\.inInbox).compactMap({ $0.messages.last?.id }) { all[id] = on ? clock() : nil }
+        for id in row.threads.filter(\.inInbox).compactMap(heard) { all[id] = on ? clock() : nil }
         guard all != preferences.kept[me.email] ?? [:] else { return }
         preferences.kept[me.email] = all
         rebuild()
@@ -256,18 +291,25 @@ extension Mailbox {
 
     /* --- Répondre et annuler --- */
 
-    /// La réponse part, l'e-mail quitte Inbox, la suivante arrive.
+    /// La réponse part, l'e-mail quitte Inbox, la suivante arrive. Avec une tâche, on y reste : elle demande si c'est fait.
     func sortedReply(_ pending: UUID, _ key: String) {
         guard sorting?.at == key, let row = shown.first(where: { $0.key == key }) else { return }
-        let threads = scope(row)
+        guard !staysAfterReply else { return remember("Réponse envoyée") { [weak self] in self?.takeBack(pending, key) } }
+        let threads = scope(row), ends = ending(with: threads.filter(\.inInbox)).count
         leave([key], as: .reply)
         let unshelve = shelve(threads)
-        show(isOffline ? "Ta réponse partira au retour du réseau" : "Réponse envoyée, discussion archivée", seconds: max(6, Double(preferences.undoSeconds))) { [weak self] in
+        show((isOffline ? "Ta réponse partira au retour du réseau" : "Réponse envoyée, discussion archivée") + checked(ends), seconds: max(6, Double(preferences.undoSeconds))) { [weak self] in
             guard let self else { return }
             let isBack = recallToReply(pending)
             unshelve?()
             if !isBack { show("Ta réponse était déjà partie. La discussion est revenue dans Inbox.") }
         }
+    }
+    /// ⌘Z après une réponse restée à l'écran : elle revient dans son champ, et on y revient aussi.
+    private func takeBack(_ pending: UUID, _ key: String) {
+        guard recallToReply(pending) else { return show("Ta réponse était déjà partie.") }
+        unpassSorting(key)
+        if openKey != key { show("Ta réponse n’est pas partie. Elle t’attend dans la discussion.") }
     }
     /// Annule, puis regarde si la dernière discussion réglée est revenue. Pendant le tri, on y retourne ;
     /// après, elle ne compte simplement plus comme réglée.

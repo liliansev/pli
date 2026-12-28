@@ -42,7 +42,8 @@ struct FullEmail: View {
                 if app.isSingle { tool("Répondre dans la discussion", "arrowshape.turn.up.left") { close(); reply() } }
                 else { Button("Répondre", systemImage: "arrowshape.turn.up.left") { close(); reply() }.buttonStyle(.pli).fixedSize().tip("Répondre dans la discussion").padding(.trailing, 6) }
             }
-            if isInInbox { tool("Archiver (E)", "archivebox") { close(); box.dismiss(box.selected, .archive) }.keyboardShortcut("e", modifiers: []).padding(.trailing, 2) }
+            if let todo = box.sortingTodo { tool("C’est fait (E)", "checkmark.circle") { close(); box.finish(todo) }.keyboardShortcut("e", modifiers: []).padding(.trailing, 2) }
+            else if isInInbox { tool("Archiver (E)", "archivebox") { close(); box.dismiss(box.selected, .archive) }.keyboardShortcut("e", modifiers: []).padding(.trailing, 2) }
             tool("Transférer", "arrowshape.turn.up.right") { close(); app.compose(forward: message) }
             if Reader.letter(message) == nil, !message.html.isEmpty, scheme == .dark, Look.shared.darkensMail {
                 tool(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d’origine", "circle.lefthalf.filled") { app.toggleColors(message.id) }

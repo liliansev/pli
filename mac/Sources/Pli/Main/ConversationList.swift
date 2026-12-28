@@ -314,7 +314,13 @@ struct DiscussionKeys: ViewModifier {
             case .escape: box.stopSorting(); return .handled
             default: break
             }
-            if ["m", "u"].contains(press.characters.lowercased()) { box.leaveUnread(); return .handled }
+            let letter = press.characters.lowercased()
+            if ["m", "u"].contains(letter) { box.leaveUnread(); return .handled }
+            // Déjà dans mes tâches : E la coche, T et B changent son jour.
+            if let todo = box.sortingTodo, ["e", "t", "b"].contains(letter) {
+                if letter == "e" { box.finish(todo) } else { app.edit(todo, dated: true) }
+                return .handled
+            }
         }
         switch press.characters.lowercased() {
         case "j": box.step(1)

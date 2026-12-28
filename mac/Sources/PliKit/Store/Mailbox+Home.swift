@@ -138,7 +138,7 @@ extension Mailbox {
     func arrangeHome(_ answers: [Conversation], _ chases: [Conversation], _ wholes: [String: Conversation]) {
         let now = clock(), settled = preferences.settled[me.email] ?? [:]
         // Ma réponse est en route : rien ne m'attend plus dans ce sujet, sauf si l'envoi échoue.
-        let leaving = Set(outbox.filter { if case .failed = $0.status { false } else { $0.input.reaction == nil } }.compactMap { $0.input.replyToId.flatMap { bodies[$0]?.threadId } })
+        let leaving = Set(outbox.compactMap(answeredThread))
         var unread: [String] = []
         /// Les messages écrits depuis que l'autre a parlé pour la dernière fois, du plus récent au plus ancien. L'un d'eux demande-t-il quelque chose ?
         func item(_ row: Conversation, mineLast: Bool) -> Home.Item? {

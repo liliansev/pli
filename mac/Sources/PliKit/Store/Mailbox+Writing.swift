@@ -74,6 +74,11 @@ extension Mailbox {
         return pending.id
     }
 
+    /// Le sujet auquel répond ce message en route. `nil` : ce n'est pas une réponse, ou elle n'est pas partie.
+    func answeredThread(_ pending: Pending) -> String? {
+        if case .failed = pending.status { return nil }
+        return pending.input.reaction == nil ? pending.input.replyToId.flatMap { bodies[$0]?.threadId } : nil
+    }
     /// Le message quitte la file d'attente. Rend ce qu'il était, ou rien s'il est déjà en route : deux envois ne se croisent jamais.
     private func leave(_ id: UUID) -> Pending? {
         guard !isClosed, let at = outbox.firstIndex(where: { $0.id == id }), outbox[at].status != .sending else { return nil }
@@ -97,10 +102,12 @@ extension Mailbox {
             let started = epoch
             if let threads = try? await loader.summaries([sent.threadId], .action) {
                 if let messages = try? await loader.messages([sent.id], .action) { for message in messages { bodies[message.id] = message } }
+                if let date = threads.flatMap(\.messages).first(where: { $0.id == sent.id })?.date { stillOpen(sent.threadId, since: pending.createdAt, until: date) }
                 receive(threads, since: started)
                 outbox.removeAll { $0.id == id }
                 place(threads)
             } else {
+                stillOpen(sent.threadId, since: pending.createdAt, until: clock())
                 outbox.removeAll { $0.id == id }
                 rebuild()
             }

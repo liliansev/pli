@@ -147,7 +147,7 @@ struct ShortcutsView: View {
                 ("L ou ⌘L", "Libellés"), ("⌫", "Mettre à la corbeille"), ("⇧⌘J", "Signaler comme spam")
             ])
             group("Faire le tri, une discussion à la fois", [
-                ("⇧⌘T", "Commencer ou quitter"), ("J ou →", "Laisser dans Inbox et passer"), ("K ou ←", "Revenir à la précédente"),
+                ("⇧⌘T", "Commencer ou quitter"), ("E", "Archiver, ou cocher la tâche déjà notée"), ("T", "À faire, ou changer le jour de la tâche"), ("J ou →", "Laisser dans Inbox et passer"), ("K ou ←", "Revenir à la précédente"),
                 ("2", "Se donner 2 minutes, ou arrêter")
             ])
             group("Écrire", [

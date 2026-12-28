@@ -398,11 +398,13 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
                 [Entry("Supprimer définitivement…", "trash", destructive: true) { [weak self] in self?.askDestroy(list) }],
             ]
         }
-        let unread = threads.contains(where: \.isUnread)
+        let unread = threads.contains(where: \.isUnread), ends = list.count == 1 && box.endsTodo(first)
+        // Pendant le tri, une discussion déjà dans mes tâches se range en cochant.
+        let shelving = sortingTodo(list) != nil ? [] : [
+            threads.contains(where: \.inInbox) ? Entry(ends ? "Archiver et cocher la tâche" : "Archiver", "archivebox", shortcut: "E") { box.dismiss(list, .archive) } : Entry("Remettre dans Inbox", "tray.and.arrow.down") { box.unarchive(threads) },
+        ]
         return [
-            !sorts ? tasks(list) : [
-                threads.contains(where: \.inInbox) ? Entry("Archiver", "archivebox", shortcut: "E") { box.dismiss(list, .archive) } : Entry("Remettre dans Inbox", "tray.and.arrow.down") { box.unarchive(threads) },
-            ] + tasks(list) + [
+            !sorts ? tasks(list) : shelving + tasks(list) + [
                 unread ? Entry("Marquer comme lu", "envelope.open", shortcut: "M") { box.markRead(threads) } : Entry("Marquer comme non lu", "envelope.badge", shortcut: "M") { box.markUnread(list) },
                 Entry("Libellés…", "tag", shortcut: "L") { [weak self] in self?.label(list) },
             ],
@@ -431,10 +433,12 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         ask("Supprimer ces \(drafts.count) brouillons ?", "Gmail les efface pour de bon, sans passer par la corbeille. Tu auras 8 secondes pour annuler.", "Supprimer") { box.delete(drafts) }
     }
     private func tasks(_ list: [Conversation]) -> [Entry] {
-        let todo = list.count == 1 ? box?.todo(of: list[0]) : nil
-        return [Entry(todo == nil ? "À faire…" : "Modifier la tâche…", "checklist", shortcut: "T") { [weak self] in self?.plan(list) }]
-            + (todo.map { todo in [Entry("C’est fait", "checkmark.circle") { [weak self] in self?.box?.check(todo) }] } ?? [])
+        let sorted = sortingTodo(list), todo = sorted ?? (list.count == 1 ? box?.todo(of: list[0]) : nil)
+        return [Entry(todo == nil ? "À faire…" : "Modifier la tâche…", "checklist", shortcut: "T") { [weak self] in if let sorted { self?.edit(sorted) } else { self?.plan(list) } }]
+            + (todo.map { todo in [Entry("C’est fait", "checkmark.circle", shortcut: sorted == nil ? nil : "E") { [weak self] in self?.box?.finish(todo) }] } ?? [])
     }
+    /// La tâche de la discussion qu'on trie, si c'est d'elle qu'il s'agit.
+    private func sortingTodo(_ list: [Conversation]) -> Todo? { list.count == 1 && list[0].key == box?.sorting?.at ? box?.sortingTodo : nil }
     /// Fait une tâche de cette discussion, ou d'un de ses messages. Plusieurs discussions : une tâche chacune. Déjà notée ou revenue, c'est elle qu'on rouvre.
     /// `only` : les sujets visés, quand ce n'est pas la liste affichée qui les dit. `dated` : une date est déjà choisie, pour que l'e-mail revienne.
     func plan(_ list: [Conversation], message: MessageMeta? = nil, only: [ThreadSummary]? = nil, dated: Bool = false) {

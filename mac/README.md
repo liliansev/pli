@@ -95,7 +95,9 @@ La ligne jaune en bas de la barre latérale, ou ⇧⌘T, montre les discussions 
 
 **R** ouvre la zone de réponse, avec trois lignes de place. Tant qu'on écrit, les lettres sont du texte : les gestes du bas s'effacent, et le bouton jaune « Envoyer et archiver » est le seul qui appelle. Échap, ou « Autres actions », les ramène sans perdre ce qui est écrit ; « Répondre » devient alors « Continuer ». `ReplyBar.swift` dit à `SortBar` où est le clavier (`AppModel.writingIn`).
 
-Un seul bouton est mis en avant, le plus probable : « Répondre » si on te demande quelque chose (`Ask.find` cherche une question ou une tournure comme « peux-tu »), « Archiver » sinon. Une discussion revenue pour une tâche ne pousse pas à archiver, ce qui la cocherait (`Mailbox.endsTodo`).
+Un seul bouton est mis en avant, le plus probable : « Répondre » si on te demande quelque chose (`Ask.find` cherche une question ou une tournure comme « peux-tu »), « Archiver » sinon.
+
+**Déjà dans tes tâches**, une discussion n'a plus besoin d'être notée ni rangée à part : le bas de l'écran ne garde que « Répondre » et « Laisser ». La ligne de la tâche fait le reste. **E**, ou un clic dessus, la coche, archive la discussion et passe à la suivante ; s'il y a autre chose à y voir, un second sujet par exemple, elle coche seulement. **T** change son jour. Répondre n'archive plus : on reste, et la ligne demande « Tu as répondu, c'est fait ? ». « Laisser » veut dire « pas encore ». Une relance revenue, elle, est faite dès qu'on écrit. ⌘Z défait chaque geste. Le code est dans `Mailbox+Sorting.swift` (`sortingTodo`, `finish`, `staysAfterReply`). Hors du tri, E archive comme partout, et le bouton dit « Archiver et cocher la tâche » quand c'est le cas (`Mailbox.endsTodo`).
 
 Pendant qu'on trie, Pli lit la suite d'Inbox en arrière-plan et enchaîne : les pages de newsletters ne coupent plus le tri. L'écran de fin n'a qu'un bouton ; toutes les 25 discussions, il demande plutôt si on continue. « Tout est trié » ne s'affiche qu'une fois Inbox lue jusqu'au bout et comparée à la liste complète de Gmail, parce qu'archiver entre deux pages peut en décaler la suite. Sinon, l'écran dit pourquoi il n'en est pas sûr.
 
@@ -111,7 +113,7 @@ Les **mails rapides** portent l'étiquette « Rapide » sur l'accueil : une ques
 
 **Avec une date, l'e-mail revient.** Ce soir, demain, lundi, ou un jour et une heure choisis dans le mois : la tâche attend sous « Aujourd'hui », ou sous « Plus tard » à partir de demain, puis l'e-mail remonte en tête d'Inbox à l'heure dite. ↑ et ↓ changent la date sans quitter le titre. **B** (ou ⌃⌘R) ouvre la même carte avec demain déjà choisi. Plusieurs discussions sélectionnées donnent une tâche chacune. Une tâche datée sans heure, depuis Rappels ou une ancienne version, ramène son e-mail à 9 h.
 
-Sous la discussion, la tâche tient sur une ligne, dans l'ordre où on la lit : la case pour la cocher, son titre, puis sa date, qui ouvre le choix d'un autre jour. Après une réponse, elle demande « C'est fait ? », avec « Pas encore » pour la garder.
+Sous la discussion, la tâche tient sur une ligne, dans l'ordre où on la lit : la case et son titre, qui se cochent d'un même clic, puis sa date, qui ouvre le choix d'un autre jour. Dès l'envoi d'une réponse, elle demande « C'est fait ? », avec « Pas encore » pour la garder. Choisir un autre jour vaut « pas encore ».
 
 Un e-mail revenu puis archivé ou jeté, ici ou sur le téléphone, coche sa tâche. Si l'échange a repris, il cesse seulement de rester en tête. Si le dernier mot est de toi, la tâche devient une **relance** : l'e-mail ne revient que si personne n'a répondu, ce que Pli vérifie chez Gmail au moment de le ramener.
 

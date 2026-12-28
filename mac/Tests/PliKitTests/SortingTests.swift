@@ -206,6 +206,130 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(box.openKey == key(0) && box.notice?.text.contains("déjà partie") == true)
     }
 
+    /* --- Déjà dans mes tâches --- */
+
+    /// La première est déjà notée, et restée dans Inbox.
+    private func planned() async throws -> (Mailbox, DemoServer, Todo) {
+        let (box, server) = try await three()
+        let row = try #require(box.shown.first)
+        let todo = try #require(box.addTodo(box.draftTodo(row), title: "Relire", due: nil, archives: false))
+        box.startSorting()
+        #expect(box.openKey == key(0) && box.sortingTodo?.id == todo.id && box.staysAfterReply)
+        return (box, server, todo)
+    }
+
+    /// Cocher règle la discussion : elle s'archive, la suivante arrive, et « Annuler » ramène les deux.
+    @Test func tickingSettlesTheConversation() async throws {
+        let (box, server, todo) = try await planned()
+        #expect(box.closes(todo))
+        box.finish(todo)
+        // Un clic sur la case, puis E dans la foulée : la seconde fois ne défait pas l'annulation.
+        box.finish(todo)
+        #expect(box.openKey == key(1) && box.openTodos.isEmpty && box.doneTodos.map(\.id) == [todo.id] && box.sorting?.steps.map(\.key) == [key(0)])
+        #expect(box.notice?.text == "C’est fait, discussion archivée" && box.sortingTodo == nil)
+        try await quiet(box)
+        #expect(await !has(server, "m0", "INBOX"))
+        box.undoLast()
+        #expect(box.openKey == key(0) && box.openTodos.map(\.id) == [todo.id] && box.sorting?.steps.isEmpty == true && box.sortingTodo?.id == todo.id)
+        try await quiet(box)
+        #expect(await has(server, "m0", "INBOX"))
+    }
+
+    /// Un autre sujet de la même personne attend encore : la tâche se coche, et on y reste.
+    @Test func tickingStaysWhenMoreIsWaiting() async throws {
+        let (box, server) = try await three()
+        let row = try #require(box.shown.first)
+        let todo = try #require(box.addTodo(box.draftTodo(row), title: "Relire", due: nil, archives: false))
+        await server.put("n0", "autre", from: "p0@exemple.example", to: box.me.email, days: -0.02, ["INBOX"], "Et le devis ?")
+        await box.refresh()
+        try await quiet(box)
+        box.startSorting()
+        #expect(box.openKey == key(0) && box.sortingTodo?.id == todo.id && !box.closes(todo))
+        box.finish(todo)
+        #expect(box.openKey == key(0) && box.openTodos.isEmpty && box.sortingTodo == nil && box.sorting?.steps.isEmpty == true && box.notice?.text == "C’est fait")
+        try await quiet(box)
+        #expect(await has(server, "m0", "INBOX"))
+    }
+
+    /// Une tâche dont l'e-mail est déjà rangé ne change rien à ce qu'on trie : on peut noter et archiver comme d'habitude.
+    @Test func aFiledTaskDoesNotCount() async throws {
+        let (box, server) = try await three()
+        box.addTodo(box.draftTodo(try #require(box.shown.first)), title: "Relire", due: nil)
+        await server.put("n0", "autre", from: "p0@exemple.example", to: box.me.email, days: -0.02, ["INBOX"], "Et le devis ?")
+        await box.refresh()
+        try await quiet(box)
+        box.startSorting()
+        #expect(box.openKey == key(0) && box.openTodos.count == 1 && box.sortingTodo == nil && !box.staysAfterReply)
+        box.dismiss(box.selected, .archive)
+        #expect(box.openKey == key(1) && box.openTodos.count == 1)
+    }
+
+    /// Répondre n'archive pas et ne coche rien en douce : on y reste, et la question se pose dès l'envoi.
+    @Test func aReplyAsksIfItIsDone() async throws {
+        let (box, server, todo) = try await planned()
+        box.preferences.undoSeconds = 5
+        for _ in 0..<200 where box.bodies["m0"] == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(!box.isAnswered(todo))
+        box.setReplyText("C’est relu.", key(0))
+        await box.sendReply(key(0))
+        #expect(box.openKey == key(0) && box.outbox.count == 1 && box.isAnswered(todo) && box.openTodos.count == 1 && box.sorting?.steps.isEmpty == true)
+        // Reprise avant de partir, même une fois à la suivante : je n'ai rien répondu.
+        box.passSorting()
+        #expect(box.openKey == key(1) && !box.isAnswered(todo))
+        box.undoLast()
+        #expect(box.openKey == key(0) && box.outbox.isEmpty && !box.isAnswered(todo) && box.replyText(key(0)) == "C’est relu." && box.openTodos.count == 1)
+        await box.sendReply(key(0))
+        // « Pas encore », dit avant qu'elle parte : son arrivée ne repose pas la question.
+        box.keep(todo)
+        #expect(!box.isAnswered(todo))
+        box.sendNow(try #require(box.outbox.first).id)
+        for _ in 0..<400 where !box.outbox.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(box.outbox.isEmpty && !box.isAnswered(todo) && box.sortingTodo?.id == todo.id)
+        // Laissée là : ma propre réponse n'en fait pas une nouvelle à trier.
+        let all = box.toSort.count
+        box.passSorting()
+        #expect(box.openKey == key(1) && box.openTodos.count == 1 && box.toSort.count == all - 1)
+        try await quiet(box)
+        #expect(await has(server, "m0", "INBOX"))
+    }
+
+    /// Un autre jour, c'est « pas encore » : la question ne se repose pas.
+    @Test func anotherDayMeansNotYet() async throws {
+        let (box, _, todo) = try await planned()
+        box.preferences.undoSeconds = 0
+        for _ in 0..<200 where box.bodies["m0"] == nil { try await Task.sleep(for: .milliseconds(5)) }
+        box.setReplyText("Je regarde.", key(0))
+        await box.sendReply(key(0))
+        for _ in 0..<400 where !box.outbox.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(box.openKey == key(0) && box.isAnswered(todo))
+        let draft = try #require(box.savedTodo(todo))
+        box.addTodo(draft, title: "Relire", due: Date().addingTimeInterval(86_400))
+        #expect(box.openKey == key(1) && box.openTodos.count == 1 && !box.isAnswered(todo))
+        box.undoLast()
+        #expect(box.openKey == key(0) && box.isAnswered(todo))
+    }
+
+    /// Une relance revenue est faite dès qu'on écrit : la réponse archive, et le dit.
+    @Test func answeringAChaseEndsIt() async throws {
+        let (box, _) = try await mailbox { server, me in
+            for i in 0..<2 { await server.put("m\(i)", "t\(i)", from: "p\(i)@exemple.example", to: me, days: -0.01 + Double(i) * 0.001, ["INBOX"], "Peux-tu relire ?") }
+        }
+        try await quiet(box)
+        let row = try #require(box.shown.first { $0.key == key(0) })
+        let todo = try #require(box.addTodo(box.draftTodo(row), title: "Relancer", due: nil, archives: false))
+        // Comme au retour d'une relance : son heure est passée, et j'attends toujours.
+        box.edit(todo.id) { $0.reminder = Reminder(id: todo.id, threads: ["t0"], known: ["m0"], made: box.clock(), due: box.clock(), unlessAnswered: true, landed: true) }
+        box.startSorting()
+        #expect(box.openKey == key(0) && box.sortingTodo?.id == todo.id && !box.staysAfterReply)
+        box.preferences.undoSeconds = 5
+        for _ in 0..<200 where box.bodies["m0"] == nil { try await Task.sleep(for: .milliseconds(5)) }
+        box.setReplyText("Tu as pu regarder ?", key(0))
+        await box.sendReply(key(0))
+        #expect(box.openKey == key(1) && box.openTodos.isEmpty && box.notice?.text == "Réponse envoyée, discussion archivée, tâche faite")
+        box.undoLast()
+        #expect(box.openKey == key(0) && box.openTodos.map(\.id) == [todo.id])
+    }
+
     /* --- Plusieurs pages --- */
 
     /// `news` newsletters toutes fraîches, puis `people` personnes plus anciennes : Gmail donne vingt-cinq sujets à la fois.
