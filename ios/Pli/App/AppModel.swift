@@ -1,0 +1,246 @@
+import AuthenticationServices
+import Observation
+import PliKit
+import SwiftUI
+import UIKit
+
+/// Les onglets du bas. La recherche a sa propre place, à part, comme dans les apps du système.
+enum Place: Hashable { case home, inbox, todos, people, search }
+
+/// Une question à poser avant d'agir.
+struct Question: Identifiable {
+    let id = UUID()
+    var title, text, action: String
+    var destructive = true
+    var run: @MainActor () -> Void
+}
+
+/// Ce que l'écran montre : l'onglet, la discussion ouverte, la feuille posée devant.
+@MainActor @Observable final class AppModel {
+    let session: Session
+    let pages = MailPages()
+
+    var place = Place.home { didSet { if place != oldValue, !isFollowing { opened = nil; turn() } } }
+    @ObservationIgnored private var isFollowing = false
+    /// La discussion ouverte dans l'onglet affiché.
+    var opened: String?
+    /// Le message en cours d'écriture.
+    var composing: UUID?
+    /// La tâche qu'on est en train de noter.
+    var planning: TodoSheet.Request?
+    /// L'e-mail lu en grand.
+    var reading: Message?
+    var isSorting = false
+    var showsSettings = false
+    var question: Question?
+    /// Les e-mails laissés à leurs couleurs d'origine, en sombre.
+    var plainMails: Set<String> = []
+    /// Chaque incrément ouvre le clavier dans la réponse.
+    var focusReply = 0
+
+    @ObservationIgnored private var web: ASWebAuthenticationSession?
+    @ObservationIgnored private let anchor = Anchor()
+    @ObservationIgnored private var hasStarted = false
+    @ObservationIgnored private var leaving = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        var readsOnly = false
+        #if DEBUG
+        // « -lectureSeule YES » : regarder une vraie boîte sans risquer d'y toucher.
+        readsOnly = UserDefaults.standard.bool(forKey: "lectureSeule")
+        #endif
+        session = Session(readsOnly: readsOnly)
+        session.onOpen = { [weak self] in self?.adopt($0) }
+        session.onClose = { [weak self] in self?.forget() }
+    }
+
+    var box: Mailbox? { session.mailbox }
+
+    func start() async {
+        guard !hasStarted else { return }
+        hasStarted = true
+        #if DEBUG
+        // « -demo YES » : la boîte de démonstration, sans passer par l'accueil.
+        if UserDefaults.standard.bool(forKey: "demo") { await session.startDemo(); return pose() }
+        #endif
+        await session.start()
+    }
+
+    private func adopt(_ box: Mailbox) {
+        box.onReopen = { [weak self] in self?.composing = $0 }
+        box.onGo = { [weak self, weak box] _, _ in self?.followed(box?.openKey) }
+        turn()
+    }
+    private func forget() {
+        (opened, composing, planning, reading, isSorting, showsSettings) = (nil, nil, nil, nil, false, false)
+        plainMails = []
+        place = .home
+    }
+
+    /// Le moteur tient une seule liste à la fois : elle suit l'onglet.
+    private func turn() {
+        guard let box else { return }
+        switch place {
+        case .home: box.goHome()
+        case .inbox: box.setView(Folder.inbox.rawValue)
+        case .todos: box.setView(Folder.todos.rawValue)
+        case .people: box.setView(Folder.contacts.rawValue)
+        case .search: box.setView("ALL")
+        }
+    }
+
+    /* --- Ouvrir --- */
+
+    func open(_ key: String) {
+        box?.open(key)
+        opened = key
+    }
+    /// Le moteur a ouvert une discussion de lui-même : un message envoyé, une tâche, « Voir » dans un avis. L'écran le suit, dans l'onglet où elle se trouve.
+    func followed(_ key: String?) {
+        guard let box, !isSorting, box.sorting == nil else { return }
+        guard let key else { return opened = nil }
+        guard key != opened else { return }
+        isFollowing = true
+        place = shelf(of: box)
+        isFollowing = false
+        opened = key
+    }
+    private func shelf(of box: Mailbox) -> Place {
+        if box.isHome { return .home }
+        if box.isSearching { return .search }
+        return switch box.view { case Folder.todos.rawValue: .todos; case Folder.contacts.rawValue: .people; case "ALL": .search; default: .inbox }
+    }
+    /// L'écran de la discussion a fini de partir : elle se ferme derrière lui.
+    func closed(_ key: String) {
+        guard opened == nil, !isSorting, box?.openKey == key else { return }
+        box?.close()
+    }
+    /// Range depuis la discussion ouverte, puis revient à la liste.
+    func file(_ conversation: Conversation, _ how: Mailbox.Dismissal) {
+        opened = nil
+        box?.close()
+        box?.dismiss([conversation], how)
+    }
+
+    func write(to people: [Address] = [], forward: Message? = nil, subject: String = "", text: String = "") {
+        composing = box?.compose(to: people, forward: forward, subject: subject, text: text)
+    }
+    /// Un nouveau sujet avec la même personne, dans la discussion ouverte.
+    func writeAnew() {
+        guard let box, let key = box.openKey else { return }
+        var reply = box.reply(key)
+        (reply.topic, reply.target) = (.new, nil)
+        box.setReply(reply, key)
+        focusReply += 1
+    }
+    /// Une discussion déjà dans À faire n'est pas à noter deux fois : on choisit ce que devient sa tâche.
+    func plan(_ conversation: Conversation, message: MessageMeta? = nil) {
+        guard let box else { return }
+        if message == nil, let todo = box.todos(of: conversation).first { return decide(todo) }
+        planning = .init(conversation: conversation, draft: box.draftTodo(conversation, message: message))
+    }
+    func decide(_ todo: Todo) { planning = .init(todo: todo) }
+    func sort() {
+        guard let box else { return }
+        opened = nil
+        box.startSorting()
+        isSorting = true
+    }
+
+    func ask(_ title: String, _ text: String, _ action: String, destructive: Bool = true, _ run: @escaping @MainActor () -> Void) {
+        question = Question(title: title, text: text, action: action, destructive: destructive, run: run)
+    }
+
+    func askLeave(_ leave: Unsubscribe, _ name: String, from: String? = nil) {
+        guard let box else { return }
+        if let url = leave.url.flatMap(URL.init(string:)) {
+            ask("Se désabonner de \(name) ?", "La page de désabonnement de l’expéditeur va s’ouvrir dans ton navigateur (\(url.host() ?? "")).", "Ouvrir la page", destructive: false) { UIApplication.shared.open(url) }
+        } else if let mailto = leave.mailto {
+            // L'expéditeur choisit ce texte, et il part à mon nom : il se lit avant.
+            let mail = Mailbox.unsubscribing(mailto)
+            ask("Se désabonner de \(name) ?", "Cet e-mail partira de \(from ?? "ton adresse") à \(mail?.to.first?.email ?? "l’expéditeur").\n\nObjet : \(mail?.subject ?? "")\nTexte : \((mail?.text ?? "").prefix(300))", "Envoyer", destructive: false) { Task { await box.unsubscribe(mailto: mailto, from: from) } }
+        }
+    }
+
+    /// Ouvre un lien d'e-mail. S'il affiche une adresse et en ouvre une autre, on le dit avant.
+    func follow(_ url: URL, shown text: String) {
+        guard let safe = safeHref(url.absoluteString), let target = URL(string: safe) else { return }
+        if target.scheme?.lowercased() == "mailto" { return receive(target) }
+        guard let lie = LinkCheck.lie(text, target) else { UIApplication.shared.open(target); return }
+        ask("Ce lien mène ailleurs", "Il affiche « \(lie.shown) », mais il ouvre « \(lie.real) ». Si tu attends un mot de passe ou un paiement, passe plutôt par le site que tu connais.", "Ouvrir \(lie.real)", destructive: false) { UIApplication.shared.open(target) }
+    }
+
+    /// Une adresse « mailto: », touchée dans un e-mail ou dans une autre app.
+    func receive(_ url: URL) {
+        guard url.scheme?.lowercased() == "mailto", box != nil, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+        func field(_ name: String) -> String { parts.queryItems?.first { $0.name.lowercased() == name }?.value ?? "" }
+        write(to: readTypedAddresses(parts.path.removingPercentEncoding ?? parts.path).valid, subject: field("subject"), text: field("body"))
+    }
+
+    /* --- Connexion --- */
+
+    private final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
+        func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+            MainActor.assumeIsolated {
+                let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                // La page de connexion s'ouvre d'un bouton : il y a toujours une fenêtre.
+                return scenes.compactMap(\.keyWindow).first ?? ASPresentationAnchor(windowScene: scenes[0])
+            }
+        }
+    }
+    func connect() async { await session.connect(browse) }
+
+    /// Ouvre la page de Google et attend sa réponse. Pli ne voit jamais le mot de passe.
+    private func browse(_ page: URL, _ scheme: String) async throws -> URL {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<URL, any Error>) in
+            let web = ASWebAuthenticationSession(url: page, callback: .customScheme(scheme)) { @Sendable answer, error in
+                if let answer { done.resume(returning: answer) }
+                else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin { done.resume(throwing: CancellationError()) }
+                else { done.resume(throwing: error ?? CancellationError()) }
+            }
+            web.presentationContextProvider = anchor
+            self.web = web
+            web.start()
+        }
+    }
+
+    /* --- Premier plan, arrière-plan --- */
+
+    func turned(_ phase: ScenePhase) {
+        box?.isActive = phase == .active
+        if phase == .background { leave() }
+    }
+    /// L'iPhone peut arrêter l'app à tout moment : ce qui attend part tout de suite, le reste est gardé sur le disque.
+    private func leave() {
+        guard let box, leaving == .invalid else { return }
+        leaving = UIApplication.shared.beginBackgroundTask { [weak self] in self?.rest() }
+        Task {
+            // Le message en cours d'écriture reste ouvert : sa copie sur le disque suffit.
+            for model in box.composers.values { model.backUp() }
+            await box.flush()
+            rest()
+        }
+    }
+    private func rest() {
+        guard leaving != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(leaving)
+        leaving = .invalid
+    }
+
+    #if DEBUG
+    /// « -onglet inbox », « -ouvre p:adresse », « -tri YES » : poser l'écran voulu pour une capture.
+    private func pose() {
+        let defaults = UserDefaults.standard
+        switch defaults.string(forKey: "onglet") {
+        case "inbox": place = .inbox
+        case "taches": place = .todos
+        case "contacts": place = .people
+        case "recherche": place = .search
+        default: break
+        }
+        if let key = defaults.string(forKey: "ouvre") { open(key) }
+        if defaults.bool(forKey: "tri") { sort() }
+        if defaults.bool(forKey: "reglages") { showsSettings = true }
+    }
+    #endif
+}

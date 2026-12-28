@@ -1,0 +1,88 @@
+import PliKit
+import SwiftUI
+
+/// Une discussion dans une liste : qui, de quoi on parle, le début du dernier message.
+struct ConversationRow: View {
+    var box: Mailbox
+    var conversation: Conversation
+
+    private var last: MessageMeta { conversation.hit ?? conversation.last }
+    private var words: [String] { conversation.hit == nil ? [] : Excerpt.words(box.search) }
+
+    /// Ce qu'on a commencé à écrire, ici ou dans Gmail.
+    private var unfinished: String? {
+        let typed = box.replyText(conversation.key)
+        if !typed.isEmpty { return Reader.start(typed) }
+        guard conversation.hit == nil, !box.isElsewhere, box.view != "SENT", conversation.unread == 0,
+              let draft = box.draft(for: conversation)?.message, draft.date > last.date else { return nil }
+        return draft.snippet.isEmpty ? "vide" : draft.snippet
+    }
+    /// « Tu as réagi avec 🙏 », quand le dernier message n'est qu'une réaction.
+    private var reaction: String? {
+        guard conversation.hit == nil, let start = last.snippet.range(of: " a réagi avec "), last.snippet[start.upperBound...].count <= 3 else { return nil }
+        return (box.mine.wrote(last) ? "Tu as" : "\(firstName(last.from)) a") + " réagi avec \(last.snippet[start.upperBound...])"
+    }
+    private var said: String {
+        let text: String
+        if let hit = conversation.hit {
+            text = words.isEmpty || Excerpt.has(hit.snippet, words) ? Excerpt.around(hit.snippet, words) ?? hit.snippet : box.bodies[hit.id].flatMap { Excerpt.around(Reader.plain($0), words) } ?? hit.snippet
+        } else { text = Excerpt.after(conversation.subject, in: last.snippet) }
+        return text.isEmpty ? box.bodies[last.id].map(box.blank) ?? "Message sans texte" : text
+    }
+    private var preview: Text {
+        if let unfinished { return Text("\(Text("Brouillon : ").foregroundStyle(Theme.destructive).fontWeight(.medium))\(unfinished)") }
+        if let reaction { return Text(reaction) }
+        let who = box.mine.wrote(last) ? "Toi : " : conversation.kind == .group ? "\(firstName(last.from)) : " : ""
+        return Text(AttributedString(who) + marked(said, words))
+    }
+    private var subject: String {
+        if conversation.key.hasPrefix("t:"), conversation.hit == nil { return Conversations.title(conversation.kind, conversation.people) }
+        return conversation.hit.map { let bare = stripSubjectPrefix($0.subject); return bare.isEmpty ? "Sans objet" : bare } ?? conversation.subject
+    }
+
+    var body: some View {
+        let unread = conversation.unread
+        let todo = conversation.hit == nil ? box.todo(of: conversation) : nil, isBack = todo?.reminder?.landed == true
+        let isLoud = unread > 0 || todo?.reminder?.isNew == true
+        HStack(alignment: .top, spacing: 14) {
+            Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: 52).padding(.top, 2)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(marked(conversation.title, words)).font(.pli(17, isLoud ? 700 : 600)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    // Revenu dans Inbox : ce n'est plus sa date qui compte, c'est ce qu'il y a à en faire.
+                    if isBack { Label("À faire", systemImage: "checklist").labelStyle(.titleAndIcon).font(.pli(14, 650)).foregroundStyle(Theme.primary).layoutPriority(1) }
+                    else { Text(Dates.list(last.date)).font(.pli(14, isLoud ? 600 : 400)).monospacedDigit().foregroundStyle(isLoud ? Theme.foreground : Theme.muted).layoutPriority(1) }
+                }
+                Text(marked(subject, words)).font(.pli(16, isLoud ? 600 : 400)).lineLimit(1)
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    preview.font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    if conversation.starred { Image(systemName: "star.fill").font(.pli(13)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
+                    if todo != nil, !isBack { Image(systemName: "checklist").font(.pli(14)).foregroundStyle(Theme.muted).accessibilityLabel("Dans À faire") }
+                    if unread > 0 { UnreadBadge(count: unread) }
+                }
+            }
+        }
+        .padding(.vertical, 11).padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// La liste attend sa première page : des formes à la place exacte des lignes.
+struct RowSkeletons: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(0..<8, id: \.self) { i in
+                HStack(spacing: 14) {
+                    Circle().frame(width: 52, height: 52)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Capsule().frame(width: 110 + CGFloat(i * 37 % 60), height: 13)
+                        Capsule().frame(width: 190 + CGFloat(i * 53 % 80), height: 12)
+                    }
+                    Spacer()
+                }.frame(height: 88).padding(.horizontal, 16)
+            }
+            Spacer(minLength: 0)
+        }.foregroundStyle(Theme.accent).accessibilityElement(children: .ignore).accessibilityLabel("Chargement des discussions")
+    }
+}

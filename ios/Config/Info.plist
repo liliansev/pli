@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+	<key>CFBundleDisplayName</key><string>Pli</string>
+	<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleDevelopmentRegion</key><string>fr</string>
+	<key>CFBundleLocalizations</key><array><string>fr</string></array>
+	<key>LSRequiresIPhoneOS</key><true/>
+	<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+	<key>ITSAppUsesNonExemptEncryption</key><false/>
+	<key>PliGoogleClientID</key><string>$(PLI_GOOGLE_CLIENT_ID)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>WixMadeforText.ttf</string>
+		<string>WixMadeforText-Italic.ttf</string>
+		<string>WixMadeforDisplay.ttf</string>
+	</array>
+	<key>UILaunchScreen</key><dict/>
+	<key>UIApplicationSceneManifest</key>
+	<dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+	<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+	<key>UIBackgroundModes</key><array><string>fetch</string></array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>$(PRODUCT_BUNDLE_IDENTIFIER).releve</string></array>
+	<key>NSRemindersFullAccessUsageDescription</key><string>Pli recopie tes tâches dans une liste « Pli » de Rappels, et suit ce que tu y coches. Il ne touche à aucune autre liste.</string>
+</dict>
+</plist>

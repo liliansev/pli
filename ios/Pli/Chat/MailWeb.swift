@@ -1,0 +1,420 @@
+import PliKit
+import SwiftUI
+import WebKit
+
+/// La hauteur de la page, et le vide qu'on peut rogner en haut et en bas.
+struct MailSize: Equatable {
+    var height: CGFloat = 0
+    var top: CGFloat = 0
+    var bottom: CGFloat = 0
+    /// Le fond de toute la page : une newsletter est souvent posée sur un gris très clair.
+    var paper: [Double] = []
+    /// Haut et bas de chaque ligne de texte du début.
+    var lines: [Double] = []
+    /// Où couper l'aperçu : juste au-dessus de la ligne que la limite ou le voile rendrait illisible.
+    func cut(_ limit: CGFloat) -> CGFloat {
+        var cut = limit
+        for _ in 0..<3 {
+            let crossed = stride(from: 0, to: lines.count - 1, by: 2).filter { lines[$0] - top < cut && lines[$0 + 1] - top > cut - 12 }.map { lines[$0] - top }.min()
+            guard let crossed, crossed < cut, crossed > limit * 0.72 else { break }
+            cut = crossed
+        }
+        return cut
+    }
+    var shown: CGFloat { height - top - bottom }
+}
+
+/// Les derniers aperçus déjà dessinés : revenir dans une discussion ne les redessine pas.
+@MainActor @Observable final class MailPages: NSObject, WKNavigationDelegate {
+    fileprivate struct Saved { let content: WebPage.Coordinator.Page; let page: WebPage.Page; let size: MailSize }
+    @ObservationIgnored private var recent: [Saved] = []
+    // Les dimensions survivent à la page : la place d'un e-mail est la bonne dès la première image.
+    @ObservationIgnored private var heights: [(id: String, width: CGFloat, height: CGFloat)] = []
+
+    func height(_ id: String, width: CGFloat) -> CGFloat? { heights.last { $0.id == id && abs(width - $0.width) < 1 }?.height }
+
+    fileprivate func take(_ content: WebPage.Coordinator.Page) -> Saved? {
+        guard let i = recent.firstIndex(where: { $0.content.id == content.id }) else { return nil }
+        let saved = recent.remove(at: i)
+        guard saved.content == content, saved.page.superview == nil else { return nil }
+        return saved
+    }
+    fileprivate func keep(_ saved: Saved) {
+        heights.removeAll { $0.id == saved.content.id }
+        heights.append((saved.content.id, saved.page.frame.width, saved.size.shown))
+        if heights.count > 80 { heights.removeFirst() }
+        guard saved.content.html.utf8.count <= 2_000_000 else { return }
+        saved.page.navigationDelegate = self
+        recent.removeAll { $0.content.id == saved.content.id }
+        recent.append(saved)
+        if recent.count > 3 { recent.removeFirst() }
+    }
+
+    /// Une page vierge attend, son moteur déjà lancé : le premier e-mail ouvert n'a plus qu'à se dessiner.
+    @ObservationIgnored private var spare: WebPage.Page?
+    fileprivate func fresh() -> WebPage.Page {
+        defer { Task { warm() } }
+        guard let page = spare else { return .make() }
+        spare = nil
+        return page
+    }
+    func warm() {
+        guard spare == nil else { return }
+        let page = WebPage.Page.make()
+        page.loadHTMLString("", baseURL: nil)
+        spare = page
+    }
+
+    // Au repos, une page ne navigue pas. Si le système libère son processus, elle sera recréée.
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy { .cancel }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { recent.removeAll { $0.page === webView } }
+}
+
+/// La page prévient quand son texte est posé, puis à chaque image reçue. Rien ne la retient en mémoire.
+private final class PageSignal: NSObject, WKScriptMessageHandler {
+    weak var page: WebPage.Page?
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { page?.onReady() }
+}
+
+/// Un e-mail mis en page par son auteur. Aucun de ses scripts ne s'exécute, et les liens s'ouvrent dans le navigateur.
+private struct WebPage: UIViewRepresentable {
+    var id: String
+    var cache: MailPages?
+    var html: String
+    /// Les images jointes au message, dès qu'elles arrivent : la place de chacune est déjà marquée dans la page.
+    var pictures: [Int: String]
+    /// Les couleurs du sombre, ou rien pour laisser l'e-mail tel quel.
+    var paint: MailPaint?
+    var hidesBlanks: Bool
+    /// Lu en grand : la page défile et s'agrandit elle-même.
+    var isFree = false
+    @Binding var size: MailSize
+    var follow: (URL, String) -> Void
+    private var content: Coordinator.Page { .init(id: id, html: html, paint: paint) }
+
+    final class Page: WKWebView {
+        var onWidth: () -> Void = {}
+        var onReady: () -> Void = {}
+        private var width: CGFloat = 0
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if bounds.width != width { width = bounds.width; onWidth() }
+        }
+
+        /// Toutes les pages partagent la même mémoire. Elle disparaît avec l'app, et aucun cookie n'y entre.
+        private static let store: WKWebsiteDataStore = {
+            let store = WKWebsiteDataStore.nonPersistent()
+            store.httpCookieStore.setCookiePolicy(.disallow)
+            return store
+        }()
+        /// Notre seul script. Il vit dans un monde à part : ceux de l'e-mail restent interdits.
+        private static let signal = WKUserScript(source: """
+            if (document.documentElement.hasAttribute('data-pli-mail')) {
+                let waits = false;
+                const say = () => { waits = false; webkit.messageHandlers.pli.postMessage(0); };
+                const soon = () => { if (!waits) { waits = true; setTimeout(say, 25); } };
+                for (const name of ['load', 'error']) document.addEventListener(name, soon, true);
+                say();
+            }
+            """, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)
+
+        static func make() -> Page {
+            let configuration = WKWebViewConfiguration()
+            configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+            configuration.websiteDataStore = store
+            configuration.dataDetectorTypes = []
+            let signal = PageSignal()
+            configuration.userContentController.addUserScript(Self.signal)
+            configuration.userContentController.add(signal, contentWorld: .defaultClient, name: "pli")
+            let page = Page(frame: .zero, configuration: configuration)
+            signal.page = page
+            page.overrideUserInterfaceStyle = .light
+            // Tant que la page n'est pas dessinée, on voit la bulle et non un éclair blanc.
+            page.isOpaque = false
+            (page.backgroundColor, page.scrollView.backgroundColor) = (.clear, .clear)
+            page.allowsLinkPreview = false
+            page.scrollView.contentInsetAdjustmentBehavior = .never
+            #if DEBUG
+            page.isInspectable = true
+            #endif
+            return page
+        }
+    }
+
+    func makeUIView(context: Context) -> Page {
+        let saved = cache?.take(content)
+        let page = saved?.page ?? cache?.fresh() ?? .make()
+        page.navigationDelegate = context.coordinator
+        page.onWidth = { [weak coordinator = context.coordinator] in coordinator?.measure() }
+        page.onReady = { [weak coordinator = context.coordinator] in coordinator?.ready() }
+        page.scrollView.isScrollEnabled = isFree
+        page.scrollView.contentInsetAdjustmentBehavior = isFree ? .automatic : .never
+        context.coordinator.page = page
+        if let saved {
+            let coordinator = context.coordinator
+            let previousWidth = page.frame.width
+            coordinator.loaded = saved.content
+            coordinator.isReady = true
+            Task {
+                guard coordinator.loaded == saved.content else { return }
+                if abs(previousWidth - page.frame.width) < 1, coordinator.measured.height == 0 {
+                    coordinator.measured = saved.size
+                    coordinator.parent.size = saved.size
+                }
+                coordinator.measure()
+            }
+        }
+        return page
+    }
+    func updateUIView(_ page: Page, context: Context) {
+        context.coordinator.parent = self
+        let wanted = content
+        guard context.coordinator.loaded != wanted else { return context.coordinator.fill() }
+        context.coordinator.loaded = wanted
+        (context.coordinator.isReady, context.coordinator.filled) = (false, [])
+        context.coordinator.retried = false
+        context.coordinator.measured = MailSize()
+        page.loadHTMLString(html, baseURL: nil)
+        context.coordinator.measureWhileLoading()
+    }
+    static func dismantleUIView(_ page: Page, coordinator: Coordinator) {
+        coordinator.task?.cancel()
+        page.onWidth = {}
+        page.onReady = {}
+        page.navigationDelegate = nil
+        if let cache = coordinator.parent.cache, let content = coordinator.loaded, !page.isLoading, coordinator.measured.height > 0 {
+            page.removeFromSuperview()
+            cache.keep(.init(content: content, page: page, size: coordinator.measured))
+        } else { page.stopLoading() }
+        coordinator.loaded = nil
+        coordinator.page = nil
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
+        struct Page: Equatable { var id: String; var html: String; var paint: MailPaint? }
+        var parent: WebPage
+        var loaded: Page?
+        var retried = false
+        var measured = MailSize()
+        var isReady = false
+        var filled: Set<Int> = []
+        weak var page: WebPage.Page?
+        var task: Task<Void, Never>?
+        init(_ parent: WebPage) { self.parent = parent }
+
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            if action.navigationType == .linkActivated {
+                if let url = action.request.url {
+                    let script = "return [...document.links].filter(link => link.href === url).slice(0, 20).map(link => link.innerText)"
+                    let texts = try? await webView.callAsyncJavaScript(script, arguments: ["url": url.absoluteString], contentWorld: .defaultClient) as? [String]
+                    parent.follow(url, texts?.first { LinkCheck.lie($0, url) != nil } ?? "")
+                }
+                return .cancel
+            }
+            // Seul le texte qu'on a donné se charge : ni redirection, ni formulaire.
+            return action.navigationType == .other && action.request.url?.absoluteString == "about:blank" ? .allow : .cancel
+        }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { task?.cancel(); measure() }
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            guard let loaded, !retried else { measured = MailSize(); return }
+            retried = true
+            webView.loadHTMLString(loaded.html, baseURL: nil)
+            measureWhileLoading()
+        }
+
+        func ready() {
+            isReady = true
+            fill()
+            measure()
+        }
+        /// Pose les images jointes à leur place. La page préviendra quand elles seront dessinées.
+        func fill() {
+            let new = parent.pictures.filter { !filled.contains($0.key) }
+            guard isReady, !new.isEmpty, let page else { return }
+            filled.formUnion(new.keys)
+            let script = """
+                const put = text => text.replace(/data:image\\/gif;base64,[^#"')]*#pli-(\\d+)-/g, (mark, n) => pictures[n] ?? mark);
+                for (const name of ['src', 'background', 'style'])
+                    for (const one of document.querySelectorAll(`[${name}*="#pli-"]`)) one.setAttribute(name, put(one.getAttribute(name)));
+                for (const sheet of document.querySelectorAll('style')) if (sheet.textContent.includes('#pli-')) sheet.textContent = put(sheet.textContent);
+                """
+            let pictures = Dictionary(uniqueKeysWithValues: new.map { (String($0.key), $0.value) })
+            Task { _ = try? await page.callAsyncJavaScript(script, arguments: ["pictures": pictures], contentWorld: .defaultClient) }
+        }
+
+        /// La page dit elle-même quand son texte et ses images sont là. Une image qui traîne ne retient pas l'e-mail plus d'une demi-seconde.
+        func measureWhileLoading() {
+            task?.cancel()
+            task = Task {
+                for pause in [200, 350, 1000, 2000, 4000] {
+                    try? await Task.sleep(for: .milliseconds(pause))
+                    if Task.isCancelled { return }
+                    measure(late: pause >= 350)
+                }
+            }
+        }
+        /// Prépare la page une fois lue, puis donne sa hauteur. Les newsletters ont une largeur fixe : on les réduit au lieu de les couper.
+        func measure(late: Bool = false) {
+            guard let page, page.frame.width > 10, loaded != nil else { return }
+            let (paint, current, width) = (parent.paint, loaded, page.frame.width)
+            let script = """
+                const body = document.body, root = document.documentElement;
+                if (!body || !root.hasAttribute('data-pli-mail')) return 0;
+                const styled = !document.querySelector('link[rel~=stylesheet]');
+                { const all = \(parent.hidesBlanks); \(MailPaint.blanks) }
+                if (!root.dataset.pli) {
+                    if (document.readyState !== 'complete' && !late && !(document.readyState === 'interactive' && styled)) return 0;
+                    root.dataset.pli = 1;
+                    { \(MailPaint.margins) }
+                    \(paint == nil ? "" : "{ \(MailPaint.script) }")
+                }
+                \(paint == nil ? "" : MailPaint.halo)
+                body.style.zoom = 1;
+                const zoom = Math.min(1, root.clientWidth / Math.max(body.scrollWidth, root.scrollWidth));
+                body.style.zoom = zoom;
+                const height = Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight * zoom));
+                \(MailPaint.hollow)
+                // Ne pas réduire l'aperçu tant que les images peuvent encore le remplir.
+                if (!late && [...document.images].some(img => !img.complete || img.src.includes('#pli-'))
+                    && height * (1 - hollow[0] - hollow[1]) <= \(Crop.small.most)) return 0;
+                \(MailPaint.sheet)
+                \(MailPaint.lines)
+                return [height, hollow[0] * height, hollow[1] * height, ...sheet, ...lines];
+                """
+            Task {
+                let values: [String: Any] = ["late": late, "paper": paint?.paper ?? [], "ink": paint?.ink ?? []]
+                guard let found = try? await page.callAsyncJavaScript(script, arguments: values, contentWorld: .defaultClient) as? [Double],
+                      found.count >= 6, found[0] > 0, loaded == current, abs(page.frame.width - width) < 1 else { return }
+                // On garde une marge : le texte ne touche pas le bord de la bulle.
+                let size = MailSize(height: min(found[0], 60_000), top: max(0, found[1] - 18).rounded(), bottom: max(0, found[2] - 18).rounded(), paper: Array(found[3..<6]), lines: Array(found[6...]))
+                measured = size
+                if abs(parent.size.height - size.height) > 1 || abs(parent.size.shown - size.shown) > 1 || parent.size.paper != size.paper || parent.size.lines != size.lines { parent.size = size }
+            }
+        }
+    }
+}
+
+/// Un e-mail mis en page, dans sa bulle ou en grand.
+struct MailWeb: View {
+    @Environment(AppModel.self) private var app
+    @Environment(MailPages.self) private var pages
+    @Environment(\.colorScheme) private var scheme
+    var box: Mailbox
+    var message: Message
+    var isFull = false
+    var width: CGFloat = 0
+    /// Dans la discussion, un e-mail long n'est qu'un aperçu, tant qu'on ne demande pas la suite.
+    var crop = Crop.small
+    var isOpen = false
+    @Binding var isTall: Bool
+    /// Le fond de l'e-mail, quand ce n'est pas celui de la bulle : elle le prolonge jusqu'à son pied.
+    @Binding var sheet: Color?
+    var rounding: CGFloat = 0
+    var open: () -> Void = {}
+    @State private var size = MailSize()
+    @State private var pictures: [Int: String] = [:]
+    @State private var showsImages = false
+    /// Près de l'écran : une page par e-mail coûte cher, celles qu'on ne voit pas attendent.
+    @State private var isNear = false
+
+    private var sender: String { message.from.email }
+    private var images: Bool { !box.preferences.blockImages || showsImages || box.preferences.imageSenders.contains(sender) }
+    private var hasRemote: Bool { Reader.page(message, images: images, own: !isFull).hasRemote }
+    private var paint: MailPaint? {
+        guard scheme == .dark, Look.shared.darkensMail, !app.plainMails.contains(message.id) else { return nil }
+        return MailPaint(paper: UIColor(isFull ? Theme.background : Theme.bubble), ink: UIColor(Theme.foreground))
+    }
+
+    /// Les images glissées dans l'e-mail voyagent en pièces jointes. Leur place est marquée : le texte n'attend pas leur arrivée.
+    private var embedded: [(place: Int, file: Attachment)] {
+        message.attachments.enumerated().compactMap { index, file in
+            guard let cid = file.cid, message.html.range(of: "cid:\(cid)", options: .caseInsensitive) != nil else { return nil }
+            return (index, file)
+        }.sorted { ($0.file.cid?.count ?? 0) > ($1.file.cid?.count ?? 0) }
+    }
+    private var page: String {
+        var html = Reader.page(message, images: images, own: !isFull).html
+        for (place, file) in embedded { html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "\(Reader.blank)#pli-\(place)-", options: .caseInsensitive) }
+        let zoom = isFull ? "maximum-scale=5" : "maximum-scale=1"
+        return """
+            <!doctype html><html data-pli-mail><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, \(zoom), shrink-to-fit=no"><meta http-equiv="Content-Security-Policy" content="\(Reader.policy(images: images))"><meta name="referrer" content="no-referrer">
+            <style>html{\(isFull ? "" : "overflow:hidden;")-webkit-text-size-adjust:100%}body{margin:0;background:#fff;color:#1a2036;font:16px/1.5 -apple-system,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head>\(html)</html>
+            """
+    }
+    private func readPictures() async {
+        await withTaskGroup(of: (Int, String)?.self) { group in
+            for (place, file) in embedded {
+                group.addTask { await box.picture(file).map { (place, "data:\(file.mime);base64,\($0.base64EncodedString())") } }
+            }
+            for await case let (place, picture)? in group { pictures[place] = picture }
+        }
+    }
+
+    var body: some View {
+        if isFull { full } else { preview }
+    }
+    private var full: some View {
+        VStack(spacing: 0) {
+            if !images, hasRemote { blocked }
+            WebPage(id: message.id, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, isFree: true, size: $size, follow: app.follow)
+                .opacity(size.height > 0 ? 1 : 0).ignoresSafeArea(edges: .bottom)
+        }
+        .background(paint == nil ? .white : Theme.background).overlay { if size.height == 0 { ProgressView() } }.task { await readPictures() }
+    }
+    private var preview: some View {
+        let estimate = pages.height(message.id, width: width) ?? crop.kept
+        let height = size.height > 0 ? size.shown : estimate
+        let tall = height > crop.most, long = tall && !isOpen
+        let paper = paint == nil ? sheet ?? .white : Theme.bubble
+        // Une page blanche posée dans la bulle a ses coins ; une page de la couleur de la bulle n'en montre pas.
+        let foot: CGFloat = paint == nil && sheet == nil ? 12 : 0
+        let shown = long ? size.cut(crop.kept).rounded() : max(height, 40)
+        return VStack(spacing: 0) {
+            if !images, hasRemote { blocked }
+            ZStack(alignment: .top) {
+                size.height > 0 ? paper : Theme.bubble
+                if isNear {
+                    WebPage(id: message.id, cache: showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, size: $size, follow: app.follow)
+                        .frame(height: max(size.height, 60)).offset(y: -size.top).opacity(size.height > 0 ? 1 : 0).animation(.easeOut(duration: 0.12), value: size.height > 0)
+                }
+            }
+            .frame(height: shown, alignment: .top).clipped()
+            .overlay(alignment: .bottom) { if long, size.height > 0 { Veil(color: paper).contentShape(.rect).onTapGesture(perform: open) } }
+        }
+        .clipShape(.rect(topLeadingRadius: rounding, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: rounding, style: .continuous))
+        .onGeometryChange(for: Bool.self) { area in
+            let frame = area.frame(in: .scrollView), seen = area.bounds(of: .scrollView)?.height ?? 800
+            return frame.maxY > -seen && frame.minY < seen * 2
+        } action: { if $0 { isNear = true } }
+        .onChange(of: tall && size.height > 0, initial: true) { _, now in if isTall != now { isTall = now } }
+        .onChange(of: tone, initial: true) { _, now in sheet = now }
+        .task { await readPictures() }
+        .accessibilityElement(children: .contain).accessibilityLabel("E-mail : \(message.subject.isEmpty ? "sans objet" : message.subject)")
+    }
+
+    /// Seulement un fond très clair : l'heure, écrite par-dessus, garde un contraste de 4,5.
+    private var tone: Color? {
+        guard scheme == .light, size.paper.count == 3, let low = size.paper.min(), let high = size.paper.max(), low >= 218, high - low <= 24, low < 255 else { return nil }
+        return Color(.sRGB, red: size.paper[0] / 255, green: size.paper[1] / 255, blue: size.paper[2] / 255)
+    }
+
+    private var blocked: some View {
+        HStack(spacing: 14) {
+            Label("Images bloquées", systemImage: "photo").foregroundStyle(Theme.muted)
+            Spacer(minLength: 0)
+            Menu("Afficher") {
+                Button("Cette fois") { showsImages = true }
+                Button("Toujours pour cet expéditeur") { box.trustImages(sender) }
+            }.frame(minHeight: 44)
+        }
+        .font(.pli(14, 600)).lineLimit(1).padding(.horizontal, 14).foregroundStyle(Theme.primary).overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
+    }
+}
+
+/// La suite se devine sous un voile court : il ne cache pas ce qu'on peut déjà lire.
+struct Veil: View {
+    var color: Color
+    var height: CGFloat = 44
+    var body: some View { LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom).frame(height: height).accessibilityHidden(true) }
+}

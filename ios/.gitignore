@@ -1,0 +1,7 @@
+# L'identifiant Google reste hors du dépôt : voir scripts/google.sh
+Config/Google.xcconfig
+google-client.json
+build
+DerivedData
+xcuserdata
+*.xcworkspace/xcuserdata
