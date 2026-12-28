@@ -29,16 +29,28 @@ struct Question: Identifiable {
     let session: Session
     let pages = MailPages()
 
-    var place = Place.inbox { didSet { if place != oldValue { picked = nil; if !isFollowing { opened = nil; turn() } } } }
+    var place = Place.inbox { didSet {
+        guard place != oldValue else { return }
+        picked = nil
+        if oldValue == .search { sought = box?.searchText ?? "" }
+        if !isFollowing { opened = nil; turn() }
+    } }
     @ObservationIgnored private var isFollowing = false
+    /// La dernière recherche : elle attend dans son onglet.
+    @ObservationIgnored private var sought = ""
     /// La discussion ouverte dans l'onglet affiché.
     var opened: String?
     /// Le message en cours d'écriture.
     var composing: UUID?
     /// La tâche qu'on est en train de noter.
     var planning: TodoSheet.Request?
-    /// Une tâche commencée puis refermée.
-    var jotting = ""
+    /// Une tâche commencée puis refermée. Gardée sur le disque : l'iPhone peut arrêter Pli au milieu d'une phrase.
+    @ObservationIgnored var jotting: String { get { UserDefaults.standard.string(forKey: "noteEnCours") ?? "" } set { UserDefaults.standard.set(newValue.isEmpty ? nil : newValue, forKey: "noteEnCours") } }
+    /// Ce qu'on avait changé à la tâche d'un e-mail avant de refermer la feuille.
+    @ObservationIgnored var plans: [String: Plan] = [:]
+    struct Plan { var title: String; var moment: Date? }
+    /// Le jour où repartent toutes les tâches en retard.
+    var postpones = false
     /// L'e-mail lu en grand.
     var reading: Message?
     var isSorting = false
@@ -123,20 +135,23 @@ struct Question: Identifiable {
     }
     private func forget() {
         (opened, composing, planning, reading, isSorting, showsSettings, showsFolders, panel, picked) = (nil, nil, nil, nil, false, false, false, nil, nil)
-        (plainMails, shownImages, waiting, answering) = ([], [], nil, nil)
+        (plainMails, shownImages, waiting, answering, postpones) = ([], [], nil, nil, false)
+        (jotting, plans, sought, holds) = ("", [:], "", [])
         place = .inbox
         alerts.forget()
     }
 
     /// Le moteur tient une seule liste à la fois : elle suit l'onglet.
-    private func turn() {
+    func turn() {
         guard let box else { return }
         switch place {
         case .home: box.goHome()
         case .inbox: box.setView(Folder.inbox.rawValue)
         case .todos: box.setView(Folder.todos.rawValue)
         case .people: box.setView(Folder.contacts.rawValue)
-        case .search: box.setView("ALL")
+        case .search:
+            box.setView("ALL")
+            if !sought.isEmpty { box.searchText = sought }
         }
     }
 
@@ -161,6 +176,12 @@ struct Question: Identifiable {
         guard let box else { return waiting = errand }
         // Le tri est déjà ouvert : on n'y perd pas sa place.
         if errand == .sort, isSorting { return waiting = nil }
+        // Un formulaire commencé ne se jette pas : ce qu'on demande vient juste après.
+        guard holds.isEmpty else { waiting = errand; return box.say(Self.first) }
+        let isCovered = composing != nil || planning != nil || reading != nil || showsSettings || showsFolders || isSorting || panel != nil || postpones
+        // Une feuille n'en ouvre pas une autre tant qu'elle n'est pas partie.
+        func next(_ run: @escaping @MainActor () -> Void) { if isCovered { after(run) } else { run() } }
+        postpones = false
         (waiting, composing, planning, reading, question, showsSettings, showsFolders, isSorting, panel, picked) = (nil, nil, nil, nil, nil, false, false, false, nil, nil)
         box.stopSorting()
         switch errand {
@@ -169,13 +190,14 @@ struct Question: Identifiable {
         case .todo(let id):
             // N'importe quelle page peut appeler cette adresse : elle ne sait qu'ouvrir une tâche que j'ai déjà.
             (opened, place) = (nil, .todos)
-            if let todo = box.todos.first(where: { $0.id == id }) { show(todo) } else { box.say("Cette tâche n’est plus dans Pli.") }
-        case .write: write()
-        case .note: (opened, place) = (nil, .todos); note()
-        case .search: (opened, place, seeks) = (nil, .search, true)
+            if let todo = box.todos.first(where: { $0.id == id }) { next { self.show(todo) } } else { box.say("Cette tâche n’est plus dans Pli.") }
+        case .write: next { self.write() }
+        case .note: (opened, place) = (nil, .todos); next { self.note() }
+        case .search: sought = ""; (opened, place, seeks) = (nil, .search, true)
         case .sort:
             (opened, place) = (nil, .inbox)
             Task {
+                if isCovered { try? await Task.sleep(for: .milliseconds(450)) }
                 // Pli vient peut-être de s'ouvrir : la liste arrive dans l'instant.
                 for _ in 0..<80 where box.toSort.count == 0 && box.status == .loading { try? await Task.sleep(for: .milliseconds(50)) }
                 guard self.box === box, place == .inbox, opened == nil, composing == nil else { return }
@@ -187,6 +209,16 @@ struct Question: Identifiable {
                 }
             }
         }
+    }
+    @ObservationIgnored private var holds: Set<UUID> = []
+    private static let first = "Enregistre ou annule d’abord : Pli t’y emmène juste après."
+    /// Un formulaire commencé, ou fini : ce qui attendait derrière lui arrive.
+    func hold(_ form: UUID, _ isOn: Bool) {
+        guard isOn != holds.contains(form) else { return }
+        if isOn { holds.insert(form) } else { holds.remove(form) }
+        guard holds.isEmpty, waiting != nil else { return }
+        if box?.notice?.text == Self.first { box?.hideNotice() }
+        Task { try? await Task.sleep(for: .milliseconds(450)); if holds.isEmpty, let waiting { run(waiting) } }
     }
     private func reveal(_ key: String, in box: Mailbox) {
         isFollowing = true
@@ -255,6 +287,8 @@ struct Question: Identifiable {
         guard let box else { return }
         opened = nil
         box.startSorting()
+        // Vidée entre-temps depuis un autre appareil : il n'y a rien à poser devant.
+        guard box.sorting != nil else { return box.say("Rien à trier pour le moment") }
         isSorting = true
     }
 
@@ -276,6 +310,10 @@ struct Question: Identifiable {
     func askReadArchives() {
         guard let box else { return }
         Task {
+            let words = "Recherche de tes e-mails archivés non lus…"
+            // Une réponse rapide n'a rien à annoncer.
+            let wait = Task { try await Task.sleep(for: .milliseconds(400)); box.say(words) }
+            defer { wait.cancel(); if box.notice?.text == words { box.hideNotice() } }
             guard let ids = await box.unreadArchives(), self.box === box else { return }
             guard !ids.isEmpty else { return box.say("Tout ce qui est archivé est déjà lu") }
             ask(ids.count == 1 ? "Marquer comme lu ton e-mail archivé ?" : "Marquer comme lus tes \(ids.count.formatted(.number.locale(Locale(identifier: "fr_FR")))) e-mails archivés ?",
@@ -402,6 +440,7 @@ struct Question: Identifiable {
     /// L'iPhone peut arrêter l'app à tout moment : ce qui attend part tout de suite, le reste est gardé sur le disque.
     private func leave() {
         guard let box, leaving == .invalid else { return }
+        alerts.leaving(box)
         leaving = UIApplication.shared.beginBackgroundTask { [weak self] in self?.rest() }
         Task {
             // Le message en cours d'écriture reste ouvert : sa copie sur le disque suffit.

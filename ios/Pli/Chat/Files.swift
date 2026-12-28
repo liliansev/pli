@@ -8,14 +8,16 @@ extension UTType {
 }
 
 extension LocalFile {
-    /// Lit les fichiers choisis. Un dossier n'est pas une pièce jointe.
-    static func read(_ urls: [URL]) -> [LocalFile] {
-        urls.compactMap { url in
-            let open = url.startAccessingSecurityScopedResource()
-            defer { if open { url.stopAccessingSecurityScopedResource() } }
-            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true, let data = try? Data(contentsOf: url) else { return nil }
-            return LocalFile(name: url.lastPathComponent, mime: UTType.of("", url.lastPathComponent).preferredMIMEType ?? "application/octet-stream", data: data)
-        }
+    /// Lit les fichiers choisis, hors du fil de l'écran : une vidéo de 25 Mo le figerait. Un dossier n'est pas une pièce jointe.
+    static func read(_ urls: [URL]) async -> [LocalFile] {
+        await Task.detached(priority: .userInitiated) {
+            urls.compactMap { url in
+                let open = url.startAccessingSecurityScopedResource()
+                defer { if open { url.stopAccessingSecurityScopedResource() } }
+                guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true, let data = try? Data(contentsOf: url) else { return nil }
+                return LocalFile(name: url.lastPathComponent, mime: UTType.of("", url.lastPathComponent).preferredMIMEType ?? "application/octet-stream", data: data)
+            }
+        }.value
     }
     /// Les photos choisies, dans un format que tout le monde sait ouvrir.
     static func read(_ items: [PhotosPickerItem]) async -> [LocalFile] {
@@ -68,7 +70,7 @@ struct AttachButton: View {
         .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: 20, preferredItemEncoding: .compatible)
         .fileImporter(isPresented: $picksFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             switch result {
-            case .success(let urls): give(LocalFile.read(urls), of: urls.count)
+            case .success(let urls): busy = true; Task { give(await LocalFile.read(urls), of: urls.count); busy = false }
             case .failure(let error): fail(explain(error))
             }
         }

@@ -85,9 +85,12 @@ struct PeopleView: View {
         let reads = box.asksUnread ? box.unreadScan.isReading : isSearching ? box.scan.isSeeking : box.directoryStatus == .loading || box.scan.isReading
         Group {
             if reads { ProgressView().frame(maxWidth: .infinity) }
+            else if box.asksUnread, box.isOffline { EmptyState(title: "Rien de non lu ici", text: "Hors connexion, Pli ne connaît que les e-mails déjà sur cet iPhone.", action: "Voir tous les contacts") { box.askUnread(false) } }
+            else if box.asksUnread, box.unreadScan.hasFailed { EmptyState(title: "Gmail ne répond pas", text: "Impossible de vérifier ce qui n’est pas lu.", action: "Réessayer") { box.checkUnread() } }
             else if box.asksUnread { EmptyState(title: "Tout est lu", text: isSearching ? "Aucun non lu à ce nom." : "Aucun e-mail de tes contacts n’attend d’être lu.", action: "Voir tous les contacts") { box.askUnread(false) } }
             else if isSearching { EmptyState(title: "Aucun contact à ce nom", text: "Essaie son adresse, ou cherche dans tes messages.") }
             else if box.isOffline { EmptyState(title: "Pas encore de contacts", text: "Ils arriveront au retour du réseau.") }
+            else if box.scan.hasFailed { EmptyState(title: "Les contacts ne se chargent pas", text: "Gmail ne répond pas.", action: "Réessayer") { Task { await box.readContacts(asked: true) } } }
             else { EmptyState(title: "Pas encore de contacts", text: "Les personnes à qui tu écris, et celles qui t’écrivent, se rangeront ici.") }
         }.padding(.top, 80)
     }

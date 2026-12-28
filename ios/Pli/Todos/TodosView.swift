@@ -6,7 +6,6 @@ struct TodosView: View {
     @Environment(\.dynamicTypeSize) private var size
     var box: Mailbox
     @State private var showsDone = false
-    @State private var postpones = false
 
     var body: some View {
         let days = box.todoDays, done = box.doneTodos
@@ -32,7 +31,7 @@ struct TodosView: View {
             }.padding(.bottom, 10)
         }
         .navigationTitle("À faire")
-        .sheet(isPresented: $postpones) {
+        .sheet(isPresented: Bindable(app).postpones) {
             DateSheet(box: box, moment: nil, title: "Replanifier", allowsNone: false) { if let date = $0 { box.replan(box.openTodos.filter(box.isLate), date) } }.modifier(Dress())
         }
     }
@@ -59,7 +58,7 @@ struct TodosView: View {
             title(day.title, day.detail)
             if !size.isAccessibilitySize { Spacer(minLength: 0) }
             // Un retard se rattrape rarement le jour même : tout repart d'un geste.
-            if day.when == .late { Button("Replanifier") { postpones = true }.buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.vivid).padding(.horizontal, 16).padding(.vertical, size.isAccessibilitySize ? 0 : -10) }
+            if day.when == .late { Button("Replanifier") { app.postpones = true }.buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.vivid).padding(.horizontal, 16).padding(.vertical, size.isAccessibilitySize ? 0 : -10) }
         }
     }
     private func row(_ todo: Todo, _ day: TodoDay?, isLast: Bool) -> some View {

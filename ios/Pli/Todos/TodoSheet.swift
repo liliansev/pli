@@ -39,6 +39,7 @@ private struct NewTodo: View {
     @State private var onlySilence = true
     /// La personne a repris la main : une lecture qui finit après ne réécrit plus rien.
     @State private var isTouched = false
+    @State private var isSaved = false
     @FocusState private var writing: Bool
 
     init(box: Mailbox, conversation: Conversation?, draft: Mailbox.TodoDraft) {
@@ -64,6 +65,9 @@ private struct NewTodo: View {
                 } else { Button("Enregistrer") { save(archives: false) }.buttonStyle(.pli(.strong, wide: true)) }
             }.disabled(!canSave).padding(.top, 4)
         }
+        // Refermée d'un geste, ce qu'on avait changé se retrouve à la prochaine ouverture.
+        .onAppear { if let plan = app.plans[draft.message.id] { (title, moment, isTouched) = (plan.title, plan.moment, true) } }
+        .onDisappear { app.plans[draft.message.id] = isTouched && !isSaved ? .init(title: title, moment: moment) : nil }
         .task {
             guard draft.isGuess, let conversation, let better = await box.rereadTodo(draft, conversation), !isTouched, title == draft.title else { return }
             (draft, title) = (better, better.title)
@@ -76,6 +80,7 @@ private struct NewTodo: View {
     }
     private func save(archives: Bool) {
         guard canSave else { return }
+        isSaved = true
         dismiss()
         // Rangée depuis sa discussion : on revient à la liste.
         if archives, !app.isSorting, app.opened != nil, app.opened == conversation?.key { app.opened = nil; box.close() }
@@ -127,7 +132,7 @@ private struct OwnTodo: View {
         .sheet(isPresented: $showsDate, onDismiss: { writing = true }) { DateSheet(box: box, moment: moment, todo: todo, cadence: $cadence, onPick: pick).modifier(Dress()) }
         .onAppear { if todo == nil, title.isEmpty, !app.jotting.isEmpty { write(app.jotting) } }
         // Refermée d'un geste, une phrase commencée se retrouve à la prochaine ouverture.
-        .onDisappear { if todo == nil { app.jotting = canSave ? title : "" } }
+        .onDisappear { if let todo { keep(todo) } else { app.jotting = canSave ? title : "" } }
         .task { isSilent = await app.alerts.isRefused() }
         // Cochée ou effacée ailleurs entre-temps : il n'y a plus rien à corriger.
         .onChange(of: todo.map { todo in box.todos.contains { $0.id == todo.id && $0.done == nil } }) { _, isOpen in if isOpen == false { dismiss() } }
@@ -151,22 +156,25 @@ private struct OwnTodo: View {
     private func write(_ next: String) {
         guard next != title else { return }
         title = next
+        if todo == nil { app.jotting = next }
         guard !isPicked else { return }
         let said = TodoPhrase(next, now: box.clock(), repeats: true)
         (moment, marks, cadence) = (said.moment, said.marks, said.cadence)
     }
     private func save() {
         guard canSave else { return dismiss() }
-        // Changée sur le Mac pendant que la feuille était ouverte : seul ce que j'ai touché ici s'écrit.
-        if let todo {
-            dismiss()
-            if let now = box.todos.first(where: { $0.id == todo.id }) { box.writeTodo(now, title: title == todo.title ? now.title : title, due: moment == todo.moment ? now.moment : moment, repeats: cadence == todo.repeats ? nil : .some(cadence)) }
-            return
-        }
+        // Elle s'écrit en se refermant.
+        guard todo == nil else { return dismiss() }
         box.writeTodo(title: marks.isEmpty ? title : TodoPhrase(title, now: box.clock(), repeats: true).title, due: moment, repeats: cadence)
         // Une idée en amène une autre : la feuille reste prête.
         (title, moment, marks, cadence, isPicked, added) = ("", nil, [], nil, false, added + 1)
+        app.jotting = ""
         AccessibilityNotification.Announcement("C’est noté").post()
+    }
+    /// Par le bouton ou d'un geste, une correction tient. Changée sur le Mac pendant que la feuille était ouverte : seul ce que j'ai touché ici s'écrit.
+    private func keep(_ todo: Todo) {
+        guard canSave, title != todo.title || moment != todo.moment || cadence != todo.repeats, let now = box.todos.first(where: { $0.id == todo.id }) else { return }
+        box.writeTodo(now, title: title == todo.title ? now.title : title, due: moment == todo.moment ? now.moment : moment, repeats: cadence == todo.repeats ? nil : .some(cadence))
     }
 }
 

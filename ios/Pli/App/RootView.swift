@@ -78,7 +78,10 @@ struct MainView: View {
     /// La discussion en cours de tri n'est plus à l'écran : restée ouverte, elle lirait toute seule ce qui y arrive.
     private func leaveSorting() {
         box.stopSorting()
-        if app.opened == nil { box.close() }
+        guard app.opened == nil else { return }
+        box.close()
+        // Le moteur revient à l'accueil au bout du tri : ici, c'est l'onglet qui décide.
+        if box.isHome != (app.place == .home) { app.turn() }
     }
 }
 
@@ -128,6 +131,16 @@ struct CloseItem: ToolbarContent {
 struct Dress: ViewModifier {
     func body(content: Content) -> some View {
         content.preferredColorScheme(Look.shared.appearance.scheme).tint(Theme.primary).foregroundStyle(Theme.foreground).font(.pli(17))
+    }
+}
+
+/// Un formulaire commencé : rien ne le ferme à la place de la personne, ni un geste, ni une notification.
+struct Holds: ViewModifier {
+    @Environment(AppModel.self) private var app
+    var isOn: Bool
+    @State private var id = UUID()
+    func body(content: Content) -> some View {
+        content.interactiveDismissDisabled(isOn).onChange(of: isOn, initial: true) { _, now in app.hold(id, now) }.onDisappear { app.hold(id, false) }
     }
 }
 

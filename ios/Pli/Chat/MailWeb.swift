@@ -188,6 +188,7 @@ private struct WebPage: UIViewRepresentable {
                     coordinator.parent.size = saved.size
                 }
                 coordinator.measure()
+                await coordinator.check()
             }
         }
         return page
@@ -197,11 +198,8 @@ private struct WebPage: UIViewRepresentable {
         let wanted = content
         guard context.coordinator.loaded != wanted else { return context.coordinator.fill() }
         context.coordinator.loaded = wanted
-        (context.coordinator.isReady, context.coordinator.filled) = (false, [])
-        context.coordinator.retried = false
         context.coordinator.measured = MailSize()
-        page.loadHTMLString(html, baseURL: nil)
-        context.coordinator.measureWhileLoading()
+        context.coordinator.load()
     }
     static func dismantleUIView(_ page: Page, coordinator: Coordinator) {
         coordinator.task?.cancel()
@@ -221,7 +219,8 @@ private struct WebPage: UIViewRepresentable {
         struct Page: Equatable { var id: String; var html: String; var paint: MailPaint? }
         var parent: WebPage
         var loaded: Page?
-        var retried = false
+        /// Quand iOS a arrêté la page pour la dernière fois.
+        var fell: Date?
         var measured = MailSize()
         var isReady = false
         var filled: Set<Int> = []
@@ -254,10 +253,23 @@ private struct WebPage: UIViewRepresentable {
         }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { task?.cancel(); measure() }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            guard let loaded, !retried else { measured = MailSize(); return }
-            retried = true
-            webView.loadHTMLString(loaded.html, baseURL: nil)
+            // iOS arrête les pages quand la mémoire manque : elles se rechargent. Mais pas sans fin, si c'est l'e-mail qui les fait tomber.
+            guard loaded != nil, fell.map({ $0.timeIntervalSinceNow < -5 }) ?? true else { return }
+            fell = Date()
+            load()
+        }
+        /// Tout est à reposer, les images jointes aussi.
+        func load() {
+            guard let loaded, let page else { return }
+            (isReady, filled) = (false, [])
+            page.loadHTMLString(loaded.html, baseURL: nil)
             measureWhileLoading()
+        }
+        /// Une page gardée de côté a pu être arrêtée sans que personne ne l'entende.
+        func check() async {
+            guard let page, let before = loaded else { return }
+            let isThere = try? await page.callAsyncJavaScript("return document.documentElement.hasAttribute('data-pli-mail')", contentWorld: .defaultClient) as? Bool
+            if isThere != true, loaded == before, isReady { load() }
         }
 
         func ready() {

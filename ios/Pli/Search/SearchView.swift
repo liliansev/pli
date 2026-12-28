@@ -20,6 +20,5 @@ struct SearchView: View {
             Task { try? await Task.sleep(for: .milliseconds(350)); isTyping = true }
         }
         .navigationTitle("Recherche")
-        .onDisappear { if !box.searchText.isEmpty, box.openKey == nil { box.searchText = "" } }
     }
 }

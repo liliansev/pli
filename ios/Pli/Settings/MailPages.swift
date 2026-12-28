@@ -17,7 +17,7 @@ private struct Unsaved: ViewModifier {
     var save: () -> Void
     var cancel: () -> Void
     func body(content: Content) -> some View {
-        content.navigationBarBackButtonHidden(isOn).interactiveDismissDisabled(isOn).toolbar { if isOn {
+        content.navigationBarBackButtonHidden(isOn).modifier(Holds(isOn: isOn)).toolbar { if isOn {
             ToolbarItem(placement: .cancellationAction) { Button("Annuler", action: cancel) }
             SaveItem(isOff: isBlocked, run: save)
         } }
@@ -213,7 +213,7 @@ private struct LabelEditor: View {
                 SaveItem(title: draft.original == nil ? "Créer" : "Enregistrer", isOff: busy || !draft.changed || problem != nil) { run { if let old = draft.original { try await box.updateLabel(old, name: draft.path, color: draft.color) } else { _ = try await box.createLabel(draft.path, draft.color) } } }
             }
             .alert("Supprimer « \(draft.original?.name ?? "") » ?", isPresented: $isDeleting) { Button("Supprimer", role: .destructive) { run { if let old = draft.original { try await box.deleteLabel(old) } } }; Button("Annuler", role: .cancel) {} } message: { Text("Le libellé sera retiré de Gmail. Tu gardes tous les messages.") }
-        }.interactiveDismissDisabled(busy)
+        }.modifier(Holds(isOn: busy || draft.changed)).overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }
     }
     private func run(_ action: @escaping @MainActor () async throws -> Void) {
         (busy, error) = (true, nil)
@@ -241,10 +241,10 @@ struct RulesPage: View {
                     }
                 } } footer: { Hint("Gmail applique ces règles aux nouveaux messages, même quand Pli est fermé.") }
             }
-            .sheet(item: $editing) { item in NavigationStack { RuleForm(box: box, draft: item.draft, rule: item.rule, forwards: settings.forwards).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { editing = nil } } } }.modifier(Dress()) }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Nouvelle règle", systemImage: "plus") { editing = Editing(draft: RuleDraft()) } } }
+            .sheet(item: $editing) { item in NavigationStack { RuleForm(box: box, draft: item.draft, rule: item.rule, forwards: settings.forwards).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { editing = nil } } } }.overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }.modifier(Dress()) }
         }
         .navigationTitle("Règles").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Nouvelle règle", systemImage: "plus") { editing = Editing(draft: RuleDraft()) } } }
     }
 }
 
@@ -262,6 +262,7 @@ struct RuleForm: View {
     @State private var showsMore = false
     @State private var busy = false
     @State private var isDeleting = false
+    @State private var isTouched = false
     @State private var error: String?
 
     /// Un résultat trouvé pour l'ancien critère ne vaut jamais pour le nouveau.
@@ -303,7 +304,7 @@ struct RuleForm: View {
             Section { Toggle("Aussi pour les e-mails déjà reçus", isOn: $everywhere).disabled(!canApply) } footer: { if let error { Text(error).font(.pli(14)).foregroundStyle(Theme.destructive) } }
             if rule != nil { Section { FormAction("Supprimer la règle…", isDanger: true) { isDeleting = true } } }
         }
-        .disabled(busy).interactiveDismissDisabled(busy)
+        .disabled(busy).modifier(Holds(isOn: busy || isTouched)).onChange(of: draft) { isTouched = true }
         .toolbar { SaveItem(title: rule == nil ? "Créer" : "Enregistrer", isOff: busy || !draft.isReady || !(changed || everywhere && canApply)) { let (draft, all) = (draft, everywhere && canApply); run { try await box.saveRule(draft, replacing: rule, everywhere: all) } } }
         .onChange(of: draft.criteria) { everywhere = false }.onChange(of: draft.action) { everywhere = false }
         .task(id: draft.criteria) { await count() }.onChange(of: attempt) { Task { await count() } }

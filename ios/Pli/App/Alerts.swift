@@ -55,6 +55,8 @@ import UserNotifications
         guard app.session.preferences.notifications, app.box?.me.demo == false else { return }
         ask()
     }
+    /// Demandé avant d'envoyer : si l'iPhone nous coupe au milieu, il nous réveillera quand même.
+    func leaving(_ box: Mailbox) { if !box.me.demo, box.hasUnsent { ask() } }
     /// Ce qui n'a pas pu partir en quittant Pli : l'iPhone le réveillera pour ça aussi, et un envoi raté se dit.
     func stayed(_ box: Mailbox) {
         guard !box.me.demo, box.hasUnsent else { return }

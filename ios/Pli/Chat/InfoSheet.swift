@@ -108,6 +108,8 @@ struct FilesList: View {
     @State private var text = ""
     @State private var preview: URL?
     @State private var showsAside = false
+    /// Le fichier qui arrive.
+    @State private var opening: String?
 
     var body: some View {
         let all = box.pieces.shown, months = months(all.filter(fits))
@@ -155,6 +157,7 @@ struct FilesList: View {
                     Text([box.mine.contains(piece.from.email) ? "Toi" : box.identity?.kind == .group ? firstName(piece.from) : nil, box.subject(of: piece.thread), Dates.list(piece.date)].compactMap { $0 }.joined(separator: " · ")).font(.pli(15)).foregroundStyle(Theme.muted)
                 }.lineLimit(1)
                 Spacer(minLength: 0)
+                if opening == piece.file.stableKey { ProgressView().accessibilityLabel("Ouverture") }
             }.padding(.horizontal, 20).padding(.vertical, 8)
         }.buttonStyle(.row).contextMenu { actions(piece) }
     }
@@ -170,7 +173,11 @@ struct FilesList: View {
             }
         }
     }
-    private func open(_ file: Attachment) { Task { do { preview = try await box.open(file) } catch { box.say(explain(error)) } } }
+    private func open(_ file: Attachment) {
+        guard opening == nil else { return }
+        opening = file.stableKey
+        Task { do { preview = try await box.open(file) } catch { box.say(explain(error)) }; opening = nil }
+    }
 
     @ViewBuilder private func tail(isEmpty: Bool, hasAny: Bool) -> some View {
         let list = box.pieces
@@ -230,6 +237,8 @@ struct LabelPicker: View {
             }.padding(.vertical, 6)
         }
         .background(Theme.background).navigationTitle("Libellés").navigationBarTitleDisplayMode(.inline).sensoryFeedback(.selection, trigger: changed)
+        // Gmail a refusé : la coche redit ce qui est vrai.
+        .onChange(of: box.notice?.id) { if box.notice?.isError == true { changed = [:] } }
         .alert("Nouveau libellé", isPresented: $isNaming) {
             TextField("Nom", text: $name)
             Button("Créer") { create(threads) }.disabled(name.allSatisfy(\.isWhitespace))

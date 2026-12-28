@@ -77,11 +77,13 @@ struct HomeView: View {
         return ((5..<18).contains(hour) ? "Bonjour" : "Bonsoir") + (box.me.name.split(separator: " ").first.map { " \($0)" } ?? "")
     }
     private func summary(_ home: Home) -> String {
+        let isCut = !home.isReady && (home.isCut || box.isOffline)
         if home.isEmpty, box.openTodos.isEmpty {
-            if !home.isReady, home.isCut || box.isOffline { return "Gmail ne répond pas. Je regarderai ce qui t’attend dès son retour." }
+            if isCut { return "Gmail ne répond pas. Je regarderai ce qui t’attend dès son retour." }
             return home.isReady ? "Rien ne t’attend pour l’instant." : "Je regarde ce qui t’attend."
         }
-        return Dates.today(box.now)
+        // Une liste incomplète le dit : « À répondre » manquerait sans raison.
+        return Dates.today(box.now) + (isCut && !box.isOffline ? "\nGmail ne répond pas : la suite arrivera à son retour." : "")
     }
 }
 

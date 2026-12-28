@@ -51,7 +51,12 @@ struct ClutterSheet: View {
         for _ in 0..<4 where box.clutter.more && !box.isOffline && !Task.isCancelled { if await !box.deepenInbox() { return } }
     }
     @ViewBuilder private var empty: some View {
-        Group { if isLooking { ProgressView().frame(maxWidth: .infinity) } else { EmptyState(title: "Rien à ranger", text: "Aucune newsletter ni notification dans Inbox.", isDone: true) } }.padding(.top, 120)
+        Group {
+            if isLooking { ProgressView().frame(maxWidth: .infinity) }
+            else if box.isOffline { EmptyState(title: "Hors connexion", text: "Rien à ranger parmi les e-mails déjà sur cet iPhone.") }
+            else if box.clutter.more { EmptyState(title: "Rien à ranger pour l’instant", text: "Pli a regardé tes e-mails les plus récents.", action: "Chercher plus loin") { looks += 1 } }
+            else { EmptyState(title: "Rien à ranger", text: "Aucune newsletter ni notification dans Inbox.", isDone: true) }
+        }.padding(.top, 120)
     }
 
     private func head(_ group: Clutter.Group) -> some View {

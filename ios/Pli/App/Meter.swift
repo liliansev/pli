@@ -27,11 +27,16 @@ import UIKit
         app.place = .inbox
         await rest(2500)
         // « -seulement discussion » : la liste et les onglets sont passés.
-        if UserDefaults.standard.string(forKey: "seulement") == nil {
+        // « -seulement liste » : on s'arrête avant la discussion.
+        let only = UserDefaults.standard.string(forKey: "seulement")
+        if only != "discussion" {
+            stage("liste")
             await scroll("liste, première descente", 2600, 3)
             await scroll("liste, retour en haut", -2600, 3)
-            await note("onglets, aller et retour") { for place in [Place.home, .todos, .people, .inbox] { app.place = place; await self.rest(600) } }
+            stage("onglets")
+            for place in [Place.home, .todos, .people, .inbox, .home, .todos] { await note("onglet \(place)") { app.place = place; await self.rest(600) } }
         }
+        if only == "liste" { return finish(main) }
         stage("ouverture")
         await rest(600)
         await note("ouverture de la discussion") { app.open(key); await self.rest(3500) }
@@ -43,6 +48,9 @@ import UIKit
         lines.append("  messages montrés : \(box.displayTimeline.count) sur \(box.timeline.count)")
         await scroll("longue discussion, remontée", -2600, 3)
         await write(box, app, key)
+        finish(main)
+    }
+    private func finish(_ main: CFRunLoop?) {
         try? lines.joined(separator: "\n").write(to: URL.temporaryDirectory.appending(path: "mesure.txt"), atomically: true, encoding: .utf8)
         CFRunLoopRemoveObserver(main, watch, .commonModes)
     }

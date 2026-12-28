@@ -239,10 +239,11 @@ private struct Pictures: View {
         Picture(box: box, file: file, side: side) {
             Task {
                 do {
+                    let one = try await box.open(file)
                     var urls: [URL] = []
-                    for other in files { urls.append(try await box.open(other)) }
-                    all = urls
-                    preview = try await box.open(file)
+                    // Une photo qui n'arrive pas n'empêche pas de voir les autres.
+                    for other in files { if other.stableKey == file.stableKey { urls.append(one) } else if let url = try? await box.open(other) { urls.append(url) } }
+                    (all, preview) = (urls, one)
                 } catch { box.say(explain(error)) }
             }
         }

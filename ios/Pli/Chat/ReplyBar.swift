@@ -91,7 +91,12 @@ struct ReplyBar: View {
     private func resume(_ draft: DraftSummary) {
         guard !isOpening else { return }
         isOpening = true
-        Task { app.composing = await box.compose(draft: draft.id); isOpening = false }
+        Task {
+            let id = await box.compose(draft: draft.id)
+            isOpening = false
+            // Partie lire autre chose entre-temps, la personne ne voit pas surgir un brouillon.
+            if box.openKey == key { app.composing = id } else if let id { await box.composers[id]?.close() }
+        }
     }
 
     /* --- En écrivant --- */
