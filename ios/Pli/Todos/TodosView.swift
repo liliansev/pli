@@ -10,7 +10,7 @@ struct TodosView: View {
         let groups = box.todoGroups, done = box.doneTodos
         List {
             if groups.isEmpty {
-                EmptyState(title: done.isEmpty ? "Rien à faire" : "Tout est fait", text: "Balaye un e-mail vers la droite pour en faire une tâche. Avec une date, il revient dans Inbox ce jour-là.").padding(.top, 90).plainRow()
+                EmptyState(title: done.isEmpty ? "Rien à faire" : "Tout est fait", text: "Écris une tâche ici, ou balaye un e-mail vers la droite pour qu’il en devienne une.").padding(.top, 90).plainRow()
             }
             ForEach(groups, id: \.when) { when, todos in
                 title(when.title, todos.count).plainRow()
@@ -25,7 +25,14 @@ struct TodosView: View {
         }
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .animation(.snappy(duration: 0.25), value: box.todos)
-        .safeAreaInset(edge: .bottom, spacing: 0) { FloatingActions(box: box, sorts: false) }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 10) {
+                NoticeBar(box: box)
+                Button { app.note() } label: {
+                    HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 17, weight: .semibold)); Text("Nouvelle tâche").font(.pli(16, 700)) }.foregroundStyle(Theme.onPrimary).padding(.horizontal, 20).frame(height: 52)
+                }.buttonStyle(.plain).glassEffect(.regular.tint(Theme.primary).interactive(), in: .capsule).frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 16)
+            }.padding(.bottom, 10)
+        }
         .navigationTitle("À faire")
     }
 
@@ -36,21 +43,21 @@ struct TodosView: View {
     private func row(_ todo: Todo) -> some View {
         HStack(alignment: .top, spacing: 4) {
             TodoCheck(todo: todo) { box.check(todo, todo.done == nil) }
-            Button { box.open(todo) } label: {
+            Button { app.show(todo) } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(todo.title).font(.pli(17, 550)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3)
-                    todoDetail(box, todo, isGrouped: true).font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(1)
+                    todoDetail(box, todo, isGrouped: true)?.font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(1)
                 }.multilineTextAlignment(.leading).padding(.top, 10).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-            }.buttonStyle(.press)
+            }.buttonStyle(.press).allowsHitTesting(!todo.isFree || todo.done == nil)
         }
         .padding(.leading, 7).padding(.trailing, 16).plainRow()
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("Supprimer", systemImage: "trash") { box.remove(todo) }.tint(Theme.destructive)
-            if todo.done == nil { Button("Autre jour", systemImage: "calendar") { app.decide(todo) }.tint(Theme.primary) }
+            if todo.done == nil { Button(todo.isFree ? "Modifier" : "Autre jour", systemImage: todo.isFree ? "pencil" : "calendar") { app.decide(todo) }.tint(Theme.primary) }
         }
         .contextMenu {
             Button(todo.done == nil ? "C’est fait" : "Remettre à faire", systemImage: todo.done == nil ? "checkmark.circle" : "arrow.uturn.backward") { box.check(todo, todo.done == nil) }
-            if todo.done == nil { Button("Replanifier…", systemImage: "calendar") { app.decide(todo) } }
+            if todo.done == nil { Button(todo.isFree ? "Modifier…" : "Replanifier…", systemImage: todo.isFree ? "pencil" : "calendar") { app.decide(todo) } }
             Button("Supprimer la tâche", systemImage: "trash", role: .destructive) { box.remove(todo) }
         }
     }

@@ -8,7 +8,7 @@ import UIKit
 enum Place: Hashable { case home, inbox, todos, people, search }
 
 /// Ce qu'on demande à Pli depuis l'extérieur : un avis touché, un raccourci de l'icône.
-enum Errand: Equatable { case see(String), answer(String), todo(UUID), sort, write, search }
+enum Errand: Equatable { case see(String), answer(String), todo(UUID), sort, write, note, search }
 
 /// Ce qui s'ouvre par-dessus une liste ou une discussion.
 enum Panel: Identifiable, Hashable {
@@ -163,8 +163,9 @@ struct Question: Identifiable {
         case .todo(let id):
             // N'importe quelle page peut appeler cette adresse : elle ne sait qu'ouvrir une tâche que j'ai déjà.
             (opened, place) = (nil, .todos)
-            if let todo = box.todos.first(where: { $0.id == id }) { box.open(todo) } else { box.say("Cette tâche n’est plus dans Pli.") }
+            if let todo = box.todos.first(where: { $0.id == id }) { show(todo) } else { box.say("Cette tâche n’est plus dans Pli.") }
         case .write: write()
+        case .note: (opened, place) = (nil, .todos); note()
         case .search: (opened, place, seeks) = (nil, .search, true)
         case .sort:
             (opened, place) = (nil, .inbox)
@@ -237,6 +238,13 @@ struct Question: Identifiable {
         planning = .init(conversation: conversation, draft: box.draftTodo(conversation, message: message))
     }
     func decide(_ todo: Todo) { planning = .init(todo: todo) }
+    /// Une tâche que j'écris moi-même.
+    func note() { planning = .init() }
+    /// Ouvre l'e-mail d'une tâche. Celle que j'ai écrite n'en a pas : c'est elle qu'on ouvre, pour la corriger.
+    func show(_ todo: Todo) {
+        guard todo.isFree else { box?.open(todo); return }
+        if todo.done == nil { decide(todo) }
+    }
     func sort() {
         guard let box else { return }
         opened = nil

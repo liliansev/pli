@@ -160,13 +160,19 @@ import UserNotifications
         for (id, (todo, due)) in wanted where !known.contains(id) && due > Date() { program(todo, due, id) }
     }
     private func program(_ todo: Todo, _ due: Date, _ id: String) {
-        guard let conversation = app.box?.subject(of: todo) else { return }
+        let conversation = app.box?.subject(of: todo)
+        guard conversation != nil || todo.isFree else { return }
         let content = UNMutableNotificationContent()
         content.title = todo.title
-        content.body = todo.reminder?.unlessAnswered == true ? "Regarde si \(conversation.title) t’a répondu depuis." : "\(conversation.title) · \(conversation.subject)"
         content.sound = .default
-        content.threadIdentifier = conversation.key
-        content.userInfo = ["key": conversation.key]
+        if let conversation {
+            content.body = todo.reminder?.unlessAnswered == true ? "Regarde si \(conversation.title) t’a répondu depuis." : "\(conversation.title) · \(conversation.subject)"
+            content.threadIdentifier = conversation.key
+            content.userInfo = ["key": conversation.key]
+        } else {
+            content.body = "C’est le moment que tu avais choisi."
+            content.userInfo = ["todo": todo.id.uuidString]
+        }
         let date = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: date, repeats: false))) { @Sendable _ in }
     }
@@ -190,13 +196,13 @@ import UserNotifications
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
         let content = response.notification.request.content, info = content.userInfo, action = response.actionIdentifier
         let title = content.title, subtitle = content.subtitle
-        let key = info["key"] as? String, thread = info["thread"] as? String
+        let key = info["key"] as? String, todo = (info["todo"] as? String).flatMap(UUID.init), thread = info["thread"] as? String
         nonisolated(unsafe) let finish = done
         Task { @MainActor in
             switch action {
             case "archiver": if let thread { await archive(thread) { self.missed(title, subtitle, key, thread) } }
             case "repondre": if let key { app.run(.answer(key)) }
-            default: if let key { app.run(.see(key)) }
+            default: if let key { app.run(.see(key)) } else if let todo { app.run(.todo(todo)) }
             }
             finish()
         }

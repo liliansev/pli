@@ -136,7 +136,7 @@ struct SettingsView: View {
         case .noAccess: "Pli n’a pas accès à Rappels sur cet iPhone : tes tâches restent ici."
         case .noList: "La liste « Pli » a été effacée dans Rappels. Tes tâches sont toujours ici."
         case .unwritable: "Rappels ne répond pas bien. Pli réessaiera au prochain changement."
-        case nil: "Tes tâches sont dans la liste « Pli » de l’app Rappels, sur tous tes appareils connectés à iCloud. Cochées sur l’un, elles le sont partout."
+        case nil: "Tes tâches sont dans la liste « Pli » de l’app Rappels, sur tous tes appareils connectés à iCloud. Cochées sur l’un, elles le sont partout. Un rappel que tu écris dans cette liste arrive aussi dans Pli."
         }
     }
     private func share(_ on: Bool) {

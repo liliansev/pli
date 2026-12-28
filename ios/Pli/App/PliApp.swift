@@ -10,7 +10,7 @@ import SwiftUI
         Self.shared = self
         app.alerts.start()
         // Appui long sur l'icône.
-        application.shortcutItems = [("trier", "Faire le tri", "rectangle.stack"), ("ecrire", "Nouveau message", "square.and.pencil"), ("chercher", "Rechercher", "magnifyingglass")].map {
+        application.shortcutItems = [("trier", "Faire le tri", "rectangle.stack"), ("ecrire", "Nouveau message", "square.and.pencil"), ("noter", "Nouvelle tâche", "checklist"), ("chercher", "Rechercher", "magnifyingglass")].map {
             UIApplicationShortcutItem(type: $0.0, localizedTitle: $0.1, localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: $0.2))
         }
         return true
@@ -22,7 +22,7 @@ import SwiftUI
         return scene
     }
     @discardableResult func run(_ item: UIApplicationShortcutItem) -> Bool {
-        switch item.type { case "trier": app.run(.sort); case "ecrire": app.run(.write); case "chercher": app.run(.search); default: return false }
+        switch item.type { case "trier": app.run(.sort); case "ecrire": app.run(.write); case "noter": app.run(.note); case "chercher": app.run(.search); default: return false }
         return true
     }
 }
