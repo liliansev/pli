@@ -36,6 +36,11 @@ public enum Dates {
     /// « Dimanche 27 décembre ».
     public static func today(_ now: Date = Date()) -> String { let name = day.string(from: now); return name.prefix(1).uppercased() + name.dropFirst() }
     public static func weekdayName(_ date: Date) -> String { weekday.string(from: date) }
+    /// « 31 décembre », « 1er janvier ».
+    public static func plainDay(_ date: Date) -> String { first(plainDay.string(from: date)) }
+    /// « jeudi 31 décembre », « vendredi 1er janvier ».
+    public static func fullDay(_ date: Date) -> String { "\(weekday.string(from: date)) \(plainDay(date))" }
+    private static func first(_ text: String) -> String { text.hasPrefix("1 ") ? "1er" + text.dropFirst() : text }
 
     public static func timeOf(_ date: Date) -> String { time.string(from: date) }
 
