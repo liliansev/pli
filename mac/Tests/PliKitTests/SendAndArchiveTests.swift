@@ -50,6 +50,30 @@ private func has(_ server: DemoServer, _ id: String, _ label: String) async -> B
         #expect(box.openKey == key(1) && box.shown.contains { $0.key == key(0) } && box.notice?.text == "Ta réponse était déjà partie. La discussion est revenue dans Inbox.")
     }
 
+    /// Sous un libellé, la discussion montre aussi les sujets qui ne le portent pas : celui auquel on répond quitte Inbox quand même.
+    @Test func alwaysTheOneItAnswers() async throws {
+        let transport = Flaky(), mine = "camille@atelier-roche.example"
+        await transport.demo.put("m0", "t0", from: "p0@exemple.example", to: mine, days: -0.01, ["Label_1"], "Le devis")
+        await transport.demo.put("m9", "t9", from: "p0@exemple.example", to: mine, days: -0.02, ["INBOX"], "Le planning")
+        let box = try await open(transport)
+        box.preferences.undoSeconds = 30
+        try await quiet(box)
+        box.setView("Label_1")
+        try await wait("libellé") { box.shown.contains { $0.key == key(0) } }
+        box.open(key(0))
+        try await wait("ouverte") { box.bodies["m9"] != nil && box.current?.threads.count == 2 }
+        box.setReplyText("Bien reçu.", key(0))
+        #expect(box.topic(key(0))?.id == "t9" && box.current.map(box.scope)?.map(\.id) == ["t0"])
+        #expect(box.canArchive(replying: key(0)))
+        await box.sendReply(key(0), archiving: true)
+        await box.settle()
+        #expect(await !has(transport.demo, "m9", "INBOX"))
+        box.undoLast()
+        await box.settle()
+        #expect(await has(transport.demo, "m9", "INBOX"))
+        #expect(await !has(transport.demo, "m0", "INBOX"))
+    }
+
     /// Un nouveau sujet ne répond à rien, et une discussion déjà rangée n'a plus rien à ranger.
     @Test func onlyWhatItAnswers() async throws {
         let (box, _) = try await three()

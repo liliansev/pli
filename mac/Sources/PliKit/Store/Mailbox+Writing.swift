@@ -270,8 +270,14 @@ extension Mailbox {
 
     /// Envoyer peut aussi ranger la discussion ouverte : elle est dans Inbox, et on répond à ce qu'elle contient.
     public func canArchive(replying key: String) -> Bool {
-        guard sorting == nil, openKey == key, !isElsewhere, topic(key) != nil, let row = current else { return false }
-        return isSettled(byReplyingTo: scope(row))
+        guard sorting == nil, openKey == key, !isElsewhere, topic(key) != nil else { return false }
+        return isSettled(byReplyingTo: answered(key))
+    }
+    /// Ce que la vue montre de la discussion, et toujours le sujet auquel on répond : sous un libellé, il peut ne pas le porter.
+    private func answered(_ key: String) -> [ThreadSummary] {
+        guard let row = current, let topic = topic(key) else { return [] }
+        let seen = scope(row)
+        return seen.contains { $0.id == topic.id } ? seen : seen + [topic]
     }
     /// Il y a de quoi ranger, sans rien cocher en douce : répondre ne dit pas qu'une tâche revenue est faite. Une relance, elle, l'est dès qu'on écrit.
     func isSettled(byReplyingTo threads: [ThreadSummary]) -> Bool {
@@ -282,7 +288,7 @@ extension Mailbox {
     /// `archiving` : la discussion quitte Inbox avec la réponse, si elle y est. Pendant le tri, c'est toujours le cas.
     public func sendReply(_ key: String, archiving: Bool = false) async {
         // Ce qu'on avait sous les yeux en appuyant : lire le message d'origine peut prendre un instant.
-        let ids = archiving && canArchive(replying: key) ? current.map(scope)?.map(\.id) ?? [] : []
+        let ids = archiving && canArchive(replying: key) ? answered(key).map(\.id) : []
         guard canSend(key), let id = await launch(key, in: topic(key)) else { return }
         let threads = ids.compactMap { summaries[$0] }
         if sorting?.at == key { sortedReply(id, key) } else if isSettled(byReplyingTo: threads) { tidy(threads, after: id, key) }

@@ -41,12 +41,7 @@ struct Sidebar: View {
     private var selected: String? { box.isHome ? Self.home : box.isSearching ? nil : box.splits ? box.shelf.sidebarID : box.view }
 
     var body: some View {
-        List(selection: Binding { selected } set: { view in
-            guard let view else { return }
-            if view == Self.home { box.goHome() }
-            else if let shelf = Shelf.allCases.first(where: { $0.sidebarID == view }) { box.setView("INBOX", shelf) }
-            else { box.setView(view) }
-        }) {
+        List(selection: Binding { selected } set: { if let view = $0 { show(view) } }) {
             // Ce qui sert tous les jours. Vides ou pas, ces lignes restent : une qui apparaît ferait descendre les autres sous la souris.
             row(Self.home, "Accueil", count: 0) { icon("house") }
                 // Déjà choisie, la ligne ne dit plus rien à la liste : un clic doit pourtant refermer la discussion.
@@ -84,6 +79,12 @@ struct Sidebar: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .environment(\.colorScheme, .dark)
         .background { side.background.ignoresSafeArea() }
+    }
+
+    private func show(_ view: String) {
+        if view == Self.home { box.goHome() }
+        else if let shelf = Shelf.allCases.first(where: { $0.sidebarID == view }) { box.setView("INBOX", shelf) }
+        else { box.setView(view) }
     }
 
     private func icon(_ symbol: String) -> some View { Image(systemName: symbol).font(.system(size: 13)) }
@@ -156,6 +157,7 @@ struct Sidebar: View {
         .accessibilityElement(children: .ignore).accessibilityLabel(title)
         .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : id == "TODOS" ? plural(count, "tâche") : (more ? "au moins " : "") + plural(count, "non lu", "non lus")) : "")
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { show(id) }
     }
 
     private var top: some View {
