@@ -57,6 +57,8 @@ struct Bubble: View {
     var jump: (String) -> Void
     /// La bulle va changer de hauteur ; vrai quand elle se replie.
     var hold: (Bool) -> Void
+    /// Seule sa signature va se montrer, ou se cacher.
+    var holdFoot: () -> Void
     @State private var pointed = false
     /// « Voir plus » a été choisi.
     @State private var isOpen = false
@@ -120,6 +122,8 @@ struct Bubble: View {
         let bare: String? = if case .text(let text) = parsed, text.emojiOnly, pieces.isEmpty, item.quoted == nil { text.plain } else { nil }
         let most = isRich ? min(room * 0.94, 660) : min(Self.share(room), 560)
         let words = words(parsed)
+        // La mienne, je la connais.
+        let sign = fromMe ? [] : item.message.map(Reader.signature) ?? []
         let cut = bare == nil ? words.flatMap { crop(below(pieces, Self.share(room)) - 34).cut(item.id, $0, width: most - 24, size: size) } : nil
         BubbleLayout(most: most) {
             if isGroup, !fromMe, item.head {
@@ -134,8 +138,10 @@ struct Bubble: View {
                 Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet)
                     .font(.pli(size)).lineLimit(3).padding(.horizontal, 12).padding(.top, 8)
             }
+            if isOpen, !sign.isEmpty, let message = item.message { SignatureText(segments: sign, size: size - 1.5, entries: entries(message)).padding(.horizontal, 12).padding(.top, 10) }
             if cut != nil || isRich && isTall, let message = item.message { FoldBar(isOpen: isOpen, inked: inked, unfold: unfold, enlarge: { app.view(message) }) { stamp }.fillsBubble() }
-            else { footer(parsed, bare != nil).trailingInBubble() }
+            else if sign.isEmpty { footer(parsed, bare != nil).trailingInBubble() }
+            else { footer(parsed, bare != nil, signs: true).fillsBubble() }
         }
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(inked && bare == nil ? Theme.onMine : Theme.foreground).onPaper(inked && bare == nil)
@@ -193,15 +199,20 @@ struct Bubble: View {
         .contextMenu { if let message = item.message { reactMenu(message); EntryList(groups: entries(message)) } }
     }
 
-    private func footer(_ parsed: MessageBody?, _ bare: Bool) -> some View {
+    /// `signs` : une signature attend d'être demandée. Le mot reste discret, presque chaque message d'entreprise en a un.
+    private func footer(_ parsed: MessageBody?, _ bare: Bool, signs: Bool = false) -> some View {
         HStack(spacing: 4) {
+            if signs {
+                Button(isOpen ? "Voir moins" : "Voir plus") { holdFoot(); isOpen.toggle() }.buttonStyle(.pliWord).font(.pli(12, 600)).focused($reached).fixedSize().tip(isOpen ? "Cacher la signature" : "Voir la signature")
+                Spacer(minLength: 14)
+            }
             if case .text(let text) = parsed, text.hasMore, !text.forwarded, !fromMe, let message = item.message {
                 Button { app.view(message) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 9.5, weight: .semibold)).frame(width: 24, height: 24).contentShape(.rect) }
-                    .buttonStyle(.pliTouch).focused($reached).padding(.vertical, -5).opacity(over ? 1 : 0).tip("Voir en grand, avec la signature").accessibilityLabel("Voir en grand")
+                    .buttonStyle(.pliTouch).focused($reached).padding(.vertical, -5).opacity(over ? 1 : 0).tip("Voir en grand (Espace)").accessibilityLabel("Voir en grand")
             }
             stamp
         }
-        .foregroundStyle(bare ? Theme.foreground : inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 6)
+        .foregroundStyle(bare ? Theme.foreground : inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, 12).padding(.top, signs ? 7 : 2).padding(.bottom, signs ? 8 : 6)
     }
     private func unfold() {
         hold(isOpen)
@@ -277,6 +288,19 @@ struct Bubble: View {
             trashed ? Entry("Restaurer ce message", "arrow.uturn.backward") { box.trashMessage(id, restore: true) }
                 : Entry("Mettre à la corbeille", "trash", destructive: true) { box.trashMessage(id) },
         ]]
+    }
+}
+
+/// La signature, sous un petit trait : elle se lit après le message, sans s'y mêler.
+struct SignatureText: View {
+    var segments: [Segment]
+    var size: CGFloat
+    var entries: [[Entry]] = []
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Capsule().fill(Theme.muted.opacity(0.45)).frame(width: 26, height: 2).accessibilityHidden(true)
+            BubbleText(text: BubbleText.render(segments, size: size, color: Theme.Ink.muted, link: Theme.Ink.link), entries: entries)
+        }.accessibilityElement(children: .contain).accessibilityLabel("Signature")
     }
 }
 

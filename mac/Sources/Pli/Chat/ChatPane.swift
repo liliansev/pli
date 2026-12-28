@@ -23,11 +23,10 @@ struct ChatPane: View {
         if #available(macOS 26, *) { ToolbarSpacer(.flexible, placement: .primaryAction) }
         ToolbarItemGroup(placement: .primaryAction) {
             // Barre du haut : elle passe au-dessus du voile d'une carte ouverte, on l'éteint donc avec le reste.
-            let covered = app.isCovered, isSorting = box.sorting != nil
+            let covered = app.isCovered
             if let conversation = box.current {
                 let threads = box.scope(conversation)
-                if box.canArchive, !isSorting { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.tip(box.endsTodo(conversation) ? "Archiver et cocher la tâche (E)" : "Archiver (E)").disabled(covered) }
-                if !box.isElsewhere, !isSorting { Button("À faire", systemImage: "checklist") { app.plan([conversation]) }.tip("À faire (T)").disabled(covered) }
+                // « Archiver » et « À faire » sont en bas, sous la main.
                 if !threads.isEmpty, !box.isElsewhere, !isTight { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.tip("Libellés (L)").disabled(covered) }
                 Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).tip("Autres actions").disabled(covered)
             }

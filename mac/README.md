@@ -61,7 +61,9 @@ L'avatar est **rond** pour une personne, **carré** pour un service, et fait de 
 
 Dans une discussion, chaque sujet commence par une étiquette à sa couleur, et ses messages suivent sans rien autour. L'étiquette reste en haut pendant qu'on lit la suite, jusqu'à ce que le sujet suivant la pousse dehors. `Topics.swift` choisit les couleurs : deux sujets voisins n'ont jamais la même, et un sujet garde la sienne.
 
-La zone d'écriture ne redit pas le sujet de la réponse, déjà écrit au-dessus. Il n'y apparaît que si elle part ailleurs que là où on lit : un sujet choisi exprès, ou plus bas que l'écran. Un brouillon en attente est un petit bouton à côté du trombone, « Reprendre le brouillon ». Pour changer de sujet : l'étiquette, ou **Discussion > Écrire dans un nouveau sujet**.
+La zone d'écriture a trois lignes de place, et ses boutons suivent ce qu'on fait. Tant qu'on lit : **À faire** (T) et **Archiver** (E). Dès qu'on écrit, qu'on joint un fichier ou qu'on répond à un message précis : **Envoyer**, seul. Ces deux gestes ne sont donc plus dans la barre du haut ; le menu « Autres actions » les garde. « À faire » s'efface quand la discussion a déjà sa tâche, affichée juste au-dessus.
+
+Elle ne redit pas le sujet de la réponse, déjà écrit au-dessus. Il n'y apparaît que si on écrit et que la réponse part ailleurs que là où on lit : un sujet choisi exprès, ou plus bas que l'écran. Un brouillon en attente est un petit bouton à côté du trombone, « Reprendre le brouillon ». Pour changer de sujet : l'étiquette, ou **Discussion > Écrire dans un nouveau sujet**.
 
 Dans **Réglages > Général**, coche **Réseaux sociaux**, **Publicités** ou **Newsletters** pour les afficher à part. Les catégories décochées restent dans **Notifications**. Désactive « Séparer Inbox et Notifications » pour retrouver une seule liste. La pastille du Dock et les alertes du Mac suivent Inbox quand le tri est activé.
 
@@ -154,6 +156,10 @@ Ce qu'on tape est recopié sur ce Mac toutes les cinq secondes, en plus de l'enr
 ## Pièces jointes
 
 Une bulle a une taille maximale : environ une demi-page, un peu plus pour le dernier message. Au-delà, **Voir plus** déplie la suite sur place et **Voir moins** la replie ; l'icône d'à côté, ou Espace, ouvre le message en grand. Espace prend le message sous la souris, ou le dernier de la discussion quand elle est ailleurs. La mesure est dans `Chat/Crop.swift`.
+
+La signature de l'autre personne ne s'affiche pas dans la bulle : **Voir plus** la montre sous un petit trait, et **Voir moins** la cache. Le mot reste sous la souris, c'est le message qui monte. `HTML/Signature.swift` la repère même quand le logiciel ne l'a pas marquée, à la fin du message : le nom de l'expéditeur ou son adresse, avec un téléphone, un e-mail ou un site tout près, puis un métier, une adresse postale, des logos, une mention légale. Une fois les logos et les tableaux mis de côté, beaucoup de messages « mis en page » redeviennent de simples bulles.
+
+Une phrase cachée serait pire qu'une signature de trop. Une ligne que Pli ne reconnaît pas est donc une phrase, et au moindre doute tout reste : des coordonnées annoncées dans le message (« voici mon numéro »), un jour, une heure, un montant, un code ou un IBAN, un « PS » ou une question en dessous, un formulaire rempli, le nom de quelqu'un d'autre, une photo jointe, un envoi en nombre. Mes propres messages restent tels que je les ai écrits. Le nom écrit juste après « Cordialement » finit la lettre : il reste aussi. « Envoyé de mon iPhone » s'en va sans bouton. La recherche trouve toujours un numéro caché, « Voir la mise en page d'origine » montre l'e-mail tel qu'il est arrivé, et un brouillon n'est jamais raccourci.
 
 Les fichiers et les photos d'un message se posent sous sa bulle, dans leur propre carte. **Tout enregistrer** les range d'un coup dans un dossier, sans rien remplacer. Espace, la souris sur un fichier, en montre l'aperçu.
 

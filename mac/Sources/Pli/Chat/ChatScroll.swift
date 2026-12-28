@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// SwiftUI ne sait pas rester sur un message précis quand tout grandit autour : on parle directement au défilement du Mac.
 @MainActor @Observable final class ChatScroll {
-    enum Pin: Equatable { case start, message(String), bottom, free, fromBottom(CGFloat), held(String, CGFloat) }
+    enum Pin: Equatable { case start, message(String), bottom, free, fromBottom(CGFloat), held(String, CGFloat), foot(String, CGFloat) }
 
     /// Loin du dernier message : le bouton pour y revenir apparaît.
     private(set) var isAway = false
@@ -75,7 +75,8 @@ import SwiftUI
     }
     /// Le message a sa nouvelle hauteur, et la discussion est tout en bas : les prochains messages la font suivre, comme avant.
     private func release() {
-        guard case .held = pin, sizes.width != before, room - y < 1 else { return }
+        switch pin { case .held, .foot: break; default: return }
+        guard sizes.width != before, room - y < 1 else { return }
         pin = .bottom
         onEnd()
     }
@@ -139,6 +140,7 @@ import SwiftUI
         case .message(let id): frame(id).map(center)
         case .fromBottom(let distance): sizes.width - distance
         case .held(let id, let top): frame(id).map { $0.minY - top }
+        case .foot(let id, let bottom): frame(id).map { $0.maxY - bottom }
         }
         defer { carry() }
         guard let target else { return stick() }
@@ -206,6 +208,12 @@ import SwiftUI
         guard let frame = frame(id) else { return }
         before = sizes.width
         pin = .held(id, folding ? max(frame.minY - y, Self.rest + TopicTag.height + 6) : frame.minY - y)
+    }
+    /// Avant qu'une signature ne se montre ou ne se cache : le bas du message ne bouge pas, le mot reste sous la souris.
+    func holdFoot(_ id: String) {
+        guard let frame = frame(id) else { return }
+        before = sizes.width
+        pin = .foot(id, frame.maxY - y)
     }
 }
 

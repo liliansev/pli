@@ -40,6 +40,7 @@ public struct Quoted: Hashable, Sendable {
 }
 public struct Letter: Hashable, Sendable {
     public var segments: [Segment]
+    public var signature: [Segment] = []
     public var history: [Quoted]
 }
 
@@ -165,6 +166,8 @@ private func flatten(_ root: HTMLNode) -> [Segment] {
         if node.tag == "br" { bulleted = false; return push("\n", bare) }
         let block = blocks.contains(node.tag)
         if block { breakLine() }
+        // Deux cases d'un tableau se suivent : sans espace, « Tél » se collerait au numéro.
+        if node.tag == "td" || node.tag == "th", let last = segments.last?.text.last, !last.isWhitespace { push(" ", bare) }
         if node.tag == "li" { bullet(node, depth) }
         let next = styled(node, style)
         for child in node.children { walk(child, next, node.tag == "ul" || node.tag == "ol" ? depth + 1 : depth, raw || node.tag == "pre") }
@@ -217,15 +220,40 @@ private func takeHistory(_ body: HTMLNode, _ subject: String) -> (forwarded: Boo
     return (forwarded, history.joined(separator: "\n"))
 }
 
-private struct Source { var segments: [Segment]; var forwarded: Bool; var hasMore: Bool; var history: String }
+/// `isGuessed` : rien ne marquait la signature, ses lignes l'ont trahie.
+private struct Source { var segments: [Segment]; var forwarded: Bool; var hasMore: Bool; var history: String; var signature: [Segment] = []; var isGuessed = false }
 
-private func fromHtml(_ message: Message, signed: Bool) -> Source {
+/// Détache la signature : celle que le logiciel a marquée, sinon celle qui en a l'air. Un envoi en nombre garde son pied de page.
+private func takeSignature(_ body: HTMLNode, _ message: Message, guesses: Bool) -> (nodes: [HTMLNode], isGuessed: Bool, isBare: Bool) {
+    let marked = body.all(isSignature).filter { !$0.hasAncestor(isSignature) }
+    HTMLNode.remove(marked)
+    if guesses, message.canGuess, !marked.contains(where: { !textOf($0).trimmed.isEmpty }), let found = Signature.take(body, message) { return (marked + [found.node], true, found.isBare) }
+    return (marked, false, false)
+}
+extension Message {
+    /// Un envoi en nombre garde son pied de page. Et ce que j'ai écrit, je l'ai écrit exprès.
+    fileprivate var canGuess: Bool { !meta.bulk && !meta.has("SENT") }
+}
+/// La signature se lit serrée : ses tableaux laissent des lignes vides partout.
+private func tight(_ segments: [Segment]) -> [Segment] {
+    var out = tidy(segments.map { $0.with(blankLines.replace($0.text.replacingOccurrences(of: "\u{a0}", with: " "), "\n")) })
+    for i in out.indices.dropFirst() where out[i - 1].text.hasSuffix("\n") { out[i].text = String(out[i].text.drop { $0.isWhitespace }) }
+    while let last = out.popLast() { if !last.text.trimmed.isEmpty { out.append(last.with(last.text.trimmedEnd)); break } }
+    return out.filter { !$0.text.isEmpty }
+}
+private let blankLines = Pattern(#"[ \t]*\n\s*"#)
+
+private func fromHtml(_ message: Message, guesses: Bool) -> Source {
     let body = HTMLNode.parse(message.html)
     HTMLNode.remove(body.all { unread.contains($0.tag) })
     let (forwarded, history) = takeHistory(body, message.subject)
-    let signatures = body.all(isSignature)
-    if !signed { HTMLNode.remove(signatures) }
-    return Source(segments: flatten(body), forwarded: forwarded, hasMore: !history.trimmed.isEmpty || !signatures.isEmpty, history: history)
+    let sign = takeSignature(body, message, guesses: guesses)
+    return Source(segments: flatten(body), forwarded: forwarded, hasMore: !history.trimmed.isEmpty || !sign.nodes.isEmpty, history: history,
+                  signature: signedText(sign), isGuessed: sign.isGuessed)
+}
+/// « Envoyé de mon iPhone » s'en va sans laisser de quoi le relire.
+private func signedText(_ found: (nodes: [HTMLNode], isGuessed: Bool, isBare: Bool)) -> [Segment] {
+    found.isBare ? [] : tight(found.nodes.flatMap { flatten($0) + [Segment("\n")] })
 }
 
 private let quoteMarks = Pattern(#"^[> ]+"#, .anchorsMatchLines)
@@ -235,7 +263,7 @@ private func startsHeader(_ lines: [String], _ i: Int) -> Bool {
 }
 private let quotedOrEmpty = Pattern(#"^\s*(>.*)?$"#)
 
-private func fromText(_ message: Message, signed: Bool) -> Source {
+private func fromText(_ message: Message, guesses: Bool) -> Source {
     let lines = message.text.unixLines.lines
     let answering = answer.test(message.subject)
     let start = lines.indices.first { i in
@@ -246,12 +274,14 @@ private func fromText(_ message: Message, signed: Bool) -> Source {
     var end = start ?? lines.count
     while end > 0, quotedOrEmpty.test(lines[end - 1]) { end -= 1 }
     let history = lines[end...].joined(separator: "\n")
-    let signature = lines[..<end].firstIndex(of: "-- ")
-    let kept = lines[..<(signed ? end : signature ?? end)].joined(separator: "\n").trimmedEnd
+    let marked = lines[..<end].firstIndex(of: "-- "), found = guesses && message.canGuess && marked == nil ? Signature.find(lines[..<end].map { .init(text: $0) }, from: message.from) : nil
+    let signature = marked ?? found?.start
+    let kept = lines[..<(signature ?? end)].joined(separator: "\n").trimmedEnd
     return Source(
         segments: [Segment(kept)],
         forwarded: forwardedMark.test(message.text) || (start.map { transfer.test(message.subject) && startsHeader(lines, $0) } ?? false),
-        hasMore: !history.trimmed.isEmpty || signature != nil, history: history)
+        hasMore: !history.trimmed.isEmpty || signature != nil, history: history,
+        signature: signature == nil || found?.isBare == true ? [] : tight([Segment(lines[(signature! + (marked == nil ? 0 : 1))..<end].joined(separator: "\n"))]), isGuessed: found != nil)
 }
 
 /* --- Les messages cités, un par un --- */
@@ -336,16 +366,16 @@ private let bodyEnd = Pattern(#"</body>[\s\S]*$"#, .caseInsensitive)
 private let quoteOpening = #"<(div|blockquote)\b[^>]*\b(class\s*=\s*["'][^"'>]*\b(gmail_quote|gmail_extra|moz-cite-prefix|yahoo_quoted|protonmail_quote)|type\s*=\s*["']cite|id\s*=\s*["'][^"'>]*(appendonsend|divRplyFwdMsg))"#
 
 /// Mise en page (newsletter, billet, facture) ou simple message écrit à la main ?
-private func isRich(_ message: Message) -> Bool {
+private func isRich(_ message: Message, guesses: Bool = true) -> Bool {
     guard !message.html.isEmpty else { return false }
     // Aucune personne n'écrit autant : autant laisser WebKit s'en charger.
     if message.html.utf8.count > 1_500_000 { return true }
     let body = HTMLNode.parse(message.html)
     _ = takeHistory(body, message.subject)
-    HTMLNode.remove(body.all(isSignature))
+    _ = takeSignature(body, message, guesses: guesses)
     let tables = body.all { $0.tag == "table" }.count
     let images = body.all { $0.tag == "img" }.count
-    // Les signatures d'entreprise ont souvent un tableau et un logo : on est plus tolérant avec une personne.
+    // Une signature d'entreprise que rien n'a trahie a souvent un tableau et un logo : on est plus tolérant avec une personne.
     return message.bulk ? tables + images > 0 : tables > 3 || images > 3
 }
 
@@ -364,8 +394,9 @@ private func isHeadline(_ node: HTMLNode) -> Bool {
 /// Le lien qu'un envoi en nombre doit porter. Un groupe de discussion en a un aussi, mais des personnes y écrivent.
 private let optOut = Pattern(#"\bunsubscribe\b(?! from this group)|\bopt[- ]out\b|\b(se |vous |me )?desabonn(er|ez|ement)\b(?! de ce groupe)|\bdesinscri(re|vez|ption)\b|\bview (this |it |the )?(e-?mail |message )?in (your |a )?browser\b"#)
 
-private func read(_ message: Message, signed: Bool) -> Source {
-    message.html.isEmpty ? fromText(message, signed: signed) : fromHtml(message, signed: signed)
+/// `guesses` : faux pour un brouillon. Ce qu'on y a tapé doit y rester, même si cela ressemble à une signature.
+private func read(_ message: Message, guesses: Bool = true) -> Source {
+    message.html.isEmpty ? fromText(message, guesses: guesses) : fromHtml(message, guesses: guesses)
 }
 
 private func tidy(_ source: [Segment]) -> [Segment] {
@@ -401,33 +432,48 @@ private func isEmojiOnly(_ text: String) -> Bool {
 }
 
 public enum Reader {
-    private final class Box { let body: MessageBody; init(_ body: MessageBody) { self.body = body } }
+    private final class Box { let body: MessageBody; let signature: [Segment]; init(_ body: MessageBody, _ signature: [Segment]) { (self.body, self.signature) = (body, signature) } }
+    private final class Own { let page: String?; let signature: [Segment]; init(_ page: String?, _ signature: [Segment]) { (self.page, self.signature) = (page, signature) } }
     private final class Sheet { let letter: Letter?; init(_ letter: Letter?) { self.letter = letter } }
     nonisolated(unsafe) private static let letters = NSCache<NSString, Sheet>()
     nonisolated(unsafe) private static let designs = NSCache<NSString, NSNumber>()
     nonisolated(unsafe) private static let plains = NSCache<NSString, NSString>()
+    /// Un message mis en page, sans ce qu'il recopie ni sa signature.
+    nonisolated(unsafe) private static let owns = {
+        let cache = NSCache<NSString, Own>()
+        cache.countLimit = 40
+        return cache
+    }()
     // NSCache se protège lui-même des accès simultanés.
     nonisolated(unsafe) private static let cache = NSCache<NSString, Box>()
 
     /// Un message ne change jamais une fois reçu : sa lecture non plus.
-    public static func body(_ message: Message) -> MessageBody {
-        let key = "\(message.id)/\(message.html.utf8.count)/\(message.text.utf8.count)" as NSString
-        if let known = cache.object(forKey: key) { return known.body }
-        let body = parse(message)
-        cache.setObject(Box(body), forKey: key)
-        return body
+    public static func body(_ message: Message) -> MessageBody { box(message).body }
+    /// La signature retirée de la bulle, ou rien. « Envoyé de mon iPhone » n'en est pas une.
+    public static func signature(_ message: Message) -> [Segment] {
+        let box = box(message)
+        return box.body == .rich ? own(message).signature : box.signature
     }
+    private static func box(_ message: Message) -> Box {
+        let key = "\(message.id)/\(message.html.utf8.count)/\(message.text.utf8.count)" as NSString
+        if let known = cache.object(forKey: key) { return known }
+        let box = open(message, guesses: true)
+        cache.setObject(box, forKey: key)
+        return box
+    }
+    private static func linked(_ segments: [Segment]) -> [Segment] { segments.flatMap(linkify).filter { !$0.text.isEmpty } }
 
-    static func parse(_ message: Message) -> MessageBody {
-        if isRich(message) { return .rich }
-        let source = read(message, signed: false)
+    static func parse(_ message: Message, guesses: Bool = true) -> MessageBody { open(message, guesses: guesses).body }
+    private static func open(_ message: Message, guesses: Bool) -> Box {
+        if isRich(message, guesses: guesses) { return Box(.rich, []) }
+        let source = read(message, guesses: guesses)
         let bare = withoutMark(source.segments)
         let segments = tidy(bare ?? source.segments)
         let plain = manyLines.replace(segments.map(\.text).joined(), "\n\n").trimmed
-        return .text(.init(
+        return Box(.text(.init(
             segments: segments.flatMap(linkify).filter { !$0.text.isEmpty }, plain: plain, hasMore: source.hasMore || bare != nil,
             // Sans ce repère, un « pour info » cacherait le message qu'il transmet.
-            forwarded: source.forwarded, emojiOnly: isEmojiOnly(plain)))
+            forwarded: source.forwarded, emojiOnly: isEmojiOnly(plain))), linked(source.signature))
     }
 
     /// Une publicité ou une annonce : une mise en page, avec un gros titre ou un lien de désinscription. Une signature chargée n'en est pas une.
@@ -438,7 +484,7 @@ public enum Reader {
         let body = HTMLNode.parse(message.html)
         HTMLNode.remove(body.all { unread.contains($0.tag) })
         _ = takeHistory(body, message.subject)
-        HTMLNode.remove(body.all(isSignature))
+        _ = takeSignature(body, message, guesses: true)
         let found = body.all(isHeadline).first != nil || optOut.test(textOf(body).folded)
         designs.setObject(NSNumber(value: found), forKey: key)
         return found
@@ -454,8 +500,8 @@ public enum Reader {
     }
     private static func compose(_ message: Message) -> Letter? {
         if isRich(message) { return nil }
-        let source = read(message, signed: true)
-        return source.forwarded ? nil : Letter(segments: tidy(source.segments).flatMap(linkify), history: splitHistory(source.history))
+        let source = read(message)
+        return source.forwarded ? nil : Letter(segments: linked(tidy(source.segments)), signature: linked(source.signature), history: splitHistory(source.history))
     }
 
     /// Le texte à chercher ou à copier.
@@ -464,7 +510,7 @@ public enum Reader {
         let key = "\(message.id)/\(message.html.utf8.count)/\(message.text.utf8.count)" as NSString
         if let known = plains.object(forKey: key) { return known as String }
         var plain = message.text
-        let own = alone(message)
+        let own = alone(message)?.page
         // Une signature pleine de logos fait passer une réponse pour une affiche : l'échange recopié dessous n'est pas de cette personne pour autant.
         if own != nil || plain.isEmpty {
             let page = own ?? HTMLNode.parse(message.html)
@@ -474,24 +520,37 @@ public enum Reader {
         plains.setObject(plain as NSString, forKey: key)
         return plain
     }
-    /// Cette réponse, sans l'échange qu'elle recopie : il est déjà dans la discussion. `nil` : rien à retirer, un message transmis, ou des réponses glissées dans la copie.
-    private static func alone(_ message: Message) -> HTMLNode? {
-        guard !message.bulk, message.html.utf8.count <= 1_500_000, answer.test(message.subject), !transfer.test(message.subject), case .rich = body(message) else { return nil }
+    /// Ce message sans sa signature, ni l'échange qu'il recopie : il est déjà dans la discussion. `nil` : rien à retirer, un message transmis, ou des réponses glissées dans la copie.
+    private static func alone(_ message: Message) -> (page: HTMLNode, signature: [Segment])? {
+        guard !message.bulk, message.html.utf8.count <= 1_500_000, !transfer.test(message.subject), case .rich = body(message) else { return nil }
         let body = HTMLNode.parse(message.html)
         HTMLNode.remove(body.all { unread.contains($0.tag) })
-        let history = takeHistory(body, message.subject).history, text = textOf(body)
-        return history.trimmed.isEmpty || text.trimmed.isEmpty || within.test(text.folded) ? nil : body
+        let quotes = !takeHistory(body, message.subject).history.trimmed.isEmpty
+        if quotes, !answer.test(message.subject) || within.test(textOf(body).folded) { return nil }
+        let sign = takeSignature(body, message, guesses: true)
+        guard quotes || !sign.nodes.isEmpty, !textOf(body).trimmed.isEmpty else { return nil }
+        return (body, signedText(sign))
     }
     /// Sa mise en page, pour la bulle.
-    static func ownPage(_ message: Message) -> String? {
-        guard let body = alone(message) else { return nil }
+    static func ownPage(_ message: Message) -> String? { own(message).page }
+    private static func own(_ message: Message) -> Own {
+        let key = "\(message.id)/\(message.html.utf8.count)" as NSString
+        if let known = owns.object(forKey: key) { return known }
+        let found = alone(message), own = Own(found.map { sheet($0.page, message.html) }, linked(found?.signature ?? []))
+        owns.setObject(own, forKey: key)
+        return own
+    }
+    private static let leftward = Pattern(#"<html\b[^>]*\bdir\s*=\s*["']?rtl"#, .caseInsensitive)
+    private static func sheet(_ body: HTMLNode, _ html: String) -> String {
         // Le trait et les lignes vides qui séparaient la copie s'en vont avec elle.
         for _ in 0..<200 {
             let last = body.last
             guard last !== body, last.isText ? last.text.trimmed.isEmpty : ["br", "hr", "div", "p", "span"].contains(last.tag) else { break }
             last.remove()
         }
-        return styles(in: message.html) + body.html
+        // Le sens de lecture était sur la page, pas sur son corps.
+        if body.attributes["dir"] == nil, leftward.test(String(html.prefix(4000))) { body.attributes["dir"] = "rtl" }
+        return styles(in: html) + body.html
     }
     /// Ce texte, sans l'échange que certains logiciels recopient sans le marquer. `before` : le début des messages précédents, écrits par d'autres.
     static func own(_ text: String, before: [String]) -> String {
@@ -523,7 +582,9 @@ public enum Reader {
             return String((message.html.isEmpty ? message.text : textOf(HTMLNode.parse(message.html))).prefix(30_000))
         }
         // Un message transmis est la nouvelle elle-même, pas un rappel.
-        return String((body.forwarded ? body.plain + "\n" + read(message, signed: false).history : body.plain).prefix(30_000))
+        let source = read(message)
+        // Une signature devinée reste trouvable : c'est souvent là qu'on cherche un numéro.
+        return String(([body.plain] + (source.isGuessed ? [source.signature.map(\.text).joined()] : []) + (body.forwarded ? [source.history] : [])).joined(separator: "\n").prefix(30_000))
     }
 
     /// Où l'e-mail pose ses images : dans son propos, dans une signature déclarée, ou n'importe où, citation comprise.
@@ -531,11 +592,11 @@ public enum Reader {
         let body = HTMLNode.parse(message.html)
         let all = Set(images(in: body).keys)
         // Un message transmis est la nouvelle elle-même : ses photos comptent autant que les miennes.
-        let own = takeHistory(body, message.subject).forwarded ? HTMLNode.parse(message.html) : body
-        let signatures = own.all(isSignature)
+        let forwarded = takeHistory(body, message.subject).forwarded, own = forwarded ? HTMLNode.parse(message.html) : body
+        // « Après Cordialement » se juge sur le message entier.
+        let whole = images(in: own), signatures = takeSignature(own, message, guesses: !forwarded).nodes
         let signed = signatures.reduce(into: Set<String>()) { $0.formUnion(images(in: $1).keys) }
-        HTMLNode.remove(signatures)
-        return (images(in: own), signed, all)
+        return (whole.filter { !signed.contains($0.key) }, signed, all)
     }
 
     /// Un e-mail cité ne donne souvent qu'un nom : on le rapproche des personnes de l'échange, pour garder leur couleur.
@@ -568,7 +629,7 @@ public enum Reader {
         let text = message.text.unixLines
         let html = bodyEnd.replace(message.html.unixLines)
         if html.isEmpty {
-            let read = read(message, signed: false)
+            let read = read(message, guesses: false)
             return Unfinished(typed: Markdown.source(read.segments), signed: text.lines.contains("-- "), below: rebuilt(read.history))
         }
         let quote = html.range(of: quoteOpening, options: [.regularExpression, .caseInsensitive])?.lowerBound
@@ -584,13 +645,13 @@ public enum Reader {
             found.typed = String(text[..<end])
             return found
         }
-        guard case .text(let body) = body(message) else {
+        guard case .text(let body) = parse(message, guesses: false) else {
             // Mise en page trop riche pour être retapée : le texte simple contient déjà tout, signature et citation comprises.
             return Unfinished(typed: text, signed: false, below: nil)
         }
         found.typed = Markdown.source(body.segments)
         // Une citation sans marque connue, retirée du texte, revient sous une forme simple plutôt que de se perdre.
-        if found.below == nil { found.below = rebuilt(read(message, signed: false).history) }
+        if found.below == nil { found.below = rebuilt(read(message, guesses: false).history) }
         return found
     }
     private static func rebuilt(_ history: String) -> String? {

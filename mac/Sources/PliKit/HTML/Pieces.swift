@@ -50,10 +50,10 @@ private let machineName = Pattern(#"^(?:smime\.p7s|(?:openpgp_)?signature\.asc|a
 private let machineType = Pattern(#"pkcs7-signature|pgp-(?:signature|keys)"#, .caseInsensitive)
 
 /// « Cordialement, » seul sur sa ligne : la suite est une signature.
-private let goodbye = Pattern(#"^(?:--|(?:(?:bien|très|avec|mes|nos|sincères|meilleures|best|kind|warm|many)\s+)*(?:cordialement|cdlt|cdt|cordiales salutations|salutations(?: distinguées)?|bien à (?:toi|vous)|à bientôt|amicalement|(?:très )?(?:belle|bonne) (?:journée|soirée|fin de journée|réception|semaine)|merci d.avance|regards|wishes|sincerely|cheers))(?:\s+à (?:toi|vous|tous))?[\s,.!:)]*$"#, .caseInsensitive)
+let goodbye = Pattern(#"^(?:--|(?:(?:bien|très|avec|mes|nos|sincères|meilleures|best|kind|warm|many)\s+)*(?:cordialement|cdlt|cdt|cordiales salutations|salutations(?: distinguées)?|bien à (?:toi|vous)|à bientôt|amicalement|(?:très )?(?:belle|bonne) (?:journée|soirée|fin de journée|réception|semaine)|merci d.avance|regards|wishes|sincerely|cheers))(?:\s+à (?:toi|vous|tous))?[\s,.!:)]*$"#, .caseInsensitive)
 /// Un message cité ou transmis commence : ce n'est plus la même signature.
 private let nextLetter = Pattern(#"^[\s*>]*(?:(?:De|From)[\s*]*:|(?:Le|On)\s.{6,200}\s(?:a écrit|wrote)\s*:?\s*$|-{3,}\s*(?:Forwarded|Message))"#, .caseInsensitive)
-private let lineTags: Set = ["p", "div", "li", "tr", "td", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "ul", "ol", "table", "section", "article", "pre", "hr", "br"]
+let lineTags: Set = ["p", "div", "li", "tr", "td", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "ul", "ol", "table", "section", "article", "pre", "hr", "br"]
 private let widthStyle = Pattern(#"(?:^|[;\s])width\s*:\s*([\d.]+)\s*(px|pt|in|cm|em)?"#, .caseInsensitive)
 private let heightStyle = Pattern(#"(?:^|[;\s])height\s*:\s*([\d.]+)\s*(px|pt|in|cm|em)?"#, .caseInsensitive)
 private let plainLength = Pattern(#"^\s*([\d.]+)\s*(?:px)?\s*$"#)
@@ -91,7 +91,7 @@ struct ShownImage {
     func isLarge(_ bytes: Int) -> Bool { width.map { $0 > 400 } ?? height.map { $0 > 300 } ?? (bytes > 150_000) }
 }
 
-private func reference(_ value: String) -> String? {
+func reference(_ value: String) -> String? {
     let value = value.trimmed
     guard value.lowercased().hasPrefix("cid:") else { return nil }
     let id = String(value.dropFirst(4))
@@ -132,7 +132,7 @@ extension Reader {
     private final class Judged { let list: [Piece]; init(_ list: [Piece]) { self.list = list } }
     nonisolated(unsafe) private static let judged = NSCache<NSString, Judged>()
     /// À augmenter quand ces règles changent : ce que le Mac avait noté est relu.
-    static let pieceRules = 1
+    static let pieceRules = 2
 
     /// Tous les fichiers d'un message, chacun avec ce qu'il vaut.
     static func pieces(_ message: Message) -> [Piece] {
@@ -164,7 +164,7 @@ extension Reader {
     }
 
     /// Une image posée dans le texte.
-    private static func judge(_ file: Attachment, _ shown: ShownImage) -> Piece.Role {
+    static func judge(_ file: Attachment, _ shown: ShownImage) -> Piece.Role {
         if shotName.test(file.name) { return .photo }
         if file.size <= 3000 { return .decor }
         let isLarge = shown.isLarge(file.size)

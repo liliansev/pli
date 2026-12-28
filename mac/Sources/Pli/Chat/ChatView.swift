@@ -117,12 +117,8 @@ struct ChatView: View {
     }
     /// À gauche du nom : les boutons de la fenêtre, celui qui ramène en arrière, ou rien.
     private var headingStart: CGFloat { app.isSingle || box.sorting != nil || box.isHome && !app.hasSidebar ? 128 : box.isHome ? 46 : 16 }
-    /// La place des boutons à droite du nom. Le tri en montre deux ou trois de moins : ses gestes sont en bas.
-    private var headingEnd: CGFloat {
-        let all: CGFloat = isTight ? 182 : 254
-        // Le volet est sous les boutons : il a déjà fait leur place.
-        return max(12, all - inset - (box.canArchive && box.sorting == nil ? 0 : 36) - (box.sorting == nil ? 0 : isTight ? 36 : 72))
-    }
+    /// La place des boutons à droite du nom. Le volet est sous eux : il a déjà fait leur place.
+    private var headingEnd: CGFloat { max(12, (isTight ? 110 : 146) - inset) }
 
     /* --- Messages --- */
 
@@ -197,7 +193,7 @@ struct ChatView: View {
                 (reply.target, reply.toAll) = (message, all)
                 box.setReply(reply, conversationKey)
                 write()
-            } jump: { id in scroll.show(id); Task { await blink(id) } } hold: { scroll.hold(item.id, folding: $0) }
+            } jump: { id in scroll.show(id); Task { await blink(id) } } hold: { scroll.hold(item.id, folding: $0) } holdFoot: { scroll.holdFoot(item.id) }
                 .padding(.top, item.head || item.opens ? 10 : 2)
         }
         .modifier(ShowMessage(scroll: scroll, id: item.id, rich: parsed == .rich))
@@ -296,6 +292,7 @@ struct ChatView: View {
     private var channelButtons: some View {
         HStack(spacing: 4) {
             if let conversation = box.current, box.scope(conversation).contains(where: \.inInbox) { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.buttonStyle(.pli).tip("Archiver (E)") }
+            if let conversation = box.current, !isPlanned { Button("À faire", systemImage: "checklist") { app.plan([conversation]) }.tip("À faire (T)") }
             if let leave = unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { app.askLeave(leave, box.identity?.title ?? "ce canal") }.tip("Se désabonner…") }
             if let sender = box.identity?.people.first { Button("Créer une règle…", systemImage: "wand.and.stars") { app.rule(for: sender) }.tip("Ranger tout seul les e-mails de cet expéditeur") }
             Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }.tip("Répondre")

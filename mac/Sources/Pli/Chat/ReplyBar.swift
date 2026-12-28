@@ -14,6 +14,8 @@ struct ReplyBar: View {
     @Environment(AppModel.self) private var app
     @State private var field: WritingField.Field?
     @State private var opening = false
+    /// Le message vient de partir : un double clic sur « Envoyer » ne doit pas ranger la discussion.
+    @State private var hasJustSent = false
     /// Le clavier est dans le message, ou dans l'objet d'un nouveau sujet.
     @State private var isTyping = false
     @FocusState private var isNaming: Bool
@@ -30,7 +32,7 @@ struct ReplyBar: View {
         VStack(alignment: .leading, spacing: 0) {
             if let target = reply.target { quoted(target, all: reply.toAll) } else if isNew(reply) { heading }
             detour
-            WritingField(text: text, placeholder: reply.target == nil && isNew(reply) ? "Écrire ton message…" : "Répondre…", size: size, maxHeight: 190, minLines: isSorting ? 3 : 1, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: turn, label: "Écrire un message") {
+            WritingField(text: text, placeholder: reply.target == nil && isNew(reply) ? "Écrire ton message…" : "Répondre…", size: size, maxHeight: 190, minLines: 3, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: turn, label: "Écrire un message") {
                 if $0.isEmpty { box.say(LocalFile.refused) } else { box.addFiles($0, key) }
             } onSend: { send() } onEscape: { leave() } onReady: { ready in Task { field = ready } } onKeys: { isTyping = $0 }
             .padding(.horizontal, 15).padding(.top, 3)
@@ -55,16 +57,44 @@ struct ReplyBar: View {
         else { app.focusList += 1 }
     }
 
+    /// Quelque chose est commencé : la suite est d'envoyer, pas de ranger.
+    private func hasBegun(_ reply: Reply) -> Bool { !box.replyText(key).allSatisfy(\.isWhitespace) || !reply.files.isEmpty || reply.target != nil || isNew(reply) }
+
     private func tools(_ reply: Reply, _ room: Room) -> some View {
-        HStack(spacing: 2) {
+        let begun = hasBegun(reply) || hasJustSent, open = isSorting || begun || box.openKey != key ? nil : box.current
+        let plans = open.map { box.todos(of: $0).isEmpty } == true, shelves = open != nil && box.canArchive
+        return HStack(spacing: 2) {
             IconButton(title: "Joindre un fichier", symbol: "paperclip", size: 32) { Task { let (files, problem) = await LocalFile.choose(); box.addFiles(files, key); if let problem { box.say(problem) } } }
             EmojiButton(size: 32) { field }
-            if reply.target == nil, !isNew(reply), goesElsewhere { topic.padding(.leading, 4) }
+            if begun, reply.target == nil, !isNew(reply), goesElsewhere { topic.padding(.leading, 4) }
             if let draft { resume(draft, room).padding(.leading, 4) }
             Spacer(minLength: 8)
-            // Pendant le tri, envoyer range aussi la discussion, sauf si une tâche y attend : le bouton le dit.
-            SendButton(enabled: box.canSend(key), title: isSorting && room == .full ? box.staysAfterReply ? "Envoyer" : "Envoyer et archiver" : nil, key: box.preferences.enterSends ? "↩" : "⌘↩") { send() }
-        }
+            // Tant qu'on lit, ce qui range la discussion. Dès qu'on écrit, de quoi envoyer.
+            if let open, plans || shelves {
+                HStack(spacing: 6) {
+                    if plans { gesture("À faire", "checklist", "T", room) { app.plan([open]) } }
+                    if shelves { let ends = box.endsTodo(open); gesture(ends ? "Archiver et cocher" : "Archiver", "archivebox", "E", room, tip: ends ? "Archiver et cocher la tâche" : plans ? nil : "Archiver, la tâche reste dans À faire") { box.dismiss([open], .archive) } }
+                }.padding(.trailing, 4)
+            } else {
+                // Pendant le tri, envoyer range aussi la discussion, sauf si une tâche y attend : le bouton le dit.
+                SendButton(enabled: box.canSend(key), title: room != .full || !begun && !isSorting ? nil : isSorting && !box.staysAfterReply ? "Envoyer et archiver" : "Envoyer", key: box.preferences.enterSends ? "↩" : "⌘↩") { send() }
+            }
+        }.frame(minHeight: 34)
+    }
+    private func gesture(_ title: String, _ symbol: String, _ letter: String, _ room: Room, tip: String? = nil, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            face(symbol, room == .icons ? nil : title) {
+                // Dans le champ, une lettre s'écrit.
+                if room == .full, !isTyping { Text(letter).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).accessibilityHidden(true) }
+            }
+        }.buttonStyle(.pliTouch(9)).tip("\(tip ?? title) (\(letter))").accessibilityLabel(tip ?? title)
+    }
+    private func face(_ symbol: String, _ title: String?, @ViewBuilder _ more: () -> some View = { EmptyView() }) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium))
+            if let title { Text(title).font(.pli(12.5, 600)) }
+            more()
+        }.lineLimit(1).fixedSize().padding(.horizontal, 10).frame(height: 28).background(Theme.background, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
     }
 
     /// L'expéditeur demande qu'on lui réponde ailleurs. C'est courant, et c'est aussi comme ça qu'on détourne une réponse : autant le voir.
@@ -82,6 +112,8 @@ struct ReplyBar: View {
         box.setReply(next, key)
     }
     private func send() {
+        hasJustSent = true
+        Task { try? await Task.sleep(for: .milliseconds(700)); hasJustSent = false }
         Task {
             await box.sendReply(key)
             onSent()
@@ -112,10 +144,7 @@ struct ReplyBar: View {
     private func resume(_ draft: DraftSummary, _ room: Room) -> some View {
         let bare = stripSubjectPrefix(draft.message.subject), text = draft.message.snippet.isEmpty ? bare : draft.message.snippet
         return Button { opening = true; Task { await app.resume(draft); opening = false } } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "doc.text").font(.system(size: 12, weight: .medium))
-                if room != .icons { Text(opening ? "Ouverture…" : room == .full ? "Reprendre le brouillon" : "Brouillon").font(.pli(12.5, 600)) }
-            }.lineLimit(1).fixedSize().padding(.horizontal, 10).frame(height: 28).background(Theme.background, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
+            face("doc.text", room == .icons ? nil : opening ? "Ouverture…" : room == .full ? "Reprendre le brouillon" : "Brouillon")
         }
         .buttonStyle(.pliTouch(9)).disabled(opening).tip(text.isEmpty ? "Reprendre ton brouillon" : "Ton brouillon : « \(text) »").accessibilityLabel("Reprendre le brouillon").accessibilityValue(text)
     }

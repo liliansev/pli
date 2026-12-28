@@ -114,6 +114,7 @@ struct FullEmail: View {
             if letter.segments.contains(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
                 BubbleText(text: BubbleText.render(letter.segments, size: textSize + 1, color: Theme.Ink.bubble, link: Theme.Ink.link)).frame(maxWidth: 640, alignment: .leading)
             } else { Text(box.blank(message)).italic().foregroundStyle(Theme.muted) }
+            if !letter.signature.isEmpty { SignatureText(segments: letter.signature, size: textSize - 0.5).frame(maxWidth: 640, alignment: .leading) }
             if !letter.history.isEmpty {
                 Button { unfolded.toggle() } label: {
                     HStack(spacing: 6) {
