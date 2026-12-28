@@ -605,6 +605,8 @@ public struct Notice: Identifiable, Sendable {
         let away = view == Folder.inbox.rawValue ? asleep.count { summaries[$0].map { $0.inInbox && $0.isUnread } ?? false } : 0
         return max(0, (labels.first { $0.id == view }?.unread ?? 0) - away)
     }
+    /// Un sujet déjà connu, qu'il soit ou non dans la liste ouverte.
+    public func held(topic id: String) -> ThreadSummary? { summaries[id] }
     /// Ce qui mérite la pastille du Dock : les personnes d'abord, quand la boîte est séparée.
     public var alerting: Int { unread(Folder.inbox.rawValue) + returned }
     /// Les rappels revenus qu'on n'a pas rouverts. Un message non lu compte déjà.
@@ -1644,6 +1646,8 @@ public struct Notice: Identifiable, Sendable {
         undoTitle = title
     }
 
+    /// Le message bref est lu, et écarté du doigt. ⌘Z et l'annulation suivante restent possibles.
+    public func hideNotice() { notice = nil }
     /// Le bouton du message bref.
     public func runNoticeAction() {
         let step = undoSteps.last { $0.notice == notice?.id }
