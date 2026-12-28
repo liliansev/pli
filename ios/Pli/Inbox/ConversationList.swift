@@ -11,7 +11,7 @@ struct ConversationList<Header: View>: View {
     var body: some View {
         List {
             header.plainRow()
-            if box.shown.isEmpty { empty.plainRow() } else {
+            if box.isDraftList { DraftRows(box: box) } else if box.shown.isEmpty { empty.plainRow() } else {
                 ForEach(box.shown) { conversation in
                     Button { app.open(conversation.key) } label: { ConversationRow(box: box, conversation: conversation) }
                         .buttonStyle(.row).plainRow()
@@ -24,7 +24,7 @@ struct ConversationList<Header: View>: View {
             }
         }
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
-        .animation(.snappy(duration: 0.25), value: box.shown.map(\.key))
+        .animation(.snappy(duration: 0.25), value: box.isDraftList ? box.shownDrafts.map(\.id) : box.shown.map(\.key))
         .refreshable { await box.refresh() }
         .sensoryFeedback(.impact(weight: .light), trigger: box.notice?.id) { _, now in now != nil && box.notice?.isError == false }
     }

@@ -67,6 +67,9 @@ struct MainView: View {
             Tab("Recherche", systemImage: "magnifyingglass", value: Place.search, role: .search) { Shelfed(place: .search, box: box) { SearchView(box: box) } }
         }
         .modifier(Desk(box: box, level: .main))
+        #if DEBUG
+        .onAppear { AppModel.mark("écran") }
+        #endif
         .fullScreenCover(isPresented: $app.isSorting, onDismiss: { box.stopSorting() }) { SortView(box: box).modifier(Desk(box: box, level: .sorting)).modifier(Dress()) }
         .onChange(of: box.openKey) { _, key in app.followed(key) }
     }

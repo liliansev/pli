@@ -41,11 +41,17 @@ struct Question: Identifiable {
     @ObservationIgnored private var web: ASWebAuthenticationSession?
     @ObservationIgnored private let anchor = Anchor()
     @ObservationIgnored private var hasStarted = false
+    @ObservationIgnored private(set) lazy var alerts = Alerts(self)
+    /// Pli est à l'écran.
+    @ObservationIgnored private(set) var isFront = false
+    /// Une notification touchée avant que la boîte soit ouverte.
+    @ObservationIgnored private var waitingKey: String?
     @ObservationIgnored private var leaving = UIBackgroundTaskIdentifier.invalid
 
     init() {
         var readsOnly = false
         #if DEBUG
+        Self.mark("app")
         // « -lectureSeule YES » : regarder une vraie boîte sans risquer d'y toucher.
         readsOnly = UserDefaults.standard.bool(forKey: "lectureSeule")
         #endif
@@ -67,14 +73,24 @@ struct Question: Identifiable {
     }
 
     private func adopt(_ box: Mailbox) {
+        #if DEBUG
+        Self.mark("boîte")
+        #endif
         box.onReopen = { [weak self] in self?.composing = $0 }
         box.onGo = { [weak self, weak box] _, _ in self?.followed(box?.openKey) }
+        box.onIncoming = { [weak self] in self?.alerts.announce($0, $1) }
+        box.isActive = isFront
+        // La démo redonne les mêmes numéros à ses messages : ceux d'hier passeraient pour déjà annoncés.
+        if box.me.demo { alerts.forget() }
         turn()
+        // La boîte s'affiche juste après cet appel.
+        Task { if let waitingKey { reveal(waitingKey) } }
     }
     private func forget() {
         (opened, composing, planning, reading, isSorting, showsSettings) = (nil, nil, nil, nil, false, false)
-        plainMails = []
+        (plainMails, waitingKey) = ([], nil)
         place = .home
+        alerts.forget()
     }
 
     /// Le moteur tient une seule liste à la fois : elle suit l'onglet.
@@ -104,6 +120,19 @@ struct Question: Identifiable {
         place = shelf(of: box)
         isFollowing = false
         opened = key
+    }
+    /// Une notification touchée : sa discussion passe devant tout. Un message en cours d'écriture se range en brouillon.
+    func reveal(_ key: String) {
+        guard let box else { return waitingKey = key }
+        (waitingKey, composing, planning, reading, showsSettings, isSorting) = (nil, nil, nil, nil, false, false)
+        box.stopSorting()
+        isFollowing = true
+        place = .inbox
+        isFollowing = false
+        box.reveal(key)
+        opened = key
+        // Une tâche qu'on vient d'annoncer n'attend pas le prochain relevé.
+        Task { await box.landReminders() }
     }
     private func shelf(of box: Mailbox) -> Place {
         if box.isHome { return .home }
@@ -207,8 +236,10 @@ struct Question: Identifiable {
     /* --- Premier plan, arrière-plan --- */
 
     func turned(_ phase: ScenePhase) {
-        box?.isActive = phase == .active
-        if phase == .background { leave() }
+        isFront = phase == .active
+        box?.isActive = isFront
+        if phase == .active { alerts.came() }
+        if phase == .background { alerts.left(); leave() }
     }
     /// L'iPhone peut arrêter l'app à tout moment : ce qui attend part tout de suite, le reste est gardé sur le disque.
     private func leave() {
@@ -228,7 +259,14 @@ struct Question: Identifiable {
     }
 
     #if DEBUG
-    /// « -onglet inbox », « -ouvre p:adresse », « -tri YES » : poser l'écran voulu pour une capture.
+    /// Le temps écoulé depuis le lancement, lu avec `agent-device open --launch-console`.
+    static func mark(_ step: String) {
+        var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride, name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        guard sysctl(&name, 4, &info, &size, nil, 0) == 0 else { return }
+        let born = info.kp_proc.p_starttime
+        print("démarrage \(step) : \(Int((Date().timeIntervalSince1970 - Double(born.tv_sec) - Double(born.tv_usec) / 1e6) * 1000)) ms")
+    }
+    /// « -onglet inbox », « -ouvre p:adresse », « -dossier TRASH », « -tri YES » : poser l'écran voulu pour une capture.
     private func pose() {
         let defaults = UserDefaults.standard
         switch defaults.string(forKey: "onglet") {
@@ -238,6 +276,7 @@ struct Question: Identifiable {
         case "recherche": place = .search
         default: break
         }
+        if let folder = defaults.string(forKey: "dossier") { box?.setView(folder) }
         if let key = defaults.string(forKey: "ouvre") { open(key) }
         if defaults.bool(forKey: "tri") { sort() }
         if defaults.bool(forKey: "reglages") { showsSettings = true }

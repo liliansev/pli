@@ -18,7 +18,7 @@ struct PeopleView: View {
         }
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .searchable(text: $box.contactText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Nom ou adresse")
-        .navigationTitle("Contacts")
+        .navigationTitle("Contacts").navigationBarTitleDisplayMode(.large)
     }
 
     private var filters: some View {

@@ -9,12 +9,21 @@ struct InboxView: View {
         ConversationList(box: box) { shelves }
             .safeAreaInset(edge: .bottom, spacing: 0) { FloatingActions(box: box, sorts: isInbox) }
             .navigationTitle(isInbox ? "Inbox" : box.title)
-            .toolbar { if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } } }
+            .toolbar {
+                if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } }
+                else if box.isElsewhere, !box.shown.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("Vider", action: empty).font(.pli(16, 600)) } }
+            }
+    }
+    /// La corbeille ou les spams, effacés de Gmail pour de bon : c'est dit avant.
+    private func empty() {
+        let isTrash = box.view == Folder.trash.rawValue
+        app.ask(isTrash ? "Vider la corbeille ?" : "Supprimer tous les spams ?", "Tous les messages de ce dossier seront effacés de Gmail. Impossible de revenir en arrière.", isTrash ? "Vider la corbeille" : "Supprimer les spams") { Task { await box.emptyFolder() } }
     }
     private var isInbox: Bool { box.view == Folder.inbox.rawValue }
 
     /// Où regarder : les catégories de la boîte, puis le reste de Gmail derrière un seul bouton.
     private var shelves: some View {
+        ScrollViewReader { reader in
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 if box.preferences.splitsInbox {
@@ -22,9 +31,12 @@ struct InboxView: View {
                         choice(side == .people ? "Personnes" : side.title, count: box.unread(Folder.inbox.rawValue, side), isOn: isInbox && box.shelf == side) { box.setView(Folder.inbox.rawValue, side) }
                     }
                 } else { choice("Inbox", count: box.unread(Folder.inbox.rawValue), isOn: isInbox) { box.setView(Folder.inbox.rawValue) } }
-                folders
-            }.padding(.horizontal, 16).padding(.vertical, 6)
-        }.scrollIndicators(.hidden)
+                folders.id("dossiers")
+            }.padding(.vertical, 6)
+        }.scrollIndicators(.hidden).contentMargins(.horizontal, 16, for: .scrollContent)
+        // Un nom de dossier plus long que « Dossiers » sortait de l'écran.
+        .onChange(of: box.view, initial: true) { if !isInbox { Task { withAnimation(.snappy(duration: 0.25)) { reader.scrollTo("dossiers", anchor: .trailing) } } } }
+        }
     }
     private var folders: some View {
         Menu {
