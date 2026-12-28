@@ -2,7 +2,7 @@
 
 **Traite tes e-mails Gmail plus vite, et avec plaisir.** Pli est une app Mac. Tu ouvres une personne, pas un fil : tous les échanges avec quelqu'un s'enchaînent en bulles, et les objets des e-mails deviennent des repères dans la discussion. Son code est public.
 
-![L'app Mac de Pli avec la boîte de démonstration : les dossiers, la liste des personnes et une discussion ouverte en bulles](public/mac/ouverture.webp)
+![L'app Mac de Pli avec la boîte de démonstration : les dossiers, la liste des personnes et une discussion ouverte en bulles](public/mac/repondre.webp)
 
 *In English: Pli is an open source Mac app that turns Gmail into a chat app. Your mail goes from Gmail to your Mac, with no server in between and no tracking. There is no download yet. The interface is in French for now.*
 
@@ -10,7 +10,7 @@
 
 L'app est écrite en Swift, pour macOS 14 et plus récent. Elle n'a été essayée que sur macOS 27.
 
-- Elle marche avec la boîte de démonstration. Les essais avec un vrai compte Gmail viennent de commencer.
+- Elle marche, et on l'essaie sur un vrai compte Gmail. D'autres suivront.
 - **Il n'y a pas encore de téléchargement.** Il reste à la faire signer par Apple et valider par Google.
 - Une version prête à ouvrir est prévue, payée une seule fois. Elle n'est pas encore en vente.
 - Si tu sais te servir de Xcode, tu peux l'assembler toi-même, gratuitement : [le code et le mode d'emploi](https://github.com/liliansev/pli/tree/claude/mac/mac).
@@ -19,19 +19,19 @@ Pli est sur Mac pour le moment, pas sur téléphone.
 
 ## Ce que Pli sait faire
 
-- **Discuter** : réponses dans le bon fil, à tous ou en privé, réactions emoji, pièces jointes, brouillons, annulation d'envoi.
-- **Voir ce qui reste** : l'accueil montre les questions auxquelles tu n'as pas répondu, les tiennes restées sans réponse et les rappels revenus. « Me le rappeler » met une discussion de côté jusqu'à une date.
-- **Aller plus vite** : ce qui prend moins de deux minutes se règle tout de suite, avec un compteur autour de l'avatar. Les questions courtes sont repérées, et « Tes records » garde tes progrès, comparés à toi seul, sur ton Mac.
-- **Vider sa boîte** : « Faire le tri » montre une discussion à la fois, jusqu'à la dernière. « Repartir à neuf » archive ce qui a vieilli, sans rien supprimer, et garde les questions sans réponse, les favoris et les rappels.
-- **Noter ce qu'il reste à faire** : un e-mail devient une tâche, gardée dans la liste « À faire ». Une option, encore à l'essai, la recopie dans l'app Rappels d'Apple.
+- **Discuter** : une personne, tous ses sujets en bulles, chacun sous son étiquette. Signatures et longs messages se replient. « Envoyer et archiver » répond, range et ouvre la suite. Réactions emoji, pièces jointes, brouillons, annulation d'envoi.
+- **Voir ce qui reste** : l'Accueil montre les questions auxquelles tu n'as pas répondu, les tiennes restées sans réponse et tes tâches les plus proches. On répond sans le quitter. Deux dessins disent où tu en es : les e-mails reçus et traités, et ta semaine.
+- **Aller plus vite** : pendant le tri, ce qui prend moins de deux minutes se règle tout de suite, avec un compteur autour de l'avatar. Les questions courtes sont repérées.
+- **Vider sa boîte** : « Faire le tri » montre une discussion à la fois, jusqu'à la dernière. « Repartir à neuf » archive ce qui a vieilli, sans rien supprimer, et garde les questions sans réponse, les favoris et les choses à faire.
+- **Noter ce qu'il reste à faire** : un e-mail devient une tâche. Avec une date, il quitte Inbox et revient ce jour-là. « Copier pour mon IA » prépare la tâche et son échange, à coller où tu veux : Pli n'envoie rien. Une option, encore à l'essai, recopie la liste dans l'app Rappels d'Apple.
 - **Trier** : les personnes d'un côté, les newsletters, reçus et alertes de l'autre, à archiver d'un coup ou à quitter en se désabonnant. Archives, favoris, libellés, spam, corbeille, et des règles qui rangent à ta place.
-- **Retrouver** : la recherche de Gmail, avec le mot trouvé surligné, et un volet qui réunit les pièces jointes de chaque discussion.
+- **Retrouver** : la recherche de Gmail, avec le mot trouvé surligné. Dans Contacts, tous les échanges avec une personne, et ses fichiers à côté.
 - **Filtrer** : non lus, à répondre, en attente de réponse, pièce jointe, type de correspondant, date, libellés, mots. Un filtre utile se garde comme vue, à côté des dossiers.
 - **Régler** : signature, réponse d'absence, blocage des images distantes, trois thèmes, trois affichages de la liste, clair et sombre.
 
 ## Limites
 
-Google n'ouvre ni la mise en attente ni l'envoi programmé aux autres applications. Les rappels de Pli restent donc sur ton Mac, et l'envoi programmé n'existe pas. Pli gère une boîte à la fois.
+Google n'ouvre ni la mise en attente ni l'envoi programmé aux autres applications. Les dates de tes tâches restent donc sur ton Mac, Pli doit être ouvert pour ramener l'e-mail, et l'envoi programmé n'existe pas. Pli gère une boîte à la fois.
 
 ## Tes données
 

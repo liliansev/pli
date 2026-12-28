@@ -80,7 +80,7 @@ export function Sprint() {
 
       <div>
         <h4 className="font-display text-2xl font-extrabold tracking-tight text-sidebar-accent-foreground">Deux minutes, et c&apos;est réglé</h4>
-        <p className="mt-1.5 max-w-[56ch] text-[1.0625rem] text-pretty">{glued("Lance le compteur : un anneau se vide autour de l'avatar. Réglé à temps, Pli te le dit. Sinon rien ne sonne : tu prends deux minutes de plus, ou tu le gardes pour plus tard.")}</p>
+        <p className="mt-1.5 max-w-[56ch] text-[1.0625rem] text-pretty">{glued("Pendant le tri, lance le compteur : un anneau se vide autour de l'avatar. Réglé à temps, Pli te le dit. Sinon rien ne sonne : tu prends deux minutes de plus, ou tu le gardes pour plus tard.")}</p>
       </div>
     </div>
   )

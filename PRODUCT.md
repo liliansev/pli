@@ -23,14 +23,14 @@ Des personnes qui vivent dans leurs e-mails toute la journée, sur Mac, et qui n
 ## Product Purpose
 Gérer sa boîte Gmail comme une messagerie : on ouvre une personne, pas un fil. Réussi quand on ne rouvre plus Gmail.
 
-La promesse de l'accueil : « Traite tes e-mails Gmail plus vite, et avec plaisir ». La vitesse et l'agrément d'abord, le comment ensuite. Aucun chiffre de gain de temps tant qu'il n'est pas mesuré. Dans l'ordre, on montre : une personne et tous ses échanges en bulles, « Faire le tri », l'accueil qui dit qui attend une réponse, les contacts et leurs fichiers, puis les newsletters à part. Le compteur de deux minutes et les records suivent « Faire le tri » : ils montrent le plaisir. On ne se compare qu'à soi, jamais aux autres.
+La promesse de l'accueil : « Traite tes e-mails Gmail plus vite, et avec plaisir ». La vitesse et l'agrément d'abord, le comment ensuite. Aucun chiffre de gain de temps tant qu'il n'est pas mesuré. Dans l'ordre, on montre : une personne et tous ses échanges en bulles, « Faire le tri », l'Accueil où l'on répond sur place, l'e-mail qui devient une tâche et revient le bon jour, les contacts et leurs fichiers, puis les newsletters à part. Le compteur de deux minutes et « Ta semaine » suivent « Faire le tri » : ils montrent le plaisir. On ne se compare qu'à soi, jamais aux autres. « Copier pour mon IA » vient en complément : Pli ne lit rien avec une IA et n'envoie rien, on le dit.
 
 ## Positioning
 Une discussion = un correspondant. Tous ses échanges s'enchaînent en bulles, les sujets deviennent des repères dans le fil.
 
 ## Capabilities and Constraints
 - Couvre l'API Gmail utile à un client mail : discussions, messages, envoi, brouillons, libellés, pièces jointes, recherche, spam, corbeille, historique, réponse d'absence, signature, filtres, réactions emoji.
-- L'API Gmail n'expose ni la mise en attente (snooze) ni l'envoi programmé. L'app Mac garde donc ses propres rappels, sur le Mac seulement, et le dit. L'envoi programmé n'existe pas dans Pli.
+- L'API Gmail n'expose ni la mise en attente (snooze) ni l'envoi programmé. L'app Mac garde donc les dates des tâches sur le Mac seulement, et ramène l'e-mail quand elle est ouverte. Le site le dit. L'envoi programmé n'existe pas dans Pli.
 - Choix par défaut : regroupement par personne par défaut (un réglage permet « par sujet »), trois affichages de la liste (Confort, Compact et Zen), interface en français.
 
 - Trajet des e-mails : Gmail, puis le Mac. Aucun serveur de Pli.
@@ -62,4 +62,4 @@ Aucune donnée réelle. La démo et les captures utilisent des personnes et entr
 1. Le geste de messagerie d'abord, la mécanique e-mail en second plan mais jamais cachée.
 2. Chaque action s'affiche tout de suite et s'annule.
 3. Rien d'irréversible sans confirmation.
-4. Le site n'annonce que ce que l'app Mac sait déjà faire. Une nouveauté y entre une fois décrite dans `mac/README.md`. La copie dans l'app Rappels d'Apple y est présentée comme « à l'essai » : elle n'a pas encore été essayée avec la vraie app.
+4. Le site n'annonce que ce que l'app Mac sait déjà faire. Une nouveauté y entre une fois décrite dans `mac/README.md`. La copie dans l'app Rappels d'Apple y est présentée comme « à l'essai » : elle n'a pas encore été essayée avec la vraie app. Le site ne la met pas en avant. Il ne vante pas non plus le désabonnement, jamais essayé sur une vraie newsletter.
