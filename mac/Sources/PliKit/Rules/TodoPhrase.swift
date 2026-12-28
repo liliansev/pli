@@ -33,7 +33,9 @@ public struct TodoPhrase: Equatable, Sendable {
             guard !found[1].isEmpty || isNext else { continue }
             let at = found[6].isEmpty ? (Int(found[2] + found[4]), Int(found[3] + found[5]) ?? 0) : (12, 0)
             guard let hour = at.0, hour < 24, at.1 < 60 else { continue }
-            time = (hour, at.1, found.range)
+            // « Demain soir à 8h » : vingt heures.
+            let named = day.map { flat[$0.words] }, late = named?.hasSuffix("soir") == true && (5...11).contains(hour) || named?.hasSuffix("apres-midi") == true && (1...7).contains(hour)
+            time = (late ? hour + 12 : hour, at.1, found.range)
             break
         }
         guard day != nil || time != nil else { return }
