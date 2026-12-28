@@ -191,10 +191,18 @@ private struct SortStep: View {
     private func tile(_ title: String, _ icon: () -> some View) -> some View {
         VStack(spacing: 6) { icon().frame(height: 24); Text(title).font(.pli(13, 650)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }.padding(.horizontal, 5).frame(maxWidth: .infinity, minHeight: 68).contentShape(.rect)
     }
+    private struct Solid<S: Shape>: ButtonStyle {
+        var shape: S
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.background(Theme.primary, in: shape).scaleEffect(configuration.isPressed ? 0.95 : 1).opacity(configuration.isPressed ? 0.8 : 1).animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+        }
+    }
     private struct Tile: ViewModifier {
         var leads: Bool
+        private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         func body(content: Content) -> some View {
-            content.buttonStyle(.plain).glassEffect(leads ? .regular.tint(Theme.primary).interactive() : .regular.interactive(), in: .rect(cornerRadius: 24, style: .continuous)).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            // En couleur pleine : teinté, le verre du bouton d'à côté le reflétait sur son bord.
+            Group { if leads { content.buttonStyle(Solid(shape: shape)) } else { content.buttonStyle(.plain).glassEffect(.regular.interactive(), in: shape) } }.dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
     }
 }
