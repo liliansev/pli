@@ -8,7 +8,7 @@ extension Mailbox {
         /// Faux : Gmail n'a pas répondu, ce sont ceux que ce Mac connaît.
         public var isWhole: Bool
         /// À dire quand un geste n'a peut-être pas tout touché.
-        public var limit: String { isWhole ? "" : ", parmi ceux que ce Mac connaît" }
+        public var limit: String { isWhole ? "" : ", parmi ceux que \(Device.this) connaît" }
     }
 
     /// Lit tout ce qui nous réunit. Ne change rien. `filter` restreint la question posée à Gmail : « in:inbox », « is:unread ».
@@ -73,8 +73,8 @@ extension Mailbox {
 
     /// Les e-mails archivés sans avoir été lus, dans toute la boîte. Ne change rien. Rien si Gmail n'a pas répondu : on l'a dit.
     public func unreadArchives() async -> [String]? {
-        guard !isClosed, isConfirmed else { return nil }
-        guard !isOffline else { say("Les retrouver tous demande une connexion."); return nil }
+        guard !isClosed else { return nil }
+        guard isConfirmed, !isOffline else { say("Les retrouver tous demande une connexion."); return nil }
         // Ce qu'on vient de ranger ici doit être chez Gmail avant qu'on l'interroge.
         if !deeds.isEmpty { push() }
         await settle()
@@ -100,7 +100,7 @@ extension Mailbox {
         receive(page?.threads ?? [], since: started)
         meet(here)
         let last = summaries.values.lazy.flatMap(\.messages).filter { $0.from.email == email && isShown($0, in: "ALL") }.max { $0.date < $1.date }
-        guard let last else { return say(page == nil ? "Aucun e-mail de \(contact.name) sur ce Mac" : "\(contact.name) ne t’a pas encore écrit") }
+        guard let last else { return say(page == nil ? "Aucun e-mail de \(contact.name) sur \(Device.this)" : "\(contact.name) ne t’a pas encore écrit") }
         guard !last.has("UNREAD") else { return say("Déjà non lu") }
         // Ouverte, la discussion se relirait aussitôt.
         if openKey == contact.id { close() }

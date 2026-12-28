@@ -5,8 +5,12 @@ let package = Package(
     name: "Pli",
     defaultLocalization: "fr",
     // macOS 14 : la première version avec Observation et l'inspecteur natif de SwiftUI. Voir README.md.
-    platforms: [.macOS(.v14)],
-    products: [.executable(name: "Pli", targets: ["Pli"])],
+    // iOS 18 : seul le moteur est concerné, l'app iPhone est dans `ios/`.
+    platforms: [.macOS(.v14), .iOS(.v18)],
+    products: [
+        .executable(name: "Pli", targets: ["Pli"]),
+        .library(name: "PliKit", targets: ["PliKit"]),
+    ],
     // Les mises à jour de l'app Mac, et rien d'autre. PliKit n'en dépend pas.
     dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.1")],
     targets: [

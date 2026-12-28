@@ -240,4 +240,29 @@ import Testing
         box.recallToReply(box.outbox[0].id)
         #expect(!box.reply(group.key).toAll && box.reply(group.key).target?.id == reply.target?.id)
     }
+
+    /// Commencée puis Pli arrêté net : elle garde son destinataire, son objet et ses fichiers.
+    @Test func begunReplySurvivesARelaunch() async throws {
+        let (transport, place) = (Flaky(), Place())
+        let box = try await open(transport, library: place.library)
+        let group = try #require(box.shown.first { $0.kind == .group })
+        box.open(group.key)
+        try await wait { box.timeline.last?.message != nil }
+        var reply = box.reply(group.key)
+        (reply.target, reply.toAll, reply.files) = (box.timeline.last?.message, false, [LocalFile(name: "a.txt", mime: "text/plain", data: Data("a".utf8))])
+        box.setReply(reply, group.key)
+        var other = Reply()
+        (other.topic, other.subject) = (.new, "Autre chose")
+        box.setReply(other, lea)
+        await box.saved()
+
+        let next = await relaunch(box, transport, place)
+        let back = next.reply(group.key)
+        #expect(!back.toAll && back.target?.id == reply.target?.id && back.files.map(\.name) == ["a.txt"])
+        #expect(next.reply(lea).topic == .new && next.reply(lea).subject == "Autre chose")
+        // Partie, elle ne revient pas.
+        next.setReply(Reply(), group.key)
+        await next.saved()
+        #expect(await relaunch(next, transport, place).reply(group.key).toAll)
+    }
 }
