@@ -1,6 +1,6 @@
 import Foundation
 
-/// Une chose à faire, née d'un e-mail. Elle vit dans Pli : Gmail n'en sait rien.
+/// Une chose à faire, née d'un e-mail ou écrite par moi. Elle vit dans Pli : Gmail n'en sait rien.
 public struct Todo: Codable, Hashable, Sendable, Identifiable {
     public var id = UUID()
     public internal(set) var title: String
@@ -8,7 +8,7 @@ public struct Todo: Codable, Hashable, Sendable, Identifiable {
     public internal(set) var due: Date?
     /// À venir, cette date ramène l'e-mail dans Inbox.
     public internal(set) var reminder: Reminder?
-    /// Le message qui la demande, et son sujet.
+    /// Le message qui la demande, et son sujet. Vides : je l'ai écrite moi-même.
     public let message: String
     public let thread: String
     /// Le nom de la discussion d'où elle vient.
@@ -31,14 +31,20 @@ public struct Todo: Codable, Hashable, Sendable, Identifiable {
         var mine: String?
         /// Un autre appareil la suit aussi.
         var isShared: Bool?
+        /// L'heure écrite dans Rappels.
+        var time: String?
         init(_ slip: Slip, mine: String? = nil) {
             let trail = TodoLink.trail(slip.note)
-            (id, title, due, isDone, at, self.mine, isShared) = (slip.id, slip.title, slip.due, slip.isDone, trail?.at, mine, trail?.isShared)
+            (id, title, due, isDone, at, self.mine, isShared, time) = (slip.id, slip.title, slip.due, slip.isDone, trail?.at, mine, trail?.isShared, slip.time)
         }
     }
 
     /// Avec son heure si l'e-mail revient, sinon le jour.
     public var moment: Date? { reminder?.due ?? due }
+    /// Écrite par moi : aucun e-mail derrière elle, ni rien à ouvrir.
+    public var isFree: Bool { thread.isEmpty }
+    /// Le sujet d'où elle vient, s'il y en a un.
+    var origin: [String] { isFree ? [] : [thread] }
 }
 
 extension Todo {
@@ -49,7 +55,7 @@ extension Todo {
         due = moment.map(Calendar.current.startOfDay)
         reminder = nil
         guard let moment, moment > now else { return }
-        var next = Reminder(id: id, threads: threads.isEmpty ? [thread] : threads.map(\.id), known: Set(threads.flatMap(\.messages).map(\.id)), made: now, due: moment, unlessAnswered: unlessAnswered, stays: true)
+        var next = Reminder(id: id, threads: threads.isEmpty ? origin : threads.map(\.id), known: Set(threads.flatMap(\.messages).map(\.id)), made: now, due: moment, unlessAnswered: unlessAnswered, stays: true)
         // Son e-mail n'est pas sur ce Mac : ce qu'on en savait vaut toujours, sinon un vieux message passerait pour une réponse.
         if threads.isEmpty, let old { (next.threads, next.known, next.made) = (old.threads, old.known, old.made) }
         reminder = next
@@ -187,6 +193,15 @@ public enum Due {
         let start = calendar.startOfDay(for: sent)
         guard let found = read(flat, start, calendar), found >= calendar.startOfDay(for: now) else { return nil }
         return found
+    }
+    private static let last = Pattern("^(.*\\S)\\s+(aujourd['’]hui|apr[eè]s-demain|demain( matin)?|\(days.joined(separator: "|")))[\\s.!]*$", .caseInsensitive)
+    private static let linking: Set<String> = ["de", "du", "des", "pour", "avant", "apres", "depuis", "jusqu'a", "a", "au", "sur", "ce", "le", "les", "chaque", "tous", "et", "ou", "que", "quel", "entre", "vers", "mais", "pas", "d'ici", "ici", "prochain", "dernier", "un", "cet", "cette", "par"]
+    /// « Appeler le plombier demain » : le jour est pris par la date, et serait faux le lendemain. Celui qui tient à la phrase reste : « la réunion de lundi ».
+    /// Une autre date dans la phrase l'a emporté : ce mot-là n'a pas servi.
+    public static func without(_ title: String, now: Date = Date()) -> String {
+        guard let found = last.first(title.trimmed), find(found[1], sent: now, now: now) == nil else { return title }
+        let word = found[1].folded.replacingOccurrences(of: "’", with: "'").split(separator: " ").last.map(String.init) ?? ""
+        return linking.contains(word) ? title : found[1]
     }
     private static func read(_ flat: String, _ start: Date, _ calendar: Calendar) -> Date? {
         func add(_ count: Int) -> Date? { calendar.date(byAdding: .day, value: count, to: start) }

@@ -32,6 +32,13 @@ private func at(_ day: Int, _ hour: Int = 10, month: Int = 12, year: Int = 2026)
     ])
     func turnsTheAskAround(_ ask: String, _ wanted: String) { #expect(TodoTitle.suggest(ask, who: "Karim", subject: "Refonte") == wanted) }
 
+    @Test(arguments: [
+        ("Appeler le plombier demain", "Appeler le plombier"), ("Payer le loyer aujourd’hui.", "Payer le loyer"), ("Voir Karim Lundi", "Voir Karim"), ("Courses après-demain", "Courses"), ("Appeler Ana demain matin", "Appeler Ana"),
+        // Le jour fait partie de la phrase.
+        ("Préparer la réunion de lundi", "Préparer la réunion de lundi"), ("Rendre le devis avant jeudi", "Rendre le devis avant jeudi"), ("Appeler Ana demain soir", "Appeler Ana demain soir"), ("Demain", "Demain"), ("Voir lundi ou mardi", "Voir lundi ou mardi"), ("Relire", "Relire"),
+        ("Finir le rapport d’ici vendredi", "Finir le rapport d’ici vendredi"), ("Annuler la séance du prochain lundi", "Annuler la séance du prochain lundi"), ("Relire le contrat du 3 mai demain", "Relire le contrat du 3 mai demain"),
+    ]) func theDayLeavesTheTitle(_ said: String, _ wanted: String) { #expect(Due.without(said) == wanted) }
+
     @Test func fallsBackOnTheSubject() {
         #expect(TodoTitle.suggest(nil, who: "Karim", subject: "Refonte du site") == "Refonte du site")
         #expect(TodoTitle.suggest("", who: "Karim", subject: "Sans objet") == "Répondre à Karim")

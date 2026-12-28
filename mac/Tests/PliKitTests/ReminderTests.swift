@@ -94,6 +94,43 @@ private extension DemoServer {
     private func row(_ box: Mailbox, _ key: String) -> Conversation? { box.shown.first { $0.key == key } }
     private func later(_ box: Mailbox, _ days: Double) async { box.clock = { Date().addingTimeInterval(days * day) }; await box.landReminders() }
 
+    /// Écrite par moi : elle a sa date et sa place dans la liste, et aucun e-mail ne bouge pour elle.
+    @Test func aTaskIWriteMyselfNeedsNoMail() async throws {
+        let (box, _) = try await mailbox { server, me in await server.put("a1", "a", from: "ana@exemple.example", to: me, days: 2, ["INBOX"], "Bonjour") }
+        let due = Date().addingTimeInterval(2 * day), rows = box.shown.map(\.key)
+        #expect(box.writeTodo(title: "  ", due: nil) == nil && box.todos.isEmpty)
+        let todo = try #require(box.writeTodo(title: "Appeler le plombier", due: due))
+        #expect(todo.isFree && todo.moment == due && box.pendingTodos.map(\.id) == [todo.id] && box.laterTodos.count == 1)
+        #expect(box.subject(of: todo) == nil && box.savedTodo(todo) == nil && box.leaving(with: todo).isEmpty && !box.isAnswered(todo) && box.shown.map(\.key) == rows)
+        // Corriger, annuler, reporter, cocher : comme les autres.
+        let next = try #require(box.writeTodo(todo, title: "Appeler le chauffagiste", due: due))
+        #expect(next.id == todo.id && box.todos.count == 1)
+        box.undoLast()
+        #expect(box.todos.map(\.title) == ["Appeler le plombier"])
+        box.replan(todo, due.addingTimeInterval(day))
+        #expect(box.todos.first?.moment == due.addingTimeInterval(day) && box.notice != nil)
+        // La liste s'ouvre et se relit sans demander à Gmail un sujet qui n'existe pas.
+        box.setView(Folder.todos.rawValue)
+        try await quiet(box)
+        box.open(todo)
+        #expect(box.pickedTodo == todo.id && box.openKey == nil && box.notice?.isError != true)
+        #expect(await box.brief(todo)?.text.contains("Appeler le plombier") == true)
+        // L'heure passée, elle reste à faire ce jour-là, puis elle est en retard.
+        await later(box, 3.01)
+        #expect(box.pendingTodos.isEmpty && box.openTodos.count == 1)
+        await later(box, 5)
+        #expect(box.isLate(box.openTodos[0]))
+        box.settle(box.openTodos[0])
+        #expect(box.openTodos.isEmpty && box.doneTodos.count == 1)
+        #expect(box.writeTodo(todo, title: "Trop tard", due: nil) == nil)
+        box.remove(box.doneTodos[0])
+        #expect(box.todos.isEmpty)
+        // Une tâche neuve s'annule en entier.
+        box.writeTodo(title: "Essai", due: nil)
+        box.undoLast()
+        #expect(box.todos.isEmpty)
+    }
+
     /// Laissé ouvert la nuit, l'accueil passe au lendemain sans attendre un e-mail.
     @Test func turnsTheDay() async throws {
         let (box, _) = try await plain()

@@ -62,16 +62,19 @@ import Foundation
         }
         if !note.isEmpty, item.notes != note { item.notes = note }
         if item.title != slip.title { item.title = slip.title }
-        // Le même jour : l'heure ajoutée dans Rappels reste.
-        if Self.day(item.dueDateComponents) != slip.due {
+        // Le même jour et la même heure : ce qui a été réglé dans Rappels reste.
+        if Self.day(item.dueDateComponents) != slip.due || known != nil && Self.time(item.dueDateComponents) != slip.time {
             item.alarms?.filter { $0.absoluteDate != nil }.forEach(item.removeAlarm)
             item.dueDateComponents = slip.due.map { due in
                 let calendar = Calendar(identifier: .gregorian)
                 var day = calendar.dateComponents([.year, .month, .day], from: due)
                 // Tout autre calendrier fait échouer Rappels.
                 day.calendar = calendar
+                if let time = slip.time.flatMap(Int.init) { (day.hour, day.minute) = (time / 100, time % 100) }
                 return day
             }
+            // Rappels ne sonne à une heure que si on le lui demande.
+            if slip.time != nil, let moment = item.dueDateComponents.flatMap(Calendar(identifier: .gregorian).date) { item.addAlarm(EKAlarm(absoluteDate: moment)) }
         }
         if item.isCompleted != slip.isDone { item.isCompleted = slip.isDone }
         do { try store.save(item, commit: true) } catch { store.reset(); throw error }
@@ -83,8 +86,12 @@ import Foundation
     }
 
     private nonisolated static func slip(_ item: EKReminder) -> Slip {
-        Slip(id: item.calendarItemIdentifier, todo: item.notes.flatMap(TodoLink.find), title: item.title ?? "", due: day(item.dueDateComponents), isDone: item.isCompleted, note: item.notes ?? "")
+        var slip = Slip(id: item.calendarItemIdentifier, todo: item.notes.flatMap(TodoLink.find), title: item.title ?? "", due: day(item.dueDateComponents), isDone: item.isCompleted, note: item.notes ?? "")
+        slip.time = time(item.dueDateComponents)
+        slip.common = item.calendarItemExternalIdentifier
+        return slip
     }
+    private nonisolated static func time(_ parts: DateComponents?) -> String? { parts?.hour.map { String(format: "%02d%02d", $0, parts?.minute ?? 0) } }
     private nonisolated static func day(_ parts: DateComponents?) -> Date? {
         guard let parts, let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
         return Calendar(identifier: .gregorian).date(from: DateComponents(year: year, month: month, day: day))

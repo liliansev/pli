@@ -1263,7 +1263,7 @@ public struct Notice: Identifiable, Sendable {
         tidyReminders()
         let (nap, back) = sleepers()
         (asleep, raised) = (nap, Set(back.keys))
-        let byThread = Dictionary(openTodos.flatMap { one in ([one.thread] + (one.reminder?.threads ?? [])).map { ($0, one) } }, uniquingKeysWith: { a, _ in a })
+        let byThread = Dictionary(openTodos.flatMap { one in (one.origin + (one.reminder?.threads ?? [])).map { ($0, one) } }, uniquingKeysWith: { a, _ in a })
         if byThread != planned { planned = byThread }
         let answered = Set(todos.filter(hasReply).map(\.id))
         if answered != answeredTodos { answeredTodos = answered }
@@ -1300,7 +1300,7 @@ public struct Notice: Identifiable, Sendable {
             // Un rappel revenu se voit toujours dans Inbox, même trop ancien pour les pages déjà lues.
             if key.view == Folder.inbox.rawValue, key.search.isEmpty, !key.criteria.needsGmail, !back.isEmpty { ids = (back.keys.sorted() + ids).unique }
             let isTodos = key.view == Folder.todos.rawValue
-            if isTodos { ids = todos.map(\.thread).unique }
+            if isTodos { ids = todos.flatMap(\.origin).unique }
             // Mis de côté : plus dans Inbox, ni dans une vue qui demande qui doit répondre. Partout ailleurs, la discussion se retrouve.
             let hides = !nap.isEmpty && key.search.isEmpty && (key.view == Folder.inbox.rawValue || key.criteria.turn != nil)
             let rows = Conversations.group(

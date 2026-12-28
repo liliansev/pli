@@ -19,6 +19,12 @@ public struct Brief: Equatable, Sendable {
     static let longest = 60_000
     static let longestMessage = 15_000
 
+    /// Une tâche que j'ai écrite moi-même : il n'y a pas d'échange à joindre.
+    static func write(_ title: String, due: Date?, now: Date) -> Brief {
+        let head = "Aide-moi à faire cette tâche : \(oneLine(title, 300))\nNous sommes le \(Dates.whole(now))." + (due.map { " À faire pour le \(Dates.whole($0))." } ?? "")
+        return Brief(text: head + "\n\n- Prépare le travail pour que je n’aie plus qu’à relire.\n- S’il te manque une information, demande-la-moi au lieu de l’inventer.", files: [])
+    }
+
     /// `asked` : le message d'où vient la tâche. Il reste, même si l'échange a beaucoup continué depuis.
     static func write(_ title: String, due: Date?, subject: String, waits: Bool, _ lines: [Line], asked: Int?, skipped: Int = 0, now: Date) -> Brief {
         var kept: Set<Int> = [], size = 0
