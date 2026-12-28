@@ -78,7 +78,7 @@ struct SprintOver: View {
     static let height: CGFloat = 48
 
     /// Un texte est commencé : proposer de tout remettre à plus tard n'aiderait pas.
-    static func isWriting(_ box: Mailbox) -> Bool { box.openKey.map { !box.replyText($0).isEmpty } == true }
+    static func isWriting(_ box: Mailbox) -> Bool { box.openKey.map { box.hasReplyText($0) } == true }
     private var isWriting: Bool { Self.isWriting(box) }
 
     var body: some View {

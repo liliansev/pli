@@ -22,7 +22,7 @@ struct AnswersList: View {
     /// Celui qu'on a choisi, celui à qui on avait commencé à répondre, ou le premier.
     private var current: String? {
         if let chosen, items.contains(where: { $0.id == chosen }) { return chosen }
-        return (items.first { !box.replyText($0.id).isEmpty } ?? (opensFirst ? items.first : nil))?.id
+        return (items.first { box.hasReplyText($0.id) } ?? (opensFirst ? items.first : nil))?.id
     }
 
     var body: some View {
@@ -138,7 +138,8 @@ private struct AnswerBox: View {
                 WritingField(text: text, placeholder: isChase ? "Relancer \(name)…" : "Répondre à \(name)…", size: 14, maxHeight: 128, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: focus,
                              label: isChase ? "Relancer \(name)" : "Répondre à \(name)") {
                     // Un fichier se joint là où on le voit : dans la discussion, avec ce qui est déjà écrit.
-                    if $0.isEmpty { box.say(LocalFile.refused) } else { box.addFiles($0, key); open() }
+                    box.attach($0, key)
+                    if !$0.files.isEmpty { open() }
                 } onSend: { other in send(archiving: !other) } onEscape: { app.focusList += 1 } onReady: { ready in Task { field = ready } }
                 EmojiButton { field }.padding(.bottom, 3)
             }
@@ -155,6 +156,7 @@ private struct AnswerBox: View {
 
     private func send(archiving: Bool) {
         guard box.hasAnswer(item) else { return }
+        if let early = LocalFile.stillReading { box.say(early); return }
         Task { await box.answer(item, archiving: archiving); if box.replyText(item.id).isEmpty { onSent() } }
     }
     private func open() {

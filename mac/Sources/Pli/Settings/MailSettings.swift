@@ -17,6 +17,9 @@ import SwiftUI
         vacation = VacationDraft(settings.vacation)
         forwards = settings.forwards
     }
+
+    /// Rien d'écrit ni en route : une nouvelle lecture n'effacerait rien.
+    var isUntouched: Bool { !vacation.changed && !signatures.contains(where: \.changed) && !signatureSave.busy && !vacationSave.busy }
 }
 
 @MainActor @Observable final class SaveState {

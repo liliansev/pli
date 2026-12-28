@@ -100,7 +100,7 @@ struct SortBar: View {
     private func actions(_ room: Room) -> some View {
         let todo = box.sortingTodo, asks = box.current.map { box.question(in: $0) != nil } == true && todo.map(box.isAnswered) != true
         // Un texte attend juste au-dessus, avec son bouton d'envoi : un seul appel à la fois.
-        let begun = sorting.at.map { !box.replyText($0).isEmpty || !box.reply($0).files.isEmpty } == true
+        let begun = sorting.at.map { box.hasReplyText($0) || !box.reply($0).files.isEmpty } == true
         let late = sorting.sprint?.isOver == true && !SprintOver.isWriting(box)
         return HStack(spacing: room == .tight ? 4 : 6) {
             action(begun ? "Continuer" : "Répondre", "arrowshape.turn.up.left", "R", room, leads: asks && !late && !begun, help: begun ? "Continuer ta réponse" : nil) { app.focusReply += 1 }

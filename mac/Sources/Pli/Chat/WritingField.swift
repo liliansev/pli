@@ -19,7 +19,7 @@ struct WritingField: NSViewRepresentable {
     var label: String
     /// Ce qui suivra le texte dans l'e-mail : montré à sa suite, sans pouvoir s'y écrire.
     var tail: AnyView?
-    var onFiles: ([LocalFile]) -> Void
+    var onFiles: @MainActor (LocalFile.Read) -> Void
     /// Vrai pour l'autre touche : ⌘↩ quand ↩ envoie déjà, ⇧⌘↩ quand ↩ passe à la ligne.
     var onSend: (_ other: Bool) -> Void
     var onEscape: () -> Void = {}
@@ -37,7 +37,7 @@ struct WritingField: NSViewRepresentable {
         var size: CGFloat = 14
         var inset = NSSize.zero
         var maxLine = CGFloat.infinity { didSet { if maxLine != oldValue { fitLine() } } }
-        var onFiles: ([LocalFile]) -> Void = { _ in }
+        var onFiles: @MainActor (LocalFile.Read) -> Void = { _ in }
         /// ⌘↩, avec ou sans Maj.
         var onSend: (_ shift: Bool) -> Void = { _ in }
         var onKeys: ((Bool) -> Void)?
@@ -54,7 +54,7 @@ struct WritingField: NSViewRepresentable {
             (placeholder as NSString).draw(at: textContainerOrigin, withAttributes: [.font: Typeface.font(size), .foregroundColor: Theme.Ink.muted])
         }
         override func paste(_ sender: Any?) {
-            if let files = LocalFile.pasted(.general) { return onFiles(files) }
+            if LocalFile.take(.general, onFiles) { return }
             // Une adresse collée sur un mot en fait un lien.
             let (range, picked) = (selectedRange(), (string as NSString).substring(with: selectedRange()))
             if let address = Self.copiedAddress, range.length > 0, !picked.contains("\n"), Markdown.address(picked) == nil {
@@ -192,9 +192,7 @@ struct WritingField: NSViewRepresentable {
 
         // Un fichier déposé devient une pièce jointe, pas son chemin écrit dans le texte.
         override func performDragOperation(_ info: any NSDraggingInfo) -> Bool {
-            guard let files = LocalFile.pasted(info.draggingPasteboard) else { return super.performDragOperation(info) }
-            onFiles(files)
-            return true
+            LocalFile.take(info.draggingPasteboard, onFiles) || super.performDragOperation(info)
         }
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
             if event.keyCode == 36, event.modifierFlags.contains(.command), window?.firstResponder === self { if !event.isARepeat { onSend(event.modifierFlags.contains(.shift)) }; return true }

@@ -268,7 +268,9 @@ struct FilterBar: View {
         let criteria = box.criteria
         let parts = criteria.parts(box.labels)
         // Dans une vue, tout ce qui filtre vient en tête. Ailleurs, les pastilles courantes gardent leur place.
-        let usual = { (id: String) in box.saved == nil && (id == "unread" || (id == "kind" && (criteria.kind == .people || criteria.kind == .channel) && !box.splits)) }
+        // Dans Inbox, les notifications ont déjà leur ligne dans la barre latérale.
+        let kinds: [Criteria.Kind] = box.splits ? [] : box.view == Folder.inbox.rawValue && box.preferences.splitsInbox && !box.isSearching ? [.people] : [.people, .channel]
+        let usual = { (id: String) in box.saved == nil && (id == "unread" || (id == "kind" && criteria.kind.map(kinds.contains) == true)) }
         HStack(spacing: 4) {
             Button { app.showsFilters.toggle() } label: {
                 HStack(spacing: 4) {
@@ -287,7 +289,7 @@ struct FilterBar: View {
                 if box.saved == nil { Pill("Tout", on: criteria.isEmpty) { box.filter(Criteria()) } }
                 // Ce que j'envoie est toujours lu.
                 if box.view != Folder.sent.rawValue, box.saved == nil || !criteria.unread { Pill("Non lus", on: criteria.unread) { box.filter(criteria.with { $0.unread.toggle() }) } }
-                if box.saved == nil, !box.splits { ForEach([Criteria.Kind.people, .channel], id: \.self) { kind in
+                if box.saved == nil { ForEach(kinds, id: \.self) { kind in
                     Pill(kind.title, on: criteria.kind == kind) { box.filter(criteria.with { $0.kind = $0.kind == kind ? nil : kind }) }
                 } }
             }.padding(.trailing, 8) }

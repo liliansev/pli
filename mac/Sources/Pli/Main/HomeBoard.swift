@@ -74,7 +74,7 @@ private struct DueRow: View {
         let (day, detail, tint) = deadline, who = todo.isFree ? nil : todo.who + (box.isAnswered(todo) ? " · tu as répondu" : ""), isDated = todo.moment != nil || isBack
         HStack(alignment: .top, spacing: 11) {
             // Dans la colonne des avatars : les textes restent alignés d'une carte à l'autre.
-            TodoCheck(box: box, todo: todo, size: 22).frame(width: 34)
+            TodoCheck(box: box, todo: todo, size: 22, isInList: false).frame(width: 34)
             Button { app.show(todo) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -88,6 +88,7 @@ private struct DueRow: View {
             }
             .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 8)).tip(todo.isFree ? "Modifier la tâche" : "Ouvrir l’e-mail")
             .accessibilityLabel("À faire : \(todo.title)").accessibilityValue([day, detail, who].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityAction(named: "Replanifier") { app.deciding = todo }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .litGround(over, radius: 12)
@@ -107,13 +108,13 @@ private struct DueRow: View {
     /// Le jour en grand, puis ce qui le précise.
     private var deadline: (day: String, detail: String?, tint: Color) {
         let now = box.now, waits = todo.reminder?.unlessAnswered == true
-        if isBack { return ("À relancer", "toujours pas de réponse", Theme.vivid) }
+        if isBack { return ("À relancer", "toujours pas de réponse", Theme.vividText) }
         guard let moment = todo.moment else { return ("Sans date", nil, Theme.muted) }
         let left = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: now), to: Calendar.current.startOfDay(for: moment)).day ?? 0
         if box.isLate(todo) { return ("En retard", left == -1 ? "depuis hier" : "de \(Dates.span(moment, now: now))", Theme.destructive) }
         let name = Dates.dueDay(moment, now: now), day = name.prefix(1).uppercased() + name.dropFirst()
         let when = left > 1 ? "dans \(left) jours" : todo.reminder != nil && moment > now ? "à \(Dates.timeOf(moment))" : nil
-        return (day, waits ? "sauf réponse" : when, left == 0 ? Theme.vivid : Theme.foreground)
+        return (day, waits ? "sauf réponse" : when, left == 0 ? Theme.vividText : Theme.foreground)
     }
 }
 
@@ -124,6 +125,7 @@ struct WeekCard: View {
     var box: Mailbox
     /// Le jour sous la souris : ses nombres remplacent ceux de la semaine.
     @State private var pointed: Date?
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var needsShape
 
     var body: some View {
         let now = box.now, week = box.journal.week(now), days = box.journal.days(now), day = days.first { $0.date == pointed && $0.date <= now }
@@ -134,7 +136,7 @@ struct WeekCard: View {
             } else {
                 HStack(spacing: 20) {
                     let (replies, treated) = (day?.replies ?? week.replies, day?.treated ?? week.treated)
-                    Figure(value: replies, name: replies > 1 ? "réponses" : "réponse", color: Self.answered)
+                    Figure(value: replies, name: replies > 1 ? "réponses" : "réponse", color: Self.answered, isRound: true)
                     Figure(value: treated, name: treated > 1 ? "réglées" : "réglée", color: Self.sorted)
                 }.padding(.horizontal, 10).frame(height: 32)
             }
@@ -143,7 +145,7 @@ struct WeekCard: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Ta semaine : \(plural(week.replies, "réponse")), \(plural(week.treated, "discussion réglée", "discussions réglées"))")
-        .accessibilityValue(days.filter { $0.replies + $0.treated > 0 }.map(Self.spoken).joined(separator: ". "))
+        .accessibilityValue(days.filter { $0.replies + $0.treated > 0 }.map(Self.spoken).joined(separator: ". ") + (box.journal.gain(now).map { ". \($0.text)" } ?? ""))
     }
 
     private static var answered: Color { Theme.primary }
@@ -168,7 +170,7 @@ struct WeekCard: View {
                 ForEach(days) { day in
                     let isToday = Calendar.current.isDate(day.date, inSameDayAs: now), isPointed = pointed == day.date && day.date <= now
                     VStack(spacing: 5) {
-                        HStack(alignment: .bottom, spacing: 3) { bar(day.replies, most, tall, Self.answered); bar(day.treated, most, tall, Self.sorted) }.frame(height: tall, alignment: .bottom)
+                        HStack(alignment: .bottom, spacing: 3) { bar(day.replies, most, tall, Self.answered, isHollow: needsShape); bar(day.treated, most, tall, Self.sorted) }.frame(height: tall, alignment: .bottom)
                         Text(Dates.weekdayName(day.date).prefix(1).uppercased()).font(.pli(11.5, isToday ? 750 : 500)).foregroundStyle(isToday || isPointed ? Theme.foreground : Theme.muted).frame(height: 15)
                     }
                     .padding(.top, 8).padding(.bottom, 6).frame(maxWidth: .infinity)
@@ -178,8 +180,8 @@ struct WeekCard: View {
             }
         }.frame(minHeight: 56, maxHeight: .infinity).padding(.horizontal, 4)
     }
-    private func bar(_ value: Int, _ most: Int, _ tall: CGFloat, _ color: Color) -> some View {
-        RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(value > 0 ? color : Theme.accent)
+    private func bar(_ value: Int, _ most: Int, _ tall: CGFloat, _ color: Color, isHollow: Bool = false) -> some View {
+        RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(value == 0 ? Theme.accent : isHollow ? .clear : color).strokeBorder(value > 0 ? color : .clear, lineWidth: 2.5)
             .frame(width: 12, height: value > 0 ? max(6, tall * CGFloat(value) / CGFloat(most)) : 4)
     }
 }

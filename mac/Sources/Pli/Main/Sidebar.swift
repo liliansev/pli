@@ -37,6 +37,7 @@ struct Sidebar: View {
     var box: Mailbox
     @State private var hovered: String?
     @State private var shuffle = Shuffle()
+    @FocusState private var focused: Bool
     private var side: Theme.Side { .of(scheme) }
     private static let home = "HOME"
     private var selected: String? { box.isHome ? Self.home : box.isSearching ? nil : box.splits ? box.shelf.sidebarID : box.view }
@@ -50,7 +51,7 @@ struct Sidebar: View {
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, ids.count == 1 { EntryList(groups: entries(id)) }
         }
-        .listStyle(.sidebar).scrollContentBackground(.hidden).scrollIndicators(.never)
+        .listStyle(.sidebar).scrollContentBackground(.hidden).scrollIndicators(.never).focused($focused)
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { key in
             box.expandCurrent(key.key == .rightArrow) ? .handled : .ignored
         }
@@ -107,7 +108,9 @@ struct Sidebar: View {
         else { box.setView(view) }
     }
 
-    private func icon(_ symbol: String) -> some View { Image(systemName: symbol).font(.system(size: 13)) }
+    private func icon(_ symbol: String) -> some View { Image(systemName: symbol).font(.system(size: 13 * scale)) }
+    /// « Agrandir le texte » vaut aussi ici. Une colonne étroite ne rapetisse pas.
+    private var scale: Double { max(1, Look.shared.scale) }
 
     /// Notifications, et sous elle les catégories choisies dans les réglages.
     @ViewBuilder private var news: some View {
@@ -169,13 +172,13 @@ struct Sidebar: View {
         let active = id == selected
         return HStack(spacing: 9) {
             icon().frame(width: 18)
-            Text(title).font(.pli(13, active ? 600 : 500)).lineLimit(1)
+            Text(title).font(.pli(13 * scale, active ? 600 : 500)).lineLimit(1)
             Spacer(minLength: 4)
-            if count > 0 { Text("\(count)\(more ? "+" : "")").font(.pli(11.5, loud ? 700 : 500)).monospacedDigit().foregroundStyle(loud ? Theme.signal : side.text.opacity(0.8)) }
+            if count > 0 { Text("\(count)\(more ? "+" : "")").font(.pli(11.5 * scale, loud ? 700 : 500)).monospacedDigit().foregroundStyle(loud ? Theme.signal : side.text.opacity(0.8)) }
         }
-        .foregroundStyle(active ? .white : side.text).frame(height: Look.shared.density.side).background(NoSystemSelection()).tag(id)
+        .foregroundStyle(active ? .white : side.text).frame(height: Look.shared.density.side * scale).background(NoSystemSelection()).tag(id)
         .pointed { inside in if inside { hovered = id } else if hovered == id { hovered = nil } }
-        .listRowBackground(SideHighlight(fill: active ? side.accent : nil, key: id, hovered: $hovered))
+        .listRowBackground(SideHighlight(fill: active ? side.accent : nil, key: id, hasKeys: active && NSApp.isFullKeyboardAccessEnabled && focused, hovered: $hovered))
         .accessibilityElement(children: .ignore).accessibilityLabel(title)
         .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : id == "TODOS" ? plural(count, "tâche") : (more ? "au moins " : "") + plural(count, "non lu", "non lus")) : "")
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
@@ -228,8 +231,9 @@ struct Sidebar: View {
 private struct SideHighlight: View {
     var fill: Color?
     var key: String
+    var hasKeys = false
     @Binding var hovered: String?
-    var body: some View { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fill ?? .white.opacity(hovered == key ? 0.08 : 0)).padding(.horizontal, 10) }
+    var body: some View { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fill ?? .white.opacity(hovered == key ? 0.08 : 0)).overlay { if hasKeys { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.8), lineWidth: 2) } }.padding(.horizontal, 10) }
 }
 
 private struct SideChevron: View {
@@ -255,7 +259,7 @@ private struct SideTitle: View {
                 .tip(isFolded ? "Déplier \(title)" : "Replier \(title)").accessibilityLabel(title).accessibilityValue(isFolded ? "replié" : "déplié").accessibilityAddTraits(.isHeader)
         } else { face.row.accessibilityAddTraits(.isHeader) }
     }
-    private var face: some View { Text(title).font(.pli(11.5, 600)) }
+    private var face: some View { Text(title).font(.pli(11.5 * max(1, Look.shared.scale), 600)) }
 }
 private extension View {
     var row: some View { frame(maxWidth: .infinity, alignment: .leading).frame(height: 24).contentShape(.rect) }

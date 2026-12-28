@@ -50,6 +50,8 @@ import SwiftUI
     enum Aim { case row(Row), open, nothing }
     /// Ce qu'une touche vise. Une ligne partie de sous la souris ne laisse pas la touche tomber sur l'e-mail ouvert.
     func aim() -> Aim {
+        // Avec VoiceOver, la souris est souvent oubliée quelque part : c'est la ligne lue qui compte.
+        if NSWorkspace.shared.isVoiceOverEnabled { return .open }
         settle()
         // On a fait défiler, une discussion a pris la place de la liste, ou une autre liste la sienne : il n'y a plus de ligne à viser.
         if slipped, rolled || present.isEmpty || litIn != stage() { (handed, slipped) = (nil, false) }

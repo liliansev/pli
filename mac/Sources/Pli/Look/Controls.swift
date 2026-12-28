@@ -62,6 +62,13 @@ struct Segments<Value: Hashable>: View {
     }
 }
 
+/// Fait lire ce texte à VoiceOver, avant ce que l'écran annoncerait de lui-même.
+@MainActor func announce(_ text: String) {
+    var spoken = AttributedString(text)
+    spoken.accessibilitySpeechAnnouncementPriority = .high
+    AccessibilityNotification.Announcement(spoken).post()
+}
+
 extension View {
     /// Reçoit les touches sans dessiner de cadre. Posé derrière : les boutons de l'écran gardent le leur quand on y passe au clavier.
     func holdsKeys(_ focus: FocusState<Bool>.Binding) -> some View {
@@ -70,10 +77,7 @@ extension View {
     /// VoiceOver lit ce message dès qu'il apparaît, même si le curseur est ailleurs.
     func announces(_ text: String?) -> some View {
         onChange(of: text) {
-            guard let text else { return }
-            var spoken = AttributedString(text)
-            spoken.accessibilitySpeechAnnouncementPriority = .high
-            AccessibilityNotification.Announcement(spoken).post()
+            if let text { announce(text) }
         }
     }
     /// Le texte d'exemple d'un champ vide, assez foncé pour se lire.

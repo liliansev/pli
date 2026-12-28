@@ -86,7 +86,7 @@ struct ComposeForm: View {
             HStack(spacing: 2) {
                 FormatBar(active: formats) { field?.perform($0) }
                 Theme.border.frame(width: 1, height: 16).padding(.horizontal, 6)
-                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30) { Task { let (files, problem) = await LocalFile.choose(); model.add(files); if let problem { model.error = problem } } }
+                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30) { Task { add(await LocalFile.choose()) } }
                 EmojiButton(size: 30) { field }
                 if let box = model.box, model.canFollow { FollowButton(box: box, date: $model.follow, picks: $picksDay, size: 30) }
                 Spacer(minLength: 8)
@@ -111,13 +111,7 @@ struct ComposeForm: View {
         .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(5)); model.backUp() } }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
             guard !waits, cover?.isBehind != true else { return false }
-            for provider in providers {
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    guard let url else { return }
-                    let files = LocalFile.read([url])
-                    Task { @MainActor in add(files) }
-                }
-            }
+            LocalFile.drop(providers) { add($0) }
             return true
         }
         .overlay { if dropping, !waits, cover?.isBehind != true { DropVeil() } }
@@ -125,8 +119,12 @@ struct ComposeForm: View {
         .picksFollow(model.box, $picksDay, $model.follow) { focus += 1 }
     }
 
-    private func add(_ files: [LocalFile]) { if files.isEmpty { model.error = LocalFile.refused } else { model.add(files) } }
+    private func add(_ read: LocalFile.Read) {
+        if !read.files.isEmpty { model.add(read.files) }
+        if let problem = read.problem { model.error = problem } else if model.error == LocalFile.early { model.error = nil }
+    }
     private func send(archiving: Bool) {
+        if let early = LocalFile.stillReading { model.error = early; return }
         Task {
             guard await model.send(archiving: archiving) else { return }
             // On écrit peut-être déjà le suivant : le clavier n'est plus à prendre.

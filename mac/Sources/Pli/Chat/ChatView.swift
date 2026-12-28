@@ -3,6 +3,25 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
+/// Le message qu'on vient de retrouver s'éclaire un instant. À part : lui seul se redessine, pas toute la discussion.
+@MainActor @Observable final class Flash { var id: String? }
+struct Flashing: ViewModifier {
+    var flash: Flash
+    var id: String
+    func body(content: Content) -> some View {
+        let isLit = flash.id == id
+        content.brightness(isLit ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isLit)
+    }
+}
+private struct ToBottom: View {
+    var scroll: ChatScroll
+    var body: some View {
+        Button { scroll.toBottom() } label: { Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36).background(Theme.background, in: .circle).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
+            .buttonStyle(.pliTouch(18)).tip("Aller au dernier message").accessibilityLabel("Aller au dernier message").padding(16)
+            .opacity(scroll.isAway ? 1 : 0).disabled(!scroll.isAway).animation(.easeOut(duration: 0.15), value: scroll.isAway)
+    }
+}
+
 struct ChatView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.cover) private var cover
@@ -15,12 +34,12 @@ struct ChatView: View {
     @State private var writing = false
     @State private var focus = 0
     @State private var dropping = false
-    @State private var flash: String?
+    @State private var flash = Flash()
     @State private var peek: Any?
 
     private var kind: ConversationKind { box.identity?.kind ?? .person }
     /// Pendant le tri, le champ ne s'ouvre qu'une fois « Répondre » choisi.
-    private var canWrite: Bool { !box.isElsewhere && (kind != .channel && box.sorting == nil || writing || !box.replyText(conversationKey).isEmpty || !box.reply(conversationKey).files.isEmpty) }
+    private var canWrite: Bool { !box.isElsewhere && (kind != .channel && box.sorting == nil || writing || box.hasReplyText(conversationKey) || !box.reply(conversationKey).files.isEmpty) }
     /// Un seul sujet : rien à séparer.
     private var isAlone: Bool { Set(box.displayTimeline.map(\.thread.id) + outgoing.compactMap { topic($0)?.id ?? (startsTopic($0) ? $0.id.uuidString : nil) }).count < 2 }
     private var outgoing: [Pending] { box.outbox.filter { $0.key == conversationKey && $0.input.reaction == nil } }
@@ -100,18 +119,13 @@ struct ChatView: View {
     }
     private func blink(_ id: String) async {
         try? await Task.sleep(for: .milliseconds(300))
-        flash = id
+        flash.id = id
         try? await Task.sleep(for: .milliseconds(450))
-        flash = nil
+        flash.id = nil
     }
     private func drop(_ providers: [NSItemProvider]) -> Bool {
-        for provider in providers {
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url else { return }
-                let files = LocalFile.read([url])
-                Task { @MainActor in if files.isEmpty { box.say(LocalFile.refused) } else { box.addFiles(files, conversationKey) } }
-            }
-        }
+        let key = conversationKey
+        LocalFile.drop(providers) { [box] in box.attach($0, key) }
         write()
         return true
     }
@@ -143,9 +157,7 @@ struct ChatView: View {
             FloatingTopic(box: box, scroll: scroll, isAlone: isAlone, onReply: answer)
         }
         .overlay(alignment: .bottomTrailing) {
-            Button { scroll.toBottom() } label: { Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36).background(Theme.background, in: .circle).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
-                .buttonStyle(.pliTouch(18)).tip("Aller au dernier message").accessibilityLabel("Aller au dernier message").padding(16)
-                .opacity(scroll.isAway ? 1 : 0).disabled(!scroll.isAway).animation(.easeOut(duration: 0.15), value: scroll.isAway)
+            ToBottom(scroll: scroll)
         }
     }
 
@@ -190,7 +202,7 @@ struct ChatView: View {
                 marks(item)
             }
             if item.opens { PlacedTopic(box: box, item: item, scroll: scroll, isAlone: isAlone, onReply: answer(item.thread)) } else { marks(item) }
-            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
+            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14, room: room, size: textSize, flash: flash) { message, all in
                 var reply = box.reply(conversationKey)
                 (reply.target, reply.toAll) = (message, all)
                 box.setReply(reply, conversationKey)

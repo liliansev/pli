@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import PliKit
+import WebKit
 
 /// Conduit l'app pendant les essais, sans prendre la main sur le Mac : une consigne par ligne sur l'entrée standard,
 /// une réponse sur la sortie. Absent des versions livrées. Voir scripts/pilote.sh.
@@ -85,6 +86,17 @@ import PliKit
             await app?.box?.landReminders()
             return "\(app?.box?.openTodos.count ?? 0) tâches, \(app?.box?.pendingTodos.count ?? 0) à venir"
         case "reseau": CutTransport.isCut = rest == "coupe"; return CutTransport.isCut ? "coupé" : "rétabli"
+        case "contraste": Look.shared.isFirm = rest == "oui"; return "ok"
+        case "tuepage":  // macOS arrête ce qui dessine un e-mail, comme quand la mémoire manque
+            func pages(_ view: NSView) -> [WKWebView] { (view as? WKWebView).map { [$0] } ?? view.subviews.flatMap(pages) }
+            var stopped: [String] = []
+            for page in window?.contentView.map(pages) ?? [] {
+                guard let id = (page.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value, id > 0 else { continue }
+                kill(id, SIGKILL)
+                try? await Task.sleep(for: .milliseconds(300))
+                stopped.append("\(id) → \((page.value(forKey: "_webProcessIdentifier") as? NSNumber)?.int32Value ?? 0)")
+            }
+            return "arrêtées : \(stopped.joined(separator: ", "))"
         case "apparence": UserDefaults.standard.set(rest, forKey: "appearance"); return "ok"
         case "reglage":
             let pair = rest.split(separator: " ", maxSplits: 1).map(String.init)
@@ -469,11 +481,16 @@ import PliKit
         let parts = text.split(separator: " ", maxSplits: 2).map(String.init)
         guard parts.count == 3, let window, let x = Double(parts[0]), let y = Double(parts[1]) else { return "?" }
         // Écrit dans le bac à sable de l'app : un fichier d'ailleurs lui serait interdit sans un vrai glisser.
-        let file = FileManager.default.temporaryDirectory.appending(path: parts[2])
-        if parts[2].hasSuffix("/") { try? FileManager.default.createDirectory(at: file, withIntermediateDirectories: true) } else { try? Data("Essai de Pli".utf8).write(to: file) }
+        // « a.txt|dossier/|film-3000.mov » : plusieurs d'un coup, un dossier, un fichier creux de 3 000 Mo.
+        let files = parts[2].split(separator: "|").map(String.init).map { name in
+            let file = FileManager.default.temporaryDirectory.appending(path: name)
+            if name.hasSuffix("/") { try? FileManager.default.createDirectory(at: file, withIntermediateDirectories: true) } else { try? Data("Essai de Pli".utf8).write(to: file) }
+            if let size = name.split(separator: "-").last.flatMap({ UInt64($0.prefix { $0.isNumber }) }), name.contains("-"), let handle = try? FileHandle(forWritingTo: file) { try? handle.truncate(atOffset: size * 1_048_576); try? handle.close() }
+            return file
+        }
         let board = NSPasteboard(name: .init("pli.pilote"))
         board.clearContents()
-        board.writeObjects([file as NSURL])
+        board.writeObjects(files.map { $0 as NSURL })
         let drag = Drag(window: window, point: point([x, y]), board: board)
         var place = window.contentView?.hitTest(drag.draggingLocation)
         while let view = place {

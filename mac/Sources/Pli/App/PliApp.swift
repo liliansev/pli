@@ -3,13 +3,12 @@ import SwiftUI
 
 @main struct PliApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    @AppStorage("appearance") private var appearance = Appearance.system
 
     var body: some Scene {
         let app = delegate.app
         Window("Pli", id: "main") {
             RootView().environment(app).tint(Theme.primary)
-                .onChange(of: appearance, initial: true) { NSApp.appearance = appearance.nsAppearance }
+                .followsAppearance()
         }
         .defaultSize(width: 1180, height: 760)
         .windowToolbarStyle(.unified)
@@ -21,8 +20,17 @@ import SwiftUI
         .defaultSize(width: 640, height: 560)
         .commandsRemoved()
 
-        Settings { SettingsView().mindsSheets().environment(app).tint(Theme.primary) }
+        Settings { SettingsView().mindsSheets().followsAppearance().environment(app).tint(Theme.primary) }
     }
+}
+
+private struct FollowsAppearance: ViewModifier {
+    @AppStorage("appearance") private var appearance = Appearance.system
+    func body(content: Content) -> some View { content.onChange(of: appearance, initial: true) { NSApp.appearance = appearance.nsAppearance } }
+}
+private extension View {
+    /// Sur chaque fenêtre qui peut être seule à l'écran : la principale fermée, le réglage agit encore.
+    func followsAppearance() -> some View { modifier(FollowsAppearance()) }
 }
 
 enum Appearance: String, CaseIterable, Identifiable {

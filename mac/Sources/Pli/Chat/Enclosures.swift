@@ -177,10 +177,11 @@ struct Pictures: View {
         Picture(box: box, file: file, side: side) {
             Task {
                 do {
+                    let picked = try await box.open(file)
+                    // Une voisine qui ne se charge pas n'empêche pas de voir celle-ci.
                     var urls: [URL] = []
-                    for other in files { urls.append(try await box.open(other)) }
-                    all = urls
-                    preview = try await box.open(file)
+                    for other in files { if other.stableKey == file.stableKey { urls.append(picked) } else if let url = try? await box.open(other) { urls.append(url) } }
+                    (all, preview) = (urls, picked)
                 } catch { box.say(explain(error)) }
             }
         }

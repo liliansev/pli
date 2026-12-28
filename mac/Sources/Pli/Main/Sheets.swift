@@ -55,7 +55,9 @@ struct LabelPicker: View {
                         }
                         if found.isEmpty, name.isEmpty { Text("Tape un nom pour créer ton premier libellé.").font(.pli(12.5)).foregroundStyle(Theme.muted).padding(12) }
                     }
-                }.onChange(of: picked) { if found.indices.contains(picked) { reader.scrollTo(found[picked].id) } } }.frame(height: 230)
+                }.onChange(of: picked) {
+                    if found.indices.contains(picked) { reader.scrollTo(found[picked].id); announce(found[picked].name) } else if canCreate { announce("Créer « \(name) »") }
+                } }.frame(height: 230)
                 if let error { Text(error).font(.pli(12)).foregroundStyle(Theme.destructive) }
                 HStack { Spacer(); Button("Terminé", action: close).buttonStyle(.pliPrimary) }
             }

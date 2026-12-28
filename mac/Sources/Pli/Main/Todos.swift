@@ -155,7 +155,9 @@ struct TodoCard: View {
     private func step(_ offset: Int) {
         let all = [nil] + choices.map { Optional($0.date) }
         let at = all.firstIndex(of: moment) ?? (offset > 0 ? -1 : all.count)
-        pick(all[min(max(at + offset, 0), all.count - 1)])
+        let next = all[min(max(at + offset, 0), all.count - 1)]
+        pick(next)
+        announce(next.map { Dates.moment($0, now: now) } ?? "Sans date")
     }
 
     private func calendar(_ isShort: Bool) -> some View { MomentPicker(day: $day, hour: $hour, now: now, isShort: isShort) { (moment, isTouched, isPicked) = ($0, true, true) } }
@@ -242,14 +244,15 @@ struct TodoCheck: View {
     var box: Mailbox
     var todo: Todo
     var size: CGFloat = 20
+    /// Dans une liste, le clavier reste sur les lignes : une lettre coche. Ailleurs, Tab vient jusqu'ici.
+    var isInList = true
     @State private var over = false
     @State private var leaving = false
 
     var body: some View {
-        // Dans une liste, le clavier reste sur les lignes : une lettre coche.
         Button(action: toggle) { CheckDisc(on: todo.done != nil || leaving, over: over, size: size).padding(5).contentShape(.circle) }
-            .buttonStyle(.plain).focusable(false).pointed { over = $0 }.padding(-5)
-            .tip(todo.done == nil ? "C’est fait" : "Remettre à faire").accessibilityLabel(todo.done == nil ? "C’est fait" : "Remettre à faire")
+            .buttonStyle(.plain).contentShape(.focusEffect, .circle).focusable(!isInList).pointed { over = $0 }.padding(-5)
+            .tip(todo.done == nil ? "C’est fait" : "Remettre à faire").accessibilityLabel("\(todo.done == nil ? "C’est fait" : "Remettre à faire") : \(todo.title)")
     }
     private func toggle() {
         guard todo.done == nil else { return box.check(todo, false) }

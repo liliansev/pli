@@ -9,35 +9,83 @@ extension UTType {
 }
 
 extension LocalFile {
-    /// Lit un fichier choisi, déposé ou collé. Un dossier n'est pas une pièce jointe.
-    static func read(_ urls: [URL]) -> [LocalFile] {
-        urls.compactMap { url in
+    /// Ce qui a pu être lu, et ce qu'il faut dire du reste.
+    struct Read: Sendable { var files: [LocalFile] = []; var problem: String? }
+    /// Lit des fichiers choisis, déposés ou collés. Un dossier n'est pas une pièce jointe, et un fichier trop lourd pour Gmail ne se lit même pas.
+    nonisolated static func read(_ urls: [URL]) -> Read {
+        var out = Read(), heavy: [String] = [], missing = 0
+        #if DEBUG
+        Thread.sleep(forTimeInterval: UserDefaults.standard.double(forKey: "lectureLente"))
+        #endif
+        for url in urls {
             let open = url.startAccessingSecurityScopedResource()
             defer { if open { url.stopAccessingSecurityScopedResource() } }
-            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true, let data = try? Data(contentsOf: url) else { return nil }
-            return LocalFile(name: url.lastPathComponent, mime: UTType.of("", url.lastPathComponent).preferredMIMEType ?? "application/octet-stream", data: data)
+            let facts = try? url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+            if facts?.isDirectory == true { missing += 1; continue }
+            if let size = facts?.fileSize, size > LocalFile.maxTotal { heavy.append(url.lastPathComponent); continue }
+            guard let data = try? Data(contentsOf: url) else { missing += 1; continue }
+            out.files.append(LocalFile(name: url.lastPathComponent, mime: UTType.of("", url.lastPathComponent).preferredMIMEType ?? "application/octet-stream", data: data))
         }
+        if let first = heavy.first { out.problem = heavy.count == 1 ? "« \(first) » n’est pas joint. \([LocalFile].tooBig)" : "\(heavy.count) fichiers ne sont pas joints. \([LocalFile].tooBig)" }
+        else if missing == urls.count { out.problem = refused }
+        else if missing > 0 { out.problem = "\(plural(missing, "fichier ou dossier n’a pas pu être lu : il ne sera", "fichiers ou dossiers n’ont pas pu être lus : ils ne seront")) pas dans le message." }
+        return out
     }
     static let refused = "Ce fichier ne peut pas être joint. Un dossier doit d’abord être compressé."
-    /// Ce que contient le presse-papiers : des fichiers copiés, ou une image. `nil` : du texte, ou rien.
-    static func pasted(_ board: NSPasteboard) -> [LocalFile]? {
-        if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty { return read(urls) }
+    /// Ce que contient le presse-papiers : des fichiers copiés, ou une image. `false` : du texte, ou rien. Les fichiers se lisent à côté, l'app ne s'arrête pas.
+    @MainActor static func take(_ board: NSPasteboard, _ give: @escaping @MainActor (Read) -> Void) -> Bool {
+        if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            Task { give(await load(urls)) }
+            return true
+        }
+        guard let image = pastedImage(board) else { return false }
+        give(Read(files: [image]))
+        return true
+    }
+    private static func pastedImage(_ board: NSPasteboard) -> LocalFile? {
         guard board.string(forType: .string) == nil, let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return nil }
-        return [LocalFile(name: "Image collée.png", mime: "image/png", data: png)]
+        return LocalFile(name: "Image collée.png", mime: "image/png", data: png)
     }
     /// Les fichiers choisis, et ce qu'il faut dire si l'un d'eux n'a pas pu être lu.
-    @MainActor static func choose() async -> (files: [LocalFile], problem: String?) {
+    @MainActor static func choose() async -> Read {
         let panel = NSOpenPanel()
         (panel.allowsMultipleSelection, panel.canChooseDirectories, panel.prompt) = (true, false, "Joindre")
-        guard await panel.ask() else { return ([], nil) }
-        let files = read(panel.urls), missing = panel.urls.count - files.count
-        return (files, missing == 0 ? nil : "\(plural(missing, "fichier n’a pas pu être lu : il ne sera", "fichiers n’ont pas pu être lus : ils ne seront")) pas dans le message.")
+        guard await panel.ask() else { return Read() }
+        return await load(panel.urls)
+    }
+    /// Les fichiers en cours de lecture, à l'envoi près : un message ne part pas sans la pièce jointe qu'on vient de lui donner.
+    @MainActor private static var reading = 0
+    /// Ce qu'il faut dire à qui envoie trop tôt.
+    @MainActor static var stillReading: String? { reading > 0 ? early : nil }
+    static let early = "La pièce jointe se prépare encore. Envoie dans un instant."
+    @MainActor private static func load(_ urls: [URL]) async -> Read {
+        reading += 1
+        defer { reading -= 1 }
+        return await Task.detached { read(urls) }.value
+    }
+    /// Des fichiers déposés sur une fenêtre.
+    @MainActor static func drop(_ providers: [NSItemProvider], _ give: @escaping @MainActor (Read) -> Void) {
+        for provider in providers {
+            reading += 1
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                let read = url.map { LocalFile.read([$0]) } ?? Read(problem: refused)
+                Task { @MainActor in reading -= 1; give(read) }
+            }
+        }
     }
     @MainActor static func choosePhoto() async -> URL? {
         let panel = NSOpenPanel()
         (panel.allowedContentTypes, panel.canChooseDirectories, panel.prompt) = ([.image], false, "Choisir")
         panel.directoryURL = .picturesDirectory
         return await panel.ask() ? panel.url : nil
+    }
+}
+
+extension Mailbox {
+    /// Joint à la réponse ce qui a pu être lu, et dit ce qui manque.
+    func attach(_ read: LocalFile.Read, _ key: String) {
+        if !read.files.isEmpty { addFiles(read.files, key) }
+        if let problem = read.problem { say(problem) }
     }
 }
 

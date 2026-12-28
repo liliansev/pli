@@ -154,6 +154,7 @@ struct TodoChoice: View {
         case .upArrow, .downArrow:
             let at = all.firstIndex { $0.id == aimed } ?? 0
             aimed = all[min(max(at + (press.key == .downArrow ? 1 : -1), 0), all.count - 1)].id
+            if let line = all.first(where: { $0.id == aimed }) { announce([line.id, line.detail].compactMap { $0 }.joined(separator: ", ")) }
         // Une touche restée enfoncée ne choisit pas à notre place.
         case _ where press.phase == .repeat: return .ignored
         case .return: all.first { $0.id == aimed }?.run()

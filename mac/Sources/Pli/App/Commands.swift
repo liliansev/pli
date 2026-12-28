@@ -14,6 +14,8 @@ struct PliCommands: Commands {
 
     private var box: Mailbox? { app.box }
     /// Une fenêtre d'écriture ou de lecture devant : les actions de tri ne la concernent pas.
+    /// Une carte où l'on écrit garde l'écran : on la finit ou on la ferme d'abord.
+    private var isHeld: Bool { box == nil || app.holdsText }
     private var isListening: Bool { app.isFront && !app.isCovered && !app.showsFilters && app.question == nil }
     private var list: [Conversation] { isListening ? box?.selected ?? [] : [] }
     private var drafts: [DraftSummary] { isListening ? box?.pickedRows ?? [] : [] }
@@ -29,7 +31,7 @@ struct PliCommands: Commands {
             // Dans « À faire », ⌘N écrit une tâche. Une fenêtre d'écriture devant n'est pas concernée.
             let isTodo = app.isFront && app.writesTodo
             Button(isTodo ? "Nouvelle tâche" : "Nouveau message") { if isTodo { app.newTodo() } else { app.compose() } }.keyboardShortcut("n").disabled(box == nil)
-            Button(isTodo ? "Nouveau message" : "Nouvelle tâche") { if isTodo { app.compose() } else { app.showMain(); app.newTodo() } }.disabled(box == nil)
+            Button(isTodo ? "Nouveau message" : "Nouvelle tâche") { if isTodo { app.compose() } else { app.showMain(); app.newTodo() } }.disabled(isHeld)
             Button("Relever le courrier") { Task { await box?.sync(); await box?.refresh() } }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(box == nil)
         } }
         CommandGroup(replacing: .undoRedo) { Live {
@@ -39,40 +41,41 @@ struct PliCommands: Commands {
             Button("Rétablir") { typing?.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
         } }
         CommandGroup(after: .textEditing) { Live {
-            Button("Rechercher") { app.showMain(); app.search() }.keyboardShortcut("f").disabled(box == nil)
+            // Depuis un message qu'on écrit dans sa fenêtre, cette touche n'emmène pas ailleurs.
+            Button("Rechercher") { if !app.isInComposer { app.showMain(); app.search() } }.keyboardShortcut("f").disabled(isHeld)
         } }
         CommandGroup(before: .toolbar) { Live {
             let split = app.session.preferences.splitsInbox
             Button("Retour") { app.goBack() }.keyboardShortcut("[").disabled(box == nil || !app.isFront)
             Button("Avancer") { app.goForward() }.keyboardShortcut("]").disabled(box == nil || !app.isFront)
             Divider()
-            Button("Accueil") { app.showMain(); box?.goHome() }.keyboardShortcut("h", modifiers: [.command, .shift]).disabled(box == nil)
+            Button("Accueil") { app.showMain(); box?.goHome() }.keyboardShortcut("h", modifiers: [.command, .shift]).disabled(isHeld)
             ForEach(Folder.allCases, id: \.self) { folder in
                 // Le carnet et les tâches sont arrivés après : les autres gardent leur chiffre.
                 let digit = Folder.allCases.filter { ![.contacts, .todos].contains($0) }.firstIndex(of: folder).map { $0 + 1 } ?? 9
                 Button(split && folder == .inbox ? Shelf.people.title : folder.title) { app.showMain(); box?.setView(folder.rawValue) }
-                    .keyboardShortcut(folder == .todos ? nil : KeyboardShortcut(KeyEquivalent(Character(String(digit))))).disabled(box == nil)
+                    .keyboardShortcut(folder == .todos ? nil : KeyboardShortcut(KeyEquivalent(Character(String(digit))))).disabled(isHeld)
             }
             if split {
-                Button(Shelf.news.title) { app.showMain(); box?.setView("INBOX", .news) }.keyboardShortcut("8").disabled(box == nil)
+                Button(Shelf.news.title) { app.showMain(); box?.setView("INBOX", .news) }.keyboardShortcut("8").disabled(isHeld)
                 ForEach(app.session.preferences.inboxShelves.dropFirst(2), id: \.self) { shelf in
-                    Button(shelf.title) { app.showMain(); box?.setView("INBOX", shelf) }.disabled(box == nil)
+                    Button(shelf.title) { app.showMain(); box?.setView("INBOX", shelf) }.disabled(isHeld)
                 }
             }
             if let box, !box.views.isEmpty {
                 Divider()
-                ForEach(box.views) { view in Button(view.name) { app.showMain(); box.setView(view.id) } }
+                ForEach(box.views) { view in Button(view.name) { app.showMain(); box.setView(view.id) }.disabled(isHeld) }
             }
             Divider()
             Button("Filtres") {
                 app.showMain()
                 if let box, box.isHome { box.setView(Folder.inbox.rawValue) } else if app.isSingle { box?.close() }
                 app.showsFilters = true
-            }.keyboardShortcut("f", modifiers: [.command, .option]).disabled(box?.canFilter != true)
+            }.keyboardShortcut("f", modifiers: [.command, .option]).disabled(isHeld || box?.canFilter != true)
             Button("Nouvelle vue…") {
                 app.showMain()
                 if let box, box.canCreateViewFromList { app.newView(box.draftView) } else { app.newView() }
-            }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(box == nil)
+            }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(isHeld)
             Divider()
             Picker("Liste des discussions", selection: Binding { look.density } set: { look.density = $0 }) { ForEach(Density.allCases) { Text($0.title).tag($0) } }
             Picker("Thème", selection: Binding { look.theme } set: { look.theme = $0 }) { ForEach(ThemeChoice.allCases) { Text($0.title).tag($0) } }
@@ -88,9 +91,9 @@ struct PliCommands: Commands {
             let rows = list
             let canSort = !rows.isEmpty && box?.isElsewhere == false
             Button(box?.sorting == nil ? "Faire le tri" : "Quitter le tri") { if box?.sorting == nil { app.showMain(); app.sort() } else { box?.stopSorting() } }
-                .keyboardShortcut("t", modifiers: [.command, .shift]).disabled(box == nil)
-            Button("Newsletters et notifications…") { app.showMain(); app.clean(.clutter) }.disabled(box == nil)
-            Button("Repartir à neuf…") { app.showMain(); app.clean(.fresh) }.disabled(box == nil)
+                .keyboardShortcut("t", modifiers: [.command, .shift]).disabled(isHeld)
+            Button("Newsletters et notifications…") { app.showMain(); app.clean(.clutter) }.disabled(isHeld)
+            Button("Repartir à neuf…") { app.showMain(); app.clean(.fresh) }.disabled(isHeld)
             Divider()
             Button("Répondre") { app.focusReply += 1 }.keyboardShortcut("r").disabled(!canSort || rows.count > 1)
             Button("Écrire dans un nouveau sujet") { if let box { app.writeAnew(box) } }.disabled(!canSort || rows.count > 1 || box?.openKey == nil)
@@ -124,7 +127,7 @@ struct PliCommands: Commands {
         } }
         CommandGroup(replacing: .help) { Live {
             Button("Raccourcis clavier") { app.showMain(); app.showsShortcuts = true }
-                .keyboardShortcut("/", modifiers: .command, localization: .custom).disabled(box == nil)
+                .keyboardShortcut("/", modifiers: .command, localization: .custom).disabled(isHeld)
         } }
     }
 }

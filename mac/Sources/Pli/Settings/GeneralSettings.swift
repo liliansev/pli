@@ -18,8 +18,8 @@ struct GeneralSettings: View {
                     if let box = app.box { box.regroup(grouping) } else { preferences.grouping = grouping }
                 }, choices: [("Par personne", Grouping.person), ("Par sujet", .subject)])
                 Divider()
-                SettingsToggle(title: "Séparer Inbox et Notifications",
-                               detail: preferences.splitsInbox ? "Les alertes et la pastille du Dock concernent uniquement Inbox." : "Tous les messages arrivent dans la même liste.",
+                SettingsToggle(title: "Notifications dans la barre latérale",
+                               detail: preferences.splitsInbox ? "Inbox réunit tous tes e-mails. Les alertes et la pastille du Dock ne concernent que les personnes." : "Tous tes e-mails sont dans Inbox, et chacun peut t’alerter.",
                                isOn: Binding { preferences.splitsInbox } set: { app.split($0) })
                     .disabled(app.box == nil)
                 if preferences.splitsInbox {
@@ -100,6 +100,8 @@ struct GeneralSettings: View {
                 }
             }
         }.task { await check() }
+        // On revient peut-être de Réglages Système, où l'on vient de les autoriser.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await check() } }
     }
 
     private var copyDetail: String {
@@ -118,11 +120,11 @@ struct GeneralSettings: View {
     }
 
     /// Refusées par le Mac : ni les nouveaux messages ni les tâches datées ne s'annonceront.
-    private func check() async { if await AppDelegate.shared?.notificationsAreRefused() == true { refused = true } }
+    private func check() async { refused = await AppDelegate.shared?.notificationsAreRefused() == true }
 
     private var categories: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Afficher séparément").font(.pli(13.5, 550))
+            Text("Afficher aussi").font(.pli(13.5, 550))
             Text("Les catégories décochées restent dans Notifications.").settingsHint()
             HStack(spacing: 20) {
                 ForEach(Shelf.optional, id: \.self) { shelf in

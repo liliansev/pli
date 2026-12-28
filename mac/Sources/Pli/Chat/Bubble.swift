@@ -52,7 +52,7 @@ struct Bubble: View {
     /// Largeur disponible dans la discussion.
     var room: CGFloat
     var size: CGFloat
-    var isFlashing: Bool
+    var flash: Flash
     var reply: (Message, Bool) -> Void
     var jump: (String) -> Void
     /// La bulle va changer de hauteur ; vrai quand elle se replie.
@@ -98,7 +98,7 @@ struct Bubble: View {
             // La place va d'abord au message : l'espace vide d'à côté n'en prend pas la moitié.
             .layoutPriority(1)
             .overlay(alignment: fromMe ? .bottomTrailing : .bottomLeading) { reactions }
-            .brightness(isFlashing ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isFlashing)
+            .modifier(Flashing(flash: flash, id: item.id))
             if !fromMe { chevron; Spacer(minLength: 0) }
         }
         .padding(.bottom, item.reactions.isEmpty ? 0 : 20).contentShape(.rect).pointed { pointed = $0 }

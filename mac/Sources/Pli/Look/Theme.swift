@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 
 /// Une couleur du système de design, écrite comme dans DESIGN.md : clarté, intensité, teinte.
@@ -57,6 +58,8 @@ extension NSColor {
     static var primary: Color { now.primary }
     static var onPrimary: Color { now.onPrimary }
     static var vivid: Color { now.vivid }
+    /// La même, assez foncée pour un mot.
+    static var vividText: Color { now.vividText }
 
     static var chat: Color { Look.shared.ground.chat }
     static var lining: Color { Look.shared.ground.lining }
@@ -87,13 +90,21 @@ extension NSColor {
         @MainActor static func of(_ scheme: ColorScheme) -> Side { scheme == .dark ? now.night : now.day }
     }
 
+    /// Une couleur refaite n'est jamais égale à la précédente : SwiftUI redessinerait la pastille pour rien.
+    private static var hues: [[Double]: Color] = [:]
+    private static func kept(_ use: Double, _ hue: Double, _ make: () -> Color) -> Color {
+        if let known = hues[[use, hue]] { return known }
+        let made = make()
+        hues[[use, hue]] = made
+        return made
+    }
     /// Chaque personne garde sa teinte : fond de pastille et nom dans les groupes.
-    static func tint(_ hue: Double) -> Color { color(.init(0.87, 0.075, hue), .init(0.78, 0.085, hue)) }
-    static func onTint(_ hue: Double) -> Color { color(.init(0.36, 0.1, hue), .init(0.27, 0.07, hue)) }
+    static func tint(_ hue: Double) -> Color { kept(0, hue) { color(.init(0.87, 0.075, hue), .init(0.78, 0.085, hue)) } }
+    static func onTint(_ hue: Double) -> Color { kept(1, hue) { color(.init(0.36, 0.1, hue), .init(0.27, 0.07, hue)) } }
     /// Le titre d'un sujet : en sombre, une encre teintée plutôt qu'un aplat clair.
-    static func band(_ hue: Double) -> Color { color(.init(0.87, 0.075, hue), .init(0.37, 0.055, hue)) }
-    static func onBand(_ hue: Double) -> Color { color(.init(0.36, 0.1, hue), .init(0.88, 0.08, hue)) }
-    static func name(_ hue: Double) -> Color { color(.init(0.46, 0.12, hue), .init(0.82, 0.09, hue)) }
+    static func band(_ hue: Double) -> Color { kept(2, hue) { color(.init(0.87, 0.075, hue), .init(0.37, 0.055, hue)) } }
+    static func onBand(_ hue: Double) -> Color { kept(3, hue) { color(.init(0.36, 0.1, hue), .init(0.88, 0.08, hue)) } }
+    static func name(_ hue: Double) -> Color { kept(4, hue) { color(.init(0.46, 0.12, hue), .init(0.82, 0.09, hue)) } }
 }
 
 /// Wix Madefor, livrée avec l'app sous licence libre OFL.
@@ -107,7 +118,17 @@ enum Typeface {
     }
 
     private static let weightAxis = 0x7767_6874 // « wght »
+    private struct Cut: Hashable { var size, weight: CGFloat; var display, italic: Bool }
+    /// Fabriquer une graisse coûte cher, et chaque texte de l'écran en demande une.
+    private static let cuts = OSAllocatedUnfairLock(uncheckedState: [Cut: NSFont]())
     static func font(_ size: CGFloat, _ weight: CGFloat = 400, display: Bool = false, italic: Bool = false) -> NSFont {
+        let cut = Cut(size: size, weight: weight, display: display, italic: italic)
+        if let known = cuts.withLockUnchecked({ $0[cut] }) { return known }
+        let made = make(size, weight, display: display, italic: italic)
+        cuts.withLockUnchecked { $0[cut] = made }
+        return made
+    }
+    private static func make(_ size: CGFloat, _ weight: CGFloat, display: Bool, italic: Bool) -> NSFont {
         let name = display ? "WixMadeforDisplay-Regular" : italic ? "WixMadeforText-Italic" : "WixMadeforText-Regular"
         let descriptor = NSFontDescriptor(fontAttributes: [.name: name, .variation: [weightAxis: weight]])
         return NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size)

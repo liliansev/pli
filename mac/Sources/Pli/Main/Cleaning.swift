@@ -151,11 +151,11 @@ private struct ClutterLine: View {
                     Spacer(minLength: 8)
                     Text(Dates.list(row.last.date, now: now)).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted).fixedSize()
                 }.contentShape(.rect)
-            }.buttonStyle(.plain).accessibilityLabel("\(row.title), \(plural(row.threads.count, "sujet"))").accessibilityValue(on ? "coché" : "décoché")
+            }.buttonStyle(.plain).accessibilityLabel("\(row.title), \(plural(row.threads.count, "sujet"))").accessibilityValue("\(on ? "coché" : "décoché"), \(note ?? row.subject), \(Dates.list(row.last.date, now: now))")
             // Toujours à sa place : les dates restent alignées.
             ZStack {
                 if isAsking { ProgressView().controlSize(.small) }
-                else if let leave, canLeave { IconButton(title: "Se désabonner…", symbol: "bell.slash", size: 30, action: leave) }
+                else if let leave, canLeave { IconButton(title: "Se désabonner…", symbol: "bell.slash", size: 30, action: leave).accessibilityLabel("Se désabonner de \(row.title)") }
             }.frame(width: 32, height: 32)
         }
         .padding(.leading, 10).padding(.trailing, 4).frame(maxHeight: .infinity)

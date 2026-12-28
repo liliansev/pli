@@ -40,6 +40,7 @@ private struct SettingsTabs: View {
         }
         .frame(width: 580, height: 540)
         .background { Theme.background.ignoresSafeArea() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await catchUp() } }
         .task(id: needsMail ? attempt : nil) {
             guard needsMail, edits == nil, let box = app.box else { return }
             error = nil
@@ -51,6 +52,14 @@ private struct SettingsTabs: View {
                 if !Task.isCancelled { self.error = explain(error) }
             }
         }
+    }
+
+    /// L'absence a pu être coupée depuis Gmail entre-temps : on ne montre pas l'ancienne, et on ne la réenregistre pas.
+    private func catchUp() async {
+        guard needsMail, edits?.isUntouched == true, let box = app.box, let settings = try? await box.settings(), edits?.isUntouched == true else { return }
+        let fresh = MailEdits(settings)
+        if let at = edits?.selected, fresh.signatures.indices.contains(at) { fresh.selected = at }
+        edits = fresh
     }
 
     private func online(@ViewBuilder _ content: (Mailbox, MailEdits) -> some View) -> some View {

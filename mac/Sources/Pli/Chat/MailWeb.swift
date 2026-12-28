@@ -208,7 +208,7 @@ private struct WebPage: NSViewRepresentable {
         guard context.coordinator.loaded != wanted else { return context.coordinator.fill() }
         context.coordinator.loaded = wanted
         (context.coordinator.isReady, context.coordinator.filled) = (false, [])
-        context.coordinator.retried = false
+        context.coordinator.revived = 0
         context.coordinator.measured = MailSize()
         #if DEBUG
         Pilot.shared.newPages += 1
@@ -237,7 +237,8 @@ private struct WebPage: NSViewRepresentable {
         struct Page: Equatable { var id: String; var html: String; var paint: MailPaint? }
         var parent: WebPage
         var loaded: Page?
-        var retried = false
+        /// Combien de fois cette page a été relancée.
+        var revived = 0
         var measured = MailSize()
         /// Le texte est dans la page.
         var isReady = false
@@ -260,10 +261,21 @@ private struct WebPage: NSViewRepresentable {
         }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { task?.cancel(); measure() }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            guard let loaded, !retried else { measured = MailSize(); return }
-            retried = true
-            webView.loadHTMLString(loaded.html, baseURL: nil)
-            measureWhileLoading()
+            // macOS arrête parfois ce qui dessine la page, pour reprendre de la mémoire. On la recharge avec ses images :
+            // tout de suite, puis en laissant souffler le Mac, et pas en boucle si c'est la page qui échoue.
+            // Sa hauteur ne vaut plus rien : sans elle, la page n'est pas gardée pour plus tard, vide.
+            measured = MailSize()
+            guard let loaded, revived < 5 else { return }
+            let pause = revived == 0 ? 0 : 5
+            revived += 1
+            (isReady, filled) = (false, [])
+            task?.cancel()
+            task = Task { [weak self, weak webView] in
+                try? await Task.sleep(for: .seconds(pause))
+                guard !Task.isCancelled, let self, let webView, self.loaded == loaded else { return }
+                webView.loadHTMLString(loaded.html, baseURL: nil)
+                measureWhileLoading()
+            }
         }
 
         func ready() {
@@ -412,7 +424,7 @@ struct MailWeb: View {
 
     private func readPictures() async {
         await withTaskGroup(of: (Int, String)?.self) { group in
-            for (place, file) in embedded {
+            for (place, file) in embedded where pictures[place] == nil {
                 group.addTask { await box.picture(file).map { (place, "data:\(file.mime);base64,\($0.base64EncodedString())") } }
             }
             for await case let (place, picture)? in group { pictures[place] = picture }
@@ -451,7 +463,8 @@ struct MailWeb: View {
         .preference(key: MailMeasured.self, value: size.height > 0)
         .preference(key: MailPaper.self, value: sheet)
         .preference(key: MailTall.self, value: tall && size.height > 0)
-        .task { await readPictures() }
+        // De retour en ligne, celles qui manquaient sont redemandées.
+        .task(id: box.isOffline) { await readPictures() }
         .accessibilityElement(children: .contain).accessibilityLabel("E-mail : \(message.subject.isEmpty ? "sans objet" : message.subject)")
     }
 

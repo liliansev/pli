@@ -6,9 +6,12 @@ struct Figure: View {
     var value: Int
     var name: String
     var color: Color
+    /// La forme de son repère, quand le Mac demande de ne pas compter sur la couleur.
+    var isRound = false
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var needsShape
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            RoundedRectangle(cornerRadius: 3, style: .continuous).fill(color).frame(width: 10, height: 10)
+            RoundedRectangle(cornerRadius: needsShape && isRound ? 5 : 3, style: .continuous).fill(needsShape && isRound ? .clear : color).strokeBorder(color, lineWidth: 2.5).frame(width: 10, height: 10)
             Text(spaced(value)).font(.pliDisplay(24)).tracking(-0.6).monospacedDigit().contentTransition(.numericText())
             Text(name).font(.pli(13)).foregroundStyle(Theme.muted)
         }.fixedSize()
@@ -37,7 +40,7 @@ struct FlowCard: View {
             }
             HStack(spacing: 20) {
                 if let shown {
-                    Figure(value: shown.received, name: shown.received > 1 ? "reçus" : "reçu", color: Self.received)
+                    Figure(value: shown.received, name: shown.received > 1 ? "reçus" : "reçu", color: Self.received, isRound: true)
                     Figure(value: shown.treated, name: shown.treated > 1 ? "traités" : "traité", color: Self.treated).tip("Lus, ou rangés hors d’Inbox")
                 }
             }.padding(.horizontal, 10).frame(height: 32).accessibilityElement(children: .combine)
@@ -64,6 +67,7 @@ struct FlowCard: View {
 /// Les deux courbes, leur dégradé, et le repère de la période montrée.
 private struct FlowPlot: View {
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var needsShape
     var points: [Flow.Point]
     var isMonth: Bool
     @Binding var pointed: Date?
@@ -86,7 +90,7 @@ private struct FlowPlot: View {
                 }
                 Group {
                     if pointed != nil { Capsule().fill(Theme.muted.opacity(0.5)).frame(width: 1.5, height: size.height).offset(x: gap * CGFloat(here) - 0.75) }
-                    wave(received, FlowCard.received, 0.3, 2, above: treated)
+                    wave(received, FlowCard.received, 0.3, 2, above: treated, dash: needsShape ? [7, 5] : [])
                     wave(treated, FlowCard.treated, 0.68, 2.5)
                     dot(received.list[here], FlowCard.received).offset(x: gap * CGFloat(here))
                     dot(treated.list[here], FlowCard.treated).offset(x: gap * CGFloat(here))
@@ -103,11 +107,11 @@ private struct FlowPlot: View {
 
     /// Le dernier bout est en pointillé : la période n'est pas finie.
     /// `above` : son dégradé s'arrête à cette courbe, pour ne pas en ternir la couleur.
-    private func wave(_ levels: Levels, _ color: Color, _ strength: Double, _ width: CGFloat, above other: Levels? = nil) -> some View {
+    private func wave(_ levels: Levels, _ color: Color, _ strength: Double, _ width: CGFloat, above other: Levels? = nil, dash: [CGFloat] = []) -> some View {
         ZStack {
             Wave(levels: levels, part: .area).fill(LinearGradient(colors: [color.opacity(strength), color.opacity(strength * 0.4), color.opacity(0)], startPoint: .top, endPoint: .bottom))
                 .mask { ZStack { Rectangle(); if let other { Wave(levels: other, part: .area).blendMode(.destinationOut) } }.compositingGroup() }
-            Wave(levels: levels, part: .past).stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+            Wave(levels: levels, part: .past).stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round, dash: dash))
             Wave(levels: levels, part: .now).stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round, dash: [0.5, width * 2.4]))
         }
     }

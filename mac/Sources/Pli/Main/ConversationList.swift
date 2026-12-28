@@ -154,13 +154,12 @@ struct ConversationList: View {
     }
 
     private var folderEntries: [[Entry]] {
-        let unread = box.shown.filter { $0.unread > 0 }.flatMap(box.scope)
-        return [
+        [
             (box.view == Folder.inbox.rawValue && !box.shown.isEmpty ? [Entry("Faire le tri", "rectangle.stack") { app.sort() }] : [])
                 + (box.view == Folder.inbox.rawValue ? [Entry("Newsletters et notifications…", "newspaper") { app.clean(.clutter) }, Entry("Repartir à neuf…", "sparkles") { app.clean(.fresh) }] : []),
             box.isDirectory && box.hiddenContacts > 0 ? [Entry("Afficher tous les contacts", "person.2") { box.showAllContacts() }] : [],
             [Entry("Relever le courrier", "arrow.clockwise", shortcut: "⇧⌘N") { Task { await box.sync(); await box.refresh() } }]
-                + (unread.isEmpty || box.isDraftList ? [] : [Entry("Tout marquer comme lu", "envelope.open") { box.markRead(unread) }])
+                + (box.isDraftList || !box.shown.contains { $0.unread > 0 } ? [] : [Entry("Tout marquer comme lu", "envelope.open") { box.markRead(box.shown.filter { $0.unread > 0 }.flatMap(box.scope)) }])
                 + (box.canCreateViewFromList ? [Entry("Nouvelle vue…", "plus.rectangle.on.rectangle") { app.newView(box.draftView) }] : [])
                 + [Entry("Raccourcis clavier", "keyboard") { app.showsShortcuts = true }],
             Density.allCases.map { density in Entry("Affichage \(density.title)", Look.shared.density == density ? "checkmark" : density.symbol) { Look.shared.density = density } },
@@ -226,7 +225,7 @@ struct ConversationList: View {
                     let selected = box.selection.contains(conversation.key)
                     ConversationRow(box: box, conversation: conversation, selected: selected).tag(conversation.key)
                         .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
-                        .listRowBackground(RowHighlight(pointer: app.pointer, selected: selected, row: .talk(conversation.key), joins: joins[conversation.key] ?? []))
+                        .listRowBackground(RowHighlight(pointer: app.pointer, selected: selected, row: .talk(conversation.key), joins: joins[conversation.key] ?? [], hasKeys: NSApp.isFullKeyboardAccessEnabled && focused))
                         .swipeActions(edge: .trailing) { trailing(conversation) }
                         .swipeActions(edge: .leading) { leading(conversation) }
                 }
@@ -354,6 +353,8 @@ struct RowHighlight: View {
     /// Comparée ici, pas dans la liste : la souris ne redessine que des fonds.
     var row: Pointer.Row
     var joins: Edge.Set = []
+    /// Le clavier est dans cette liste. Ne se voit que si le Mac se pilote au clavier : sinon, on sait où l'on a cliqué.
+    var hasKeys = false
 
     /// Après un tri ou un filtre, seuls les voisins encore sélectionnés se rejoignent.
     static func joins(_ rows: [String], _ selected: Set<String>) -> [String: Edge.Set] {
@@ -372,6 +373,7 @@ struct RowHighlight: View {
         let bottom = joins.contains(.bottom) ? 0 : radius
         UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
             .fill(selected ? Theme.selection : pointer.row == row ? Theme.fill : .clear)
+            .overlay { if hasKeys, selected { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.primary, lineWidth: 2) } }
             .padding(.horizontal, Self.edge)
             .padding(.top, top == 0 ? 0 : 2)
             .padding(.bottom, bottom == 0 ? 0 : 2)
@@ -422,7 +424,21 @@ struct ConversationRow: View {
     var box: Mailbox
     var conversation: Conversation
     var selected = false
-    private var over: Bool { app.pointer.row == .talk(conversation.key) }
+
+    /// La souris et la frappe changent sans cesse : seule la ligne qu'elles touchent se redessine.
+    var body: some View {
+        ConversationLine(box: box, conversation: conversation, selected: selected, over: app.pointer.row == .talk(conversation.key), typed: box.hasReplyText(conversation.key) ? box.replyText(conversation.key) : "")
+    }
+}
+
+private struct ConversationLine: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var conversation: Conversation
+    var selected: Bool
+    var over: Bool
+    /// La réponse commencée ici.
+    var typed: String
     private var look: Look { .shared }
     private var scale: Double { look.scale }
 
@@ -431,7 +447,6 @@ struct ConversationRow: View {
 
     /// Ce qu'on a commencé à écrire, ici ou dans Gmail.
     private var unfinished: String? {
-        let typed = box.replyText(conversation.key)
         if !typed.isEmpty { return Reader.start(typed) }
         guard conversation.hit == nil, !box.isElsewhere, box.folder != "SENT", conversation.unread == 0,
             let draft = box.draft(for: conversation)?.message, draft.date > last.date else { return nil }
@@ -551,7 +566,7 @@ struct ConversationRow: View {
         .task(id: conversation.hit?.id) {
             if let hit = conversation.hit, !words.isEmpty, !Excerpt.has("\(hit.snippet) \(hit.subject) \(hit.from.name) \(hit.from.email)", words) { await box.loadFound(hit.id) }
         }
-        .accessibilityElement(children: .ignore).accessibilityAddTraits(box.selection.contains(conversation.key) ? [.isButton, .isSelected] : .isButton)
+        .accessibilityElement(children: .ignore).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel([conversation.title, unread > 0 ? plural(unread, "non lu", "non lus") : nil, subject, conversation.starred ? "favori" : nil, todo.map(noted)].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue("\(unfinished.map { "Brouillon : \($0)" } ?? said), \(Dates.list(last.date))\(labels.isEmpty ? "" : ", libellés : " + labels.map(\.name).joined(separator: ", "))")
         .accessibilityAction { box.open(conversation.key) }
@@ -559,7 +574,7 @@ struct ConversationRow: View {
     }
 }
 
-private extension ConversationRow {
+private extension ConversationLine {
     func noted(_ todo: Todo) -> String { "À faire : \(todo.title)" + (todo.moment.map { $0 > box.now ? ", \(Dates.moment($0, now: box.now))" : "" } ?? "") }
 }
 
@@ -656,8 +671,15 @@ private struct DraftRow: View {
     var box: Mailbox
     var draft: DraftSummary
     var selected: Bool
+    var body: some View { DraftLine(box: box, draft: draft, selected: selected, over: app.pointer.row == .draft(draft.id)) }
+}
+
+private struct DraftLine: View {
+    var box: Mailbox
+    var draft: DraftSummary
+    var selected: Bool
+    var over: Bool
     private var look: Look { .shared }
-    private var over: Bool { app.pointer.row == .draft(draft.id) }
 
     var body: some View {
         let people = draft.message.to + draft.message.cc, scale = look.scale

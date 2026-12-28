@@ -148,6 +148,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
 
     init(_ session: Session) {
         self.session = session
+        // Inbox montre tout ; la barre latérale garde les catégories déjà choisies.
+        session.preferences.gatherInbox(with: [])
         KeyReturn.toList = { [weak self] in
             guard let self, !isCovered, question == nil else { return false }
             focusList += 1
@@ -203,18 +205,23 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         Look.shared.reset()
         for key in ["appearance", Sounds.key] { UserDefaults.standard.removeObject(forKey: key) }
     }
+    /// Une carte où l'on écrit : rien ne la ferme à la place de la personne.
+    var holdsText: Bool { planning != nil || ruling != nil || viewing != nil }
     func showMain() {
-        uncover()
+        // Une notification ou un lien passe derrière elle, sans rien effacer.
+        if !holdsText { uncover() }
         openWindow?(id: "main")
         NSApp.activate()
     }
-    func compose(to: [Address] = [], from: String? = nil, forward: Message? = nil, subject: String = "", text: String = "") {
+    func compose(to: [Address] = [], cc: [Address] = [], bcc: [Address] = [], from: String? = nil, forward: Message? = nil, subject: String = "", text: String = "") {
         guard let box else { return }
-        open(box.compose(to: to, from: from, forward: forward, subject: subject, text: text))
+        open(box.compose(to: to, cc: cc, bcc: bcc, from: from, forward: forward, subject: subject, text: text))
     }
     func resume(_ draft: DraftSummary) async {
         if let id = await box?.compose(draft: draft.id) { open(id) }
     }
+    /// Une fenêtre d'écriture est devant.
+    var isInComposer: Bool { NSApp.keyWindow?.identifier?.rawValue.hasPrefix("compose") == true }
     func open(_ composer: UUID) {
         openedComposers.insert(composer)
         openWindow?(id: "compose", value: composer)
@@ -328,7 +335,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         for url in waitingMail {
             guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { continue }
             func field(_ name: String) -> String { parts.queryItems?.first { $0.name.lowercased() == name }?.value ?? "" }
-            compose(to: readTypedAddresses(parts.path).valid, subject: field("subject"), text: field("body"))
+            func people(_ name: String) -> [Address] { parts.queryItems?.filter { $0.name.lowercased() == name }.flatMap { readTypedAddresses($0.value ?? "").valid } ?? [] }
+            compose(to: readTypedAddresses(parts.path).valid + people("to"), cc: people("cc"), bcc: people("bcc"), subject: field("subject"), text: field("body"))
         }
         waitingMail = []
     }
@@ -363,8 +371,10 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         filing(first.kind == .group ? "Ranger ce groupe" : "Ranger cet expéditeur", from: box.shelf(of: first), isCustom: box.hasCustomShelf(first), in: box) { box.sort(first, $0) }
     }
     private func filing(_ title: String, from current: Shelf, isCustom: Bool, in box: Mailbox, _ sort: @escaping @MainActor (Shelf?) -> Void) -> [Entry] {
-        var choices = box.preferences.inboxShelves.filter { $0 != current }.map { side in Entry(side.title, side.symbol) { sort(side) } }
+        // Tout est déjà dans Inbox : y ranger quelqu'un, c'est seulement le sortir de sa catégorie.
+        var choices = box.preferences.inboxShelves.filter { $0 != current }.map { side in Entry(side == .people ? "Inbox seulement" : side.title, side.symbol) { sort(side) } }
         if isCustom { choices.append(Entry("Tri automatique", "arrow.counterclockwise") { sort(nil) }) }
+        if choices.count == 1, current != .people { return [Entry("Retirer de \(current.title)", choices[0].symbol, choices[0].run)] }
         if choices.count == 1 { return [Entry("Ranger dans \(choices[0].title)", choices[0].symbol, choices[0].run)] }
         return [Entry(title, "tray", choices: choices)]
     }
