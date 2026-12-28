@@ -6,7 +6,7 @@ struct DraftPane: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var open: OpenDraft
-    /// « Écrire » demandé pendant la lecture : le clavier attend le texte.
+    /// « Écrire » demandé avant que le texte soit prêt : le clavier attend le texte.
     @State private var asked = false
 
     var body: some View {
@@ -15,6 +15,9 @@ struct DraftPane: View {
             Group {
                 switch open.state {
                 case .loading: ProgressView().controlSize(.small).accessibilityLabel("Lecture du brouillon")
+                case .saving(let model):
+                    ComposeForm(model: model, beside: .init(waits: true, delete: {}, leave: leave)).id(model.id)
+                        .overlay { Color.clear.contentShape(.rect).onTapGesture { asked = true } }
                 case .failed(let message): LoadError(message: message) { box.readOpenDraft() }
                 case .elsewhere(let model):
                     EmptyState(title: "Ouvert dans sa fenêtre", text: "Referme-la pour le retrouver ici.", plain: true) {
@@ -49,6 +52,7 @@ struct DraftPane: View {
     private var title: String { open.model?.title ?? "Brouillon" }
     private var detail: String? {
         if case .ready(let model) = open.state, !model.isSaved { return "Modifié, s’enregistre tout seul" }
+        if case .saving = open.state { return "Enregistrement…" }
         return open.row.isKept ? "Gardé sur ce Mac" : "Enregistré \(Dates.moment(open.row.message.date, now: box.now))"
     }
     private func delete() {

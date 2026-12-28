@@ -226,6 +226,7 @@ struct WritingField: NSViewRepresentable {
         context.coordinator.parent = self
         (field.placeholder, field.onFiles, field.onSend, field.maxLine) = (placeholder, onFiles, onSend, maxLine)
         field.isBehind = context.environment.cover?.isBehind == true
+        if field.isEditable != context.environment.isEnabled { field.isEditable = context.environment.isEnabled }
         let ink = Theme.Ink.bubble
         if field.insertionPointColor !== ink || field.size != size {
             (field.insertionPointColor, field.size) = (ink, size)

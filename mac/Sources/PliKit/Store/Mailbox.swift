@@ -339,6 +339,8 @@ public struct Notice: Identifiable, Sendable {
     /// Brouillons abandonnés, encore récupérables.
     var discarding: [String: Task<Void, Never>] = [:]
     @ObservationIgnored var draftTask: Task<Void, Never>?
+    /// Avance à chaque relecture de la liste des brouillons, et à chaque enregistrement : une réponse partie avant ne dit plus vrai.
+    @ObservationIgnored var draftsTurn = 0
     /// Les brouillons déjà lus, par version, et les lectures en route.
     @ObservationIgnored var readDrafts: [String: Draft] = [:]
     @ObservationIgnored var draftReads: [String: Task<Draft, any Error>] = [:]
@@ -686,7 +688,7 @@ public struct Notice: Identifiable, Sendable {
     private var listKey: ListKey { ListKey(view: folder, search: search, criteria: criteria.tidy) }
 
     private func refreshIfOld() {
-        if isDraftList { Task { await loadDrafts(afresh: true) }; return }
+        if isDraftList { return arriveInDrafts() }
         if isDirectory { return openDirectory() }
         let key = listKey
         guard (lists[key]?.readAt ?? .distantPast).timeIntervalSinceNow < -60 else { return }
@@ -822,7 +824,7 @@ public struct Notice: Identifiable, Sendable {
 
     /// Le réseau est revenu : les listes que Gmail n'a pas pu lire se relisent.
     func reloadFailed() {
-        if !search.isEmpty { let text = search; searchTask = Task { await askGmail(text) } } else { refreshIfOld() }
+        if !search.isEmpty { let text = search; searchTask = Task { await askGmail(text) } } else if isDraftList { Task { await loadDrafts() } } else { refreshIfOld() }
         if conversationError != nil || hasFailedBodies { retryConversation() }
         homeFailedAt = nil
         retryHome()

@@ -377,9 +377,11 @@ actor DemoServer: GmailTransport {
                 drafts.append(("r\(message.id)", message.id))
                 return try json(Ref(id: "r\(message.id)"))
             }
-            struct Out: Encodable { var drafts: [Ref]; var nextPageToken: String? }
+            // Comme Gmail : la version de chaque brouillon, sans son contenu.
+            struct Item: Encodable { struct Version: Encodable { var id: String }; var id: String; var message: Version }
+            struct Out: Encodable { var drafts: [Item]; var nextPageToken: String? }
             let (items, next) = page(drafts.reversed(), request)
-            return try json(Out(drafts: items.map { Ref(id: $0.id) }, nextPageToken: next))
+            return try json(Out(drafts: items.map { Item(id: $0.id, message: .init(id: $0.message)) }, nextPageToken: next))
         }
         guard let index = drafts.firstIndex(where: { $0.id == id }) else { throw Self.missing }
         let old = drafts[index].message

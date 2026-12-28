@@ -681,12 +681,6 @@ private struct DraftRow: View {
         .lineLimit(1).padding(.horizontal, 10).frame(height: look.density.row * scale).background(NoSystemSelection())
         .contentShape(.rect).pointed { if $0 { hovered = draft.id } else if over { hovered = nil } }
         .onDisappear { if over { hovered = nil } }
-        .task(id: over) {
-            guard over else { return }
-            // Traverser la liste ne déclenche pas une lecture par ligne.
-            try? await Task.sleep(for: .milliseconds(160))
-            if !Task.isCancelled { await box.prepare(draft) }
-        }
         .accessibilityElement(children: .combine).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }

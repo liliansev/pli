@@ -113,7 +113,7 @@ public struct Draft: Sendable, Identifiable {
     public var message: Message
 }
 
-/// Un brouillon dans la liste : le texte et les fichiers ne sont lus qu'à l'ouverture.
+/// Un brouillon dans la liste : sa ligne, sans son texte ni ses fichiers.
 public struct DraftSummary: Codable, Hashable, Sendable, Identifiable {
     public var id: String
     public var message: MessageMeta

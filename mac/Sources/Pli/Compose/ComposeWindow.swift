@@ -30,6 +30,8 @@ struct ComposeForm: View {
     struct Beside {
         /// On a demandé à écrire avant même que le texte soit là.
         var writes = false
+        /// Montré le temps qu'il s'enregistre : rien ne s'y tape encore.
+        var waits = false
         var delete: () -> Void
         /// Échap, ou un message parti : le clavier revient à la liste.
         var leave: () -> Void
@@ -50,6 +52,7 @@ struct ComposeForm: View {
     @FocusState private var onSubject: Bool
 
     private var takesKeys: Bool { beside?.writes ?? true }
+    private var waits: Bool { beside?.waits == true }
     /// À côté de la liste, ⌘↩ n'envoie que ce qu'on est en train d'écrire. Le texte, lui, répond déjà seul à cette touche.
     private var canSendByKey: Bool { beside == nil || onSubject || onPeople != nil }
     private func track(_ name: String) -> (Bool) -> Void { { on in if on { onPeople = name } else if onPeople == name { onPeople = nil } } }
@@ -88,12 +91,13 @@ struct ComposeForm: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if beside != nil { app.footing = $0 } }
         }
         .onKeyPress(.escape) { guard let beside else { return .ignored }; beside.leave(); return .handled }
-        .onChange(of: app.focusReply) { if beside != nil { write() } }
+        .onChange(of: app.focusReply) { if beside != nil, !waits { write() } }
+        .disabled(waits)
         .onAppear { copies = model.hasCopies }
         .task { await model.loadSignature() }
         .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(5)); model.backUp() } }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
-            guard cover?.isBehind != true else { return false }
+            guard !waits, cover?.isBehind != true else { return false }
             for provider in providers {
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
                     guard let url else { return }
@@ -103,7 +107,7 @@ struct ComposeForm: View {
             }
             return true
         }
-        .overlay { if dropping, cover?.isBehind != true { DropVeil() } }
+        .overlay { if dropping, !waits, cover?.isBehind != true { DropVeil() } }
         .announces(model.error)
     }
 

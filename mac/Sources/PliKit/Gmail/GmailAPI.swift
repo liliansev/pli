@@ -294,20 +294,19 @@ struct GmailAPI: Sendable {
     func deleteDraft(_ id: String) async throws { try await paced(10) { _ = try await transport.send(GmailRequest(.delete, "drafts", id)) } }
 
     private struct RawDraft: Decodable, Sendable { var id: String; var message: RawMessage }
-    func draft(_ id: String) async throws -> Draft {
-        try await paced(60) {
-            let raw = try await fetch(RawDraft.self, GmailRequest(.get, "drafts", id, query: [("format", "full")]))
-            return Draft(id: raw.id, message: Parse.message(raw.message))
-        }
+    func draft(_ id: String) async throws -> Draft { try await paced(60) { try await whole(draft: id) } }
+    private func whole(draft id: String) async throws -> Draft {
+        let raw = try await fetch(RawDraft.self, GmailRequest(.get, "drafts", id, query: [("format", "full")]))
+        return Draft(id: raw.id, message: Parse.message(raw.message))
     }
-    func drafts(page: String?) async throws -> (drafts: [DraftSummary], next: String?) {
-        struct List: Decodable { struct Ref: Decodable { var id: String }; var drafts: [Ref]?; var nextPageToken: String? }
+    /// Une page de brouillons, texte compris : les lire en entier ne demande rien de plus à Gmail. `known` : les versions déjà lues, qu'on ne redemande pas.
+    func drafts(page: String?, known: [String: Draft] = [:]) async throws -> (drafts: [Draft], next: String?) {
+        struct Ref: Decodable, Sendable { struct Version: Decodable, Sendable { var id: String }; var id: String; var message: Version? }
+        struct List: Decodable { var drafts: [Ref]?; var nextPageToken: String? }
         let list = try await paced(5, .reading) { try await fetch(List.self, GmailRequest(.get, "drafts", query: [("maxResults", "20"), ("pageToken", page)])) }
-        let found = try await each((list.drafts ?? []).map(\.id), cost: 20, .reading) { id in
-            let raw = try await fetch(RawDraft.self, GmailRequest(.get, "drafts", id, query: [("format", "metadata")]))
-            return DraftSummary(id: raw.id, message: Parse.meta(raw.message))
-        }
-        return (found.sorted { $0.message.date > $1.message.date }, list.nextPageToken)
+        let refs = list.drafts ?? [], had = refs.compactMap { $0.message.flatMap { known[$0.id] } }, seen = Set(had.map(\.id))
+        let found = try await each(refs.map(\.id).filter { !seen.contains($0) }, cost: 20, .reading) { try await whole(draft: $0) }
+        return ((had + found).sorted { $0.message.meta.date > $1.message.meta.date }, list.nextPageToken)
     }
 
     private func compose(_ input: Outgoing, _ files: [LocalFile]) async throws -> GmailRequest.Envelope {

@@ -13,7 +13,7 @@ private actor DelayedMail: GmailTransport {
     private(set) var requests = [String]()
 
     func send(_ request: GmailRequest) async throws -> Data {
-        if request.first("format") == "full", let id = request.path.last {
+        if request.first("format") == "full", !request.path.contains("drafts"), let id = request.path.last {
             requests.append(id)
             if holding { await withCheckedContinuation { waiting.append($0) } }
             try Task.checkCancellation()

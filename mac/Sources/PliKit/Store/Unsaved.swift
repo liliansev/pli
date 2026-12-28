@@ -81,11 +81,19 @@ extension Mailbox {
     /// Sa ligne garde sa place et son nouveau texte, sans attendre que Gmail relise la liste. Choisie, elle le reste sous son nouveau nom.
     private func settle(_ item: Unsaved, as id: String) {
         var row = item.summary(Address(name: me.name, email: me.email))
-        (row.id, row.message.threadId) = (id, drafts.first { $0.id == item.row }?.message.threadId ?? "")
+        let at = drafts.firstIndex { $0.id == item.row }
+        (row.id, row.message.threadId) = (id, at.map { drafts[$0].message.threadId } ?? "")
         drafts.removeAll { $0.id == id || $0.id == item.row }
-        drafts.insert(row, at: 0)
+        drafts.insert(row, at: at ?? 0)
+        draftsTurn += 1
         guard id != item.row else { return }
         storedAs[item.row] = id
+        if case .saving? = openDraft?.state, openDraft?.id == item.row {
+            // On l'a sous les yeux : il change de nom sans quitter l'écran.
+            openDraft?.row = row
+            pickedDrafts = [id]
+            return readOpenDraft()
+        }
         if pickedDrafts.contains(item.row) { pickedDrafts = Set(pickedDrafts.map { $0 == item.row ? id : $0 }) }
     }
     /// Gmail répond de nouveau : ce que ce Mac gardait devient des brouillons.

@@ -4,6 +4,8 @@ import Foundation
 public struct OpenDraft {
     public enum State {
         case loading, failed(String)
+        /// Ce qu'on vient d'y écrire finit d'arriver chez Gmail : on le relit déjà, sans pouvoir y toucher.
+        case saving(ComposeModel)
         case ready(ComposeModel)
         /// Il s'écrit dans sa propre fenêtre.
         case elsewhere(ComposeModel)
@@ -32,11 +34,16 @@ extension Mailbox {
         return max(0, (labels.first { $0.id == "DRAFT" }?.total ?? 0) - leaving) + unsaved.count { $0.input.draftId == nil } + (isKeptOpen ? 1 : 0)
     }
 
-    /// Les brouillons, sans ceux dont l'envoi est en cours. Ceux que Gmail n'a pas encore viennent en tête.
+    /// Les brouillons, sans ceux dont l'envoi est en cours. Ceux que Gmail n'a jamais eus viennent en tête ; les autres, récrits, gardent leur place.
     public var shownDrafts: [DraftSummary] {
-        let hidden = Set((outbox.map(\.input) + unsaved.map(\.input)).compactMap(\.draftId))
+        let leaving = Set(outbox.compactMap(\.input.draftId))
         let me = Address(name: me.name, email: me.email)
-        var rows = unsaved.reversed().map { $0.summary(me) } + (hidden.isEmpty ? drafts : drafts.filter { !hidden.contains($0.id) })
+        var rows = drafts
+        if !leaving.isEmpty { rows.removeAll { leaving.contains($0.id) } }
+        if !unsaved.isEmpty {
+            let mine = Dictionary(unsaved.map { ($0.row, $0.summary(me)) }) { $1 }, listed = Set(rows.map(\.id))
+            rows = unsaved.reversed().filter { !listed.contains($0.row) }.map { $0.summary(me) } + rows.map { mine[$0.id] ?? $0 }
+        }
         // Celui qu'on écrit ne bouge pas : ni pris à ce Mac, ni supprimé ailleurs pendant ce temps.
         if let openDraft, openDraft.model != nil, openDraft.row.isKept || !rows.contains(where: { $0.id == openDraft.id }) {
             rows.removeAll { $0.id == openDraft.id }
@@ -47,36 +54,53 @@ extension Mailbox {
     /// Les brouillons choisis, dans l'ordre de la liste.
     public var pickedRows: [DraftSummary] { pickedDrafts.isEmpty ? [] : shownDrafts.filter { pickedDrafts.contains($0.id) } }
 
-    /// `afresh` : on arrive dans le dossier, la liste repart de sa première page.
+    /// On arrive dans le dossier : les plus récents en tête, tout de suite et non au retour de Gmail. Les lignes ne changent pas de place sous la souris.
+    func arriveInDrafts() {
+        drafts.sort { $0.message.date > $1.message.date }
+        Task { await loadDrafts(afresh: true) }
+    }
+    /// `afresh` : la liste repart de sa première page, la plus récente en tête.
     func loadDrafts(more: Bool = false, afresh: Bool = false) async {
         if drafts.isEmpty { draftsStatus = .loading }
+        if !more { draftsTurn += 1 }
+        let turn = draftsTurn, asked = more ? draftsNext : nil
         do {
-            let page = try await api.drafts(page: more ? draftsNext : nil)
-            let fresh = page.drafts.filter { discarding[$0.id] == nil }, known = Set(fresh.map(\.id))
-            if more { (drafts, draftsNext) = (drafts.filter { !known.contains($0.id) } + fresh, page.next) }
-            else {
+            let page = try await api.drafts(page: asked, known: readDrafts)
+            page.drafts.forEach(remember)
+            let fresh = page.drafts.filter { discarding[$0.id] == nil }.map { DraftSummary(id: $0.id, message: $0.message.meta) }
+            if more {
+                // La suite s'ajoute, elle ne récrit rien de ce qui est déjà là.
+                let listed = Set(drafts.map(\.id))
+                if draftsNext == asked { (drafts, draftsNext) = (drafts + fresh.filter { !listed.contains($0.id) }, page.next) }
+            } else {
+                // Partie avant un enregistrement, cette liste ramènerait l'ancien texte. La relecture qui le suit fait foi.
+                guard turn == draftsTurn else { return }
+                let known = Set(fresh.map(\.id))
                 // Enregistrer un brouillon relit la première page : les suivantes, déjà dépliées, restent.
                 let last = fresh.last?.message.date, rest = afresh || page.next == nil ? [] : drafts.filter { row in !known.contains(row.id) && last.map { row.message.date <= $0 } == true }
-                (drafts, draftsNext) = (fresh + rest, rest.isEmpty ? page.next : draftsNext)
+                let now = fresh + rest, places = Dictionary(drafts.enumerated().map { ($1.id, $0) }) { first, _ in first }
+                // Tant qu'on est là, un brouillon récrit ne remonte pas : un double clic tomberait sur son voisin.
+                let ordered = afresh ? now : now.filter { places[$0.id] == nil } + now.filter { places[$0.id] != nil }.sorted { places[$0.id]! < places[$1.id]! }
+                (drafts, draftsNext) = (ordered, rest.isEmpty ? page.next : draftsNext)
             }
             draftsStatus = .ready
             matchOpenDraft()
-        } catch { draftsStatus = drafts.isEmpty ? .failed(explain(error)) : .ready }
+        } catch { if more || turn == draftsTurn { draftsStatus = drafts.isEmpty ? .failed(explain(error)) : .ready } }
     }
     public func loadMoreDrafts() async { if draftsNext != nil { await loadDrafts(more: true) } }
 
     /// Le brouillon Gmail qui attend dans cette discussion : par fil si c'est une réponse, sinon par destinataires.
     public func draft(for conversation: Conversation) -> DraftSummary? {
         let threads = Set(conversation.threads.map(\.id))
-        return shownDrafts.first { threads.contains($0.message.threadId) } ?? draft(key: conversation.key)
+        return shownDrafts.filter { threads.contains($0.message.threadId) }.max { $0.message.date < $1.message.date } ?? draft(key: conversation.key)
     }
     public func draft(key: String) -> DraftSummary? {
-        shownDrafts.first { draft in
+        shownDrafts.filter { draft in
             let people = (draft.message.to + draft.message.cc).filter { !mine.contains($0.email) }
             return !people.isEmpty && Conversations.key(for: people.reduce(into: [Address]()) { list, person in
                 if !list.contains(where: { $0.email == person.email }) { list.append(person) }
             }) == key
-        }
+        }.max { $0.message.date < $1.message.date }
     }
 
     /* --- Celui qu'on ouvre --- */
@@ -105,7 +129,10 @@ extension Mailbox {
             next.state = model.isBesideList ? .ready(model) : .elsewhere(model)
             return openDraft = next
         }
-        if let item = kept(id), !storing.contains(item.id) { next.state = .ready(seat(take(item))); return openDraft = next }
+        if let item = kept(id) {
+            guard storing.contains(item.id) else { next.state = .ready(seat(take(item))); return openDraft = next }
+            next.state = .saving(ComposeModel(self, item, at: at))
+        }
         if let known = readDrafts[rows[at].message.id] { (next.state, next.version) = (.ready(seat(known)), known.message.id); return openDraft = next }
         openDraft = next
         readOpenDraft()
@@ -113,7 +140,7 @@ extension Mailbox {
     /// Va chercher le texte dans Gmail, une fois fini d'y enregistrer la version d'avant.
     public func readOpenDraft() {
         guard let open = openDraft, open.model == nil else { return }
-        openDraft?.state = .loading
+        if case .failed = open.state { openDraft?.state = .loading }
         draftTask?.cancel()
         draftTask = Task {
             var isStale: Bool { Task.isCancelled || isClosed || openDraft?.id != open.id }
@@ -124,6 +151,8 @@ extension Mailbox {
                 let draft = try await read(drafts.first { $0.id == open.id } ?? open.row)
                 guard !isStale else { return }
                 if let model = composer(of: open.id) { openDraft?.state = .elsewhere(model); return }
+                // Il est chez Gmail : sa ligne ne dit plus « Gardé sur ce Mac ».
+                openDraft?.row.message = draft.message.meta
                 openDraft?.version = draft.message.id
                 openDraft?.state = .ready(seat(draft))
             } catch {
@@ -142,21 +171,19 @@ extension Mailbox {
     }
     private func seat(_ model: ComposeModel) -> ComposeModel { model.isBesideList = true; return model }
 
-    /// Lit d'avance le brouillon sous la souris : il s'ouvre alors d'un coup.
-    public func prepare(_ row: DraftSummary) async {
-        guard !isOffline, !isClosed, kept(row.id) == nil, composer(of: row.id) == nil else { return }
-        _ = try? await read(row)
-    }
-    /// Un brouillon change de version chaque fois qu'on l'enregistre : une version déjà lue reste juste.
+    /// Un brouillon change de version chaque fois qu'on l'enregistre : une version déjà lue reste juste, et s'ouvre d'un coup.
     private func read(_ row: DraftSummary) async throws -> Draft {
         if let known = readDrafts[row.message.id] { return known }
         let task = draftReads[row.id] ?? Task { [api] in try await api.draft(row.id) }
         draftReads[row.id] = task
         defer { draftReads[row.id] = nil }
         let draft = try await task.value
-        if readDrafts.count >= 40 { readDrafts = [:] }
-        readDrafts[draft.message.id] = draft
+        remember(draft)
         return draft
+    }
+    private func remember(_ draft: Draft) {
+        if readDrafts.count >= 200 { readDrafts = [:] }
+        readDrafts[draft.message.id] = draft
     }
     /// Récrit ailleurs pendant qu'on le regardait ici, sans y avoir touché : on montre la nouvelle version.
     private func matchOpenDraft() {

@@ -55,20 +55,116 @@ import Testing
         try await wait("enregistré") { box.unsaved.isEmpty && box.storing.isEmpty && box.draftsStatus == .ready && box.notice?.text == "Brouillon enregistré" }
         #expect(box.pickedDrafts == [rows[1].id] && box.openDraft?.id == rows[1].id && box.draftCount == count)
         #expect(box.shownDrafts.first { $0.id == rows[2].id }?.message.snippet == "Texte récrit" && box.shownDrafts.count == rows.count)
+        // Il garde sa place tant qu'on est là, et monte en tête quand on revient dans le dossier.
+        #expect(box.shownDrafts.map(\.id) == rows.map(\.id))
         box.pickedDrafts = [rows[2].id]
-        #expect(try await ready(box).text == "Texte récrit")
+        #expect(try await ready(box).text == "Texte récrit" && box.openDraft?.row.isKept == false)
+        box.setView("INBOX")
+        box.setView("DRAFT")
+        #expect(box.shownDrafts.map(\.id) == [rows[2].id] + rows.map(\.id).filter { $0 != rows[2].id })
+    }
+
+    /// Dès que la liste est là, chaque brouillon s'ouvre sans attendre. La relire ne redemande que ce qui a changé.
+    @Test func textComesWithTheList() async throws {
+        let transport = Flaky(), box = try await drafting(transport)
+        try await wait("lu") { box.draftsStatus == .ready }
+        let rows = box.shownDrafts, before = transport.reads
+        for row in rows {
+            box.pickedDrafts = [row.id]
+            guard case .ready = box.openDraft?.state else { Issue.record("il fallait attendre"); return }
+        }
+        #expect(transport.reads == before)
+        box.close()
+        await box.loadDrafts()
+        #expect(transport.reads == before + 1)
+        var out = Outgoing()
+        (out.to, out.text) = ([Address(email: "p1@neuf.example")], "Du téléphone")
+        _ = try await box.api.saveDraft(out, files: [], id: rows[1].id)
+        let then = transport.reads
+        await box.loadDrafts()
+        #expect(transport.reads == then + 2 && box.shownDrafts.map(\.id) == rows.map(\.id))
+        #expect(box.shownDrafts[1].message.snippet == "Du téléphone")
+    }
+
+    /// Un double clic sur un autre brouillon tombe deux fois sur la même ligne, même quand le premier vient d'être modifié.
+    @Test func rowsStayUnderTheMouse() async throws {
+        let transport = Flaky(), box = try await drafting(transport)
+        let rows = box.shownDrafts.map(\.id)
+        for isCut in [false, true] {
+            transport.isCut = isCut
+            box.pickedDrafts = [rows[3]]
+            try await ready(box).text = "Récrit \(isCut)"
+            box.pickedDrafts = [rows[1]]
+            #expect(box.shownDrafts.map(\.id) == rows)
+            try await wait("enregistré") { box.storing.isEmpty && box.unsaved.count == (isCut ? 1 : 0) && box.notice != nil }
+            #expect(box.shownDrafts.map(\.id) == rows && box.pickedDrafts == [rows[1]])
+        }
     }
 
     /// Repris aussitôt, avant que Gmail l'ait reçu : c'est le nouveau texte qui revient, une seule fois.
     @Test func backBeforeItIsSaved() async throws {
-        let box = try await drafting()
+        let transport = Flaky(), box = try await drafting(transport)
         let rows = box.shownDrafts
         box.pickedDrafts = [rows[0].id]
         try await ready(box).text = "Vite"
+        nonisolated(unsafe) var isBack = false
+        transport.meanwhile = { request in
+            guard !isBack, request.method == .put else { return }
+            isBack = true
+            await MainActor.run {
+                box.step(-1)
+                // Il se relit déjà pendant que Gmail le reçoit.
+                guard case .saving(let shown)? = box.openDraft?.state else { Issue.record("il devrait s'enregistrer"); return }
+                #expect(shown.text == "Vite" && box.composers.isEmpty)
+            }
+        }
         box.step(1)
-        box.step(-1)
+        try await wait("revenu") { isBack && box.storing.isEmpty }
         #expect(try await ready(box).text == "Vite")
         #expect(box.composers.count == 1 && Set(box.shownDrafts.map(\.id)).count == rows.count && box.shownDrafts.count == rows.count)
+    }
+
+    /// Une liste demandée avant l'enregistrement, et arrivée après, ne ramène pas l'ancien texte.
+    @Test func lateListIsIgnored() async throws {
+        let transport = Flaky(), box = try await drafting(transport)
+        let id = box.shownDrafts[0].id
+        box.pickedDrafts = [id]
+        let model = try await ready(box)
+        nonisolated(unsafe) var isFirst = true
+        transport.meanwhile = { request in
+            guard isFirst, request.method == .get, request.path.last == "drafts" else { return }
+            isFirst = false
+            // Gmail a déjà répondu : la réponse est en route quand on enregistre.
+            await MainActor.run { model.text = "Le nouveau" }
+            await model.close()
+        }
+        await box.loadDrafts()
+        #expect(!isFirst && box.shownDrafts.first { $0.id == id }?.message.snippet == "Le nouveau" && box.draftsStatus == .ready)
+        box.pickedDrafts = [id]
+        #expect(try await ready(box).text == "Le nouveau")
+    }
+
+    /// Né sur ce Mac, il reçoit son nom Gmail pendant qu'on le regarde : il reste à l'écran.
+    @Test func namedWhileShown() async throws {
+        let transport = Flaky(), box = try await drafting(transport)
+        transport.isCut = true
+        let model = try #require(box.composers[box.compose(to: [Address(email: "zoe@neuf.example")], subject: "Neuf")])
+        model.text = "Né hors connexion"
+        await model.close()
+        let row = box.shownDrafts[0].id
+        transport.isCut = false
+        nonisolated(unsafe) var isPicked = false, isNamed = false
+        transport.meanwhile = { request in
+            await MainActor.run {
+                if request.method == .post, !isPicked { isPicked = true; box.pickedDrafts = [row] }
+                // Relu sous son nouveau nom, il n'a pas quitté l'écran.
+                else if request.method == .get, isPicked, !isNamed, box.openDraft?.id != row { isNamed = true } else { return }
+                if case .saving(let shown)? = box.openDraft?.state { #expect(shown.text == "Né hors connexion") } else { Issue.record("son texte a disparu, renommé : \(isNamed)") }
+            }
+        }
+        box.storeUnsaved()
+        try await wait("son nom") { isNamed && box.storing.isEmpty }
+        #expect(try await ready(box).text == "Né hors connexion" && box.pickedDrafts == [box.openDraft?.id] && box.openDraft?.row.isKept == false)
     }
 
     @Test func manyAtOnce() async throws {
@@ -137,12 +233,17 @@ import Testing
         box.close()
         try await wait("gardé") { box.storing.isEmpty && box.unsaved.count == 1 && box.notice != nil }
         let kept = box.shownDrafts.map(\.id)
-        #expect(Set(kept) == Set(rows) && kept.first == rows[1] && box.shownDrafts[0].isKept)
+        #expect(kept == rows && box.shownDrafts[1].isKept)
         box.pickedDrafts = [rows[1]]
         #expect(try await ready(box).isSaved)
         box.close()
         #expect(box.shownDrafts.map(\.id) == kept && box.unsaved.count == 1)
+        // Lu avec la liste, il s'ouvre même sans réseau.
+        box.pickedDrafts = [rows[2]]
+        #expect(try await ready(box).text == "Texte 1")
+        box.close()
         // Jamais lu, sans réseau : on le dit, et « Réessayer » le trouve au retour.
+        box.readDrafts = [:]
         box.pickedDrafts = [rows[2]]
         try await wait("échec") { if case .failed = box.openDraft?.state { true } else { false } }
         transport.isCut = false
