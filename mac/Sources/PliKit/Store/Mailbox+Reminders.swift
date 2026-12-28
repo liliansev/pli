@@ -42,7 +42,8 @@ extension Mailbox {
     /* --- Ce qui change en attendant --- */
 
     private func fresh(_ reminder: Reminder, in thread: ThreadSummary) -> [MessageMeta] {
-        thread.messages.filter { !reminder.known.contains($0.id) && isShown($0, in: "ALL") }
+        // Posé pour une tâche venue d'ailleurs, il ne dit pas ce qui était déjà là : seule la suite compte.
+        thread.messages.filter { !reminder.known.contains($0.id) && (!reminder.known.isEmpty || $0.date > reminder.made) && isShown($0, in: "ALL") }
     }
     /// Les sujets revenus, et quand. Ceux qui dorment viennent d'une ancienne version : un message reçu entre-temps les réveille.
     func sleepers() -> (asleep: Set<String>, raised: [String: Date]) {
@@ -90,7 +91,8 @@ extension Mailbox {
             if known.isEmpty { if areRemindersRead { next[i].done = now }; continue }
             let isHere = known.contains(where: \.inInbox) || blind[one.id] != nil, resumed = written(since: one) { _ in true }
             // Rangé ici ou sur le téléphone, ou relance partie : c'est fait. L'échange a repris : l'e-mail n'a plus à rester en haut, mais la tâche attend toujours.
-            if !isHere || resumed && one.unlessAnswered { next[i].done = now } else if resumed { next[i].reminder = nil }
+            // Partagée, elle a pu être reportée sur l'autre appareil : Gmail le montre avant Rappels, qui dira seul si elle est faite.
+            if !isHere, next[i].copy?.isShared == true { next[i].reminder = nil } else if !isHere || resumed && one.unlessAnswered { next[i].done = now } else if resumed { next[i].reminder = nil }
         }
         if next != todos { todos = next }
     }
