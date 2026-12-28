@@ -32,6 +32,8 @@ struct TodoCard: View {
     @State private var isTouched = false
     /// Un jour choisi l'emporte sur celui que dit la phrase.
     @State private var isPicked: Bool
+    /// Celle que j'écris peut revenir : « tous les lundis ».
+    @State private var cadence: Cadence?
     @State private var drafts: [Mailbox.TodoDraft]
     @State private var isSilent = false
     @FocusState private var writing: Bool
@@ -47,6 +49,7 @@ struct TodoCard: View {
         _onlySilence = State(initialValue: request.current?.reminder?.unlessAnswered ?? true)
         _drafts = State(initialValue: request.drafts)
         _isPicked = State(initialValue: request.current != nil)
+        _cadence = State(initialValue: request.current?.repeats)
         _day = State(initialValue: VacationCalendar(day: moment, now: now))
         let near = moment.map { Calendar.current.component(.hour, from: $0) } ?? 9
         _hour = State(initialValue: ReminderTime.hours.contains(near) ? near : 9)
@@ -123,7 +126,7 @@ struct TodoCard: View {
             guard !isEnter else { return save(archives: isHere) }
             (title, isTouched) = (lines.joined(separator: " "), true)
             // « Appeler Karim demain à 14h » : le moment se choisit tout seul.
-            if request.isFree, !isPicked, !picking { moment = TodoPhrase(title, now: now).moment }
+            if request.isFree, !isPicked, !picking { (moment, cadence) = { ($0.moment, $0.cadence) }(phrase) }
         }, axis: .vertical)
             .textFieldStyle(.plain).labelsHidden().accessibilityLabel("Ce qu’il y a à faire").font(.pli(14.5, 550)).lineLimit(1...4).focused($writing)
             .padding(.horizontal, 12).padding(.vertical, 10)
@@ -134,7 +137,8 @@ struct TodoCard: View {
 
     /* --- Pour quand --- */
 
-    private var choices: [ReminderTime.Choice] { ReminderTime.choices(now: now, waits: waits) }
+    private var choices: [ReminderTime.Choice] { ReminderTime.choices(now: now, waits: waits, again: cadence) }
+    private var phrase: TodoPhrase { TodoPhrase(title, now: now, repeats: true) }
     private var dates: some View {
         let choices = choices
         // La date lue dans le message, ou choisie dans le mois : elle a sa pastille, à son nom.
@@ -151,7 +155,16 @@ struct TodoCard: View {
             }.tip("Choisir un jour et une heure")
         }.accessibilityElement(children: .contain).accessibilityLabel("Pour quand")
     }
-    private func pick(_ date: Date?) { (moment, picking, isTouched, isPicked) = (date, false, true, true) }
+    private func pick(_ date: Date?) {
+        settle(date != nil)
+        (moment, picking) = (date, false)
+        if date == nil { cadence = nil }
+    }
+    /// Choisi à la main : « demain » ou « tous les lundis », encore dans la phrase, dirait autre chose. Refusée, la date n'en était pas une : la phrase reste entière.
+    private func settle(_ replaces: Bool) {
+        if replaces, request.isFree, !isPicked { title = phrase.title }
+        (isTouched, isPicked) = (true, true)
+    }
     private func step(_ offset: Int) {
         let all = [nil] + choices.map { Optional($0.date) }
         let at = all.firstIndex(of: moment) ?? (offset > 0 ? -1 : all.count)
@@ -160,7 +173,7 @@ struct TodoCard: View {
         announce(next.map { Dates.moment($0, now: now) } ?? "Sans date")
     }
 
-    private func calendar(_ isShort: Bool) -> some View { MomentPicker(day: $day, hour: $hour, now: now, isShort: isShort) { (moment, isTouched, isPicked) = ($0, true, true) } }
+    private func calendar(_ isShort: Bool) -> some View { MomentPicker(day: $day, hour: $hour, now: now, isShort: isShort) { date in settle(date != nil); moment = date; if let date { cadence = cadence?.at(date) } } }
 
     /// Ce que la date change pour une tâche sans e-mail : une annonce, si ce Mac les accepte.
     private var alert: String {
@@ -181,7 +194,40 @@ struct TodoCard: View {
             Toggle(isOn: $onlySilence) { Text("Seulement si personne ne répond").font(.pli(13, 550)).frame(maxWidth: .infinity, alignment: .leading) }
                 .toggleStyle(.switch).tint(Theme.primary).controlSize(.small)
         }
+        if request.isFree { again }
     }
+
+    /// Les cadences qui vont avec le jour choisi : « tous les jeudis », « le 31 de chaque mois ».
+    private var again: some View {
+        var choices = Cadence.choices(for: moment ?? Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: now) ?? now)
+        // La sienne, quand le jour choisi n'y mène pas.
+        if let cadence, !choices.contains(cadence) { choices.append(cadence) }
+        let picked = Binding { cadence } set: { next in
+            settle(next != nil)
+            cadence = next
+            // Sans jour choisi, c'est la cadence qui le donne.
+            if moment == nil { moment = next?.first(now: now) }
+        }
+        return HStack(spacing: 8) {
+            Text("Répéter").font(.pli(13, 550)).accessibilityHidden(true)
+            Spacer(minLength: 8)
+            Menu {
+                Picker("Répéter", selection: picked) {
+                    Text("Jamais").tag(Cadence?.none)
+                    ForEach(choices, id: \.self) { Text(upper($0.name)).tag(Cadence?.some($0)) }
+                }.pickerStyle(.inline).labelsHidden()
+            } label: {
+                HStack(spacing: 6) {
+                    if cadence != nil { Image(systemName: "repeat").font(.system(size: 11, weight: .semibold)) }
+                    Text(cadence.map { upper($0.name) } ?? "Jamais").font(.pli(13, 600)).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).opacity(0.7)
+                }.foregroundStyle(cadence == nil ? Theme.muted : Theme.primary).padding(.horizontal, 10).frame(height: 28).contentShape(.rect).accessibilityElement(children: .combine)
+            }
+            .menuStyle(.button).buttonStyle(.pliTouch(8)).menuIndicator(.hidden).fixedSize().padding(.trailing, -10)
+            .accessibilityLabel("Répéter : \(cadence?.name ?? "jamais")")
+        }
+    }
+    private func upper(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
     /* --- Enregistrer --- */
 
@@ -217,8 +263,8 @@ struct TodoCard: View {
         // Changée sur l'iPhone pendant que la carte était ouverte : seul ce que j'ai touché ici s'écrit.
         if let old = request.current {
             guard let now = box.todos.first(where: { $0.id == old.id }) else { return }
-            box.writeTodo(now, title: title == old.title ? now.title : title, due: moment == old.moment ? now.moment : moment)
-        } else if let new = box.writeTodo(title: !isPicked && moment != nil ? TodoPhrase(title, now: now).title : title, due: moment), box.isTodoList {
+            box.writeTodo(now, title: title == old.title ? now.title : title, due: moment == old.moment ? now.moment : moment, repeats: cadence == old.repeats ? nil : .some(cadence))
+        } else if let new = box.writeTodo(title: !isPicked && moment != nil ? phrase.title : title, due: moment, repeats: cadence), box.isTodoList {
             // Montrée dans la liste, là où elle s'est rangée.
             box.open(new)
         }
@@ -267,22 +313,28 @@ struct TodoCheck: View {
 }
 
 /// Quand s'y mettre, ou quand l'e-mail revient. `nil` : aucune date.
-/// `isGrouped` : le titre du groupe dit déjà « En retard » ou « Aujourd’hui ».
-@MainActor func todoWhen(_ box: Mailbox, _ todo: Todo, isGrouped: Bool = false) -> Text? {
+/// `day` : le groupe où elle est montrée. Ce que dit son titre ne se redit pas.
+@MainActor func todoWhen(_ box: Mailbox, _ todo: Todo, in day: TodoDay? = nil) -> Text? {
     let now = box.now
-    if let one = todo.reminder, !one.landed { return Text(Dates.brief(one.due, now: now) + (one.unlessAnswered ? ", sauf réponse" : "")) }
+    if let one = todo.reminder, !one.landed { return Text((day?.isSingle == true ? Dates.timeOf(one.due) : Dates.brief(one.due, now: now)) + (one.unlessAnswered ? ", sauf réponse" : "")) }
     if todo.reminder?.unlessAnswered == true { return Text("toujours pas de réponse").foregroundStyle(Theme.primary).fontWeight(.semibold) }
     guard let due = todo.due else { return nil }
     let late = box.isLate(todo), today = Calendar.current.isDate(due, inSameDayAs: now)
-    if isGrouped, today { return nil }
-    return Text((late && !isGrouped ? "en retard, " : "") + Dates.dueDay(due, now: now)).foregroundStyle(late ? Theme.destructive : today ? Theme.primary : Theme.muted).fontWeight(late || today ? .semibold : .regular)
+    if day?.isSingle == true { return nil }
+    return Text((late && day == nil ? "en retard, " : "") + Dates.dueDay(due, now: now)).foregroundStyle(late ? Theme.destructive : today ? Theme.primary : Theme.muted).fontWeight(late || today ? .semibold : .regular)
+}
+/// Et à quelle cadence elle revient, si elle revient.
+@MainActor func todoAgain(_ todo: Todo, _ when: Text?) -> Text? {
+    guard let name = todo.repeats?.name else { return when }
+    let again = Text(Image(systemName: "repeat")).accessibilityLabel("se répète") + Text(" \(name)")
+    return when.map { $0 + Text(" · ") + again } ?? again
 }
 /// Avec qui, pour quand, et si j'ai déjà répondu. `nil` : écrite par moi, et rien à en dire de plus.
-@MainActor func todoDetail(_ box: Mailbox, _ todo: Todo, isGrouped: Bool = false) -> Text? {
-    if todo.isFree { return todo.done.map { Text("fait \(Dates.dueDay($0, now: box.now))") } ?? todoWhen(box, todo, isGrouped: isGrouped) }
+@MainActor func todoDetail(_ box: Mailbox, _ todo: Todo, in day: TodoDay? = nil) -> Text? {
+    if todo.isFree { return todo.done.map { Text("fait \(Dates.dueDay($0, now: box.now))") } ?? todoAgain(todo, todoWhen(box, todo, in: day)) }
     let who = Text(todo.who)
     if let done = todo.done { return who + Text(" · fait \(Dates.dueDay(done, now: box.now))") }
-    let when = todoWhen(box, todo, isGrouped: isGrouped)
+    let when = todoWhen(box, todo, in: day)
     // « Relancer Karim : Devis » dit déjà qui.
     if let when, todo.reminder?.unlessAnswered == true, todo.title.contains(todo.who) { return when }
     let line = when.map { who + Text(" · ") + $0 } ?? who
@@ -297,7 +349,7 @@ struct TodoList: View {
     @AppStorage("showsDoneTodos") private var showsDone = false
 
     var body: some View {
-        let groups = box.todoGroups, done = box.doneTodos
+        let groups = box.todoDays, done = box.doneTodos
         if groups.isEmpty, done.isEmpty {
             EmptyState(title: "Rien à faire", text: "Écris ce que tu as à faire avec N, ou transforme un e-mail en tâche avec T.")
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped()
@@ -306,12 +358,9 @@ struct TodoList: View {
             ScrollViewReader { scroller in
                 List(selection: Binding { box.pickedTodo } set: { pick($0) }) {
                     if groups.isEmpty { Text("Tout est fait.").font(.pli(13)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).frame(height: 56).listRowSeparator(.hidden).selectionDisabled() }
-                    ForEach(groups, id: \.when) { when, todos in
-                        HStack(spacing: 6) { Text(when.title).font(.pli(12, 700)); Text("\(todos.count)").font(.pli(12, 600)).monospacedDigit() }
-                            .foregroundStyle(Theme.muted).padding(.leading, 12).frame(maxWidth: .infinity, alignment: .leading).frame(height: 34)
-                            .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden).selectionDisabled()
-                            .accessibilityElement(children: .ignore).accessibilityLabel("\(when.title), \(plural(todos.count, "tâche"))").accessibilityAddTraits(.isHeader)
-                        ForEach(todos, content: row)
+                    ForEach(groups) { day in
+                        heading(day).listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden).selectionDisabled()
+                        ForEach(day.todos) { row($0, in: day) }
                     }
                     if !done.isEmpty {
                         Button { showsDone.toggle() } label: {
@@ -324,7 +373,7 @@ struct TodoList: View {
                         }
                         .buttonStyle(.pliTouch(8)).listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden).selectionDisabled()
                         .accessibilityLabel("Tâches faites, \(done.count)").accessibilityValue(showsDone ? "Affichées" : "Masquées").tip("Gardées un mois, puis effacées")
-                        if showsDone { ForEach(done, content: row) }
+                        if showsDone { ForEach(done) { row($0) } }
                     }
                 }
                 .listStyle(.inset).scrollContentBackground(.hidden).focused(focused)
@@ -386,13 +435,31 @@ struct TodoList: View {
          [Entry("Supprimer la tâche", "trash", destructive: true, shortcut: "⌫") { box.remove(todo) }]]
     }
 
-    private func row(_ todo: Todo) -> some View {
+    /// Le jour et combien ; à droite, sa date. Pour un retard, de quoi tout remettre d'un coup.
+    private func heading(_ day: TodoDay) -> some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 6) {
+                Text(day.title).font(.pli(12, 700)).foregroundStyle(day.when == .late ? Theme.destructive : Theme.muted)
+                Text("\(day.todos.count)").font(.pli(12, 600)).monospacedDigit()
+                Spacer(minLength: 8)
+                if !day.detail.isEmpty { Text(day.detail).font(.pli(12)).padding(.trailing, 12) }
+            }.lineLimit(1).accessibilityElement(children: .ignore).accessibilityLabel([day.title, day.detail, plural(day.todos.count, "tâche")].filter { !$0.isEmpty }.joined(separator: ", ")).accessibilityAddTraits(.isHeader)
+            if day.when == .late, day.todos.count > 1 {
+                Menu {
+                    ForEach(ReminderTime.choices(now: box.now)) { one in Button(one.title) { box.replan(day.todos, one.date) } }
+                } label: { Text("Tout replanifier").font(.pli(12, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 8).frame(height: 26).contentShape(.rect) }
+                    .menuStyle(.button).buttonStyle(.pliTouch(8)).menuIndicator(.hidden).fixedSize().padding(.trailing, 4).focusable(false)
+            }
+        }.foregroundStyle(Theme.muted).padding(.leading, 12).frame(height: 34)
+    }
+
+    private func row(_ todo: Todo, in day: TodoDay? = nil) -> some View {
         let selected = box.pickedTodo == todo.id, over = app.pointer.row == .todo(todo.id), scale = Look.shared.scale
         return HStack(alignment: .top, spacing: 11) {
             TodoCheck(box: box, todo: todo).padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(todo.title).font(.pli(13.5 * scale, 550)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                todoDetail(box, todo, isGrouped: true)?.font(.pli(12 * scale)).foregroundStyle(Theme.muted).lineLimit(1)
+                todoDetail(box, todo, in: day)?.font(.pli(12 * scale)).foregroundStyle(Theme.muted).lineLimit(1)
             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                 // Déjà choisie, un clic de plus ne passe plus par la liste.
                 .simultaneousGesture(TapGesture().onEnded { if app.planning == nil { app.show(todo) } }, isEnabled: app.isSingle && todo.isFree && selected)
@@ -434,12 +501,12 @@ struct FreeTodo: View {
             Button { if todo.done == nil { app.edit(todo) } else { box.check(todo, false) } } label: {
                 HStack(spacing: 7) { Text(todo.done == nil ? "Modifier" : "Remettre à faire"); if todo.done == nil { Text("↩").font(.pli(11.5, 650)).opacity(0.75) } }
             }.buttonStyle(.pli).accessibilityLabel(todo.done == nil ? "Modifier" : "Remettre à faire").padding(.top, 14)
-        }.frame(width: 300).fixedSize(horizontal: false, vertical: true).padding(28).accessibilityElement(children: .contain)
+        }.frame(maxWidth: 300).fixedSize(horizontal: false, vertical: true).padding(28).accessibilityElement(children: .contain)
     }
     private var when: Text {
-        if todo.done == nil, let moment = todo.moment, moment > box.now { return Text("À faire \(Dates.moment(moment, now: box.now))") }
+        if todo.done == nil, let moment = todo.moment, moment > box.now { return todoAgain(todo, Text("À faire \(Dates.moment(moment, now: box.now))")) ?? Text("") }
         if let done = todo.done { return Text("Fait \(Dates.dueDay(done, now: box.now))") }
-        return todoWhen(box, todo) ?? Text("Sans date")
+        return todoAgain(todo, todoWhen(box, todo)) ?? Text("Sans date")
     }
 }
 

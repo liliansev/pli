@@ -1,6 +1,18 @@
 import PliKit
 import SwiftUI
 
+extension ReminderTime {
+    /// Remise à un autre jour, une tâche qui se répète garde son heure.
+    static func choices(now: Date, waits: Bool = false, again: Cadence?) -> [Choice] {
+        choices(now: now, waits: waits).map { one in
+            guard !["Ce matin", "Ce soir"].contains(one.title), let date = again?.moment(on: one.date) else { return one }
+            var next = one
+            next.date = date
+            return next
+        }
+    }
+}
+
 /// Un jour dans le mois, puis une heure.
 struct MomentPicker: View {
     @Binding var day: VacationCalendar
@@ -45,9 +57,9 @@ struct TodoChoice: View {
         (self.box, self.todo, self.close) = (box, todo, close)
         let now = box.clock(), draft = box.savedTodo(todo), waits = draft?.waits == true
         // Sa date d'aujourd'hui n'est pas un autre jour.
-        let dates = ReminderTime.choices(now: now, waits: waits).filter { $0.date != todo.moment }, usual = ReminderTime.usual(now: now, waits: waits)
+        let dates = ReminderTime.choices(now: now, waits: waits, again: todo.repeats).filter { $0.date != todo.moment }, usual = waits ? "Dans 3 jours" : "Demain"
         (self.draft, self.dates) = (draft, dates)
-        _aimed = State(initialValue: (dates.first { $0.date == usual } ?? dates.last)?.title ?? "Autre jour…")
+        _aimed = State(initialValue: (dates.first { $0.title == usual } ?? dates.last)?.title ?? "Autre jour…")
         _day = State(initialValue: VacationCalendar(day: nil, now: now))
     }
 
@@ -105,7 +117,7 @@ struct TodoChoice: View {
 
     /// De qui, et pour quand elle était prévue.
     private var about: Text? {
-        if todo.isFree { return todoWhen(box, todo) }
+        if todo.isFree { return todoAgain(todo, todoWhen(box, todo)) }
         let subject = draft.map { stripSubjectPrefix($0.message.subject) } ?? "", who = Text(subject.isEmpty ? todo.who : "\(todo.who) · \(subject)")
         return todoWhen(box, todo).map { $0 + Text(" · ") + who } ?? who
     }
