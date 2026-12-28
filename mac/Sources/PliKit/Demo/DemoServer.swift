@@ -422,6 +422,7 @@ actor DemoServer: GmailTransport {
         }
         if request.method == .patch {
             let body = try read(Body.self, request)
+            if let name = body.name, labels.contains(where: { $0.id != id && fold($0.name) == fold(name) }) { throw GmailError(status: 409, message: "Label name exists or conflicts") }
             labels[index].name = body.name ?? labels[index].name
             labels[index].color = body.color ?? labels[index].color
         }

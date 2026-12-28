@@ -36,6 +36,7 @@ struct Sidebar: View {
     @Environment(\.colorScheme) private var scheme
     var box: Mailbox
     @State private var hovered: String?
+    @State private var shuffle = Shuffle()
     private var side: Theme.Side { .of(scheme) }
     private static let home = "HOME"
     private var selected: String? { box.isHome ? Self.home : box.isSearching ? nil : box.splits ? box.shelf.sidebarID : box.view }
@@ -43,30 +44,8 @@ struct Sidebar: View {
     var body: some View {
         List(selection: Binding { selected } set: { if let view = $0 { show(view) } }) {
             // Ce qui sert tous les jours. Vides ou pas, ces lignes restent : une qui apparaît ferait descendre les autres sous la souris.
-            row(Self.home, "Accueil", count: 0) { icon("house") }
-                // Déjà choisie, la ligne ne dit plus rien à la liste : un clic doit pourtant refermer la discussion.
-                .contentShape(.rect).onTapGesture { box.goHome() }
-            row(Folder.inbox.rawValue, Folder.inbox.title, count: box.unread(Folder.inbox.rawValue), more: box.preferences.splitsInbox && box.waitsForMore, loud: true) { icon(Folder.inbox.symbol) }
-            row(Folder.todos.rawValue, Folder.todos.title, count: box.dueTodos.count) { icon(Folder.todos.symbol) }
-            row(Folder.contacts.rawValue, Folder.contacts.title, count: 0) { icon(Folder.contacts.symbol) }
-            news
-            Section {
-                ForEach(box.shown(Folder.tidy, in: .folders) { $0.rawValue == selected }, id: \.rawValue) { folder in
-                    row(folder.rawValue, folder.title, count: folder == .draft ? box.draftCount : folder == .trash || folder == .sent ? 0 : box.unread(folder.rawValue)) { icon(folder.symbol) }
-                }
-            } header: { heading(.folders, "Dossiers", folds: box.folds(Folder.tidy) { $0.rawValue == selected }) }
-            if !box.views.isEmpty {
-                Section {
-                    let views = box.shown(box.views, in: .views) { $0.id == selected }
-                    ForEach(views) { view in
-                        let count = box.viewCounts[view.id]
-                        row(view.id, view.name, count: count?.count ?? 0, more: count?.more ?? false) { icon(view.symbol) }.tip("\(view.name) : \(view.criteria.parts(box.labels).map(\.text).joined(separator: ", "))")
-                    }.onMove { if !box.isFolded(.views) { box.moveViews($0, $1) } }
-                } header: { heading(.views, "Vues", folds: box.folds(box.views) { $0.id == selected }) { headingButton("Nouvelle vue…", "plus") { app.newView() } } }
-            }
-            Section {
-                ForEach(box.shown(box.labelRows, in: .labels) { $0.id == selected }) { labelRow($0) }
-            } header: { heading(.labels, "Libellés", folds: box.folds(box.labelRows) { $0.id == selected }) { headingButton("Gérer les libellés", "slider.horizontal.3") { app.settings(.labels) } } }
+            ForEach(box.sideLines, id: \.self) { line($0) }
+            ForEach(box.sideGroups, id: \.self) { group($0) }
         }
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, ids.count == 1 { EntryList(groups: entries(id)) }
@@ -78,7 +57,48 @@ struct Sidebar: View {
         .safeAreaInset(edge: .top, spacing: 0) { top }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .environment(\.colorScheme, .dark)
+        .shuffles(shuffle)
         .background { side.background.ignoresSafeArea() }
+    }
+
+    @ViewBuilder private func line(_ line: SideLine) -> some View {
+        switch line {
+        case .home:
+            row(Self.home, "Accueil", count: 0) { icon("house") }.modifier(moves(.line, line.rawValue, "Accueil"))
+                // Déjà choisie, la ligne ne dit plus rien à la liste : un clic doit pourtant refermer la discussion.
+                .contentShape(.rect).onTapGesture { box.goHome() }
+        case .inbox: row(Folder.inbox.rawValue, Folder.inbox.title, count: box.unread(Folder.inbox.rawValue), more: box.preferences.splitsInbox && box.waitsForMore, loud: true) { icon(Folder.inbox.symbol) }.modifier(moves(.line, line.rawValue, Folder.inbox.title))
+        case .todos: row(Folder.todos.rawValue, Folder.todos.title, count: box.dueTodos.count) { icon(Folder.todos.symbol) }.modifier(moves(.line, line.rawValue, Folder.todos.title))
+        case .contacts: row(Folder.contacts.rawValue, Folder.contacts.title, count: 0) { icon(Folder.contacts.symbol) }.modifier(moves(.line, line.rawValue, Folder.contacts.title))
+        case .news: news
+        }
+    }
+
+    @ViewBuilder private func group(_ group: SideGroup) -> some View {
+        switch group {
+        case .folders:
+            Section {
+                ForEach(box.shown(box.sideFolders, in: .folders) { $0.rawValue == selected }, id: \.rawValue) { folder in
+                    row(folder.rawValue, folder.title, count: folder == .draft ? box.draftCount : folder == .trash || folder == .sent ? 0 : box.unread(folder.rawValue)) { icon(folder.symbol) }.modifier(moves(.folder, folder.rawValue, folder.title))
+                }
+            } header: { heading(.folders, "Dossiers", folds: box.folds(box.sideFolders) { $0.rawValue == selected }) }
+        case .views where !box.views.isEmpty:
+            Section {
+                ForEach(box.shown(box.views, in: .views) { $0.id == selected }) { view in
+                    let count = box.viewCounts[view.id]
+                    row(view.id, view.name, count: count?.count ?? 0, more: count?.more ?? false) { icon(view.symbol) }.modifier(moves(.view, view.id, view.name)).tip("\(view.name) : \(view.criteria.parts(box.labels).map(\.text).joined(separator: ", "))")
+                }
+            } header: { heading(.views, "Vues", folds: box.folds(box.views) { $0.id == selected }) { headingButton("Nouvelle vue…", "plus") { app.newView() } } }
+        case .labels:
+            let rows = box.labelRows
+            Section {
+                ForEach(box.shown(rows, in: .labels) { $0.id == selected }) { labelRow($0, rows) }
+            } header: { heading(.labels, "Libellés", folds: box.folds(rows) { $0.id == selected }) { headingButton("Gérer les libellés", "slider.horizontal.3") { app.settings(.labels) } } }
+        default: EmptyView()
+        }
+    }
+    private func moves(_ kind: SideItem.Kind, _ id: String, _ title: String, _ rows: [LabelRow] = []) -> Movable {
+        Movable(box: box, shuffle: shuffle, item: SideItem(kind, id), title: title, rows: rows)
     }
 
     private func show(_ view: String) {
@@ -95,28 +115,30 @@ struct Sidebar: View {
         if shelves.count > 1 {
             let title = Shelf.news.title
             foldable(row(Shelf.news.sidebarID, title, count: box.foldedNews, more: box.waitsForMore) { icon(Shelf.news.symbol) }, isFolded: folded, folds: box.folds(Array(shelves.dropFirst())) { $0.sidebarID == selected },
-                     hint: "\(folded ? "Déplier" : "Replier") les autres catégories", open: { box.setView("INBOX", .news) }, toggle: { box.toggle(.news) })
+                     hint: "\(folded ? "Déplier" : "Replier") les autres catégories", moves: moves(.line, SideLine.news.rawValue, title), open: { box.setView("INBOX", .news) }, toggle: { box.toggle(.news) })
             ForEach(box.shown(Array(shelves.dropFirst()), in: .news) { $0.sidebarID == selected }, id: \.self) { shelf in
-                row(shelf.sidebarID, shelf.title, count: box.unread(Folder.inbox.rawValue, shelf), more: box.waitsForMore) { icon(shelf.symbol) }.padding(.leading, 14)
+                row(shelf.sidebarID, shelf.title, count: box.unread(Folder.inbox.rawValue, shelf), more: box.waitsForMore) { icon(shelf.symbol) }.padding(.leading, 14).modifier(moves(.shelf, shelf.rawValue, shelf.title))
             }
         } else if let shelf = shelves.first {
-            row(shelf.sidebarID, shelf.title, count: box.unread(Folder.inbox.rawValue, shelf), more: box.waitsForMore) { icon(shelf.symbol) }
+            row(shelf.sidebarID, shelf.title, count: box.unread(Folder.inbox.rawValue, shelf), more: box.waitsForMore) { icon(shelf.symbol) }.modifier(moves(.line, SideLine.news.rawValue, shelf.title))
         }
     }
 
-    @ViewBuilder private func labelRow(_ item: LabelRow) -> some View {
+    @ViewBuilder private func labelRow(_ item: LabelRow, _ rows: [LabelRow]) -> some View {
+        // Replié, le groupe ne montre qu'une ligne : rien où la déplacer.
+        let moves = moves(.label, item.id, item.title, box.isFolded(.labels) ? [] : rows)
         let line = row(item.id, item.title, count: item.label.unread) { LabelDot(label: item.label) }
             .padding(.leading, CGFloat(min(item.depth, 4)) * 14)
             .tip(item.label.name)
         // Groupe replié, il ne reste que cette ligne : rien à déplier dessous.
         if item.hasChildren, !box.isFolded(.labels) {
-            foldable(line, isFolded: item.folded, hint: "\(item.folded ? "Déplier" : "Replier") les sous-libellés de \(item.title)", open: { box.setView(item.id) }, toggle: { box.toggleLabel(item.id) })
-        } else { line }
+            foldable(line, isFolded: item.folded, hint: "\(item.folded ? "Déplier" : "Replier") les sous-libellés de \(item.title)", moves: moves, open: { box.setView(item.id) }, toggle: { box.toggleLabel(item.id) })
+        } else { line.modifier(moves) }
     }
 
     /// Un clic ouvre la ligne et montre ce qu'elle contient. Le chevron seul permet de regarder dedans sans quitter la discussion.
-    private func foldable(_ line: some View, isFolded: Bool, folds: Bool = true, hint: String, open: @escaping () -> Void, toggle: @escaping () -> Void) -> some View {
-        line.padding(.trailing, 25).contentShape(.rect)
+    private func foldable(_ line: some View, isFolded: Bool, folds: Bool = true, hint: String, moves: Movable, open: @escaping () -> Void, toggle: @escaping () -> Void) -> some View {
+        line.padding(.trailing, 25).contentShape(.rect).modifier(moves)
             .onTapGesture { open(); toggle() }
             .accessibilityAction(named: Text(hint), toggle)
             .overlay(alignment: .trailing) {
@@ -130,7 +152,7 @@ struct Sidebar: View {
         HStack(spacing: 0) {
             SideTitle(title: title, isFolded: box.isFolded(group), folds: folds) { box.toggle(group) }
             action()
-        }.foregroundStyle(side.text.opacity(0.75)).padding(.vertical, -3).padding(.trailing, 8)
+        }.foregroundStyle(side.text.opacity(0.75)).modifier(moves(.group, group.rawValue, title)).padding(.vertical, -3).padding(.trailing, 8)
     }
     private func headingButton(_ help: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { Image(systemName: symbol).frame(width: 26, height: 24).contentShape(.rect) }.buttonStyle(.pliTouch).tip(help).accessibilityLabel(help)

@@ -56,8 +56,12 @@ extension Mailbox {
 
     /// Range tous nos échanges encore dans Inbox, d'un seul geste qui s'annule.
     public func archiveAll(_ contact: Contact) async {
-        guard let found = await exchanges(with: contact, filter: "in:inbox") else { return }
-        guard found.threads.contains(where: \.inInbox) else { return say("Aucun échange avec \(contact.name) dans Inbox" + found.limit) }
+        guard let found = await exchanges(with: contact, filter: "{in:inbox is:unread}") else { return }
+        guard found.threads.contains(where: \.inInbox) else {
+            // Tout est déjà archivé : il reste à le marquer comme lu.
+            let left = found.threads.filter { !returning.contains($0.id) }
+            return left.contains(where: \.isUnread) ? markRead(left, limit: found.limit) : say("Aucun échange avec \(contact.name) dans Inbox" + found.limit)
+        }
         archive(found.threads, limit: found.limit)
     }
 
@@ -65,6 +69,25 @@ extension Mailbox {
         guard let found = await exchanges(with: contact, filter: "is:unread") else { return }
         guard found.threads.contains(where: { $0.messages.contains { $0.has("UNREAD") && isShown($0, in: "ALL") } }) else { return say("Tout est déjà lu" + found.limit) }
         markRead(found.threads, limit: found.limit)
+    }
+
+    /// Les e-mails archivés sans avoir été lus, dans toute la boîte. Ne change rien. Rien si Gmail n'a pas répondu : on l'a dit.
+    public func unreadArchives() async -> [String]? {
+        guard !isClosed, isConfirmed else { return nil }
+        guard !isOffline else { say("Les retrouver tous demande une connexion."); return nil }
+        // Ce qu'on vient de ranger ici doit être chez Gmail avant qu'on l'interroge.
+        if !deeds.isEmpty { push() }
+        await settle()
+        do {
+            let found = try await api.index("is:unread -in:inbox -in:draft", priority: .action)
+            return isClosed ? nil : found.filter { !returning.contains($0.thread) }.map(\.id)
+        } catch { showError(error); return nil }
+    }
+    /// Ces e-mails-là et pas un de plus. Ils restent où ils sont.
+    public func readArchives(_ ids: [String]) {
+        guard !ids.isEmpty, !isClosed else { return }
+        change(messages: ids, remove: ["UNREAD"])
+        show(ids.count == 1 ? "Marqué comme lu" : "\(ids.count) e-mails marqués comme lus", seconds: 12) { [weak self] in self?.change(messages: ids, add: ["UNREAD"]) }
     }
 
     /// Son dernier e-mail redevient non lu : on y reviendra.

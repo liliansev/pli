@@ -6,7 +6,6 @@ struct ContactList: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var focused: FocusState<Bool>.Binding
-    @State private var hovered: String?
 
     var body: some View {
         if box.listedContacts.isEmpty { empty.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped() } else { list }
@@ -44,6 +43,12 @@ struct ContactList: View {
         let contacts = box.shownContacts
         return ScrollViewReader { scroller in
             List(selection: Binding { box.openKey } set: { if let id = $0 { box.open(id) } }) {
+                // Là où on veut faire place nette. Une fois fait, le bouton s'en va.
+                if box.asksUnread, box.hasUnreadArchives, !isSearching {
+                    Button("Marquer les archivés comme lus") { app.askReadArchives() }.buttonStyle(.pli).font(.pli(12)).frame(maxWidth: .infinity).padding(.top, 2).padding(.bottom, 10)
+                        .tip("Tes e-mails archivés sans avoir été lus, dans toute ta boîte")
+                        .listRowSeparator(.hidden).selectionDisabled()
+                }
                 if box.contactOrder.isAlphabetical {
                     ForEach(Contacts.groups(contacts, box.contactOrder)) { group in
                         // Pas une section : son titre flottant poserait la barre grise du système sur la liste.
@@ -82,10 +87,10 @@ struct ContactList: View {
 
     private func row(_ contact: Contact) -> some View {
         let selected = box.selection.contains(contact.id)
-        return ContactRow(contact: contact, order: box.contactOrder, selected: selected, words: isSearching ? Excerpt.words(box.contactText) : [], hovered: $hovered).tag(contact.id)
+        return ContactRow(contact: contact, order: box.contactOrder, selected: selected, words: isSearching ? Excerpt.words(box.contactText) : []).tag(contact.id)
             .accessibilityAction { box.open(contact.id) }
             .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
-            .listRowBackground(RowHighlight(selected: selected, key: contact.id, hovered: $hovered))
+            .listRowBackground(RowHighlight(pointer: app.pointer, selected: selected, row: .contact(contact.id)))
     }
 
     /// La suite vient quand on la demande. Le carnet, lui, se remplit en remontant mes envois : on dit où il en est.
@@ -125,7 +130,6 @@ private struct ContactRow: View {
     var order: ContactOrder
     var selected: Bool
     var words: [String]
-    @Binding var hovered: String?
     private var look: Look { .shared }
 
     var body: some View {
@@ -152,8 +156,7 @@ private struct ContactRow: View {
         }
         .lineLimit(1).padding(.horizontal, 10).frame(height: size.row * scale)
         .background(NoSystemSelection()).contentShape(.rect)
-        .pointed { inside in if inside { hovered = contact.id } else if hovered == contact.id { hovered = nil } }
-        .onDisappear { if hovered == contact.id { hovered = nil } }
+        .lights(.contact(contact.id))
         .tip("\(contact.name)\n\([plural(contact.topics, "sujet"), count, unread].compactMap { $0 }.joined(separator: ", ")), le dernier \(Dates.full(contact.last))")
         .accessibilityElement(children: .ignore).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel([contact.name, unread].compactMap { $0 }.joined(separator: ", ")).accessibilityValue("\(contact.address.email), \(order == .mails ? count.map { "\($0), " } ?? "" : "")dernier échange \(Dates.list(contact.last))")

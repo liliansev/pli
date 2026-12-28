@@ -46,6 +46,11 @@ extension Library {
         }
     }
 
+    /// Les sujets archivés dont un e-mail n'a jamais été lu.
+    func unreadArchives() -> Set<String> {
+        Set(rows("SELECT DISTINCT e.thread FROM entries e WHERE instr(e.labels, ' UNREAD ') > 0 AND instr(e.labels, ' INBOX ') = 0 AND \(Self.shown)") { Self.name($0) })
+    }
+
     /// Tous les expéditeurs et destinataires connus. À l'app d'écarter ceux qui ne sont pas des contacts.
     func contacts() -> [Contact] {
         let unread = Dictionary(grouping: unread(), by: \.sender)

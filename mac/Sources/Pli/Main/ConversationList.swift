@@ -26,7 +26,6 @@ struct ConversationList: View {
     @Bindable var box: Mailbox
     @State private var searching = false
     @State private var pendingResult: String?
-    @State private var hovered: String?
     /// La souris est sur le message bref, posé au pied de la liste.
     @State private var noticed = false
     @AppStorage("showsSidebar") private var showsSidebar = true
@@ -225,9 +224,9 @@ struct ConversationList: View {
             List(selection: $box.selection) {
                 ForEach(box.shown) { conversation in
                     let selected = box.selection.contains(conversation.key)
-                    ConversationRow(box: box, conversation: conversation, selected: selected, hovered: $hovered).tag(conversation.key)
+                    ConversationRow(box: box, conversation: conversation, selected: selected).tag(conversation.key)
                         .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
-                        .listRowBackground(RowHighlight(selected: selected, key: conversation.key, hovered: $hovered, joins: joins[conversation.key] ?? []))
+                        .listRowBackground(RowHighlight(pointer: app.pointer, selected: selected, row: .talk(conversation.key), joins: joins[conversation.key] ?? []))
                         .swipeActions(edge: .trailing) { trailing(conversation) }
                         .swipeActions(edge: .leading) { leading(conversation) }
                 }
@@ -349,10 +348,11 @@ struct DiscussionKeys: ViewModifier {
 struct RowHighlight: View {
     /// Le bord de toute la colonne : titre, recherche, pastilles et lignes s'y alignent.
     static let edge: CGFloat = 10
+    /// Donné à la main : macOS dessine le fond d'une ligne à part, sans l'environnement de la liste.
+    var pointer: Pointer
     var selected: Bool
-    var key = ""
-    /// Comparé ici, pas dans la liste : la souris ne redessine que des fonds.
-    @Binding var hovered: String?
+    /// Comparée ici, pas dans la liste : la souris ne redessine que des fonds.
+    var row: Pointer.Row
     var joins: Edge.Set = []
 
     /// Après un tri ou un filtre, seuls les voisins encore sélectionnés se rejoignent.
@@ -371,7 +371,7 @@ struct RowHighlight: View {
         let top = joins.contains(.top) ? 0 : radius
         let bottom = joins.contains(.bottom) ? 0 : radius
         UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
-            .fill(selected ? Theme.selection : hovered == key ? Theme.fill : .clear)
+            .fill(selected ? Theme.selection : pointer.row == row ? Theme.fill : .clear)
             .padding(.horizontal, Self.edge)
             .padding(.top, top == 0 ? 0 : 2)
             .padding(.bottom, bottom == 0 ? 0 : 2)
@@ -422,8 +422,7 @@ struct ConversationRow: View {
     var box: Mailbox
     var conversation: Conversation
     var selected = false
-    @Binding var hovered: String?
-    private var over: Bool { hovered == conversation.key }
+    private var over: Bool { app.pointer.row == .talk(conversation.key) }
     private var look: Look { .shared }
     private var scale: Double { look.scale }
 
@@ -488,7 +487,7 @@ struct ConversationRow: View {
         }.foregroundStyle(Theme.primary)
         let topic = Text(marked(second, words))
         let ring = selected ? Theme.selection : over ? Theme.fill : Theme.background
-        let archive = Button { box.dismiss([conversation], .archive) } label: { Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.primary).frame(width: 28, height: look.density == .compact ? 19 : 24).background(Theme.background, in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect) }
+        let archive = Button { app.run(.archive, on: .talk(conversation.key), in: box) } label: { Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.primary).frame(width: 28, height: look.density == .compact ? 19 : 24).background(Theme.background, in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect) }
             .buttonStyle(.pliTouch).tip("Archiver (E)").accessibilityHidden(true)
         let star = Image(systemName: "star.fill").font(.system(size: 9.5 * scale)).foregroundStyle(Theme.star).tip("Favori")
         let marks = HStack(spacing: 5) {
@@ -542,11 +541,7 @@ struct ConversationRow: View {
         .background(NoSystemSelection())
         // Après un redimensionnement, l'entrée dans la nouvelle ligne peut précéder
         // la sortie de l'ancienne. Un seul bouton d'archive peut être visible.
-        .contentShape(.rect).pointed { inside in
-            if inside { hovered = conversation.key }
-            else if over { hovered = nil }
-        }
-        .onDisappear { if over { hovered = nil } }
+        .contentShape(.rect).lights(.talk(conversation.key))
         .task(id: over) {
             guard over else { return }
             // Traverser la liste ou la faire défiler ne déclenche pas une lecture par ligne.
@@ -600,7 +595,6 @@ private struct DraftList: View {
     @Environment(AppModel.self) private var app
     @Bindable var box: Mailbox
     var focused: FocusState<Bool>.Binding
-    @State private var hovered: String?
 
     var body: some View {
         let rows = box.shownDrafts
@@ -613,9 +607,9 @@ private struct DraftList: View {
                 List(selection: $box.pickedDrafts) {
                     ForEach(rows) { draft in
                         let selected = box.pickedDrafts.contains(draft.id)
-                        DraftRow(box: box, draft: draft, selected: selected, hovered: $hovered).tag(draft.id)
+                        DraftRow(box: box, draft: draft, selected: selected).tag(draft.id)
                             .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
-                            .listRowBackground(RowHighlight(selected: selected, key: draft.id, hovered: $hovered, joins: joins[draft.id] ?? []))
+                            .listRowBackground(RowHighlight(pointer: app.pointer, selected: selected, row: .draft(draft.id), joins: joins[draft.id] ?? []))
                             .swipeActions(edge: .trailing) { Button("Supprimer", systemImage: "trash", role: .destructive) { box.delete([draft]) } }
                     }
                     if box.draftsNext != nil {
@@ -658,12 +652,12 @@ private struct DraftList: View {
 }
 
 private struct DraftRow: View {
+    @Environment(AppModel.self) private var app
     var box: Mailbox
     var draft: DraftSummary
     var selected: Bool
-    @Binding var hovered: String?
     private var look: Look { .shared }
-    private var over: Bool { hovered == draft.id }
+    private var over: Bool { app.pointer.row == .draft(draft.id) }
 
     var body: some View {
         let people = draft.message.to + draft.message.cc, scale = look.scale
@@ -686,8 +680,7 @@ private struct DraftRow: View {
             }
         }
         .lineLimit(1).padding(.horizontal, 10).frame(height: look.density.row * scale).background(NoSystemSelection())
-        .contentShape(.rect).pointed { if $0 { hovered = draft.id } else if over { hovered = nil } }
-        .onDisappear { if over { hovered = nil } }
+        .contentShape(.rect).lights(.draft(draft.id))
         .accessibilityElement(children: .combine).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { box.pickedDrafts = [draft.id] }
     }

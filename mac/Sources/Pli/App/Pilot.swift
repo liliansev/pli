@@ -244,6 +244,7 @@ import PliKit
     /// La vraie souris reste libre : on prévient nous-mêmes les zones de survol.
     private func hover(_ spot: CGPoint) -> String {
         mouse = spot
+        Pointer.place = { [weak self] in self?.mouse ?? .zero }
         guard let window, let root = window.contentView?.superview, let event = NSEvent.mouseEvent(with: .mouseMoved, location: spot, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return "?" }
         var told = 0, now: Set<ObjectIdentifier> = []
         func tell(_ view: NSView) {

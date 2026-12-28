@@ -165,7 +165,7 @@ private func has(_ server: DemoServer, _ id: String, _ label: String) async -> B
     /// L'accueil ne montre qu'un e-mail de la personne : lui seul s'en va.
     @Test func homePutsAwayOnlyTheQuestion() async throws {
         let (box, server) = try await mailbox { s, me in
-            await s.put("z1", "TZ", from: zoe, to: me, days: 1, ["INBOX", "CATEGORY_PERSONAL"], "Peux-tu m'envoyer le plan ?")
+            await s.put("z1", "TZ", from: zoe, to: me, days: 1, ["INBOX", "UNREAD", "CATEGORY_PERSONAL"], "Peux-tu m'envoyer le plan ?")
             await s.put("z2", "TY", from: zoe, to: me, days: 2, ["INBOX", "CATEGORY_PERSONAL"], "Les photos du chantier.")
         }
         try await quiet(box)
@@ -179,9 +179,11 @@ private func has(_ server: DemoServer, _ id: String, _ label: String) async -> B
         #expect(box.notice?.text.hasSuffix(", e-mail archivé") == true && !box.home.answers.contains { $0.message.id == "z1" })
         await box.settle()
         #expect(await !has(server, "z1", "INBOX"))
+        #expect(await !has(server, "z1", "UNREAD"))
         #expect(await has(server, "z2", "INBOX"))
         box.undoLast()
         await box.settle()
+        #expect(await has(server, "z1", "UNREAD"))
         #expect(box.outbox.isEmpty && box.home.answers.contains { $0.message.id == "z1" } && box.replyText(item.id) == "Le voici." && box.givenBack == [item.id])
         #expect(await has(server, "z1", "INBOX"))
         // L'autre touche laisse l'e-mail à sa place.

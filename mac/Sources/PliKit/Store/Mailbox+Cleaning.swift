@@ -53,6 +53,7 @@ extension Mailbox {
         await settle()
         let edge = Int(clock().addingTimeInterval(-Double(age.rawValue) * 86_400).timeIntervalSince1970)
         async let old = api.index("in:inbox before:\(edge)", priority: .reading)
+        async let unseen = api.index("in:inbox is:unread before:\(edge)", priority: .reading)
         async let lately = api.index("in:inbox after:\(edge)", priority: .reading)
         async let sent = api.index("in:sent after:\(edge)", priority: .reading)
         // L'étoile compte sur n'importe quel message du sujet, même ma réponse, même archivé.
@@ -68,6 +69,7 @@ extension Mailbox {
         let staying = kept.union(held).union(waiting).union(unsure)
         var plan = FreshStart(age: age)
         plan.messages = candidates.filter { !staying.contains($0.thread) }.map(\.id)
+        plan.unseen = Array(Set(plan.messages).intersection(try await unseen.map(\.id)))
         plan.topics = topics.subtracting(staying).count
         (plan.starred, plan.planned, plan.questions, plan.unread) = (kept.count, held.count, waiting.count, unsure.count)
         return plan
@@ -120,20 +122,21 @@ extension Mailbox {
     public func start(_ plan: FreshStart) {
         guard !plan.messages.isEmpty, !isClosed else { return }
         (sorting, selection) = (nil, [])
-        change(messages: plan.messages, remove: ["INBOX"])
+        change(messages: plan.messages, remove: plan.unseen.isEmpty ? ["INBOX"] : ["INBOX", "UNREAD"])
         // Deux fois de suite : la première reste rattrapable avec la seconde.
         let before = freshRecord
-        let record = FreshRecord(messages: ((before?.messages ?? []) + plan.messages).unique, topics: (before?.topics ?? 0) + plan.topics, at: clock())
+        let record = FreshRecord(messages: ((before?.messages ?? []) + plan.messages).unique, unseen: ((before?.unseen ?? []) + plan.unseen).unique, topics: (before?.topics ?? 0) + plan.topics, at: clock())
         remember(record)
         show(plan.topics == 1 ? "1 sujet archivé" : "\(plan.topics) sujets archivés", seconds: 12) { [weak self] in
-            self?.putBack(plan.messages)
+            self?.putBack(plan.messages, unseen: plan.unseen)
             self?.remember(before)
         }
         reloadInbox()
     }
     /// Inbox a pu se relire entre-temps, sans eux : ceux qu'on connaît y retournent tout de suite, Gmail complète ensuite.
-    private func putBack(_ ids: [String]) {
+    private func putBack(_ ids: [String], unseen: [String]) {
         change(messages: ids, add: ["INBOX"])
+        if !unseen.isEmpty { change(messages: unseen, add: ["UNREAD"]) }
         let back = Set(ids)
         reloadInbox()
         place(summaries.values.filter { $0.messages.contains { back.contains($0.id) } })
@@ -165,11 +168,13 @@ extension Mailbox {
             var gone: Set<String> = []
             for folder in ["trash", "spam"] { gone.formUnion(try await api.index("in:\(folder)", priority: .action).map(\.id)) }
             guard freshRecord == record, !isClosed else { return }
-            let ids = record.messages.filter { !gone.contains($0) }
-            putBack(ids)
+            let ids = record.messages.filter { !gone.contains($0) }, unseen = (record.unseen ?? []).filter { !gone.contains($0) }
+            putBack(ids, unseen: unseen)
             remember(nil)
             show(record.topics == 1 ? "1 sujet remis dans Inbox" : "\(record.topics) sujets remis dans Inbox") { [weak self] in
                 self?.change(messages: ids, remove: ["INBOX"])
+                // Un ménage d'une ancienne version laissait le reste non lu : il le redevient aussi.
+                if !unseen.isEmpty { self?.change(messages: unseen, remove: ["UNREAD"]) }
                 self?.remember(record)
                 self?.reloadInbox()
             }

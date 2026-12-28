@@ -80,15 +80,17 @@ private let list = ["List-Unsubscribe": "<https://lettre.example/stop>, <mailto:
             await s.put("new", "n", from: "ida@amis.example", to: me, days: 3, ["INBOX"], "Coucou")
         }
         try await quiet(box)
+        let earlier = transport.writes.count
         box.start(try await box.measure(.month))
         #expect(box.shown.map(\.key) == ["p:ida@amis.example"] && box.freshRecord?.topics == 6)
         try await quiet(box)
         #expect(await left(transport) == ["new"])
-        // Un seul geste chez Gmail, et rien ne passe pour lu.
-        #expect(transport.writes.count { $0.contains("batchModify") } <= 2)
-        #expect(await transport.demo.kept()["m0"]?.contains("UNREAD") == true)
+        // Un seul geste chez Gmail : archivé, donc plus à lire.
+        #expect(transport.writes.dropFirst(earlier) == ["messages/batchModify"])
+        #expect(await transport.demo.kept()["m0"]?.contains("UNREAD") == false)
         box.undoLast()
         try await quiet(box)
+        #expect(await transport.demo.kept()["m0"]?.contains("UNREAD") == true)
         #expect(await left(transport).count == 7)
         #expect(box.freshRecord == nil && box.shown.count == 7)
     }
@@ -126,6 +128,28 @@ private let list = ["List-Unsubscribe": "<https://lettre.example/stop>, <mailto:
         next.clock = { Date().addingTimeInterval(30 * 86_400) }
         await next.recallFresh()
         #expect(next.freshRecord == nil)
+    }
+
+    /// Un ménage d'avant laissait les e-mails non lus : tout remettre puis se raviser ne les marque pas comme lus.
+    @Test func changingOnesMindKeepsWhatWasUnread() async throws {
+        let transport = Flaky()
+        let box = try await old(transport) { s in
+            for i in 0..<2 { await s.put("m\(i)", "t\(i)", from: "p\(i)@amis.example", to: me, days: 40, ["INBOX", "UNREAD"], "Voilà.") }
+        }
+        try await quiet(box)
+        box.start(try await box.measure(.month))
+        try await quiet(box)
+        // Le premier vient de l'ancienne version : archivé, mais resté non lu.
+        try await GmailAPI(transport: transport, pace: Pace(unlimited: true)).modify(messages: ["m0"], add: ["UNREAD"], remove: [])
+        box.freshRecord?.unseen = ["m1"]
+        await box.restoreFresh()
+        try await quiet(box)
+        #expect(await left(transport) == ["m0", "m1"])
+        box.undoLast()
+        try await quiet(box)
+        #expect(await left(transport).isEmpty)
+        #expect(await transport.demo.kept()["m0"]?.contains("UNREAD") == true)
+        #expect(await transport.demo.kept()["m1"]?.contains("UNREAD") == false)
     }
 
     @Test func saysWhenGmailIsAway() async throws {

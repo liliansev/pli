@@ -140,7 +140,8 @@ private actor RecordedMail: GmailTransport {
         #expect(await touched(before, server.demo) == ids)
         box.undoLast()
         await box.settle()
-        #expect(await server.changes == [batch, batch])
+        // Ce qui était dans Inbox, puis ce qui n'était pas lu.
+        #expect(await server.changes == [batch, batch, batch])
         #expect(await server.demo.kept() == before)
     }
 

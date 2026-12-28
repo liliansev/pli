@@ -23,6 +23,14 @@ extension Mailbox {
     func carrying(_ threads: [ThreadSummary], _ label: String) -> [String] {
         threads.flatMap(\.messages).filter { $0.has(label) }.map(\.id)
     }
+    private func unread(_ threads: [ThreadSummary]) -> [String] {
+        threads.flatMap(\.messages).filter { isShown($0, in: "ALL") && $0.has("UNREAD") }.map(\.id)
+    }
+    /// Ce qu'archiver ces discussions marquera comme lu : tout, sauf ce qui reviendra un autre jour.
+    func unseen(archiving threads: [ThreadSummary]) -> [String] {
+        let returning = returning
+        return unread(threads.filter { !returning.contains($0.id) })
+    }
     private func lacking(_ threads: [ThreadSummary], _ label: String) -> [String] {
         threads.flatMap(\.messages).filter { !$0.has(label) }.map(\.id)
     }
@@ -30,25 +38,34 @@ extension Mailbox {
         threads.count > 1 ? many.replacingOccurrences(of: "#", with: String(threads.count)) : one
     }
 
+    /// « : Léa Marchand », quand le geste a visé une ligne qu'on n'avait pas ouverte.
+    func of(_ name: String) -> String { name.isEmpty ? "" : " : \(name)" }
     /// `limit` : ce qui manque peut-être au geste, dit à la suite.
-    public func archive(_ threads: [ThreadSummary], limit: String = "") {
-        let threads = threads.filter(\.inInbox), ends = ending(with: threads).count
+    public func archive(_ threads: [ThreadSummary], of name: String = "", limit: String = "") {
+        let here = threads.filter(\.inInbox), ends = ending(with: here).count
         guard let undo = shelve(threads) else { return }
-        show(words(threads, "Archivé", "# sujets archivés") + checked(ends) + limit, undo: undo)
+        show(words(here, "Archivé", "# sujets archivés") + of(name) + checked(ends) + limit, undo: undo)
     }
     /// Ranger un e-mail revenu coche sa tâche : autant le dire.
     func checked(_ count: Int) -> String { count == 0 ? "" : count == 1 ? ", tâche faite" : ", \(count) tâches faites" }
     /// Archive sans rien annoncer. Rend de quoi revenir en arrière, ou rien s'il n'y avait rien à archiver.
-    func shelve(_ threads: [ThreadSummary]) -> (() -> Void)? {
-        let threads = threads.filter(\.inInbox)
-        let inbox = carrying(threads, "INBOX")
+    /// Archiver, c'est en avoir fini : ce qui n'était pas lu le devient, même archivé plus tôt.
+    /// Toujours message par message : une réponse arrivée entre-temps, que personne n'a vue, reste non lue dans Inbox.
+    func shelve(_ all: [ThreadSummary]) -> (() -> Void)? {
+        let threads = all.filter(\.inInbox), inbox = carrying(threads, "INBOX"), unread = unseen(archiving: all)
         guard !inbox.isEmpty else { return nil }
-        let reopen = end(ending(with: threads))
-        // À partir de cinq sujets, un lot de mille messages coûte au plus autant que
-        // les modifications séparées. La même liste d'identifiants sert à annuler.
-        if threads.count >= 5 { change(messages: inbox, remove: ["INBOX"]) }
-        else { change(threads: threads, remove: ["INBOX"]) }
-        return { [weak self] in self?.change(messages: inbox, add: ["INBOX"]); reopen() }
+        let isWhole = returning.isDisjoint(with: threads.map(\.id)), reopen = end(ending(with: threads))
+        if !unread.isEmpty, isWhole {
+            change(messages: (inbox + unread).unique, remove: ["INBOX", "UNREAD"])
+        } else {
+            change(messages: inbox, remove: ["INBOX"])
+            if !unread.isEmpty { change(messages: unread, remove: ["UNREAD"]) }
+        }
+        return { [weak self] in
+            self?.change(messages: inbox, add: ["INBOX"])
+            if !unread.isEmpty { self?.change(messages: unread, add: ["UNREAD"]) }
+            reopen()
+        }
     }
     public func unarchive(_ threads: [ThreadSummary]) {
         let away = lacking(threads, "INBOX")
@@ -64,13 +81,13 @@ extension Mailbox {
         perform(Deed(messages: messages, threads: whole ? threads.map(\.id) : [], move))
     }
     /// `exactly` : ces messages-là et pas un de plus, même si le fil en a reçu un autre depuis qu'on l'a lu.
-    public func trash(_ threads: [ThreadSummary], exactly: Bool = false, limit: String = "") {
+    public func trash(_ threads: [ThreadSummary], of name: String = "", exactly: Bool = false, limit: String = "") {
         // Ce qui y était déjà y restera si on annule.
         let (inbox, moved) = (carrying(threads, "INBOX"), lacking(threads, "TRASH"))
         guard !moved.isEmpty else { return }
         let ends = ending(with: threads), reopen = end(ends), whole = exactly ? [] : threads
         move(whole, moved, .trash)
-        show(words(threads, "Mis à la corbeille", "# sujets mis à la corbeille") + checked(ends.count) + limit) { [weak self] in
+        show(words(threads, "Mis à la corbeille", "# sujets mis à la corbeille") + of(name) + checked(ends.count) + limit) { [weak self] in
             self?.move(whole, moved, .untrash)
             if !inbox.isEmpty { self?.change(messages: inbox, add: ["INBOX"]) }
             reopen()
@@ -83,12 +100,12 @@ extension Mailbox {
         change(messages: trashed, add: ["INBOX"])
         show("Restauré") { [weak self] in self?.move(threads, trashed, .trash) }
     }
-    public func spam(_ threads: [ThreadSummary]) {
+    public func spam(_ threads: [ThreadSummary], of name: String = "") {
         let (inbox, moved) = (carrying(threads, "INBOX"), lacking(threads, "SPAM"))
         guard !moved.isEmpty else { return }
         let ends = ending(with: threads), reopen = end(ends)
         change(threads: threads, add: ["SPAM"], remove: ["INBOX"])
-        show("Signalé comme spam" + checked(ends.count)) { [weak self] in
+        show("Signalé comme spam" + of(name) + checked(ends.count)) { [weak self] in
             self?.change(messages: moved, remove: ["SPAM"])
             if !inbox.isEmpty { self?.change(messages: inbox, add: ["INBOX"]) }
             reopen()
@@ -102,7 +119,7 @@ extension Mailbox {
     }
 
     public func markRead(_ threads: [ThreadSummary], limit: String = "") {
-        let ids = threads.flatMap(\.messages).filter { isShown($0, in: "ALL") && $0.has("UNREAD") }.map(\.id)
+        let ids = unread(threads)
         guard !ids.isEmpty else { return }
         change(messages: ids, remove: ["UNREAD"])
         show((ids.count == 1 ? "Marqué comme lu" : "\(ids.count) messages marqués comme lus") + limit) { [weak self] in
@@ -218,16 +235,17 @@ extension Mailbox {
 
     public enum Dismissal: Sendable { case archive, trash, spam }
 
-    /// Range puis passe à la suite, comme on trie une pile de courrier.
-    public func dismiss(_ list: [Conversation], _ how: Dismissal) {
+    /// Range puis passe à la suite, comme on trie une pile de courrier. `named` : la ligne n'était pas ouverte, on dit de qui elle était.
+    public func dismiss(_ list: [Conversation], _ how: Dismissal, named: Bool = false) {
         let keys = Set(list.map(\.key))
         let threads = list.flatMap { scope($0) }
         guard !threads.isEmpty, how != .archive || threads.contains(where: \.inInbox) else { return }
+        let name = named && list.count == 1 ? list[0].title : ""
         leave(keys, as: how == .archive ? .archive : .trash)
         switch how {
-        case .archive: archive(threads)
-        case .trash: trash(threads)
-        case .spam: spam(threads)
+        case .archive: archive(threads, of: name)
+        case .trash: trash(threads, of: name)
+        case .spam: spam(threads, of: name)
         }
     }
 
@@ -263,7 +281,11 @@ extension Mailbox {
         return label
     }
     public func updateLabel(_ label: MailLabel, name: String, color: LabelColor?) async throws {
-        try await api.updateLabel(label.id, name, color)
+        let names = renames(label.id, to: name)
+        do { try await sendNames(names, names.compactMap { new in labels.first { $0.id == new.id }.map { ($0.id, $0.name) } }, color: color) } catch {
+            await loadLabels()
+            throw error
+        }
         await loadLabels()
     }
     public func deleteLabel(_ label: MailLabel) async throws {

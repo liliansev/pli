@@ -16,9 +16,6 @@ extension Folder {
 }
 
 extension Mailbox {
-    /// Notifications et les catégories choisies dans les réglages.
-    public var sideShelves: [Shelf] { preferences.splitsInbox ? preferences.inboxShelves.filter { $0 != .people } : [] }
-
     public func isFolded(_ group: SideGroup) -> Bool { preferences.foldedGroups.contains(group) }
     public func toggle(_ group: SideGroup) {
         if preferences.foldedGroups.remove(group) == nil { preferences.foldedGroups.insert(group) }

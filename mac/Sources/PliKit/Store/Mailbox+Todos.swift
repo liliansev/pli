@@ -16,6 +16,8 @@ extension Mailbox {
     public var dueTodos: [Todo] { lined { !isLater($0) } }
     /// À partir de demain.
     public var laterTodos: [Todo] { lined(isLater) }
+    /// Les sujets sortis d'Inbox pour y revenir un autre jour. Ils gardent leur « non lu ».
+    var returning: Set<String> { Set(pendingTodos.compactMap(\.reminder).flatMap(\.threads)) }
     public var openTodos: [Todo] { dueTodos + laterTodos }
     /// La liste, jour par jour. Un groupe vide ne se montre pas.
     public var todoGroups: [(when: TodoGroup, todos: [Todo])] {

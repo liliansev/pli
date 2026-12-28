@@ -81,6 +81,40 @@ extension Mailbox {
             self?.rebuild()
         }
     }
+    /// Son e-mail est encore dans Inbox.
+    public func isInInbox(_ item: Home.Item) -> Bool { summaries[item.message.threadId]?.inInbox == true }
+    /// Range l'e-mail qui attend, lui seul : c'est tout ce que l'accueil montre de la discussion. Il n'attend alors plus rien.
+    /// Archiver ce qui a déjà quitté Inbox revient à le retirer d'ici.
+    public func dismiss(_ item: Home.Item, _ how: Dismissal) {
+        guard let thread = summaries[item.message.threadId], how != .archive || thread.inInbox else { return settle(item) }
+        let id = item.message.id, name = item.conversation.title
+        switch how {
+        case .trash: trash([thread], of: name)
+        case .spam: spam([thread], of: name)
+        case .archive:
+            let ends = ending(with: [thread]).count
+            guard let back = shelve([thread]) else { return settle(item) }
+            // Archivée, une question dont la discussion a un autre sujet dans Inbox attendrait encore.
+            mark(id, settled: true)
+            rebuild()
+            show("Archivé" + of(name) + checked(ends)) { [weak self] in
+                self?.mark(id, settled: false)
+                back()
+                self?.rebuild()
+            }
+        }
+    }
+    public func toggleRead(_ item: Home.Item) {
+        let threads = item.threads.compactMap { summaries[$0.id] }
+        if threads.contains(where: \.isUnread) { markRead(threads) } else { markUnread(item) }
+    }
+    /// Son dernier e-mail redevient non lu.
+    public func markUnread(_ item: Home.Item) {
+        let last = item.threads.compactMap { summaries[$0.id] }.flatMap(\.messages).filter { !mine.wrote($0) && isShown($0, in: "ALL") }.max { $0.date < $1.date }
+        guard let last, !last.has("UNREAD") else { return }
+        change(messages: [last.id], add: ["UNREAD"])
+        show("Marqué comme non lu") { [weak self] in self?.change(messages: [last.id], remove: ["UNREAD"]) }
+    }
     /* --- Répondre d'ici --- */
 
     /// De quoi répondre sans ouvrir la discussion.

@@ -38,6 +38,8 @@ struct AnswersList: View {
         }
         .animation(still ? nil : .snappy(duration: 0.24), value: now)
         .onChange(of: focus) { if now != nil { writes += 1 } }
+        // R sur une personne éclairée : c'est elle qui s'ouvre.
+        .onChange(of: app.pointer.answering) { _, id in if let item = items.first(where: { $0.id == id }) { app.pointer.answering = nil; choose(item) } }
         .onChange(of: box.givenBack.count) { chosen = box.givenBack.last }
     }
 
@@ -107,17 +109,20 @@ private struct AnswerBox: View {
                     .font(.pli(14.5)).lineSpacing(2.5).lineLimit(fit.quote).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10).padding(.top, 9).padding(.bottom, 11).background(Theme.fill, in: .rect(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 10).padding(.top, 9).padding(.bottom, 11)
+            .litGround(app.pointer.row == .waiting(item.id), radius: 14, always: true)
         }
-        .buttonStyle(.pliTouch(14, veil: 0.05)).tip("Ouvrir la discussion")
+        .buttonStyle(.pliTouch(14, veil: 0)).tip("Ouvrir la discussion")
         .accessibilityLabel("Ouvrir la discussion avec \(name)").accessibilityValue(about + ". " + who + parts.map(\.text).joined())
         // Hors du bouton : cliquer dessus n'ouvre pas la discussion.
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 2) {
-                IconButton(title: "À faire", symbol: "checklist", size: 30) { app.plan([item.conversation], message: item.message, dated: isChase) }
+                IconButton(title: "À faire (T)", symbol: "checklist", size: 30) { app.plan(item) }
                 IconButton(title: "C’est bon, retirer d’ici", symbol: "checkmark", size: 30) { box.settle(item) }
             }.padding(.top, 11).padding(.trailing, 8)
         }
+        .lights(.waiting(item.id))
+        .contextMenu { EntryList(groups: app.entries(item)) }
     }
     private var about: String {
         let now = box.now, subject = stripSubjectPrefix(item.message.subject)

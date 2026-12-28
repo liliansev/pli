@@ -190,7 +190,7 @@ private func words(_ text: String) -> String? { Criteria { $0.words = text }.pla
         box.undoLast()
         #expect(box.views == [view] && box.view == view.id && box.criteria == view.criteria)
         box.save(SavedView(name: "B", criteria: Criteria { $0.files = true }))
-        box.moveViews([1], 0)
+        box.move(SideItem(.view, box.views[1].id), to: .before(view.id))
         #expect(box.views.map(\.name) == ["B", "Non lus"])
         box.preferences.forgetTexts("quelquun@autre.example")
         #expect(box.views.count == 2)

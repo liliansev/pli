@@ -57,12 +57,6 @@ extension Mailbox {
             if wasOpen { self?.setView(view.id) }
         }
     }
-    public func moveViews(_ from: IndexSet, _ to: Int) {
-        let moving = from.map { views[$0] }
-        var rest = views.enumerated().filter { !from.contains($0.offset) }.map(\.element)
-        rest.insert(contentsOf: moving, at: min(to - from.count { $0 < to }, rest.count))
-        views = rest
-    }
     private func bringBack(_ before: [SavedView]) {
         let open = saved
         views = before

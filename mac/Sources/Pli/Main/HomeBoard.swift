@@ -68,7 +68,7 @@ private struct DueRow: View {
     var box: Mailbox
     var todo: Todo
     var isTight = false
-    @State private var over = false
+    private var over: Bool { app.pointer.row == .todo(todo.id) }
 
     var body: some View {
         let (day, detail, tint) = deadline, who = todo.who + (box.isAnswered(todo) ? " · tu as répondu" : ""), isDated = todo.moment != nil || isBack
@@ -90,9 +90,9 @@ private struct DueRow: View {
             .accessibilityLabel("À faire : \(todo.title)").accessibilityValue([day, detail, todo.who].compactMap { $0 }.joined(separator: ", "))
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
+        .litGround(over, radius: 12)
         .overlay(alignment: .trailing) { if over { IconButton(title: "Replanifier", symbol: "clock", size: 30) { app.deciding = todo }.padding(.trailing, 8) } }
-        .pointed { over = $0 }
+        .lights(.todo(todo.id))
         .contextMenu {
             Button("C’est fait", systemImage: "checkmark") { box.check(todo) }
             Button("Replanifier…", systemImage: "clock") { app.deciding = todo }

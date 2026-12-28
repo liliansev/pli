@@ -38,6 +38,10 @@ import Observation
     var views: [String: [SavedView]] { didSet { defaults.set(try? JSONEncoder().encode(views), forKey: "views") } }
     /// Les identifiants de libellés sont propres à chaque boîte.
     var foldedLabels: [String: [String]] { didSet { defaults.set(foldedLabels, forKey: "foldedLabels") } }
+    /// L'ordre choisi à la main, par compte. Gmail n'en a pas : il range les libellés par nom.
+    var labelOrder: [String: [String]] { didSet { defaults.set(labelOrder, forKey: "labelOrder") } }
+    /// Celui du reste de la barre latérale, par sorte de ligne. Vide : l'ordre de départ.
+    var sideOrder: [String: [String]] { didSet { defaults.set(sideOrder, forKey: "sideOrder") } }
     /// Les groupes repliés de la barre latérale, les mêmes d'un compte à l'autre.
     var foldedGroups: Set<SideGroup> { didSet { defaults.set(foldedGroups.map(\.rawValue).sorted(), forKey: "foldedGroups") } }
     /// Les rappels d'une ancienne version, par compte. Chacun devient une tâche dès que son e-mail est connu.
@@ -69,12 +73,21 @@ import Observation
             views[account] = nil
             senders[account] = nil
             foldedLabels[account] = nil
+            labelOrder[account] = nil
             reminders[account] = nil
             todos[account] = nil
             settled[account] = nil
             kept[account] = nil
             journals[account] = nil
         }
+    }
+
+    /// Ce que règle Général, et la barre latérale. Ni la signature et le compte, qui ont leur onglet, ni ce que la personne a écrit ou créé, ni ce que le Mac lui a permis : vues, tâches, notifications.
+    public func reset(_ account: String?) {
+        (grouping, splitsInbox, extraShelves) = (.person, true, [])
+        (enterSends, undoSeconds, blockImages, ignoresInvitations, countsWeek) = (true, 5, true, true, true)
+        (foldedGroups, sideOrder) = (Set(SideGroup.foldedAtFirst), [:])
+        if let account { (senders[account], foldedLabels[account], labelOrder[account]) = (nil, nil, nil) }
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -109,6 +122,8 @@ import Observation
         kept = defaults.dictionary(forKey: "kept") as? [String: [String: Date]] ?? [:]
         settled = defaults.dictionary(forKey: "settled") as? [String: [String: Date]] ?? [:]
         foldedLabels = defaults.dictionary(forKey: "foldedLabels") as? [String: [String]] ?? [:]
+        labelOrder = defaults.dictionary(forKey: "labelOrder") as? [String: [String]] ?? [:]
+        sideOrder = defaults.dictionary(forKey: "sideOrder") as? [String: [String]] ?? [:]
         foldedGroups = Set((defaults.stringArray(forKey: "foldedGroups") ?? []).compactMap(SideGroup.init(rawValue:)))
         unsent = defaults.dictionary(forKey: "unsent") as? [String: String] ?? [:]
     }

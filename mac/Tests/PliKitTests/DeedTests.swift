@@ -165,16 +165,19 @@ private struct SomeoneElse: GmailTransport {
     @Test func wholeThreadsOnlyAtOnce() async throws {
         let transport = Flaky()
         let box = try await open(transport)
-        let few = box.shown[1].threads[0], many = box.shown[2].threads[0]
+        let few = try #require(box.shown.lazy.flatMap(\.threads).first { !$0.isUnread }), many = try #require(box.shown.lazy.flatMap(\.threads).first { $0.id != few.id })
         box.archive([few])
         await box.settle()
-        #expect(transport.writes == ["threads/\(few.id)/modify"])
+        #expect(transport.writes == ["messages/batchModify"])
+        box.unarchive([try #require(box.summaries[few.id])])
+        await box.settle()
+        #expect(transport.writes.last == "threads/\(few.id)/modify")
         box.perform(Deed(messages: many.messages.map(\.id), threads: [many.id] + (0..<100).map { "fil-\($0)" }, remove: ["INBOX"]))
         await box.settle()
-        #expect(transport.writes.count == 2 && transport.writes[1] == "messages/batchModify")
+        #expect(transport.writes.count == 3 && transport.writes[2] == "messages/batchModify")
         await #expect(throws: GmailAPI.TooLate.self) { try await box.api.modify(threads: [few.id], add: ["INBOX"], remove: [], before: .distantPast) }
         await #expect(throws: GmailAPI.TooLate.self) { try await box.api.move(.trash, [few.id], before: .distantPast) }
-        #expect(transport.writes.count == 2)
+        #expect(transport.writes.count == 3)
     }
 
     /// Un message qu'on vient de sortir de la corbeille y est encore pour Gmail : la vider maintenant l'effacerait pour toujours.

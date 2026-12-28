@@ -160,14 +160,79 @@ private let tom = "tom@exemple.example", T = "p:tom@exemple.example"
         await box.settle()
         // Ni Marie, dont l'adresse contient celle de Zoé, ni les autres.
         #expect(await inInbox(server) == before.subtracting(["a1", "a2", "b1"]))
+        #expect(await unread(server) == ["d1"])
         box.undoLast()
         await box.settle()
         // Ce qui était déjà archivé le reste.
         #expect(await inInbox(server) == before)
+        #expect(await unread(server) == ["a1", "b1", "d1"])
         await box.archiveAll(try contact(box, Z))
         await box.settle()
         await box.archiveAll(try contact(box, Z))
         #expect(box.notice?.text == "Aucun échange avec Zoé dans Inbox")
+    }
+
+    private func unread(_ server: DemoServer) async -> Set<String> { Set(await server.kept().filter { $0.value.contains("UNREAD") }.keys).intersection(["a1", "a2", "b1", "c1", "d1", "e1", "f1", "f2"]) }
+
+    /// Archiver, c'est en avoir fini : l'e-mail n'est plus à lire. « Annuler » remet les deux, sans toucher à ce qui était déjà lu.
+    @Test func archivedMeansRead() async throws {
+        let (box, server) = try await crowded()
+        let before = await server.kept()
+        try await ready(box)
+        // Un sujet à deux messages, dont un seul est à lire.
+        let found = try #require(await box.exchanges(with: contact(box, Z)))
+        let loin = try #require(found.threads.first { $0.id == "loin" })
+        // Une réponse que ce Mac n'a pas encore vue : elle ne part pas avec le reste.
+        await server.put("f1", "loin", from: "Zoé <\(zoe)>", to: box.me.email, days: 0, ["INBOX", "UNREAD"])
+        box.archive([loin])
+        await box.settle()
+        #expect(await server.kept()["a1"]?.isDisjoint(with: ["INBOX", "UNREAD"]) == true)
+        #expect(await server.kept()["f1"]?.isSuperset(of: ["INBOX", "UNREAD"]) == true)
+        box.undoLast()
+        await box.settle()
+        #expect(await server.kept().filter { $0.key != "f1" } == before)
+    }
+
+    /// Archiver une personne marque aussi comme lu ce qui était déjà archivé avec elle, qu'il en reste dans Inbox ou non.
+    @Test func archivedPeopleHaveNothingUnread() async throws {
+        let (box, server) = try await crowded()
+        await server.put("f1", "vieux", from: "Zoé <\(zoe)>", to: box.me.email, days: 700, ["UNREAD"])
+        let before = await server.kept()
+        try await ready(box)
+        await box.archiveAll(try contact(box, Z))
+        await box.settle()
+        #expect(await unread(server) == ["d1"] && box.notice?.text == "2 sujets archivés")
+        box.undoLast()
+        await box.settle()
+        #expect(await server.kept() == before)
+        // Plus rien dans Inbox, un ancien pas lu.
+        await box.archiveAll(try contact(box, Z))
+        await server.put("f2", "autre", from: "Zoé <\(zoe)>", to: box.me.email, days: 600, ["UNREAD"])
+        await box.archiveAll(try contact(box, Z))
+        await box.settle()
+        #expect(await unread(server) == ["d1"] && box.notice?.text == "Marqué comme lu")
+    }
+
+    /// Ceux d'avant : archivés sans être lus, même loin de ce que ce Mac connaît. Rien d'autre ne bouge.
+    @Test func readsWhatWasArchivedUnread() async throws {
+        let (box, server) = try await crowded()
+        await server.put("f1", "vieux", from: "Tom <\(tom)>", to: box.me.email, days: 700, ["UNREAD"])
+        await server.put("f2", "jete", from: "Tom <\(tom)>", to: box.me.email, days: 3, ["UNREAD", "TRASH"])
+        try await ready(box)
+        await box.sync()
+        box.askUnread(true)
+        try await wait("vérifié") { !box.unreadScan.isReading && box.hasUnreadArchives }
+        let before = await server.kept(), ids = try #require(await box.unreadArchives())
+        #expect(ids.contains("f1") && Set(ids).isDisjoint(with: ["a1", "b1", "c1", "d1", "f2"]))
+        #expect(await server.kept() == before)
+        box.readArchives(ids)
+        await box.settle()
+        #expect(await unread(server) == ["a1", "b1", "d1", "f2"] && box.notice?.isError != true)
+        #expect(await inInbox(server) == Set(before.filter { $0.value.contains("INBOX") }.keys))
+        try await wait("plus de bouton") { !box.hasUnreadArchives }
+        box.undoLast()
+        await box.settle()
+        #expect(await server.kept() == before)
     }
 
     @Test func readsEverythingAtOnce() async throws {

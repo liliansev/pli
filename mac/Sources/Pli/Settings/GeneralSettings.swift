@@ -7,6 +7,7 @@ struct GeneralSettings: View {
     @State private var refused = false
     @State private var asking = false
     @State private var forgets = false
+    @State private var resets = false
     @State private var trouble: MirrorTrouble?
     @AppStorage(Sounds.key) private var sounds = true
 
@@ -78,6 +79,24 @@ struct GeneralSettings: View {
                     .disabled(asking)
                 if refused {
                     NotificationsRefused().padding(.bottom, 10)
+                }
+            }
+
+            SettingsGroup(title: "Réglages par défaut") {
+                if let box = app.box, box.isRearranged {
+                    SettingsRow(title: "Ordre de la barre latérale", detail: "Remet les lignes, les groupes et les libellés dans l’ordre de départ.") {
+                        Button("Remettre") { box.resetOrder() }.buttonStyle(.pli)
+                    }
+                    Divider()
+                }
+                SettingsRow(title: "Tous les réglages", detail: "Général, Apparence et ordre de la barre latérale.") {
+                    Button("Rétablir…") { resets = true }.buttonStyle(.pli)
+                }
+                .alert("Rétablir les réglages par défaut ?", isPresented: $resets) {
+                    Button("Annuler", role: .cancel) {}
+                    Button("Rétablir", role: .destructive) { app.resetSettings() }
+                } message: {
+                    Text("Général, Apparence et l’ordre de la barre latérale reviennent comme au premier jour.\n\nTes e-mails, tes tâches, tes vues, ta signature, tes règles et tes libellés ne changent pas. Les notifications du Mac et la copie dans Rappels restent comme tu les as choisies.")
                 }
             }
         }.task { await check() }

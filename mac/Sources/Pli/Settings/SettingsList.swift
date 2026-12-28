@@ -15,6 +15,8 @@ struct SettingsList<Row: Identifiable, Content: View>: View where Row.ID == Stri
     let open: (Row?) -> Void
     let accessibilityName: (Row) -> String
     var detail: (Row) -> String? = { _ in nil }
+    /// De quoi déplacer les lignes, quand leur ordre se choisit.
+    var moves: ((Row) -> Movable)?
     @ViewBuilder var content: (Row) -> Content
 
     @State private var picked: String?
@@ -70,12 +72,16 @@ struct SettingsList<Row: Identifiable, Content: View>: View where Row.ID == Stri
         return ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(rows) { row in
-                    line(row).overlay(alignment: .bottom) {
+                    movable(row).overlay(alignment: .bottom) {
                         if row.id != rows.last?.id { Divider().padding(.horizontal, 16) }
                     }
                 }
             }.background(Theme.fill, in: shape)
         }.clipShape(shape)
+    }
+
+    @ViewBuilder private func movable(_ row: Row) -> some View {
+        if let moves { line(row).modifier(moves(row)) } else { line(row) }
     }
 
     private func line(_ row: Row) -> some View {
