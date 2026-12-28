@@ -57,6 +57,8 @@ private let quoteStart = [
     Pattern(#"^_{20,}\s*$"#),
 ]
 private let forwardedMark = Pattern(#"-{3,}\s*(Forwarded message|Message transféré)\s*-{3,}"#, .caseInsensitive)
+/// L'iPhone l'écrit au-dessus de ce qu'il transfère. Le bouton du message transféré le dit déjà.
+private let forwardIntro = Pattern(#"^\s*(Début du message (transféré|réexpédié)|Begin forwarded message)\s*:?\s*$"#, .caseInsensitive)
 private let fromLine = Pattern(#"^[\s*]*(De|From)[\s*]*:"#, .caseInsensitive)
 private let sentLine = Pattern(#"(Envoyé|Sent|Date)[\s*]*:"#, .caseInsensitive)
 private let subjectLine = Pattern(#"(Objet|Subject)[\s*]*:"#, .caseInsensitive)
@@ -247,6 +249,7 @@ private func fromHtml(_ message: Message, guesses: Bool) -> Source {
     let body = HTMLNode.parse(message.html)
     HTMLNode.remove(body.all { unread.contains($0.tag) })
     let (forwarded, history) = takeHistory(body, message.subject)
+    if forwarded { HTMLNode.remove(body.all { ["div", "p", "span"].contains($0.tag) && forwardIntro.test($0.textContent) }) }
     let sign = takeSignature(body, message, guesses: guesses)
     return Source(segments: flatten(body), forwarded: forwarded, hasMore: !history.trimmed.isEmpty || !sign.nodes.isEmpty, history: history,
                   signature: signedText(sign), isGuessed: sign.isGuessed)
@@ -272,7 +275,7 @@ private func fromText(_ message: Message, guesses: Bool) -> Source {
             || (answering && startsHeader(lines, i))
     }
     var end = start ?? lines.count
-    while end > 0, quotedOrEmpty.test(lines[end - 1]) { end -= 1 }
+    while end > 0, quotedOrEmpty.test(lines[end - 1]) || start != nil && forwardIntro.test(lines[end - 1]) { end -= 1 }
     let history = lines[end...].joined(separator: "\n")
     let marked = lines[..<end].firstIndex(of: "-- "), found = guesses && message.canGuess && marked == nil ? Signature.find(lines[..<end].map { .init(text: $0) }, from: message.from) : nil
     let signature = marked ?? found?.start

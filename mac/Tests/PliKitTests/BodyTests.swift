@@ -65,6 +65,12 @@ private func text(_ message: Message) -> MessageBody.Plain? {
     @Test func transfert() {
         let body = text(message("Pour info\n\n---------- Message transféré ----------\nDe : Léa\nTexte"))
         #expect(body?.plain == "Pour info" && body?.forwarded == true)
+        // L'iPhone annonce lui-même ce qu'il transfère : le bouton le dit déjà.
+        let head = "De: Léa <lea@x.fr>\nDate: 1 décembre 2025\nÀ: Camille\nObjet: Devis"
+        let html = "<div>Regarde ça</div><div><br></div><div dir=\"ltr\">Envoyé de mon iPhone</div><div dir=\"ltr\"><br>Début du message transféré :<br><br></div><blockquote type=\"cite\"><div dir=\"ltr\"><b>De:</b> Léa<br><b>Date:</b> 1 décembre 2025<br><b>À:</b> Camille<br><b>Objet:</b> Devis<br><br></div></blockquote><div>\(head)</div>"
+        for one in [message("Regarde ça\n\nEnvoyé de mon iPhone\n\nDébut du message transféré :\n\n> \(head.replacingOccurrences(of: "\n", with: "\n> "))", subject: "Tr: Devis"), message(html: html, subject: "Tr: Devis")] {
+            #expect(text(one)?.plain.contains("Début du message") == false && text(one)?.plain.contains("iPhone") == false && text(one)?.plain.hasPrefix("Regarde ça") == true && text(one)?.forwarded == true)
+        }
     }
 
     @Test func miseEnPageOuMessage() {
