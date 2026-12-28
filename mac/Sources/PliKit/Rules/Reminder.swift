@@ -63,6 +63,13 @@ public enum Ask {
     /// Une politesse ouvre le message ou le ferme : elle ne demande rien.
     private static let courtesy = Pattern(#"n'hesite|si besoin|si (tu as|vous avez) (des|une|la moindre) question|^(des|une) questions? ?\?|\bcomment (vas|allez|va|ca)\b|\bca va\b|\b(tu vas|vous allez) bien\b|\bquoi de neuf\b|\bhow are you\b"#)
 
+    /// Ce que ce message attend de moi. Vide pour une réaction, et pour une publicité : ses questions servent à vendre, personne n'attend la réponse.
+    /// `isKnown` : j'écris à cette personne. Elle attend une réponse, même si son message est mis en page.
+    static func asked(in message: Message, isKnown: () -> Bool = { false }) -> String {
+        guard message.reaction == nil, let found = find(Reader.plain(message)), !Reader.isDesigned(message) || isKnown() else { return "" }
+        return found
+    }
+
     /// La dernière demande du message, dans ses mots. `nil` : il n'attend pas de réponse.
     public static func find(_ text: String) -> String? {
         let all = sentences(String(text.prefix(6000)))

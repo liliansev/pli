@@ -105,15 +105,18 @@ extension Mailbox {
     public func question(in conversation: Conversation) -> String? { said(in: wanted(in: conversation)).text }
     /// Ma propre phrase demande quelque chose aux autres : elle ne dit pas ce que j'ai à faire.
     private func said(in message: MessageMeta) -> (text: String?, isGuess: Bool) {
-        let known = asks[message.id].flatMap { guessed.contains(message.id) ? nil : $0 } ?? bodies[message.id].map(ask)
+        let known = asks[message.id].flatMap { guessed.contains(message.id) ? nil : $0 } ?? bodies[message.id].map(asked)
         let text = mine.wrote(message) ? nil : known ?? Ask.find(message.snippet)
         return (text?.isEmpty == false ? text : nil, known == nil)
     }
-    private func ask(_ message: Message) -> String { message.reaction == nil ? Ask.find(Reader.plain(message)) ?? "" : "" }
+    /// Les échanges déjà chargés suffisent à savoir si j'écris à cette personne : celui-ci en fait partie.
+    func asked(in message: Message) -> String {
+        Ask.asked(in: message) { summaries.values.contains { $0.messages.contains { mine.wrote($0) && ($0.to + $0.cc).contains { $0.email == message.from.email } } } }
+    }
     private func wanted(in conversation: Conversation) -> MessageMeta {
         let all = conversation.threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }
         let run = all.prefix { !mine.wrote($0) }.prefix(Ask.reach)
-        return run.first { asks[$0.id].map { !$0.isEmpty } ?? bodies[$0.id].map { !ask($0).isEmpty } ?? (Ask.find($0.snippet) != nil) } ?? run.first ?? conversation.last
+        return run.first { asks[$0.id].map { !$0.isEmpty } ?? bodies[$0.id].map { !asked(in: $0).isEmpty } ?? (Ask.find($0.snippet) != nil) } ?? run.first ?? conversation.last
     }
 
     /* --- Ajouter --- */

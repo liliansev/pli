@@ -349,6 +349,15 @@ private func isRich(_ message: Message) -> Bool {
     return message.bulk ? tables + images > 0 : tables > 3 || images > 3
 }
 
+private let titleSize = Pattern(#"(?:^|;)\s*font(?:-size)?\s*:[^;]*?\b(\d+(?:\.\d+)?)(px|pt)"#, .caseInsensitive)
+/// Un titre d'affiche. Personne n'en met dans un message écrit à la main ; un nom en gras dans une signature n'atteint pas cette taille.
+private func isHeadline(_ node: HTMLNode) -> Bool {
+    let isBig = ["h1", "h2", "h3"].contains(node.tag) || titleSize.first(node.attributes["style"] ?? "").map { (Double($0[1]) ?? 0) * ($0[2].lowercased() == "pt" ? 4 / 3 : 1) >= 22 } == true
+    return isBig && node.textContent.count(where: \.isLetter) >= 8
+}
+/// Le lien qu'un envoi en nombre doit porter. Un groupe de discussion en a un aussi, mais des personnes y écrivent.
+private let optOut = Pattern(#"\bunsubscribe\b(?! from this group)|\bopt[- ]out\b|\b(se |vous |me )?desabonn(er|ez|ement)\b(?! de ce groupe)|\bdesinscri(re|vez|ption)\b|\bview (this |it |the )?(e-?mail |message )?in (your |a )?browser\b"#)
+
 private func read(_ message: Message, signed: Bool) -> Source {
     message.html.isEmpty ? fromText(message, signed: signed) : fromHtml(message, signed: signed)
 }
@@ -389,6 +398,7 @@ public enum Reader {
     private final class Box { let body: MessageBody; init(_ body: MessageBody) { self.body = body } }
     private final class Sheet { let letter: Letter?; init(_ letter: Letter?) { self.letter = letter } }
     nonisolated(unsafe) private static let letters = NSCache<NSString, Sheet>()
+    nonisolated(unsafe) private static let designs = NSCache<NSString, NSNumber>()
     // NSCache se protège lui-même des accès simultanés.
     nonisolated(unsafe) private static let cache = NSCache<NSString, Box>()
 
@@ -411,6 +421,20 @@ public enum Reader {
             segments: segments.flatMap(linkify).filter { !$0.text.isEmpty }, plain: plain, hasMore: source.hasMore || bare != nil,
             // Sans ce repère, un « pour info » cacherait le message qu'il transmet.
             forwarded: source.forwarded, emojiOnly: isEmojiOnly(plain)))
+    }
+
+    /// Une publicité ou une annonce : une mise en page, avec un gros titre ou un lien de désinscription. Une signature chargée n'en est pas une.
+    static func isDesigned(_ message: Message) -> Bool {
+        guard message.html.utf8.count <= 1_500_000, case .rich = body(message) else { return false }
+        let key = "\(message.id)/\(message.html.utf8.count)" as NSString
+        if let known = designs.object(forKey: key) { return known.boolValue }
+        let body = HTMLNode.parse(message.html)
+        HTMLNode.remove(body.all { ["style", "script", "title", "head", "template"].contains($0.tag) })
+        _ = takeHistory(body, message.subject)
+        HTMLNode.remove(body.all(isSignature))
+        let found = body.all(isHeadline).first != nil || optOut.test(textOf(body).folded)
+        designs.setObject(NSNumber(value: found), forKey: key)
+        return found
     }
 
     /// Le message, sa signature, puis les messages cités. Une newsletter se lit dans sa mise en page : `nil`.

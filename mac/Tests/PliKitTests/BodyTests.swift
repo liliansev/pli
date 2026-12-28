@@ -74,6 +74,25 @@ private func text(_ message: Message) -> MessageBody.Plain? {
         #expect(Reader.parse(message(html: String(repeating: table, count: 4))) == .rich)
     }
 
+    /// Une publicité pose des questions sans attendre de réponse. Une personne, même avec une signature chargée, en attend une.
+    @Test func uneAfficheNeDemandeRien() {
+        let table = "<table><tr><td>x</td></tr></table>", many = String(repeating: table, count: 4), ask = "<p>Would you like to see it on your shop?</p>"
+        for title in ["<h1>Your new checkout</h1>", "<div style=\"margin:0; font-size:30px;color:#111\">Your new checkout</div>", "<td style=\"font:700 22pt/1.2 Arial\">Your new checkout</td>"] {
+            #expect(Ask.asked(in: message(html: many + title + ask)) == "", "\(title)")
+        }
+        #expect(Ask.asked(in: message(html: many + ask + "<p>Not for you? <a href=\"https://x.fr\">Unsubscribe</a></p>")) == "")
+        #expect(Ask.asked(in: message(html: many + "<p>Tu veux essayer ?</p><p>Pour vous désabonner, cliquez ici.</p>")) == "")
+        // Une signature à étages, un nom en gras : quelqu'un a bien écrit.
+        #expect(Ask.asked(in: message(html: "<p>Peux-tu relire le devis ?</p>" + many + "<div style=\"font-size:18px\"><b>Camille Roche</b></div>")) == "Peux-tu relire le devis ?")
+        // Un titre dans un message ordinaire, écrit en Markdown par exemple.
+        #expect(Ask.asked(in: message(html: "<h1>Réunion de jeudi</h1><p>Tu viens ?</p>")).contains("Tu viens ?"))
+        // Un groupe de discussion porte aussi un lien de désinscription.
+        #expect(Ask.asked(in: message(html: "<p>Qui apporte les chaises ?</p>" + table + "<p>To unsubscribe from this group, send an email.</p>", bulk: true)) == "Qui apporte les chaises ?")
+        // Une personne transmet la publicité : c'est sa question qui compte.
+        let sent = "<div dir=\"ltr\">T’en penses quoi ?</div><div class=\"gmail_quote\"><div>---------- Forwarded message ---------</div>" + many + "<h1>Your new checkout</h1></div>"
+        #expect(Ask.asked(in: message(html: sent, subject: "Fwd: checkout")) == "T’en penses quoi ?")
+    }
+
     @Test func liensEtEmojis() {
         let body = text(message("Voir https://x.fr/a?b=1, ou www.y.fr."))
         #expect(body?.segments.compactMap(\.href) == ["https://x.fr/a?b=1", "https://www.y.fr"])

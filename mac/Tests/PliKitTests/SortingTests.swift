@@ -206,6 +206,22 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(box.openKey == key(0) && box.notice?.text.contains("déjà partie") == true)
     }
 
+    /// Une publicité pose une question : ce n'est pas à elle qu'on répond. La même mise en page, d'une personne à qui j'écris, en attend une.
+    @Test func anAdAsksNothing() async throws {
+        let page = String(repeating: "<table><tr><td>Nouveau</td></tr></table>", count: 4) + "<h1>Votre nouvelle boutique</h1><p>Voulez-vous l’essayer ?</p>"
+        let (box, _) = try await mailbox { server, me in
+            await server.put("a1", "a", from: "vente@novelo.example", to: me, days: 0.1, ["INBOX"], "Voulez-vous l’essayer ?", html: page)
+            await server.put("b1", "b", from: "bob@exemple.example", to: me, days: 0.2, ["INBOX"], "Voulez-vous l’essayer ?", html: page)
+            await server.put("b0", "b", from: me, to: "bob@exemple.example", days: 9, ["SENT"], "Bonjour Bob")
+        }
+        for (key, id, asks) in [("p:vente@novelo.example", "a1", false), ("p:bob@exemple.example", "b1", true)] {
+            box.open(key)
+            try await quiet(box)
+            for _ in 0..<200 where box.bodies[id] == nil { try await Task.sleep(for: .milliseconds(5)) }
+            #expect((box.question(in: try #require(box.current)) != nil) == asks, "\(key)")
+        }
+    }
+
     /* --- Déjà dans mes tâches --- */
 
     /// La première est déjà notée, et restée dans Inbox.

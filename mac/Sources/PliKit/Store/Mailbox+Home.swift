@@ -164,7 +164,7 @@ extension Mailbox {
 
     /// Ce message est lu : ce qu'il demande, et si ça se règle vite.
     func learn(_ message: Message) {
-        asks[message.id] = message.reaction == nil ? Ask.find(Reader.plain(message)) ?? "" : ""
+        asks[message.id] = asked(in: message)
         if Quick.fits(message) { brisk.insert(message.id) } else { brisk.remove(message.id) }
         guessed.remove(message.id)
     }
@@ -173,7 +173,7 @@ extension Mailbox {
         let all = conversation.threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }
         for message in all.prefix(while: { !mine.wrote($0) }).prefix(Ask.reach) {
             guard brisk.contains(message.id) || bodies[message.id].map(Quick.fits) == true else { return false }
-            if (asks[message.id] ?? bodies[message.id].map { Ask.find(Reader.plain($0)) ?? "" })?.isEmpty == false { return true }
+            if (asks[message.id] ?? bodies[message.id].map(asked))?.isEmpty == false { return true }
         }
         return false
     }
