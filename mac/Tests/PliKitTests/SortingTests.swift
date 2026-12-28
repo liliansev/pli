@@ -83,7 +83,7 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         try await quiet(box)
         let all = box.toSort.count
         box.addTodo(box.draftTodo(try #require(box.shown.first { $0.key == key(0) })), title: "Relire", due: nil, archives: false)
-        box.addTodo(box.draftTodo(try #require(box.shown.first { $0.key == key(1) })), title: "Relire aussi", due: Date().addingTimeInterval(3 * 86_400), archives: false)
+        box.addTodo(box.draftTodo(try #require(box.shown.first { $0.key == key(1) })), title: "Relire aussi", due: Date().addingTimeInterval(4 * 86_400), archives: false)
         try await quiet(box)
         #expect(box.shown.contains { $0.key == key(0) } && box.toSort.count <= all - 1)
         box.startSorting()
