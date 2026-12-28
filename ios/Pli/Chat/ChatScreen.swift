@@ -16,7 +16,7 @@ struct ChatScreen: View {
     private var showsField: Bool { canWrite && (kind != .channel || isWriting || !box.replyText(key).isEmpty || !box.reply(key).files.isEmpty) }
 
     var body: some View {
-        ChatMessages(box: box, key: key, scroll: scroll, canWrite: canWrite, write: write)
+        ChatMessages(box: box, key: key, isOpen: box.openKey == key, scroll: scroll, canWrite: canWrite, write: write)
             .safeAreaBar(edge: .bottom, spacing: 0) { bottom }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

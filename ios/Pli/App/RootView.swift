@@ -72,6 +72,8 @@ struct MainView: View {
         #endif
         .fullScreenCover(isPresented: $app.isSorting, onDismiss: { box.stopSorting() }) { SortView(box: box).modifier(Desk(box: box, level: .sorting)).modifier(Dress()) }
         .onChange(of: box.openKey) { _, key in app.followed(key) }
+        // Une action faite se sent sous le doigt, où qu'on soit ; une erreur autrement.
+        .sensoryFeedback(trigger: box.notice?.id) { _, now in now == nil ? nil : box.notice?.isError == true ? .error : .impact(weight: .light) }
     }
 }
 

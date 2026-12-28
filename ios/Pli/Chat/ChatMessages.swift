@@ -6,6 +6,8 @@ struct ChatMessages: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var key: String
+    /// Le moteur l'a ouverte. Dit par l'écran qui la montre : lue ici, au tri, la réponse arrivait parfois avant que la vue n'écoute, et la discussion restait vide.
+    var isOpen: Bool
     var scroll: ChatScroll
     /// On peut écrire d'ici.
     var canWrite: Bool
@@ -22,7 +24,7 @@ struct ChatMessages: View {
         // Mesurer avant de composer le texte, dès la première image de la discussion.
         GeometryReader { area in
             let room = max(80, min(area.size.width, 760) - 28)
-            if box.openKey == key {
+            if isOpen {
                 ScrollView {
                     content(room: room, height: max(0, area.size.height - 26))
                         .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: 760).frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .bottom)
