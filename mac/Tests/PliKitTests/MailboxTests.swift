@@ -25,6 +25,8 @@ final class Flaky: GmailTransport, @unchecked Sendable {
     private var written: [String] = []
     private let lock = NSLock()
     var reads = 0
+    /// Ce qui a été lu, dans l'ordre.
+    var trace: [String] = []
     let isDemo = true
     let fallbackName = "Camille Roche"
     func send(_ request: GmailRequest) async throws -> Data {
@@ -35,7 +37,7 @@ final class Flaky: GmailTransport, @unchecked Sendable {
             if onlyFailsOnce { fails = nil }
             throw error
         }
-        lock.withLock { if request.method == .get { reads += 1 } else { written.append(request.path.joined(separator: "/")) } }
+        lock.withLock { if request.method == .get { reads += 1; trace.append(request.path.joined(separator: "/")) } else { written.append(request.path.joined(separator: "/")) } }
         let data = try await demo.send(request)
         await meanwhile?(request)
         return data
@@ -481,11 +483,13 @@ private let lea = "p:lea.marchand@courriel.example"
         let api = GmailAPI(transport: transport, pace: Pace(unlimited: true))
         let box = Mailbox(me: first.me, api: api, library: library, preferences: first.preferences)
         transport.reads = 0
+        transport.trace = []
         await box.restore()
         #expect(box.shown.count == 13 && !box.labels.isEmpty && transport.reads == 0)
         await box.start()
-        // La liste, un seul fil modifié par la lecture, les libellés (8 + la liste), les brouillons (1 + 1), ce qui a changé depuis.
-        #expect(box.shown.count == 13 && transport.reads <= 15)
+        // La liste, un seul fil modifié par la lecture, les libellés (10 + la liste), les brouillons (1 + 1), ce qui a changé depuis. Rien n'est relu deux fois.
+        #expect(box.shown.count == 13)
+        #expect(transport.reads <= 16 && Set(transport.trace).count == transport.trace.count && transport.trace.filter { $0.hasPrefix("threads/") }.count <= 1, "\(transport.trace)")
         _ = await library.claim("quelquun@dautre.example")
         #expect(await library.take(ThreadSummary.self, from: .summaries, box.shown.map(\.threads[0].id)).isEmpty)
     }
