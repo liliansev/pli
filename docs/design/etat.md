@@ -32,3 +32,5 @@ Prochaine étape : installer cette version sur l'iPhone, puis corriger d'après 
 - Un menu d'appui long se met dans une vue à part, pas dans une méthode `@ViewBuilder`.
 - Un geste UIKit posé sur une liste de boutons (`UIGestureRecognizerRepresentable`) n'est reconnu que si son délégué accepte les autres gestes ; il refuse les défilements, sinon le panneau bouge avec la ligne.
 - Un repère de coordonnées nommé ne traverse pas `NavigationStack` : mesurer dans `.global`.
+- L'aperçu de lien de `WKWebView` ouvre la page chez l'expéditeur : toujours fournir sa propre configuration de menu. L'enregistrement d'une image demande `NSPhotoLibraryAddUsageDescription`.
+- Un e-mail mis en page attend le lancement de son moteur : `MailPages.warm()` en garde deux prêts.

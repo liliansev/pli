@@ -41,7 +41,7 @@ import SwiftUI
     var body: some Scene {
         let app = delegate.app
         WindowGroup {
-            RootView().environment(app).environment(app.pages).task { await app.start() }
+            RootView().environment(app).environment(app.pages).task { await app.start(); app.pages.warm() }
                 .onOpenURL { app.receive($0) }
         }
         .onChange(of: phase, initial: true) { app.turned(phase) }

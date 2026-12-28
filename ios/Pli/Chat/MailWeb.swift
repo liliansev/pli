@@ -2,6 +2,25 @@ import PliKit
 import SwiftUI
 import WebKit
 
+/// Où mène un lien, écrit en clair.
+private final class AddressCard: UIHostingController<AddressCard.Card> {
+    struct Card: View {
+        var url: URL
+        var body: some View {
+            VStack(alignment: .leading, spacing: 4) {
+                if let host = url.host() { Text(host).font(.pli(17, 650)).foregroundStyle(Theme.foreground) }
+                Text(url.absoluteString).font(.pli(14)).foregroundStyle(Theme.muted).lineLimit(4)
+            }.padding(18).frame(width: 320, alignment: .leading).background(Theme.background)
+        }
+    }
+    init(_ url: URL) {
+        super.init(rootView: Card(url: url))
+        view.backgroundColor = UIColor(Theme.background)
+        preferredContentSize = sizeThatFits(in: CGSize(width: 320, height: 400))
+    }
+    @available(*, unavailable) required dynamic init?(coder: NSCoder) { nil }
+}
+
 /// La hauteur de la page, et le vide qu'on peut rogner en haut et en bas.
 struct MailSize: Equatable {
     var height: CGFloat = 0
@@ -50,19 +69,18 @@ struct MailSize: Equatable {
         if recent.count > 3 { recent.removeFirst() }
     }
 
-    /// Une page vierge attend, son moteur déjà lancé : le premier e-mail ouvert n'a plus qu'à se dessiner.
-    @ObservationIgnored private var spare: WebPage.Page?
+    /// Deux pages vierges attendent, leur moteur déjà lancé : un e-mail et celui d'avant n'ont plus qu'à se dessiner.
+    @ObservationIgnored private var spares: [WebPage.Page] = []
     fileprivate func fresh() -> WebPage.Page {
         defer { Task { warm() } }
-        guard let page = spare else { return .make() }
-        spare = nil
-        return page
+        return spares.isEmpty ? .make() : spares.removeFirst()
     }
     func warm() {
-        guard spare == nil else { return }
-        let page = WebPage.Page.make()
-        page.loadHTMLString("", baseURL: nil)
-        spare = page
+        while spares.count < 2 {
+            let page = WebPage.Page.make()
+            page.loadHTMLString("", baseURL: nil)
+            spares.append(page)
+        }
     }
 
     // Au repos, une page ne navigue pas. Si le système libère son processus, elle sera recréée.
@@ -145,6 +163,9 @@ private struct WebPage: UIViewRepresentable {
         let saved = cache?.take(content)
         let page = saved?.page ?? cache?.fresh() ?? .make()
         page.navigationDelegate = context.coordinator
+        // Dans la discussion, l'appui long appartient à la bulle. En grand, il copie un lien ou une image.
+        page.allowsLinkPreview = isFree
+        page.uiDelegate = isFree ? context.coordinator : nil
         page.onWidth = { [weak coordinator = context.coordinator] in coordinator?.measure() }
         page.onReady = { [weak coordinator = context.coordinator] in coordinator?.ready() }
         page.scrollView.isScrollEnabled = isFree
@@ -181,7 +202,7 @@ private struct WebPage: UIViewRepresentable {
         coordinator.task?.cancel()
         page.onWidth = {}
         page.onReady = {}
-        page.navigationDelegate = nil
+        (page.navigationDelegate, page.uiDelegate) = (nil, nil)
         if let cache = coordinator.parent.cache, let content = coordinator.loaded, !page.isLoading, coordinator.measured.height > 0 {
             page.removeFromSuperview()
             cache.keep(.init(content: content, page: page, size: coordinator.measured))
@@ -191,7 +212,7 @@ private struct WebPage: UIViewRepresentable {
     }
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         struct Page: Equatable { var id: String; var html: String; var paint: MailPaint? }
         var parent: WebPage
         var loaded: Page?
@@ -205,15 +226,26 @@ private struct WebPage: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             if action.navigationType == .linkActivated {
-                if let url = action.request.url {
-                    let script = "return [...document.links].filter(link => link.href === url).slice(0, 20).map(link => link.innerText)"
-                    let texts = try? await webView.callAsyncJavaScript(script, arguments: ["url": url.absoluteString], contentWorld: .defaultClient) as? [String]
-                    parent.follow(url, texts?.first { LinkCheck.lie($0, url) != nil } ?? "")
-                }
+                if let url = action.request.url { await follow(url, in: webView) }
                 return .cancel
             }
             // Seul le texte qu'on a donné se charge : ni redirection, ni formulaire.
             return action.navigationType == .other && action.request.url?.absoluteString == "about:blank" ? .allow : .cancel
+        }
+        private func follow(_ url: URL, in webView: WKWebView) async {
+            let script = "return [...document.links].filter(link => link.href === url).slice(0, 20).map(link => link.innerText)"
+            let texts = try? await webView.callAsyncJavaScript(script, arguments: ["url": url.absoluteString], contentWorld: .defaultClient) as? [String]
+            parent.follow(url, texts?.first { LinkCheck.lie($0, url) != nil } ?? "")
+        }
+        /// Un lien tenu montre sa vraie adresse. L'aperçu du système ouvrirait la page chez l'expéditeur. Une image garde le menu du système.
+        func webView(_ webView: WKWebView, contextMenuConfigurationFor element: WKContextMenuElementInfo) async -> UIContextMenuConfiguration? {
+            guard let url = element.linkURL else { return nil }
+            return UIContextMenuConfiguration(previewProvider: { AddressCard(url) }, actionProvider: { [weak self, weak webView] _ in
+                UIMenu(children: [
+                    UIAction(title: "Ouvrir le lien", image: UIImage(systemName: "safari")) { _ in Task { if let webView { await self?.follow(url, in: webView) } } },
+                    UIAction(title: "Copier le lien", image: UIImage(systemName: "doc.on.doc")) { _ in UIPasteboard.general.url = url },
+                ])
+            })
         }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { task?.cancel(); measure() }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
