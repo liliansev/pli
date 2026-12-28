@@ -10,8 +10,8 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
 
 @MainActor @Suite struct SortingTests {
     /// Trois messages frais devant tout ce que la démo contient déjà.
-    private func three() async throws -> (Mailbox, DemoServer) {
-        let (box, server) = try await mailbox { server, me in
+    private func three(answerAfter: Double = 0.05) async throws -> (Mailbox, DemoServer) {
+        let (box, server) = try await mailbox(answerAfter: answerAfter) { server, me in
             for i in 0..<3 { await server.put("m\(i)", "t\(i)", from: "p\(i)@exemple.example", to: me, days: -0.01 + Double(i) * 0.001, ["INBOX"], "Peux-tu relire ?") }
         }
         try await quiet(box)
@@ -186,7 +186,7 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
     }
 
     @Test func aReplyArchivesAndStaysUndoable() async throws {
-        let (box, server) = try await three()
+        let (box, server) = try await three(answerAfter: 60)
         box.preferences.undoSeconds = 5
         box.startSorting()
         for _ in 0..<200 where box.bodies["m0"] == nil { try await Task.sleep(for: .milliseconds(5)) }

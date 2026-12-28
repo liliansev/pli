@@ -4,7 +4,9 @@ import Testing
 
 /// Une démo qu'on peut faire tomber en panne.
 final class Flaky: GmailTransport, @unchecked Sendable {
-    let demo = DemoServer(latency: 0, answerAfter: 0.05)
+    let demo: DemoServer
+    /// `answerAfter` : la boîte de démonstration répond toute seule, aussitôt. À repousser quand sa réponse ramènerait la discussion.
+    init(answerAfter: Double = 0.05) { demo = DemoServer(latency: 0, answerAfter: answerAfter) }
     var fails: GmailRequest.Method?
     var error = GmailError.offline
     var onlyFailsOnce = false
@@ -292,7 +294,7 @@ private let lea = "p:lea.marchand@courriel.example"
     }
 
     @Test func replyAndAnswer() async throws {
-        let box = try await open()
+        let box = try await open(Flaky(answerAfter: 1))
         var incoming: [String] = []
         box.onIncoming = { message, key in incoming.append("\(key) \(message.from.name)") }
         box.open(lea)
@@ -303,7 +305,7 @@ private let lea = "p:lea.marchand@courriel.example"
         #expect(box.outbox.count == 1 && box.replyText(lea).isEmpty)
         try await wait("envoyé") { box.outbox.isEmpty }
         #expect(box.timeline.last?.message?.text.hasPrefix("J'arrive !") == true && box.timeline.last?.meta.subject == "Re: Week-end canoë")
-        try await Task.sleep(for: .milliseconds(120))
+        try await Task.sleep(for: .milliseconds(1100))
         await box.sync()
         #expect(incoming == ["\(lea) Léa Marchand"])
         try await wait { box.timeline.last?.message?.text.contains("Bien reçu") == true }

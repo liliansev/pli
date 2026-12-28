@@ -2,6 +2,51 @@ import Foundation
 import Testing
 @testable import PliKit
 
+private func letter(_ html: String, from: Address = Address(name: "Paul", email: "paul@client.example"), labels: [String] = ["INBOX"], replyTo: [Address] = []) -> Message {
+    let meta = MessageMeta(id: UUID().uuidString, threadId: "t", labelIds: labels, date: Date(), from: from, to: [Address(email: "camille@atelier-roche.example")], cc: [], subject: "Re: Test", snippet: "", bulk: false)
+    return Message(meta: meta, replyTo: replyTo, html: html)
+}
+
+/// L'un après l'autre : ensemble, ils se ralentissent et la mesure ne dit plus rien.
+@Suite(.serialized) struct SpeedTests {
+    /// Écrits pour figer l'app : chacun prenait de deux à vingt secondes.
+    private static let heavy = [
+        "pixels": String(repeating: #"<img src="https://a.example/x" width="1" height="1"><td style="width:1px">"#, count: 8000), "ouvertes": String(repeating: "<img ", count: 20_000),
+        "guillemets": String(repeating: #"<img src=""#, count: 20_000), "liste": "<ol>" + String(repeating: "<li>a", count: 20_000), "citations": String(repeating: "<blockquote type=cite>a</blockquote>", count: 20_000),
+        "voisines": String(repeating: "<blockquote>a</blockquote>", count: 20_000), "annonce": "<p>Bonjour</p><div class=gmail_quote>&gt; On " + String(repeating: "1:11 ", count: 4000) + "</div>",
+        "paragraphes": String(repeating: "<p>De: a</p>", count: 8000), "fonds": String(repeating: "url( ", count: 30_000), "pages": String(repeating: "<html><body>a</body></html>", count: 4000),
+        "tailles": String(repeating: #"<div style="font-size:0">"#, count: 8000) + #"<b style="font-size:9px">a</b>"#,
+    ]
+    @Test(arguments: heavy) func staysQuick(_ name: String, _ html: String) {
+        let message = letter(html)
+        let start = ContinuousClock.now
+        _ = Reader.page(message, images: false)
+        _ = Reader.page(message, images: false, own: true)
+        _ = Reader.plain(message) // Lit aussi le corps, comme la bulle.
+        _ = Reader.letter(message)
+        #expect(ContinuousClock.now - start < .seconds(2), "\(name)")
+    }
+    /// Copié pour une IA, le même e-mail ne fait pas attendre davantage.
+    @Test(arguments: heavy) func tellsQuickly(_ name: String, _ html: String) {
+        let message = letter(html), start = ContinuousClock.now
+        _ = Reader.told(message, before: ["Bonjour Camille, il faut deux pots de peinture blanche pour jeudi matin"])
+        #expect(ContinuousClock.now - start < .seconds(2), "\(name)")
+    }
+    @Test func copiesStayQuick() {
+        let quote = "<div class=gmail_quote>b</div>", styled = String(repeating: "<style>a</style><br>", count: 20_000), open = String(repeating: "<!-- <style", count: 20_000)
+        staysQuick("feuilles", "<p>a</p>" + styled + quote)
+        staysQuick("commentaires", "<p>a</p>" + quote + open)
+    }
+    /// Une ligne sans fin, juste avant une copie.
+    @Test func longLinesStayQuick() {
+        let mine = "Je vous propose mardi matin, dites-moi", start = ContinuousClock.now
+        for line in [String(repeating: "-", count: 20_000) + "x", String(repeating: " ", count: 20_000) + "x", String(repeating: "-- ", count: 8000) + "x"] {
+            #expect(Reader.own("Oui.\n\(line)\n\(mine)", before: [mine]).hasSuffix("x"))
+        }
+        #expect(ContinuousClock.now - start < .seconds(1))
+    }
+}
+
 /// Un e-mail piégé ne trompe pas, et ne prévient personne.
 @Suite struct SafetyTests {
     @Test(arguments: [
@@ -31,39 +76,6 @@ import Testing
         #"<img src="https://a.example/photo.jpg" style="max-width:1px;line-height:1px" width="600" height="300">"#, #"<img class="mobile" src="https://a.example/m.jpg" width="0" height="0">"#,
         #"<img src="cid:logo" width="1" height="1">"#, #"<p>width="1" height="1"</p>"#,
     ]) func keepsPictures(_ html: String) { #expect(Reader.withoutTrackers(html) == html) }
-
-    /// Écrits pour figer l'app : chacun prenait de deux à vingt secondes.
-    @Test(arguments: [
-        "pixels": String(repeating: #"<img src="https://a.example/x" width="1" height="1"><td style="width:1px">"#, count: 8000), "ouvertes": String(repeating: "<img ", count: 20_000),
-        "guillemets": String(repeating: #"<img src=""#, count: 20_000), "liste": "<ol>" + String(repeating: "<li>a", count: 20_000), "citations": String(repeating: "<blockquote type=cite>a</blockquote>", count: 20_000),
-        "voisines": String(repeating: "<blockquote>a</blockquote>", count: 20_000), "annonce": "<p>Bonjour</p><div class=gmail_quote>&gt; On " + String(repeating: "1:11 ", count: 4000) + "</div>",
-        "paragraphes": String(repeating: "<p>De: a</p>", count: 8000), "fonds": String(repeating: "url( ", count: 30_000), "pages": String(repeating: "<html><body>a</body></html>", count: 4000),
-    ]) func staysQuick(_ name: String, _ html: String) {
-        let message = letter(html)
-        let start = ContinuousClock.now
-        _ = Reader.page(message, images: false)
-        _ = Reader.page(message, images: false, own: true)
-        _ = Reader.plain(message) // Lit aussi le corps, comme la bulle.
-        _ = Reader.letter(message)
-        #expect(ContinuousClock.now - start < .seconds(2), "\(name)")
-    }
-    @Test func copiesStayQuick() {
-        let quote = "<div class=gmail_quote>b</div>", styled = String(repeating: "<style>a</style><br>", count: 20_000), open = String(repeating: "<!-- <style", count: 20_000)
-        staysQuick("feuilles", "<p>a</p>" + styled + quote)
-        staysQuick("commentaires", "<p>a</p>" + quote + open)
-    }
-    /// Une ligne sans fin, juste avant une copie.
-    @Test func longLinesStayQuick() {
-        let mine = "Je vous propose mardi matin, dites-moi", start = ContinuousClock.now
-        for line in [String(repeating: "-", count: 20_000) + "x", String(repeating: " ", count: 20_000) + "x", String(repeating: "-- ", count: 8000) + "x"] {
-            #expect(Reader.own("Oui.\n\(line)\n\(mine)", before: [mine]).hasSuffix("x"))
-        }
-        #expect(ContinuousClock.now - start < .seconds(1))
-    }
-    private func letter(_ html: String, from: Address = Address(name: "Paul", email: "paul@client.example"), labels: [String] = ["INBOX"], replyTo: [Address] = []) -> Message {
-        let meta = MessageMeta(id: UUID().uuidString, threadId: "t", labelIds: labels, date: Date(), from: from, to: [Address(email: "camille@atelier-roche.example")], cc: [], subject: "Re: Test", snippet: "", bulk: false)
-        return Message(meta: meta, replyTo: replyTo, html: html)
-    }
 
     /// Images bloquées, même une simple prise de contact avec un serveur est retirée ; et le bandeau se montre quelle que soit la façon d'appeler l'image.
     @Test func blockedMeansSilent() {

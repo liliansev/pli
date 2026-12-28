@@ -327,6 +327,7 @@ struct TodoList: View {
     private func entries(_ todo: Todo) -> [[Entry]] {
         [[Entry(todo.done == nil ? "C’est fait" : "Remettre à faire", todo.done == nil ? "checkmark.circle" : "arrow.uturn.backward", shortcut: "T") { box.check(todo, todo.done == nil) }]
             + (todo.done == nil ? [Entry("Replanifier…", "clock", shortcut: "B") { app.deciding = todo }, Entry("Modifier…", "pencil") { app.edit(todo) }] : []),
+         todo.done == nil ? [app.brief(todo)] : [],
          [Entry("Supprimer la tâche", "trash", destructive: true, shortcut: "⌫") { box.remove(todo) }]]
     }
 
@@ -338,8 +339,18 @@ struct TodoList: View {
                 Text(todo.title).font(.pli(13.5 * scale, 550)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 todoDetail(box, todo, isGrouped: true).font(.pli(12 * scale)).foregroundStyle(Theme.muted).lineLimit(1)
             }.frame(maxWidth: .infinity, alignment: .leading)
+                // La place du bouton est toujours gardée : un titre long ne change pas de forme sous la souris.
+                .padding(.trailing, todo.done == nil ? 28 : 0)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
+        .overlay(alignment: .trailing) {
+            if todo.done == nil {
+                ZStack {
+                    if app.briefing == todo.id { ProgressView().controlSize(.small) }
+                    else if hovered == id || selected { IconButton(title: AppModel.briefs, symbol: "sparkles", size: 30) { app.copyBrief(todo) }.focusable(false) }
+                }.frame(width: 30, height: 30).padding(.trailing, 8)
+            }
+        }
         .background(NoSystemSelection()).contentShape(.rect)
         .pointed { inside in if inside { hovered = id } else if hovered == id { hovered = nil } }
         .onDisappear { if hovered == id { hovered = nil } }
@@ -349,6 +360,7 @@ struct TodoList: View {
         .accessibilityElement(children: .ignore).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel(todo.title).accessibilityValue(todoDetail(box, todo))
         .accessibilityAction(named: Text(todo.done == nil ? "C’est fait" : "Remettre à faire")) { box.check(todo, todo.done == nil) }
+        .accessibilityActions { if todo.done == nil { Button(AppModel.briefs) { app.copyBrief(todo) } } }
     }
 }
 

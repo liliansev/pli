@@ -97,6 +97,7 @@ private struct DueRow: View {
             Button("C’est fait", systemImage: "checkmark") { box.check(todo) }
             Button("Replanifier…", systemImage: "clock") { app.deciding = todo }
             Button("Modifier…", systemImage: "pencil") { app.edit(todo) }
+            Button(AppModel.briefs, systemImage: "sparkles") { app.copyBrief(todo) }
             Button("Supprimer la tâche", systemImage: "trash", role: .destructive) { box.remove(todo) }
         }
     }

@@ -199,7 +199,8 @@ private func words(_ text: String) -> String? { Criteria { $0.words = text }.pla
     }
 
     @Test func newMailEntersTheView() async throws {
-        let box = try await open()
+        // Elle répond d'elle-même, mais pas avant qu'on ait vu la liste vide.
+        let box = try await open(Flaky(answerAfter: 1.5))
         box.save(SavedView(name: "En attente", scope: "ALL", criteria: Criteria { $0.turn = .waiting }))
         try await wait("lue") { box.status == .ready && !box.shown.isEmpty }
         let quiet = "p:coucou@paniers.example"
@@ -224,7 +225,7 @@ private func words(_ text: String) -> String? { Criteria { $0.words = text }.pla
         try await wait("à répondre") { box.status == .ready && box.shown.contains { $0.key == lea } }
         await write(to: String(lea.dropFirst(2)))
         try await wait("plus rien à répondre") { box.outbox.isEmpty && !box.shown.contains { $0.key == lea } }
-        try await Task.sleep(for: .milliseconds(120))
+        try await Task.sleep(for: .milliseconds(1600))
         await box.sync()
         try await wait("répondu") { box.shown.contains { $0.key == lea } }
 

@@ -115,8 +115,12 @@ extension Mailbox {
     }
     /// Ce que cette personne a écrit elle-même : ma phrase, recopiée sous sa réponse, n'est pas une demande qu'elle me fait.
     func own(_ message: Message) -> String {
+        Reader.own(Reader.plain(message), before: before(message.meta))
+    }
+    /// Le début des messages des autres, juste avant celui-ci : de quoi reconnaître une copie que rien ne marque.
+    private func before(_ message: MessageMeta) -> [String] {
         let before = summaries[message.threadId]?.messages.filter { $0.id != message.id && $0.date < message.date && $0.from.email != message.from.email } ?? []
-        return Reader.own(Reader.plain(message), before: before.suffix(6).map(\.snippet))
+        return before.suffix(6).map(\.snippet)
     }
     private func wanted(in conversation: Conversation) -> MessageMeta {
         let all = conversation.threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }
@@ -317,5 +321,32 @@ extension Mailbox {
             return nil
         }
         return Conversations.key(of: thread, mine: mine, grouping: preferences.grouping)
+    }
+
+    /// La tâche et son échange, prêts à coller dans une IA. `nil` : l'e-mail n'existe plus ou Gmail ne répond pas, et c'est dit.
+    public func brief(_ todo: Todo) async -> Brief? {
+        guard await place(of: todo.thread) != nil, let thread = summaries[todo.thread] else { return nil }
+        let all = thread.messages.filter { isShown($0, in: "ALL") }.sorted { $0.date < $1.date }
+        let recent = all.suffix(Brief.mostMessages), metas = all.filter { $0.id == todo.message && !recent.contains($0) } + recent
+        var read = metas.compactMap { bodies[$0.id] }
+        let missing = metas.map(\.id).filter { id in !read.contains { $0.id == id } }
+        if !missing.isEmpty {
+            do { read += try await loader.messages(missing, .action) } catch { showError(error); return nil }
+        }
+        guard !isClosed else { return nil }
+        let texts = Dictionary(read.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let (mine, marks, now) = (mine, preferences.pieceMarks, clock()), waits = todo.reminder?.unlessAnswered == true && metas.last.map(mine.wrote) == true
+        let before = Dictionary(metas.map { ($0.id, before($0)) }, uniquingKeysWith: { a, _ in a })
+        // Lire de longs messages mis en page ne doit pas figer l'écran.
+        return await Task.detached(priority: .userInitiated) {
+            let messages = metas.compactMap { texts[$0.id] }
+            let files = Dictionary(grouping: Pieces.sort(messages.flatMap(Reader.pieces), marks: marks, skipsInvitations: true).shown, by: \.file.messageId)
+            let lines = messages.map { message in
+                Brief.Line(who: mine.wrote(message.meta) ? "Moi" : Brief.name(displayName(message.from)), date: message.date,
+                           text: message.reaction.map { "(a réagi avec \($0))" } ?? Reader.told(message, before: before[message.id] ?? []), files: files[message.id]?.map(\.file.name) ?? [])
+            }
+            return Brief.write(todo.title, due: todo.moment, subject: stripSubjectPrefix(messages.last?.subject ?? ""), waits: waits, lines,
+                               asked: messages.firstIndex { $0.id == todo.message }, skipped: all.count - messages.count, now: now)
+        }.value
     }
 }

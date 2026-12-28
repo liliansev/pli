@@ -221,7 +221,9 @@ private extension DemoServer {
         await box.readPieces()
         #expect(box.pieces.round == round)
         await box.readPieces(more: true)
-        #expect(!box.pieces.hasMore && box.pieces.shown.map(\.thread) == (0..<15).map { "s\($0 * 2)" })
+        #expect(!box.pieces.hasMore)
+        let threads = box.pieces.shown.map(\.thread)
+        #expect(threads == (0..<15).map { "s\($0 * 2)" })
         #expect(!box.timeline.contains { $0.id == "m28" })
         let colour = box.hues[box.timeline.last!.meta.threadId]
         #expect(box.reach(message: "m28", in: "s28") == "m28" && box.timeline.contains { $0.id == "m28" })

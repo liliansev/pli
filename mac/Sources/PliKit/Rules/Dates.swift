@@ -108,6 +108,8 @@ public enum Dates {
     }
 
     public static func full(_ date: Date) -> String { complete.string(from: date) }
+    /// « lundi 28 décembre 2026 » : une date qui se comprend hors de Pli.
+    static func whole(_ date: Date) -> String { weekdayYear.string(from: date) }
     /// « jeu. 4 déc. 2025 à 09:12 », comme dans l'annonce d'une citation.
     static func quoted(_ date: Date) -> String { quote.string(from: date) }
 

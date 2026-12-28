@@ -108,6 +108,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     var writingIn: String?
     /// La discussion d'où un message vient de partir : le second clic d'un double clic ne doit rien ranger, ni ici ni dans la suivante.
     private(set) var justSent: String?
+    /// La tâche dont l'échange se lit, avant d'être copié pour une IA.
+    var briefing: UUID?
     func sent(from key: String) {
         justSent = key
         Task { try? await Task.sleep(for: .milliseconds(700)); if justSent == key { justSent = nil } }
@@ -447,7 +449,22 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
             Entry("C’est fait", "checkmark.circle", shortcut: sorted == nil ? nil : "E") { [weak self] in self?.box?.finish(todo) },
             Entry("Replanifier la tâche…", "clock", shortcut: "T") { [weak self] in self?.deciding = todo },
             Entry("Modifier la tâche…", "pencil") { [weak self] in self?.edit(todo) },
+            brief(todo),
         ]
+    }
+    func brief(_ todo: Todo) -> Entry { Entry(Self.briefs, "sparkles") { [weak self] in self?.copyBrief(todo) } }
+    static let briefs = "Copier pour mon IA"
+    /// Copie la tâche avec son échange. Rien ne part : c'est la personne qui colle, dans l'IA de son choix.
+    func copyBrief(_ todo: Todo) {
+        guard let box, briefing == nil else { return }
+        briefing = todo.id
+        Task {
+            defer { briefing = nil }
+            guard let brief = await box.brief(todo) else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(brief.text, forType: .string)
+            box.say("Copié. Colle-le dans ton IA" + (brief.files.isEmpty ? " avec ⌘V." : brief.files.count == 1 ? ", et ajoutes-y le fichier joint." : ", et ajoutes-y les \(brief.files.count) fichiers joints."))
+        }
     }
     /// La tâche de la discussion qu'on trie, si c'est d'elle qu'il s'agit.
     private func sortingTodo(_ list: [Conversation]) -> Todo? { list.count == 1 && list[0].key == box?.sorting?.at ? box?.sortingTodo : nil }

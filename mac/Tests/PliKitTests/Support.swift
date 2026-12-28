@@ -20,8 +20,8 @@ extension DemoServer {
 }
 
 /// Une boîte où l'on pose ses propres messages.
-@MainActor func mailbox(_ fill: (DemoServer, String) async throws -> Void) async throws -> (box: Mailbox, server: DemoServer) {
-    let transport = Flaky()
+@MainActor func mailbox(answerAfter: Double = 0.05, _ fill: (DemoServer, String) async throws -> Void) async throws -> (box: Mailbox, server: DemoServer) {
+    let transport = Flaky(answerAfter: answerAfter)
     try await fill(transport.demo, "camille@atelier-roche.example")
     return (try await open(transport), transport.demo)
 }

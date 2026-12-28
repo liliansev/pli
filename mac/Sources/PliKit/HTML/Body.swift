@@ -553,7 +553,8 @@ public enum Reader {
         return styles(in: html) + body.html
     }
     /// Ce texte, sans l'échange que certains logiciels recopient sans le marquer. `before` : le début des messages précédents, écrits par d'autres.
-    static func own(_ text: String, before: [String]) -> String {
+    /// `sure` : seulement si une annonce la précède. Sans elle, ces mots ont pu être repris exprès, et la suite compte.
+    static func own(_ text: String, before: [String], sure: Bool = false) -> String {
         var end = text.endIndex
         for start in before {
             let words = start.split { $0.isWhitespace || $0 == "\u{a0}" }.prefix(10)
@@ -566,13 +567,14 @@ public enum Reader {
         }
         guard end < text.endIndex else { return text }
         // Ce qui annonçait la copie s'en va avec elle : « De, Envoyé, À, Objet », ou « Le … a écrit ».
-        var lines = String(text[..<end]).unixLines.lines
+        var lines = String(text[..<end]).unixLines.trimmedEnd.lines
+        let all = lines.count
         while !lines.isEmpty {
             if announces.test(lines[lines.count - 1]) { lines.removeLast(); continue }
             guard let count = (1...3).first(where: { $0 <= lines.count && attribution.test(lines.suffix($0).joined(separator: " ")) }) else { break }
             lines.removeLast(count)
         }
-        return lines.joined(separator: "\n").trimmedEnd
+        return sure && lines.count == all ? text : lines.joined(separator: "\n").trimmedEnd
     }
 
     /// Le texte à chercher, sans ce que la réponse recopie : le mot se trouve ainsi dans le message qui l'a dit le premier.
@@ -586,6 +588,77 @@ public enum Reader {
         // Une signature devinée reste trouvable : c'est souvent là qu'on cherche un numéro.
         return String(([body.plain] + (source.isGuessed ? [source.signature.map(\.text).joined()] : []) + (body.forwarded ? [source.history] : [])).joined(separator: "\n").prefix(30_000))
     }
+
+    /// Ce que cette personne a écrit, pour le redire hors de Pli : sans sa signature, ni l'échange qu'elle recopie, ni ce que sa page cache.
+    /// Un message transmis garde ce qu'il transmet : c'est lui, la nouvelle. `before` : le début des messages précédents, écrits par d'autres.
+    static func told(_ message: Message, before: [String]) -> String {
+        var message = message, copy: String?
+        // Aucune personne n'écrit autant : le texte simple suffit.
+        if message.html.utf8.count > 1_500_000, !message.text.isEmpty { message.html = "" }
+        if !message.html.isEmpty {
+            let page = HTMLNode.parse(message.html), unseen = unseen(in: page)
+            if !unseen.isEmpty { HTMLNode.remove(unseen); message.html = page.html }
+            copy = marked(page)
+        }
+        let source = read(message), words = tidy(withoutMark(source.segments) ?? source.segments).map(\.text).joined()
+        let text = manyLines.replace(words, "\n\n").trimmed, history = source.history.trimmed, first = history.lines[0]
+        // Répondre à un message transmis n'est pas le transmettre encore.
+        let isForward = source.forwarded && (transfer.test(message.subject) || !answer.test(message.subject) || forwardedMark.test(first) && !first.hasPrefix(">"))
+        if !isForward {
+            let copy = copy ?? history
+            if let answers = answers(in: copy) { return [text, "[Réponses écrites dans le message recopié, dont les lignes commencent par « > »]\n" + answers].filter { !$0.isEmpty }.joined(separator: "\n\n") }
+            // Rien ne distingue la copie des réponses, et le message les annonce : sans elle, il ne resterait que « voir ci-dessous ».
+            guard !history.isEmpty, !copy.lines.contains(where: { $0.hasPrefix(">") }), within.test(text.folded) else { return own(text, before: before, sure: true) }
+        }
+        let parts = splitHistory(history).map { part in
+            let name = [isForward ? "Message transmis" : "Message recopié", part.who.isEmpty ? "" : "de \(Brief.name(part.who))"].filter { !$0.isEmpty }.joined(separator: " ")
+            return "[\(name)\(part.when.isEmpty ? "" : ", \(part.when)")]\n" + address.replace(part.segments.map(\.text).joined()).trimmed
+        }
+        return ([text] + parts).filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+    /// « <paul@exemple.fr> », tel que les logiciels l'ajoutent à un nom.
+    private static let address = Pattern(#"\s*<(?:mailto:)?[^\s<>]+@[^\s<>]+>"#)
+    /// La copie, si des réponses y sont glissées : une ligne sans « > » y a été écrite après. Une signature n'en est pas une.
+    private static func answers(in copy: String) -> String? {
+        let lines = copy.unixLines.lines, all = lines[..<(lines.firstIndex { $0 == "-- " || $0 == "--" } ?? lines.count)]
+        guard let quoted = all.firstIndex(where: { $0.hasPrefix(">") }), all[quoted...].contains(where: { !$0.hasPrefix(">") && $0.contains(where: \.isLetter) }) else { return nil }
+        return address.replace(all.joined(separator: "\n")).trimmed
+    }
+    /// La copie d'une page, écrite comme en texte simple : ce qu'elle cite commence par « > ».
+    private static func marked(_ page: HTMLNode) -> String {
+        let nodes = page.descendants
+        var framing: Set<ObjectIdentifier> = []
+        for quote in nodes where quote.tag == "blockquote" {
+            var up = quote.parent
+            while let frame = up, framing.insert(ObjectIdentifier(frame)).inserted { up = frame.parent }
+        }
+        var out = ""
+        func write(_ node: HTMLNode) {
+            if node.tag == "blockquote" { return out += "\n" + textOf(node).unixLines.trimmed.lines.map { "> " + $0 }.joined(separator: "\n") + "\n" }
+            guard framing.contains(ObjectIdentifier(node)) else { return out += textOf(node) + (node.tag == "br" || blocks.contains(node.tag) ? "\n" : "") }
+            node.children.forEach(write)
+        }
+        for quote in nodes where isQuote(quote) && !quote.hasAncestor(isQuote) { write(quote); out += "\n" }
+        return manyLines.replace(out, "\n\n").trimmed
+    }
+    /// Ce qu'une page porte sans le montrer à la personne : une accroche de newsletter, ou une phrase destinée à une IA.
+    private static func unseen(in page: HTMLNode) -> [HTMLNode] {
+        var out: [HTMLNode] = [], tiny: Set<ObjectIdentifier> = []
+        for node in page.descendants {
+            let style = node.attributes["style"] ?? ""
+            if node.attributes["hidden"] != nil || !style.isEmpty && hidden.test(style) { out.append(node) }
+            // Les newsletters mettent une taille nulle sur leurs cadres, et la bonne sur leur texte : seul s'en va le texte qui n'en reprend pas une.
+            let isTiny = !style.isEmpty && noSize.test(style) || node.parent.map { tiny.contains(ObjectIdentifier($0)) } == true && (style.isEmpty || !someSize.test(style))
+            guard isTiny else { continue }
+            tiny.insert(ObjectIdentifier(node))
+            out += node.children.filter { $0.isText && !$0.text.trimmed.isEmpty }
+        }
+        return out
+    }
+    private static let hidden = Pattern(#"display\s*:\s*none|visibility\s*:\s*hidden|(?:^|[;\s])(?:max-height|opacity)\s*:\s*0(?:\.0+)?\s*(?:px|pt|em|rem|%)?\s*(?:!important\s*)?(?:;|$)"#, .caseInsensitive)
+    private static let noSize = Pattern(#"(?:^|[;\s])font-size\s*:\s*0(?:\.0+)?\s*(?:px|pt|em|rem|%)?\s*(?:!important\s*)?(?:;|$)"#, .caseInsensitive)
+    /// « 1em » d'une taille nulle reste nul.
+    private static let someSize = Pattern(#"(?:^|[;\s])font(?:-size)?\s*:[^;]*?(?:[1-9]\d*(?:\.\d+)?\s*(?:px|pt|pc|rem|cm|mm|in|vw|vh)|small|medium|large)"#, .caseInsensitive)
 
     /// Où l'e-mail pose ses images : dans son propos, dans une signature déclarée, ou n'importe où, citation comprise.
     static func places(_ message: Message) -> (own: [String: ShownImage], signed: Set<String>, all: Set<String>) {
