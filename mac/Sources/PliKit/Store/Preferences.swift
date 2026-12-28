@@ -68,6 +68,8 @@ import Observation
     var tornCopies: [String] { didSet { if tornCopies != oldValue { defaults.set(tornCopies, forKey: "tornCopies") } } }
     /// Par compte, les discussions laissées exprès dans Inbox pendant un tri : leur dernier message, et quand.
     var kept: [String: [String: Date]] { didSet { defaults.set(kept, forKey: "kept") } }
+    /// Les brouillons à suivre une fois envoyés, et jusqu'à quand attendre.
+    var followed: [String: Date] { didSet { if followed != oldValue { defaults.set(followed, forKey: "followed") } } }
     /// Les messages écartés de l'accueil, et quand : « C'est bon » vaut jusqu'au prochain message.
     var settled: [String: [String: Date]] { didSet { defaults.set(settled, forKey: "settled") } }
 
@@ -78,7 +80,7 @@ import Observation
 
     /// À la déconnexion, rien de ce qu'on écrivait ni aucune adresse ne reste sur ce Mac.
     func forgetTexts(_ account: String?) {
-        (unsent, imageSenders, shelves, pieceMarks) = ([:], [], [:], [:])
+        (unsent, imageSenders, shelves, pieceMarks, followed) = ([:], [], [:], [:], [:])
         // Quitter la démo ne touche pas aux vues de la vraie boîte.
         if let account {
             views[account] = nil
@@ -131,6 +133,7 @@ import Observation
         todoList = defaults.string(forKey: "todoList")
         tornCopies = defaults.stringArray(forKey: "tornCopies") ?? []
         kept = defaults.dictionary(forKey: "kept") as? [String: [String: Date]] ?? [:]
+        followed = defaults.dictionary(forKey: "followed") as? [String: Date] ?? [:]
         settled = defaults.dictionary(forKey: "settled") as? [String: [String: Date]] ?? [:]
         foldedLabels = defaults.dictionary(forKey: "foldedLabels") as? [String: [String]] ?? [:]
         labelOrder = defaults.dictionary(forKey: "labelOrder") as? [String: [String]] ?? [:]
