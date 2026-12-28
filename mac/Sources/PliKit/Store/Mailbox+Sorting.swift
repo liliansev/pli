@@ -8,8 +8,8 @@ extension Mailbox {
         setView(Folder.inbox.rawValue)
         filter(Criteria())
         selection = []
-        // Ce qu'on a choisi de garder tout à l'heure ne se repropose pas, sauf s'il n'y a plus que ça.
-        let spared = keptToday, all = shown.map(\.key), kept = Set(shown.filter { isKept($0, spared) }.map(\.key)), fresh = all.filter { !kept.contains($0) }
+        // Ce qu'on a choisi de garder tout à l'heure, ou déjà noté dans À faire, ne se repropose pas, sauf s'il n'y a plus que ça.
+        let all = shown.map(\.key), kept = spared(in: shown), fresh = all.filter { !kept.contains($0) }
         var next = Sorting(some(fresh.isEmpty ? all : fresh, of: Sorting.batch), now: clock())
         next.passed = kept.subtracting(next.queue)
         // Rien ici, mais Gmail en a peut-être plus loin.
@@ -112,7 +112,7 @@ extension Mailbox {
     private func fill() {
         guard let now = sorting else { return }
         if now.at == nil { return settleSorting() }
-        let known = Set(now.queue), more = some(shown.map(\.key).filter { !known.contains($0) && !now.passed.contains($0) }, of: now.goal - now.queue.count)
+        let known = Set(now.queue), kept = spared(in: shown), more = some(shown.map(\.key).filter { !known.contains($0) && !now.passed.contains($0) && !kept.contains($0) }, of: now.goal - now.queue.count)
         guard !more.isEmpty else { return }
         sorting?.queue += more
         warmNext()
@@ -207,9 +207,22 @@ extension Mailbox {
 
     /// Ce qu'on a vu aujourd'hui et laissé exprès. Demain, ou dès qu'un message arrive, la question se repose.
     var keptToday: Set<String> { Set((preferences.kept[me.email] ?? [:]).filter { Calendar.current.isDate($0.value, inSameDayAs: clock()) }.keys) }
-    func isKept(_ row: Conversation, _ kept: Set<String>) -> Bool {
-        let here = row.threads.filter { $0.inInbox && isAmongPeople($0) }
-        return !here.isEmpty && here.allSatisfy { heard(in: $0).map(kept.contains) == true }
+    /// Celles que le tri laisse en paix : gardées exprès aujourd'hui, ou déjà dans À faire.
+    func spared(in rows: [Conversation]) -> Set<String> {
+        let kept = keptToday, noted = noted
+        guard !kept.isEmpty || !noted.isEmpty else { return [] }
+        return Set(rows.filter { row in
+            let here = row.threads.filter { $0.inInbox && isAmongPeople($0) }
+            return !here.isEmpty && here.allSatisfy { thread in
+                if heard(in: thread).map(kept.contains) == true { return true }
+                // Un message arrivé depuis pose une nouvelle question.
+                return noted[thread.id].map { since in !thread.messages.contains { $0.date > since && !mine.wrote($0) } } == true
+            }
+        }.map(\.key))
+    }
+    /// Les sujets d'une tâche qui n'est pas encore à faire, et depuis quand elle est notée. Son jour venu, l'e-mail se repropose avec elle.
+    private var noted: [String: Date] {
+        todos.filter { $0.done == nil && ($0.moment == nil || isLater($0)) }.reduce(into: [:]) { out, todo in for thread in held(by: todo) { out[thread] = max(out[thread] ?? .distantPast, todo.made) } }
     }
     /// Le dernier message reçu. Y répondre n'en fait pas une discussion nouvelle.
     private func heard(in thread: ThreadSummary) -> String? { (thread.messages.last { !mine.wrote($0) } ?? thread.messages.last)?.id }
