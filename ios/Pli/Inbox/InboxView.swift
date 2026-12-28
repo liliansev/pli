@@ -9,7 +9,7 @@ struct InboxView: View {
 
     var body: some View {
         ConversationList(box: box) { VStack(alignment: .leading, spacing: 0) { shelves; FilterChips(box: box) } }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if let picked = app.picked { PickBar(box: box, picked: picked) } else { FloatingActions(box: box, sorts: isInbox) } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if let picked = app.picked { PickBar(box: box, picked: picked) } else { FloatingActions(box: box, sorts: isInbox && box.shelf == .people) } }
             .toolbarVisibility(app.picked == nil ? .automatic : .hidden, for: .tabBar)
             .navigationTitle(title)
             .onChange(of: "\(box.view) \(box.shelf)") { app.picked = nil }.onChange(of: box.criteria) { app.picked = nil }
@@ -19,6 +19,7 @@ struct InboxView: View {
                 ToolbarItem(placement: .topBarLeading) { let isAll = box.shown.allSatisfy { picked[$0.key] != nil }; Button(isAll ? "Aucune" : "Toutes") { app.picked = isAll ? [:] : Dictionary(box.shown.map { ($0.key, picked[$0.key] ?? $0) }) { old, _ in old } }.font(.pli(16, 600)) }
                 ToolbarItem(placement: .topBarTrailing) { Button("OK") { app.picked = nil }.font(.pli(16, 700)) }
             } else {
+                ToolbarItem(placement: .topBarLeading) { Button("Dossiers et libellés", systemImage: "folder") { app.showsFolders = true } }
                 if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } }
                 else if box.isElsewhere, !box.shown.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("Vider", action: empty).font(.pli(16, 600)) } }
                 if box.canFilter {
@@ -59,34 +60,25 @@ struct InboxView: View {
     }
     private var isInbox: Bool { box.view == Folder.inbox.rawValue }
 
-    /// Où regarder : les catégories de la boîte, puis le reste de Gmail derrière un seul bouton.
+    /// Tout Inbox, puis ses catégories. Le reste de Gmail est derrière le dossier, en haut.
     private var shelves: some View {
-        ScrollViewReader { reader in
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 if box.preferences.splitsInbox {
                     ForEach([.people] + box.sideShelves, id: \.self) { side in
-                        choice(side == .people ? "Personnes" : side.title, count: box.unread(Folder.inbox.rawValue, side), isOn: isInbox && box.shelf == side) { box.setView(Folder.inbox.rawValue, side) }
+                        choice(side == .people ? "Tous les mails" : side.title, count: box.unread(Folder.inbox.rawValue, side), isOn: isInbox && box.shelf == side) { box.setView(Folder.inbox.rawValue, side) }
                     }
-                } else { choice("Inbox", count: box.unread(Folder.inbox.rawValue), isOn: isInbox) { box.setView(Folder.inbox.rawValue) } }
-                folders.id("dossiers")
+                } else { choice("Tous les mails", count: box.unread(Folder.inbox.rawValue), isOn: isInbox) { box.setView(Folder.inbox.rawValue) } }
             }.padding(.vertical, 6)
         }.scrollIndicators(.hidden).contentMargins(.horizontal, 16, for: .scrollContent)
-        // Un nom de dossier plus long que « Dossiers » sortait de l'écran.
-        .onChange(of: box.view, initial: true) { if !isInbox { Task { withAnimation(.snappy(duration: 0.25)) { reader.scrollTo("dossiers", anchor: .trailing) } } } }
-        }
-    }
-    private var folders: some View {
-        Button { app.showsFolders = true } label: { pill(isInbox ? "Dossiers" : box.title, count: 0, isOn: !isInbox, symbol: "chevron.down") }.buttonStyle(.word).accessibilityHint("Dossiers et libellés")
     }
     private func choice(_ title: String, count: Int, isOn: Bool, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { pill(title, count: isOn ? 0 : count, isOn: isOn) }.buttonStyle(.word).accessibilityAddTraits(isOn ? .isSelected : [])
     }
-    private func pill(_ title: String, count: Int, isOn: Bool, symbol: String? = nil) -> some View {
+    private func pill(_ title: String, count: Int, isOn: Bool) -> some View {
         HStack(spacing: 6) {
             Text(title).font(.pli(15, 600))
             if count > 0 { Text(count > 99 ? "99+" : "\(count)").font(.pli(14, 600)).monospacedDigit().foregroundStyle(Theme.muted) }
-            if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .bold)) }
         }
         .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).padding(.horizontal, 15).frame(height: 36).background(isOn ? Theme.primary : Theme.accent, in: .capsule).frame(minHeight: 44).contentShape(.rect)
     }
@@ -114,13 +106,14 @@ struct FloatingActions: View {
     var body: some View {
         VStack(spacing: 10) {
             NoticeBar(box: box)
-            HStack(spacing: 12) {
+            // Deux verres côte à côte : le même reflet pour les deux.
+            GlassEffectContainer(spacing: 12) { HStack(spacing: 12) {
                 Spacer(minLength: 0)
                 if sorts, box.toSort.count > 0 {
                     FloatingButton(title: "Faire le tri", symbol: "rectangle.stack") { app.sort() }.accessibilityValue(box.toSort.more ? "Plus de \(box.toSort.count)" : "\(box.toSort.count)")
                 }
                 FloatingButton(title: "Nouveau message", symbol: "square.and.pencil", isMain: true) { app.write() }
-            }.padding(.horizontal, 16)
+            } }.padding(.horizontal, 16)
         }.padding(.bottom, 10)
     }
 }

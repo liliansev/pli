@@ -29,7 +29,7 @@ struct Question: Identifiable {
     let session: Session
     let pages = MailPages()
 
-    var place = Place.home { didSet { if place != oldValue { picked = nil; if !isFollowing { opened = nil; turn() } } } }
+    var place = Place.inbox { didSet { if place != oldValue { picked = nil; if !isFollowing { opened = nil; turn() } } } }
     @ObservationIgnored private var isFollowing = false
     /// La discussion ouverte dans l'onglet affiché.
     var opened: String?
@@ -37,6 +37,8 @@ struct Question: Identifiable {
     var composing: UUID?
     /// La tâche qu'on est en train de noter.
     var planning: TodoSheet.Request?
+    /// Une tâche commencée puis refermée.
+    var jotting = ""
     /// L'e-mail lu en grand.
     var reading: Message?
     var isSorting = false
@@ -79,6 +81,8 @@ struct Question: Identifiable {
         readsOnly = UserDefaults.standard.bool(forKey: "lectureSeule")
         #endif
         session = Session(readsOnly: readsOnly)
+        // Tous les mails d'abord : un message mal classé ne se perd pas.
+        session.preferences.gatherInbox(with: [.promotions, .newsletters])
         session.onOpen = { [weak self] in self?.adopt($0) }
         session.onClose = { [weak self] in self?.forget() }
     }
@@ -118,7 +122,7 @@ struct Question: Identifiable {
     private func forget() {
         (opened, composing, planning, reading, isSorting, showsSettings, showsFolders, panel, picked) = (nil, nil, nil, nil, false, false, false, nil, nil)
         (plainMails, waiting, answering) = ([], nil, nil)
-        place = .home
+        place = .inbox
         alerts.forget()
     }
 
@@ -425,7 +429,7 @@ struct Question: Identifiable {
     private func pose() {
         let defaults = UserDefaults.standard
         switch defaults.string(forKey: "onglet") {
-        case "inbox": place = .inbox
+        case "accueil": place = .home
         case "taches": place = .todos
         case "contacts": place = .people
         case "recherche": place = .search

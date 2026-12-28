@@ -54,7 +54,7 @@ private struct NewTodo: View {
         VStack(alignment: .leading, spacing: 16) {
             TextField("Ce qu’il y a à faire", text: Binding { title } set: { next in if next != title { (title, isTouched) = (next.replacingOccurrences(of: "\n", with: " "), true) } }, axis: .vertical)
                 .font(.pli(20, 650)).lineLimit(1...4).focused($writing).submitLabel(.done).accessibilityLabel("Ce qu’il y a à faire")
-            MomentChoice(moment: $moment, now: box.clock(), waits: draft.waits, allowsNone: true) { isTouched = true; writing = false }
+            MomentChoice(box: box, moment: $moment, waits: draft.waits) { isTouched = true; writing = false }
             Text(outcome).font(.pli(15)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             if draft.waits, moment != nil { Toggle("Seulement si personne ne répond", isOn: $onlySilence).font(.pli(16)).tint(Theme.primary) }
             VStack(spacing: 10) {
@@ -83,7 +83,7 @@ private struct NewTodo: View {
     }
 }
 
-/// Une tâche que j'écris moi-même : ce qu'il y a à faire, et quand si ça compte. La même feuille sert à la corriger.
+/// Une tâche que j'écris moi-même, posée sur le clavier. Une phrase suffit : la date s'y lit. La même feuille sert à la corriger.
 private struct OwnTodo: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -91,53 +91,75 @@ private struct OwnTodo: View {
     var todo: Todo?
     @State private var title: String
     @State private var moment: Date?
+    @State private var marks: [Range<String.Index>] = []
     /// Un jour choisi du doigt l'emporte sur celui que dit la phrase.
     @State private var isPicked: Bool
     @State private var isSilent = false
-    @FocusState private var writing: Bool
+    @State private var writing: Bool
+    @State private var showsDate = false
+    /// Combien viennent d'être notées sans refermer la feuille.
+    @State private var added = 0
 
     init(box: Mailbox, todo: Todo?) {
         (self.box, self.todo) = (box, todo)
         _title = State(initialValue: todo?.title ?? "")
         _moment = State(initialValue: todo?.moment)
         _isPicked = State(initialValue: todo != nil)
+        _writing = State(initialValue: todo == nil)
     }
     private var canSave: Bool { !title.allSatisfy(\.isWhitespace) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            TextField("Ce qu’il y a à faire", text: Binding { title } set: { write($0) }, prompt: Text("Ce qu’il y a à faire").foregroundStyle(Theme.muted), axis: .vertical)
-                .font(.pli(20, 650)).lineLimit(1...4).focused($writing).submitLabel(.done).accessibilityLabel("Ce qu’il y a à faire")
-            MomentChoice(moment: $moment, now: box.clock(), waits: false, allowsNone: true) { isPicked = true; writing = false }
-            Text(outcome).font(.pli(15)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 10) {
-                Button("Enregistrer", action: save).buttonStyle(.pli(.strong, wide: true)).disabled(!canSave)
-                if let todo { Button("Supprimer la tâche") { dismiss(); box.remove(todo) }.buttonStyle(.pli(.danger, wide: true)) }
-            }.padding(.top, 4)
+        VStack(alignment: .leading, spacing: 18) {
+            TodoField(text: Binding { title } set: { write($0) }, marks: marks, isWriting: $writing, onReturn: save)
+                .background(alignment: .topLeading) { if title.isEmpty { Text(added == 0 ? "Ce qu’il y a à faire" : "C’est noté. Autre chose ?").font(.pli(20, 600)).foregroundStyle(Theme.muted).accessibilityHidden(true) } }
+            HStack(spacing: 10) {
+                Button { writing = false; showsDate = true } label: { day }.buttonStyle(.press).accessibilityLabel(moment.map { "Le \(Dates.moment($0, now: box.now)). Changer" } ?? "Choisir un jour")
+                if let todo { Button { dismiss(); box.remove(todo) } label: { round("trash", ink: Theme.destructive, paper: Theme.accent) }.buttonStyle(.press).accessibilityLabel("Supprimer la tâche") }
+                Spacer(minLength: 0)
+                Button(action: save) { round(todo == nil ? "arrow.up" : "checkmark", ink: Theme.onSignal, paper: Theme.signal) }.buttonStyle(.press).disabled(!canSave).opacity(canSave ? 1 : Theme.off).accessibilityLabel(todo == nil ? "Ajouter la tâche" : "Enregistrer")
+            }
+            if isSilent, moment != nil { Text("Les notifications de Pli sont coupées sur cet iPhone : rien ne sonnera.").font(.pli(15)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
         }
-        .onAppear { if todo == nil { writing = true } }
+        .sensoryFeedback(.success, trigger: added)
+        .sheet(isPresented: $showsDate, onDismiss: { writing = true }) { DateSheet(box: box, moment: moment, todo: todo) { (moment, marks, isPicked) = ($0, [], true) }.modifier(Dress()) }
+        .onAppear { if todo == nil, title.isEmpty, !app.jotting.isEmpty { write(app.jotting) } }
+        // Refermée d'un geste, une phrase commencée se retrouve à la prochaine ouverture.
+        .onDisappear { if todo == nil { app.jotting = canSave ? title : "" } }
         .task { isSilent = await app.alerts.isRefused() }
         // Cochée ou effacée ailleurs entre-temps : il n'y a plus rien à corriger.
         .onChange(of: todo.map { todo in box.todos.contains { $0.id == todo.id && $0.done == nil } }) { _, isOpen in if isOpen == false { dismiss() } }
     }
-    private var outcome: String {
-        guard let moment else { return "Avec une date, Pli te prévient à ce moment-là." }
-        guard moment > box.now else { return "Ce jour est arrivé. Tu peux en choisir un autre." }
-        return isSilent ? "À faire \(Dates.moment(moment, now: box.now)). Les notifications de Pli sont coupées sur cet iPhone." : "Pli te prévient \(Dates.moment(moment, now: box.now))."
+    @ViewBuilder private var day: some View {
+        if let moment {
+            let isPast = moment <= box.now, name = isPast ? Dates.dueDay(moment, now: box.now) : Dates.brief(moment, now: box.now)
+            HStack(spacing: 7) { Image(systemName: "calendar").font(.system(size: 16, weight: .semibold)); Text(name.prefix(1).uppercased() + name.dropFirst()).font(.pli(16, 600)).monospacedDigit().lineLimit(1) }
+                .foregroundStyle(isPast ? Theme.destructive : Theme.primary).padding(.horizontal, 15).frame(minHeight: 44).background(Theme.accent, in: .capsule).contentShape(.capsule)
+        } else { round("calendar", ink: Theme.foreground, paper: Theme.accent) }
     }
-    /// « Appeler Karim demain » : la date se choisit toute seule. Entrée enregistre, une tâche tient en une phrase.
+    private func round(_ symbol: String, ink: Color, paper: Color) -> some View {
+        Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(ink).frame(width: 44, height: 44).background(paper, in: .circle).contentShape(.circle)
+    }
+    /// « Appeler Karim demain à 14h » : le jour et l'heure se choisissent tout seuls.
     private func write(_ next: String) {
         guard next != title else { return }
-        guard !next.contains("\n") || next.count > title.count + 1 else { return save() }
-        title = next.replacingOccurrences(of: "\n", with: " ")
-        if !isPicked { moment = Due.find(title, sent: box.clock(), now: box.clock()).flatMap { ReminderTime.on($0, now: box.clock()) } }
+        title = next
+        guard !isPicked else { return }
+        let said = TodoPhrase(next, now: box.clock())
+        (moment, marks) = (said.moment, said.marks)
     }
     private func save() {
-        guard canSave else { return }
-        dismiss()
+        guard canSave else { return dismiss() }
         // Changée sur le Mac pendant que la feuille était ouverte : seul ce que j'ai touché ici s'écrit.
-        if let todo, let now = box.todos.first(where: { $0.id == todo.id }) { box.writeTodo(now, title: title == todo.title ? now.title : title, due: moment == todo.moment ? now.moment : moment); return }
-        box.writeTodo(todo, title: !isPicked && moment != nil ? Due.without(title, now: box.clock()) : title, due: moment)
+        if let todo {
+            dismiss()
+            if let now = box.todos.first(where: { $0.id == todo.id }) { box.writeTodo(now, title: title == todo.title ? now.title : title, due: moment == todo.moment ? now.moment : moment) }
+            return
+        }
+        box.writeTodo(title: marks.isEmpty ? title : TodoPhrase(title, now: box.clock()).title, due: moment)
+        // Une idée en amène une autre : la feuille reste prête.
+        (title, moment, marks, isPicked, added) = ("", nil, [], false, added + 1)
+        AccessibilityNotification.Announcement("C’est noté").post()
     }
 }
 
@@ -147,7 +169,6 @@ private struct TodoChoice: View {
     var box: Mailbox
     var todo: Todo
     @State private var picking = false
-    @State private var moment: Date?
 
     var body: some View {
         let draft = box.savedTodo(todo), waits = draft?.waits == true, archives = !box.leaving(with: todo).isEmpty
@@ -156,21 +177,17 @@ private struct TodoChoice: View {
                 Text(todo.title).font(.pli(20, 700)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 todoDetail(box, todo)?.font(.pli(15)).foregroundStyle(Theme.muted)
             }
-            if picking {
-                MomentChoice(moment: $moment, now: box.clock(), waits: waits, allowsNone: false, isOpen: true) {}
-                Button("Replanifier") { if let moment { dismiss(); box.replan(todo, moment) } }.buttonStyle(.pli(.strong, wide: true)).disabled(moment == nil)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(ReminderTime.choices(now: box.clock(), waits: waits).filter { $0.date != todo.moment }) { one in
-                        line(one.title, "calendar", detail: Dates.brief(one.date, now: box.now)) { dismiss(); box.replan(todo, one.date) }
-                    }
-                    line("Autre jour", "calendar.badge.plus") { picking = true }
-                    Theme.border.frame(height: 1).padding(.vertical, 8)
-                    line("C’est fait", "checkmark.circle", detail: archives ? "et archiver" : nil) { dismiss(); box.settle(todo) }
-                    line("Supprimer la tâche", "trash", detail: archives ? "et archiver" : nil, ink: Theme.destructive) { dismiss(); box.settle(todo, removing: true) }
+            VStack(spacing: 0) {
+                ForEach(ReminderTime.choices(now: box.clock(), waits: waits).filter { $0.date != todo.moment }) { one in
+                    line(one.title, "calendar", detail: Dates.brief(one.date, now: box.now)) { dismiss(); box.replan(todo, one.date) }
                 }
+                line("Autre jour", "calendar.badge.plus") { picking = true }
+                Theme.border.frame(height: 1).padding(.vertical, 8)
+                line("C’est fait", "checkmark.circle", detail: archives ? "et archiver" : nil) { dismiss(); box.settle(todo) }
+                line("Supprimer la tâche", "trash", detail: archives ? "et archiver" : nil, ink: Theme.destructive) { dismiss(); box.settle(todo, removing: true) }
             }
         }
+        .sheet(isPresented: $picking) { DateSheet(box: box, moment: todo.moment.flatMap { $0 > box.now ? $0 : nil }, todo: todo, waits: waits, isFull: false) { if let date = $0 { dismiss(); box.replan(todo, date) } }.modifier(Dress()) }
         // Cochée ou effacée ailleurs entre-temps : il n'y a plus rien à décider.
         .onChange(of: box.todos.contains { $0.id == todo.id && $0.done == nil }) { _, isOpen in if !isOpen { dismiss() } }
     }
@@ -186,51 +203,49 @@ private struct TodoChoice: View {
     }
 }
 
-/// Les moments proposés d'un geste, et le mois pour les autres.
+/// Les moments proposés d'un geste, et le calendrier pour les autres.
 private struct MomentChoice: View {
+    var box: Mailbox
     @Binding var moment: Date?
-    var now: Date
     var waits: Bool
-    var allowsNone: Bool
-    @State var isOpen = false
     var onPick: () -> Void
+    @State private var picking = false
 
     var body: some View {
-        let choices = ReminderTime.choices(now: now, waits: waits)
+        let choices = ReminderTime.choices(now: box.clock(), waits: waits)
         let own = moment.flatMap { moment in choices.contains { $0.date == moment } ? nil : moment }
-        VStack(alignment: .leading, spacing: 14) {
-            if allowsNone || !isOpen {
-                Wrap(spacing: 8, stretches: false) {
-                    if allowsNone { pill("Sans date", moment == nil) { pick(nil) } }
-                    ForEach(choices) { choice in pill(choice.title, moment == choice.date) { pick(choice.date) } }
-                    pill(own.map { let name = Dates.dueDay($0, now: now); return name.prefix(1).uppercased() + name.dropFirst() } ?? "Autre jour", own != nil) { withAnimation(.snappy(duration: 0.2)) { isOpen.toggle() }; onPick() }
-                }
-            }
-            if isOpen {
-                let day = Binding { max(moment ?? ReminderTime.usual(now: now, waits: waits) ?? now, now) } set: { set($0, nil) }
-                DatePicker("Jour", selection: day, in: now..., displayedComponents: .date).datePickerStyle(.graphical).labelsHidden().tint(Theme.primary).environment(\.locale, Locale(identifier: "fr_FR"))
-                HStack(spacing: 6) {
-                    ForEach(ReminderTime.hours, id: \.self) { hour in
-                        let date = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: day.wrappedValue)
-                        Button("\(hour) h") { set(day.wrappedValue, hour) }.buttonStyle(.press).font(.pli(15, 600)).frame(maxWidth: .infinity, minHeight: 44)
-                            .foregroundStyle(moment != nil && moment == date ? Theme.onPrimary : Theme.foreground).background(moment != nil && moment == date ? Theme.primary : Theme.accent, in: .capsule)
-                            .disabled(date.map { $0 <= now } != false).opacity(date.map { $0 <= now } != false ? Theme.off : 1)
-                    }
-                }
-            }
+        Wrap(spacing: 8, stretches: false) {
+            pill("Sans date", moment == nil) { pick(nil) }
+            ForEach(choices) { choice in pill(choice.title, moment == choice.date) { pick(choice.date) } }
+            pill(own.map { let name = Dates.brief($0, now: box.now); return name.prefix(1).uppercased() + name.dropFirst() } ?? "Autre jour", own != nil) { picking = true }
         }
+        .sheet(isPresented: $picking) { DateSheet(box: box, moment: moment, waits: waits, isFull: false, onPick: pick).modifier(Dress()) }
     }
-    private func pick(_ date: Date?) { (moment, isOpen) = (date, false); onPick() }
-    /// Le jour choisi garde l'heure, si elle est encore à venir.
-    private func set(_ day: Date, _ hour: Int?) {
-        let open = ReminderTime.hours.filter { Calendar.current.date(bySettingHour: $0, minute: 0, second: 0, of: day).map { $0 > now } == true }
-        let kept = hour ?? moment.map { Calendar.current.component(.hour, from: $0) } ?? 9
-        guard let time = open.contains(kept) ? kept : open.first else { return }
-        moment = Calendar.current.date(bySettingHour: time, minute: 0, second: 0, of: day)
-        onPick()
-    }
+    private func pick(_ date: Date?) { moment = date; onPick() }
     private func pill(_ title: String, _ isOn: Bool, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { Text(title).font(.pli(16, 600)).padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).background(isOn ? Theme.primary : Theme.accent, in: .capsule) }.buttonStyle(.press).accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Une tâche dans une liste : la cocher, ou l'ouvrir. Sous son titre, quand, puis avec qui.
+struct TodoRow: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var todo: Todo
+    /// Le titre du groupe dit déjà le jour.
+    var isGrouped = false
+    var run: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            TodoCheck(todo: todo, run: run)
+            Button { app.show(todo) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(todo.title).font(.pli(17, 550)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3)
+                    todoDetail(box, todo, isGrouped: isGrouped)?.font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(1)
+                }.multilineTextAlignment(.leading).padding(.top, 10).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+            }.buttonStyle(.press).allowsHitTesting(!todo.isFree || todo.done == nil)
+        }.padding(.leading, 7).padding(.trailing, 16)
     }
 }
 
@@ -284,19 +299,22 @@ struct TodoStrip: View {
 /// Quand s'y mettre, ou quand l'e-mail revient. `nil` : aucune date.
 /// `isGrouped` : le titre du groupe dit déjà « En retard » ou « Aujourd’hui ».
 @MainActor func todoWhen(_ box: Mailbox, _ todo: Todo, isGrouped: Bool = false) -> Text? {
-    let now = box.now
-    if let one = todo.reminder, !one.landed { return Text(Dates.brief(one.due, now: now) + (one.unlessAnswered ? ", sauf réponse" : "")) }
+    let now = box.now, mark = Image(systemName: "calendar")
+    if let one = todo.reminder, !one.landed {
+        let when = isGrouped && Calendar.current.isDate(one.due, inSameDayAs: now) ? Dates.timeOf(one.due) : Dates.brief(one.due, now: now)
+        return Text("\(mark) \(when)\(one.unlessAnswered ? ", sauf réponse" : "")")
+    }
     if todo.reminder?.unlessAnswered == true { return Text("toujours pas de réponse").foregroundStyle(Theme.primary).fontWeight(.semibold) }
     guard let due = todo.due else { return nil }
     let late = box.isLate(todo), today = Calendar.current.isDate(due, inSameDayAs: now)
     if isGrouped, today { return nil }
-    return Text((late && !isGrouped ? "en retard, " : "") + Dates.dueDay(due, now: now)).foregroundStyle(late ? Theme.destructive : today ? Theme.primary : Theme.muted).fontWeight(late || today ? .semibold : .regular)
+    return Text("\(mark) \(late && !isGrouped ? "en retard, " : "")\(Dates.dueDay(due, now: now))").foregroundStyle(late ? Theme.destructive : today ? Theme.primary : Theme.muted).fontWeight(late || today ? .semibold : .regular)
 }
-/// Avec qui, pour quand, et si j'ai déjà répondu. `nil` : écrite par moi, et sans date.
+/// Pour quand, avec qui, et si j'ai déjà répondu. `nil` : écrite par moi, et sans date.
 @MainActor func todoDetail(_ box: Mailbox, _ todo: Todo, isGrouped: Bool = false) -> Text? {
     if todo.isFree { return todo.done.map { Text("fait \(Dates.dueDay($0, now: box.now))") } ?? todoWhen(box, todo, isGrouped: isGrouped) }
     let who = Text(todo.who)
     if let done = todo.done { return Text("\(who) · fait \(Dates.dueDay(done, now: box.now))") }
-    let line = todoWhen(box, todo, isGrouped: isGrouped).map { Text("\(who) · \($0)") } ?? who
+    let line = todoWhen(box, todo, isGrouped: isGrouped).map { Text("\($0) · \(who)") } ?? who
     return box.isAnswered(todo) ? Text("\(line) · tu as répondu") : line
 }

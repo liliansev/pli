@@ -52,7 +52,10 @@ private struct SortStep: View {
     @State private var focus = 0
     /// La discussion où on écrit : la suivante commence sans clavier.
     @State private var writingIn: String?
+    /// Celle qu'on regarde à travers ses deux minutes : le cercle devant, la discussion derrière.
+    @State private var timedIn: String?
     private var isWriting: Bool { writingIn == key }
+    private var isTimed: Bool { timedIn == key && sorting.sprint?.key == key && !isWriting }
     private static let reach: CGFloat = 104
 
     var body: some View {
@@ -65,16 +68,21 @@ private struct SortStep: View {
                 ChatMessages(box: box, key: key, isOpen: box.openKey == key, scroll: page.scroll, canWrite: true, write: write)
                     .modifier(Shifted(page: page)).modifier(Arriving())
                     // En dernier : la suivante arrive à sa place, au lieu de revenir de là où l'autre est sortie.
-                    .id(key)
+                    .id(key).accessibilityHidden(isTimed)
+                if isTimed, let sprint = sorting.sprint { SprintStage(box: box, sprint: sprint) { timedIn = nil }.transition(still ? .opacity : .scale(scale: 0.94).combined(with: .opacity)) }
             }
-            .gesture(SideDrag(isOn: !isWriting && !page.isLeaving) { drag($0, page) })
+            .animation(.snappy(duration: 0.3), value: isTimed)
+            .gesture(SideDrag(isOn: !isWriting && !page.isLeaving && !isTimed) { drag($0, page) })
             .sensoryFeedback(.impact(weight: .medium), trigger: page.isArmed) { _, now in now }
             .safeAreaBar(edge: .bottom, spacing: 0) { bottom(page) }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Arrêter le tri", systemImage: "xmark") { app.isSorting = false } }
                 ToolbarItem(placement: .principal) { heading }
-                ToolbarItem(placement: .topBarTrailing) { SprintButton(box: box, sprint: sorting.sprint) }
+                // En écrivant, la barre du bas laisse sa place à la réponse : le temps se lit ici.
+                if isWriting, let sprint = sorting.sprint {
+                    ToolbarItem(placement: .topBarTrailing) { SprintClock(box: box, sprint: sprint) { Text(Sorting.countdown($0)).font(.pli(15, 700)).monospacedDigit().foregroundStyle(Theme.primary).padding(.horizontal, 6).accessibilityLabel("Encore \(Sorting.brief($0))") }.dynamicTypeSize(...DynamicTypeSize.xLarge) }
+                }
                 ToolbarItem(placement: .topBarTrailing) { Menu("Autres actions", systemImage: "ellipsis") { menu } }
             }
             .onChange(of: app.focusReply) { write() }
@@ -154,34 +162,40 @@ private struct SortStep: View {
     private func actions(_ conversation: Conversation, _ page: SortPage) -> some View {
         let todo = box.sortingTodo, asks = box.question(in: conversation) != nil && todo.map(box.isAnswered) != true
         let begun = !box.replyText(key).isEmpty || !box.reply(key).files.isEmpty
-        return HStack(spacing: 8) {
+        return GlassEffectContainer(spacing: 6) { HStack(spacing: 6) {
             action("Laisser", "arrow.right") { box.passSorting() }
             if todo == nil { action("À faire", "checklist") { app.plan(conversation) } }
+            sprint
             action(begun ? "Continuer" : "Répondre", "arrowshape.turn.up.left", leads: asks || begun) { write() }
             if todo == nil { action("Archiver", "archivebox", leads: !asks && !begun) { archive(conversation, page) } }
-        }.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6).frame(maxWidth: 560)
+        } }.padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 6).frame(maxWidth: 560)
+    }
+    /// Se donner deux minutes. Lancées, le bouton dit ce qu'il reste ; devant le cercle, il les arrête.
+    private var sprint: some View {
+        Button {
+            guard let now = sorting.sprint, !now.isOver else { box.sprint(); timedIn = key; return }
+            if isTimed { box.dropSprint(); timedIn = nil } else { timedIn = key }
+        } label: {
+            if let now = sorting.sprint, !now.isOver, !isTimed {
+                SprintClock(box: box, sprint: now) { left in tile(Sorting.countdown(left)) { SprintRing(part: left / Sorting.sprint, width: 3).frame(width: 22, height: 22) }.accessibilityLabel("Encore \(Sorting.brief(left)). Revenir au compteur") }
+            } else {
+                let stops = sorting.sprint?.isOver == false
+                tile(stops ? "Arrêter" : sorting.sprint == nil ? "2 min" : "+ 2 min") { Image(systemName: stops ? "stop.fill" : "timer").font(.system(size: 20, weight: .semibold)).foregroundStyle(stops ? Theme.foreground : Theme.vivid) }
+                    .accessibilityLabel(stops ? "Arrêter le compteur" : sorting.sprint == nil ? "Se donner 2 minutes" : "Encore 2 minutes")
+            }
+        }.modifier(Tile(leads: false))
     }
     private func action(_ title: String, _ symbol: String, leads: Bool = false, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            VStack(spacing: 6) { Image(systemName: symbol).font(.system(size: 20, weight: .medium)).frame(height: 24); Text(title).font(.pli(14, 650)).lineLimit(1).minimumScaleFactor(0.7) }
-                .frame(maxWidth: .infinity, minHeight: 68).foregroundStyle(leads ? Theme.onPrimary : Theme.foreground).contentShape(.rect)
-        }.buttonStyle(.plain).glassEffect(leads ? .regular.tint(Theme.primary).interactive() : .regular.interactive(), in: .rect(cornerRadius: 24, style: .continuous)).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        Button(action: run) { tile(title) { Image(systemName: symbol).font(.system(size: 20, weight: .medium)) }.foregroundStyle(leads ? Theme.onPrimary : Theme.foreground) }.modifier(Tile(leads: leads))
     }
-}
-
-/// Se donner deux minutes pour celle-ci. Rien ne sonne et rien ne s'arrête : le temps passé se dit, c'est tout.
-private struct SprintButton: View {
-    var box: Mailbox
-    var sprint: Sorting.Sprint?
-    var body: some View {
-        Button { box.sprint() } label: {
-            if let sprint {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    let left = sprint.isOver ? 0 : max(0, sprint.ends.timeIntervalSince(box.clock()))
-                    Text(sprint.isOver ? "+ 2 min" : Sorting.countdown(left)).font(.pli(15, 700)).monospacedDigit().foregroundStyle(Theme.primary).accessibilityLabel(sprint.isOver ? "Temps écoulé. Encore 2 minutes" : "Encore \(Sorting.brief(left)). Arrêter")
-                }
-            } else { Label("Se donner 2 minutes", systemImage: "timer") }
-        }.dynamicTypeSize(...DynamicTypeSize.xLarge).sensoryFeedback(.impact(weight: .light), trigger: sprint?.isOver) { _, now in now == true }
+    private func tile(_ title: String, _ icon: () -> some View) -> some View {
+        VStack(spacing: 6) { icon().frame(height: 24); Text(title).font(.pli(13, 650)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }.padding(.horizontal, 5).frame(maxWidth: .infinity, minHeight: 68).contentShape(.rect)
+    }
+    private struct Tile: ViewModifier {
+        var leads: Bool
+        func body(content: Content) -> some View {
+            content.buttonStyle(.plain).glassEffect(leads ? .regular.tint(Theme.primary).interactive() : .regular.interactive(), in: .rect(cornerRadius: 24, style: .continuous)).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        }
     }
 }
 

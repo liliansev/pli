@@ -66,9 +66,9 @@ struct InfoSheet: View {
     /// De quel côté d'Inbox arrivent ses messages.
     private func shelf(_ conversation: Conversation) -> some View {
         Menu {
-            ForEach(box.preferences.inboxShelves, id: \.self) { side in Button { if box.shelf(of: conversation) != side { dismiss(); box.sort(conversation, side) } } label: { if box.shelf(of: conversation) == side { Label(side == .people ? "Personnes" : side.title, systemImage: "checkmark") } else { Text(side == .people ? "Personnes" : side.title) } } }
+            ForEach(box.preferences.inboxShelves, id: \.self) { side in Button { if box.shelf(of: conversation) != side { dismiss(); box.sort(conversation, side) } } label: { if box.shelf(of: conversation) == side { Label(side.title, systemImage: "checkmark") } else { Text(side.title) } } }
             if box.hasCustomShelf(conversation) { Divider(); Button("Laisser Pli choisir") { dismiss(); box.sort(conversation, nil) } }
-        } label: { line("Ranger dans", "tray", value: { $0 == .people ? "Personnes" : $0.title }(box.shelf(of: conversation)), isMenu: true) }.buttonStyle(.row)
+        } label: { line("Ranger dans", "tray", value: box.shelf(of: conversation).title, isMenu: true) }.buttonStyle(.row)
     }
 
     private func title(_ text: String) -> some View { Text(text).font(.pli(20, 700)).padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 6).accessibilityAddTraits(.isHeader) }

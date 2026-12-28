@@ -74,9 +74,9 @@ struct SettingsView: View {
         return SettingsForm(title: "Inbox") {
             Section { Picker("Regrouper", selection: Binding { preferences.grouping } set: { box.regroup($0) }) { Text("Par personne").tag(Grouping.person); Text("Par sujet").tag(Grouping.subject) } }
             Section {
-                Toggle("Séparer les notifications", isOn: Binding { preferences.splitsInbox } set: { box.split($0) })
-                if preferences.splitsInbox { ForEach(Shelf.optional, id: \.self) { side in Toggle("\(side.title) à part", isOn: Binding { preferences.extraShelves.contains(side) } set: { box.separate(side, $0) }) } }
-            } footer: { Hint(preferences.splitsInbox ? "Ce qui n’est pas à part reste dans Notifications." : "Tous les messages arrivent dans la même liste.") }
+                Toggle(Shelf.news.title, isOn: Binding { preferences.splitsInbox } set: { box.split($0) })
+                if preferences.splitsInbox { ForEach(Shelf.optional, id: \.self) { side in Toggle(side.title, isOn: Binding { preferences.extraShelves.contains(side) } set: { box.separate(side, $0) }) } }
+            } header: { Text("Boutons au-dessus de la liste") } footer: { Hint(preferences.splitsInbox ? "« Tous les mails » montre toujours tout. Une catégorie sans bouton se range dans Notifications." : "Seulement « Tous les mails ».") }
             Section { Toggle("Ignorer les invitations d’agenda", isOn: Binding { preferences.ignoresInvitations } set: { box.ignoreInvitations($0) }) } footer: { Hint("Dans la liste des pièces jointes, elles sont repliées en bas.") }
             Section { Picker("Garder hors connexion", selection: Binding { preferences.offline } set: { box.keepOffline($0) }) { ForEach(Offline.allCases) { Text($0.title).tag($0) } } } footer: { Hint("Les e-mails gardés sur cet iPhone s’ouvrent sans réseau, et sans attendre.") }
             if box.isRearranged { Section { FormAction("Remettre les dossiers en ordre") { withAnimation { box.resetOrder() } } } }

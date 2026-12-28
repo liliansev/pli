@@ -1,0 +1,162 @@
+import PliKit
+import SwiftUI
+
+/// Choisir quand : un moment tout prêt, ou un jour et son heure.
+struct DateSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var box: Mailbox
+    /// La tâche qu'on date : elle ne compte pas parmi celles du jour.
+    var todo: Todo?
+    var waits = false
+    /// Les moments tout prêts, quand l'écran d'avant ne les propose pas déjà.
+    var isFull = true
+    var onPick: (Date?) -> Void
+    @State private var picked: Date?
+
+    init(box: Mailbox, moment: Date?, todo: Todo? = nil, waits: Bool = false, isFull: Bool = true, onPick: @escaping (Date?) -> Void) {
+        (self.box, self.todo, self.waits, self.isFull, self.onPick) = (box, todo, waits, isFull, onPick)
+        _picked = State(initialValue: moment)
+    }
+
+    var body: some View {
+        let now = box.clock(), isPast = picked.map { $0 <= now } == true, busy = busy
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+                    if isFull {
+                        ForEach(moments(now)) { one in line(one.title, one.symbol, one.ink, detail: one.date.map(Self.short)) { take(one.date) } }.padding(.horizontal, 20)
+                        Color.clear.frame(height: 10)
+                    }
+                    Section { ForEach(0..<13, id: \.self) { MonthGrid(offset: $0, now: now, picked: picked, busy: busy) { set($0, now) } } } header: { week }
+                }.padding(.bottom, 12)
+            }
+            .background(Theme.background)
+            .safeAreaInset(edge: .bottom, spacing: 0) { hour(isPast, busy) }
+            .navigationTitle("Quand").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Choisir", systemImage: "checkmark") { take(picked) }.disabled(picked == nil || isPast) }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: picked)
+        .presentationDetents([.fraction(0.8), .large]).presentationDragIndicator(.visible).presentationBackground(Theme.background)
+    }
+    private var week: some View {
+        HStack(spacing: 0) { ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { Text($1).font(.pli(14, 600)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity) } }
+            .padding(.horizontal, 12).frame(height: 34).background(Theme.background).overlay(alignment: .bottom) { Theme.border.frame(height: 1) }.accessibilityHidden(true)
+    }
+    /// Toujours à l'écran : le jour choisi dans la liste, son heure ici.
+    private func hour(_ isPast: Bool, _ busy: [String: Int]) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: "clock").font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Heure").font(.pli(17, 600))
+                if let picked {
+                    let count = busy[MonthGrid.key(picked)] ?? 0
+                    if isPast { Text("Cette heure est passée").font(.pli(14)).foregroundStyle(Theme.destructive) }
+                    else if count > 0 { Text(count == 1 ? "Déjà une tâche ce jour-là" : "Déjà \(count) tâches ce jour-là").font(.pli(14)).foregroundStyle(Theme.muted) }
+                }
+            }
+            Spacer(minLength: 8)
+            if let picked { DatePicker("Heure", selection: Binding { picked } set: { self.picked = $0 }, displayedComponents: .hourAndMinute).labelsHidden().tint(Theme.primary).environment(\.locale, Locale(identifier: "fr_FR")) }
+            else { Text("Choisis un jour").font(.pli(16)).foregroundStyle(Theme.muted) }
+        }
+        .padding(.horizontal, 20).frame(minHeight: 64).background(Theme.background).overlay(alignment: .top) { Theme.border.frame(height: 1) }
+    }
+
+    private func take(_ date: Date?) { onPick(date); dismiss() }
+    /// Le jour choisi garde l'heure. Aujourd'hui, si elle est passée, c'est la prochaine heure pleine.
+    private func set(_ day: Date?, _ now: Date) {
+        guard let day else { return }
+        let calendar = Calendar.current, old = picked.map { calendar.dateComponents([.hour, .minute], from: $0) }
+        guard let same = calendar.date(bySettingHour: old?.hour ?? 9, minute: old?.minute ?? 0, second: 0, of: day) else { return }
+        guard same <= now else { return picked = same }
+        let next = calendar.nextDate(after: now, matching: DateComponents(minute: 0), matchingPolicy: .nextTime)
+        picked = next.flatMap { calendar.isDate($0, inSameDayAs: day) ? $0 : nil } ?? now.addingTimeInterval(300)
+    }
+
+    /* --- Ce qui attend déjà ce jour-là --- */
+
+    private var busy: [String: Int] {
+        box.openTodos.reduce(into: [:]) { out, one in if one.id != todo?.id, let date = one.moment { out[MonthGrid.key(date), default: 0] += 1 } }
+    }
+
+    /* --- Les moments tout prêts --- */
+
+    private struct Moment: Identifiable { var title: String; var symbol: String; var ink: Color; var date: Date?; var id: String { title } }
+    private func moments(_ now: Date) -> [Moment] {
+        let calendar = Calendar.current
+        var list = ReminderTime.choices(now: now, waits: waits).map { one in
+            switch one.title {
+            case "Ce matin": Moment(title: one.title, symbol: "sunrise", ink: Theme.name(60), date: one.date)
+            case "Ce soir": Moment(title: one.title, symbol: "moon", ink: Theme.name(300), date: one.date)
+            case "Demain": Moment(title: one.title, symbol: "sun.max", ink: Theme.name(75), date: one.date)
+            case "Lundi": Moment(title: "Lundi prochain", symbol: "briefcase", ink: Theme.name(340), date: one.date)
+            default: Moment(title: one.title, symbol: "calendar", ink: Theme.name(200), date: one.date)
+            }
+        }
+        // Du lundi au jeudi : le vendredi, « demain » le dit déjà.
+        let weekday = calendar.component(.weekday, from: now)
+        if (2...5).contains(weekday), let day = calendar.date(byAdding: .day, value: 7 - weekday, to: now), let date = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) {
+            list.append(Moment(title: "Ce week-end", symbol: "sofa", ink: Theme.name(230), date: date))
+        }
+        return list.sorted { ($0.date ?? now) < ($1.date ?? now) } + [Moment(title: "Sans date", symbol: "nosign", ink: Theme.muted)]
+    }
+    private static let format = Date.FormatStyle(locale: Locale(identifier: "fr_FR")).weekday(.abbreviated).hour().minute()
+    private static func short(_ date: Date) -> String { date.formatted(format) }
+    private func line(_ title: String, _ symbol: String, _ ink: Color, detail: String?, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(ink).frame(width: 28)
+                Text(title).font(.pli(17, 600)).foregroundStyle(Theme.foreground)
+                Spacer(minLength: 8)
+                if let detail { Text(detail).font(.pli(16)).monospacedDigit().foregroundStyle(Theme.muted) }
+            }.frame(minHeight: 48).contentShape(.rect)
+        }.buttonStyle(.press)
+    }
+}
+
+/// Un mois. Le premier commence à cette semaine : ce qui est passé ne se choisit plus. Un point sous les jours qui ont déjà une tâche.
+private struct MonthGrid: View {
+    var offset: Int
+    var now: Date
+    var picked: Date?
+    var busy: [String: Int]
+    var run: (Date) -> Void
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 40
+
+    /// La semaine commence le lundi, quel que soit le réglage de l'iPhone.
+    private static let calendar = { var one = Calendar.current; one.firstWeekday = 2; return one }()
+    static func key(_ date: Date) -> String { let day = calendar.dateComponents([.year, .month, .day], from: date); return "\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)" }
+
+    var body: some View {
+        let calendar = Self.calendar, today = calendar.startOfDay(for: now)
+        if let month = calendar.date(byAdding: .month, value: offset, to: now).flatMap({ calendar.dateInterval(of: .month, for: $0) }), let count = calendar.range(of: .day, in: .month, for: month.start)?.count {
+            let start = offset == 0 ? calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? today : month.start
+            let first = max(start, month.start), skip = (calendar.component(.weekday, from: first) + 5) % 7
+            let days = (calendar.component(.day, from: first)...count).compactMap { calendar.date(byAdding: .day, value: $0 - 1, to: month.start) }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title(month.start)).font(.pli(16, 700)).padding(.leading, 10).padding(.top, offset == 0 ? 14 : 22).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
+                    ForEach(0..<skip, id: \.self) { _ in Color.clear.frame(height: 1) }
+                    ForEach(days, id: \.self) { cell($0, today) }
+                }
+            }.padding(.horizontal, 12)
+        }
+    }
+    private func title(_ month: Date) -> String {
+        let name = month.formatted(Date.FormatStyle(locale: Locale(identifier: "fr_FR")).month(.wide).year())
+        return name.prefix(1).uppercased() + name.dropFirst()
+    }
+    private func cell(_ day: Date, _ today: Date) -> some View {
+        let isOn = picked.map { Self.calendar.isDate($0, inSameDayAs: day) } == true, isToday = day == today, isPast = day < today, count = busy[Self.key(day)] ?? 0
+        return Button { run(day) } label: {
+            Text("\(Self.calendar.component(.day, from: day))").font(.pli(17, isOn || isToday ? 700 : 500)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                .foregroundStyle(isOn ? Theme.onPrimary : isToday ? Theme.vivid : Theme.foreground).frame(width: side, height: side)
+                .overlay(alignment: .bottom) { if count > 0, !isPast { Circle().fill(isOn ? Theme.onPrimary : Theme.muted).frame(width: 4, height: 4).padding(.bottom, 4) } }
+                .background { if isOn { Circle().fill(Theme.primary) } }.frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.press).disabled(isPast).opacity(isPast ? 0.35 : 1)
+        .accessibilityLabel(day.formatted(Date.FormatStyle(date: .complete, time: .omitted, locale: Locale(identifier: "fr_FR")))).accessibilityValue(count == 0 ? "" : count == 1 ? "une tâche" : "\(count) tâches").accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}

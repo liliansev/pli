@@ -19,13 +19,7 @@ struct HomeView: View {
             if !todos.isEmpty {
                 title("À faire", box.dueTodos.count + box.laterTodos.count, more: "Tout voir", box.openTodos.count > todos.count) { app.place = .todos }.plainRow()
                 ForEach(todos) { todo in
-                    HStack(alignment: .top, spacing: 4) {
-                        TodoCheck(todo: todo) { box.check(todo) }
-                        Button { app.show(todo) } label: {
-                            VStack(alignment: .leading, spacing: 3) { Text(todo.title).font(.pli(17, 550)).lineLimit(2); todoDetail(box, todo)?.font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(1) }
-                                .multilineTextAlignment(.leading).padding(.top, 10).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
-                        }.buttonStyle(.press)
-                    }.padding(.leading, 7).padding(.trailing, 16).plainRow()
+                    TodoRow(box: box, todo: todo) { box.check(todo) }.plainRow()
                 }
             }
             if box.preferences.countsWeek {
