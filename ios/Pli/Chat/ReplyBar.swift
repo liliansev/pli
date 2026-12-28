@@ -18,11 +18,13 @@ struct ReplyBar: View {
     var onRest: () -> Void = {}
     @FocusState private var part: Part?
     @State private var isSending = false
+    @State private var isAttaching = false
+    @State private var isPicking = false
     @State private var isOpening = false
     private enum Part { case subject, text }
 
     var body: some View {
-        let reply = box.reply(key), begun = hasBegun(reply), writes = begun || part != nil
+        let reply = box.reply(key), begun = hasBegun(reply), writes = begun || part != nil || isPicking || isAttaching
         let card = RoundedRectangle(cornerRadius: 26, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             if let target = reply.target { quoted(target, all: reply.toAll) } else if isNew(reply) { heading }
@@ -33,7 +35,7 @@ struct ReplyBar: View {
             }
             if writes {
                 if !reply.files.isEmpty {
-                    FileChips(names: reply.files.map { ($0.id.uuidString, $0.name, $0.mime, $0.data.count) }) { id in update { $0.files.removeAll { $0.id.uuidString == id } } }.padding(.top, 8)
+                    FileChips(names: reply.files.map { ($0.id.uuidString, $0.name, $0.mime, $0.data.count) }, local: reply.files) { id in update { $0.files.removeAll { $0.id.uuidString == id } } }.padding(.top, 8)
                 }
                 tools(begun).padding(.top, 2)
             }
@@ -42,7 +44,8 @@ struct ReplyBar: View {
         .padding(.horizontal, writes ? 8 : 14).padding(.top, 10).padding(.bottom, 8).frame(maxWidth: 760).frame(maxWidth: .infinity)
         .animation(still ? nil : .snappy(duration: 0.2), value: writes)
         .onChange(of: focus) { part = isNew(box.reply(key)) && box.reply(key).target == nil && box.reply(key).subject.isEmpty ? .subject : .text }
-        .onChange(of: part) { _, now in if now != nil { scroll.stay() } else if !isSending { onRest() } }
+        .onChange(of: part) { _, now in if now != nil { scroll.stay() } else if !isSending, !isPicking { onRest() } }
+        .onChange(of: isPicking) { _, now in if !now { part = .text } }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in scroll.resized() }
     }
 
@@ -89,7 +92,7 @@ struct ReplyBar: View {
 
     private func tools(_ begun: Bool) -> some View {
         HStack(spacing: 4) {
-            AttachButton { box.addFiles($0, key) } fail: { box.say($0) }.padding(.leading, -6)
+            AttachButton(busy: $isAttaching, isPicking: $isPicking) { box.addFiles($0, key) } fail: { box.say($0) }.padding(.leading, -6)
             if begun, box.reply(key).target == nil, !isNew(box.reply(key)), goesElsewhere { topic }
             Spacer(minLength: 4)
             sending
@@ -98,7 +101,7 @@ struct ReplyBar: View {
     /// Envoyer range aussi la discussion, et le bouton le dit. À côté, de quoi envoyer sans la ranger.
     /// Une tâche à cocher y attend, ou elle n'est pas dans Inbox : envoyer, et rien d'autre.
     private var sending: some View {
-        let chooses = box.canArchive(replying: key), archives = chooses || box.sorting != nil && !box.staysAfterReply, ready = box.canSend(key) && !isSending
+        let chooses = box.canArchive(replying: key), archives = chooses || box.sorting != nil && !box.staysAfterReply, ready = box.canSend(key) && !isSending && !isAttaching
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) { if chooses { plain(ready, isShort: false) }; send(archives, ready, isShort: false) }
             HStack(spacing: 8) { if chooses { plain(ready, isShort: true) }; send(archives, ready, isShort: false) }
@@ -116,7 +119,7 @@ struct ReplyBar: View {
         }.buttonStyle(.press).disabled(!ready).accessibilityLabel(archives ? "Envoyer et archiver" : "Envoyer")
     }
     private func send(archiving: Bool) {
-        guard box.canSend(key), !isSending else { return }
+        guard box.canSend(key), !isSending, !isAttaching else { return }
         let archived = archiving && box.canArchive(replying: key)
         isSending = true
         part = nil

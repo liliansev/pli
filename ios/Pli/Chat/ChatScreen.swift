@@ -67,7 +67,7 @@ struct ChatScreen: View {
 
     /// Écrire reste possible : ce qu'on envoie attend sur l'iPhone.
     private var offline: some View {
-        Label("Hors connexion. Ta réponse partira au retour du réseau.", systemImage: "wifi.slash").font(.pli(14)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 10)
+        Label("Hors connexion. Ta réponse partira dès que Pli retrouvera le réseau.", systemImage: "wifi.slash").font(.pli(14)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 10)
     }
 
     /// Les gestes utiles, à la place du clavier.

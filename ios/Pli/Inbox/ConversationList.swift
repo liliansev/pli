@@ -91,24 +91,27 @@ struct ConversationMenu: View {
 
     var body: some View {
         let threads = box.scope(conversation), stars = conversation.starred
-        if box.isElsewhere {
+        // Ouverte sans être dans la liste, une discussion archivée n'a rien à ranger ici.
+        let sorts = !threads.isEmpty
+        if box.isDirectory, let contact = box.directory.first(where: { $0.id == conversation.key }) { ContactMenu(box: box, contact: contact) }
+        else if box.isElsewhere {
             Button(box.view == "SPAM" ? "Pas un spam" : "Restaurer", systemImage: "arrow.uturn.backward") { leave(); box.view == "SPAM" ? box.notSpam(threads) : box.untrash(threads) }
         } else {
             Section {
                 if !isOpen { Button("À faire…", systemImage: "checklist") { app.plan(conversation) } }
-                Button(conversation.unread > 0 && !isOpen ? "Marquer comme lu" : "Marquer comme non lu", systemImage: conversation.unread > 0 && !isOpen ? "envelope.open" : "envelope.badge") {
+                if sorts { Button(conversation.unread > 0 && !isOpen ? "Marquer comme lu" : "Marquer comme non lu", systemImage: conversation.unread > 0 && !isOpen ? "envelope.open" : "envelope.badge") {
                     if isOpen { leave(); box.markUnread(conversation) } else { box.toggleRead([conversation]) }
-                }
+                } }
                 Button(stars ? "Retirer des favoris" : "Ajouter aux favoris", systemImage: stars ? "star.slash" : "star") {
-                    if stars { box.change(messages: threads.flatMap(\.messages).filter { $0.has("STARRED") }.map(\.id), remove: ["STARRED"]) } else { box.star(conversation.last.id, true) }
+                    if stars { box.change(messages: conversation.threads.flatMap(\.messages).filter { $0.has("STARRED") }.map(\.id), remove: ["STARRED"]) } else { box.star(conversation.last.id, true) }
                 }
             }
-            Section {
+            if sorts { Section {
                 if !isOpen, conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) } }
                 if isOpen, !conversation.inInbox { Button("Remettre dans Inbox", systemImage: "tray.and.arrow.down") { box.unarchive(threads) } }
                 Button("Signaler comme spam", systemImage: "exclamationmark.shield") { dismiss(.spam) }
                 Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { dismiss(.trash) }
-            }
+            } }
         }
     }
     private func leave() { if isOpen { app.opened = nil; box.close() } }

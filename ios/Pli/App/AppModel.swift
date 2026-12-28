@@ -91,6 +91,7 @@ struct Question: Identifiable {
         box.onGo = { [weak self, weak box] _, _ in self?.followed(box?.openKey) }
         box.onIncoming = { [weak self] in self?.alerts.announce($0, $1) }
         box.isActive = isFront
+        box.opensNext = false
         // La démo redonne les mêmes numéros à ses messages : ceux d'hier passeraient pour déjà annoncés.
         if box.me.demo { alerts.forget() }
         turn()
@@ -150,7 +151,12 @@ struct Question: Identifiable {
                 // Pli vient peut-être de s'ouvrir : la liste arrive dans l'instant.
                 for _ in 0..<80 where box.toSort.count == 0 && box.status == .loading { try? await Task.sleep(for: .milliseconds(50)) }
                 guard self.box === box, place == .inbox, opened == nil, composing == nil else { return }
-                if box.toSort.count > 0 { sort() } else if box.status != .loading { box.say("Rien à trier pour le moment") }
+                if box.toSort.count > 0 { return sort() }
+                switch box.status {
+                case .ready: box.say("Rien à trier pour le moment")
+                case .loading: box.say("Inbox se charge encore : le tri sera là dans un instant.")
+                case .failed: box.say("Inbox ne se charge pas : le tri attendra le réseau.")
+                }
             }
         }
     }
@@ -175,9 +181,10 @@ struct Question: Identifiable {
     }
     /// Range depuis la discussion ouverte, puis revient à la liste.
     func file(_ conversation: Conversation, _ how: Mailbox.Dismissal) {
+        // Fermée d'abord, elle n'aurait plus rien à ranger si sa liste ne la montre plus.
+        box?.dismiss([conversation], how)
         opened = nil
         box?.close()
-        box?.dismiss([conversation], how)
     }
 
     func write(to people: [Address] = [], forward: Message? = nil, subject: String = "", text: String = "") {
@@ -249,7 +256,7 @@ struct Question: Identifiable {
 
     /// Ouvre un lien d'e-mail. S'il affiche une adresse et en ouvre une autre, on le dit avant.
     func follow(_ url: URL, shown text: String) {
-        guard let safe = safeHref(url.absoluteString), let target = URL(string: safe) else { return }
+        guard let safe = safeHref(url.absoluteString), let target = URL(string: safe) else { box?.say("Pli n’ouvre pas ce type de lien."); return }
         if target.scheme?.lowercased() == "mailto" { return receive(target) }
         guard let lie = LinkCheck.lie(text, target) else { UIApplication.shared.open(target); return }
         ask("Ce lien mène ailleurs", "Il affiche « \(lie.shown) », mais il ouvre « \(lie.real) ». Si tu attends un mot de passe ou un paiement, passe plutôt par le site que tu connais.", "Ouvrir \(lie.real)", destructive: false) { UIApplication.shared.open(target) }
@@ -259,7 +266,11 @@ struct Question: Identifiable {
     func receive(_ url: URL) {
         guard url.scheme?.lowercased() == "mailto", box != nil, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
         func field(_ name: String) -> String { parts.queryItems?.first { $0.name.lowercased() == name }?.value ?? "" }
-        write(to: readTypedAddresses(parts.path.removingPercentEncoding ?? parts.path).valid, subject: field("subject"), text: field("body"))
+        let to = readTypedAddresses(parts.path.removingPercentEncoding ?? parts.path).valid, subject = field("subject"), text = field("body")
+        guard reading != nil else { return write(to: to, subject: subject, text: text) }
+        // Une feuille n'en ouvre pas une autre tant qu'elle n'est pas partie.
+        reading = nil
+        Task { try? await Task.sleep(for: .milliseconds(450)); write(to: to, subject: subject, text: text) }
     }
 
     /* --- Connexion --- */
@@ -294,7 +305,7 @@ struct Question: Identifiable {
     func turned(_ phase: ScenePhase) {
         isFront = phase == .active
         box?.isActive = isFront
-        if phase == .active { alerts.came() }
+        if phase == .active { alerts.came(); if let box, box.isConfirmed, box.notice == nil { box.tellDoubts() } }
         if phase == .background { alerts.left(); leave() }
     }
     /// L'iPhone peut arrêter l'app à tout moment : ce qui attend part tout de suite, le reste est gardé sur le disque.
@@ -305,6 +316,7 @@ struct Question: Identifiable {
             // Le message en cours d'écriture reste ouvert : sa copie sur le disque suffit.
             for model in box.composers.values { model.backUp() }
             await box.flush()
+            alerts.stayed(box)
             rest()
         }
     }

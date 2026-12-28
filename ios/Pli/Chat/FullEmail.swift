@@ -39,6 +39,8 @@ struct FullEmail: View {
                 }
             }
             .background(Theme.background).navigationBarTitleDisplayMode(.inline)
+            // Une pièce jointe qui ne s'ouvre pas le dit ici, pas derrière la feuille.
+            .safeAreaInset(edge: .bottom, spacing: 0) { NoticeBar(box: box).padding(.vertical, box.notice == nil ? 0 : 8) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Fermer", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .topBarTrailing) { Menu("Autres actions", systemImage: "ellipsis") { menu } }

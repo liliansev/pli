@@ -8,6 +8,7 @@ struct ComposeView: View {
     var box: Mailbox
     @Bindable var model: ComposeModel
     @State private var copies = false
+    @State private var isAttaching = false
     @FocusState private var part: Part?
     enum Part: Hashable { case to, cc, bcc, subject, text }
 
@@ -38,7 +39,13 @@ struct ComposeView: View {
         .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(5)); model.backUp() } }
         .onChange(of: part) { old, _ in commit(old) }
         .onChange(of: model.isDone) { _, done in if done { dismiss() } }
-        .onDisappear { if !model.isDone { Task { await model.close() } } }
+        .onChange(of: model.error) { _, now in if let now { AccessibilityNotification.Announcement(now).post() } }
+        .sensoryFeedback(trigger: model.error) { _, now in now == nil ? nil : .error }
+        .onDisappear {
+            guard !model.isDone else { return }
+            let late = isAttaching
+            Task { await model.close(); if late { box.say("Le fichier n’était pas prêt : il n’est pas dans le brouillon.") } }
+        }
     }
 
     private func delete() {
@@ -84,6 +91,7 @@ struct ComposeView: View {
     }
     private func add(_ person: Address) {
         guard let (list, typed) = line(part) else { return }
+        model.error = nil
         if !list.wrappedValue.contains(where: { $0.email == person.email }) { list.wrappedValue.append(person) }
         typed.wrappedValue = ""
     }
@@ -111,7 +119,6 @@ struct ComposeView: View {
             }
         }
         row { TextField("Objet", text: $model.subject).font(.pli(18, 700)).focused($part, equals: .subject).submitLabel(.next).onSubmit { part = .text }.frame(minHeight: 36) }
-        if let error = model.error { Label(error, systemImage: "exclamationmark.circle").font(.pli(15, 500)).foregroundStyle(Theme.destructive).padding(.horizontal, 16).padding(.top, 12) }
         TextField("Écris ton message", text: $model.text, axis: .vertical).font(.pli(17)).lineSpacing(2.5).lineLimit(6...).focused($part, equals: .text).padding(.horizontal, 16).padding(.top, 14).accessibilityLabel("Message")
         VStack(alignment: .leading, spacing: 16) {
             if !model.signature.isEmpty { Text(model.signature).font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(8) }
@@ -135,16 +142,18 @@ struct ComposeView: View {
 
     private var bar: some View {
         VStack(spacing: 8) {
+            // Près du bouton qu'on vient de toucher : plus haut, un long message ou les suggestions la cacheraient.
+            if let error = model.error { Label(error, systemImage: "exclamationmark.circle").font(.pli(15, 500)).foregroundStyle(Theme.destructive).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) }
             if !model.kept.isEmpty || !model.files.isEmpty {
-                FileChips(names: model.kept.map { ($0.stableKey, $0.name, $0.mime, $0.size) } + model.files.map { ($0.id.uuidString, $0.name, $0.mime, $0.data.count) }) { id in
+                FileChips(names: model.kept.map { ($0.stableKey, $0.name, $0.mime, $0.size) } + model.files.map { ($0.id.uuidString, $0.name, $0.mime, $0.data.count) }, local: model.files) { id in
                     model.kept.removeAll { $0.stableKey == id }
                     model.files.removeAll { $0.id.uuidString == id }
                 }
             }
             HStack(spacing: 6) {
-                AttachButton { model.add($0) } fail: { model.error = $0 }.padding(.leading, -6)
+                AttachButton(busy: $isAttaching) { model.add($0) } fail: { model.error = $0 }.padding(.leading, -6)
                 Spacer(minLength: 0)
-                let ready = !model.isBusy && !model.isBlank, answers = model.answered != nil
+                let ready = !model.isBusy && !isAttaching && !model.isBlank, answers = model.answered != nil
                 if answers { Button("Envoyer") { send(archiving: false) }.buttonStyle(.word).font(.pli(16, 600)).padding(.horizontal, 12).disabled(!ready) }
                 Button { send(archiving: true) } label: {
                     Text(model.isBusy ? "Envoi…" : answers ? "Envoyer et archiver" : "Envoyer").font(.pli(16, 700)).fixedSize().padding(.horizontal, 22).frame(minHeight: 46)

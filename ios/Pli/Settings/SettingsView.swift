@@ -8,6 +8,8 @@ struct SettingsView: View {
     var box: Mailbox
     /// L'iPhone refuse à Pli de prévenir : seul l'écran Réglages du système peut le changer.
     @State private var isRefused = false
+    /// L'iPhone ne laisse pas Pli relever le courrier quand il est fermé.
+    @State private var isAsleep = false
     @State private var isAsking = false
 
     var body: some View {
@@ -16,25 +18,26 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section("Apparence") {
-                    Picker("Mode", selection: $look.appearance) { ForEach(Look.Appearance.allCases) { Text($0.title).tag($0) } }
-                    Picker("Couleurs", selection: $look.theme) { ForEach(ThemeChoice.allCases) { Text($0.title).tag($0) } }
+                    Picker("Mode", selection: $look.appearance) { ForEach(Look.Appearance.allCases) { Text($0.title).tag($0) } }.id(look.theme)
+                    Picker("Couleurs", selection: $look.theme) { ForEach(ThemeChoice.allCases) { Text($0.title).tag($0) } }.id(look.theme)
                     Toggle("Assombrir les e-mails en mode sombre", isOn: $look.darkensMail)
                 }
                 Section("Envoyer") {
-                    Picker("Temps pour annuler un envoi", selection: $preferences.undoSeconds) { ForEach([5, 10, 20, 30], id: \.self) { Text("\($0) s").tag($0) } }
+                    Picker("Temps pour annuler un envoi", selection: $preferences.undoSeconds) { ForEach([5, 10, 20, 30], id: \.self) { Text("\($0) s").tag($0) } }.id(look.theme)
                     Toggle("Signature dans les réponses", isOn: $preferences.signReplies)
                 }
                 Section { Toggle("Bloquer les images distantes", isOn: $preferences.blockImages); Toggle("Logos des entreprises", isOn: $preferences.showsLogos) } header: { Text("Lire") } footer: { Text("Une image distante prévient l’expéditeur que tu as ouvert son e-mail.").font(.pli(14)).foregroundStyle(Theme.muted) }
                 Section {
                     Toggle("Nouveaux messages", isOn: Binding { box.preferences.notifications && !isRefused } set: { announce($0) }).disabled(isAsking)
+                    if box.preferences.notifications, !isRefused, isAsleep { Button("Laisser Pli s’actualiser en arrière-plan") { if let page = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(page) } } }
                     if isRefused { Button("Autoriser dans Réglages") { if let page = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(page) } } }
                 } header: { Text("Notifications") } footer: {
-                    Text(isRefused ? "Les notifications de Pli sont coupées sur cet iPhone. Tes tâches datées ne s’annoncent pas non plus." : "Seulement les messages de personnes. L’iPhone choisit quand Pli relève le courrier : l’avis peut arriver bien après le message. Tes tâches datées s’annoncent toujours à l’heure.").font(.pli(14)).foregroundStyle(Theme.muted)
+                    Text(isRefused ? "Les notifications de Pli sont coupées sur cet iPhone. Tes tâches datées ne s’annoncent pas non plus." : isAsleep && box.preferences.notifications ? "L’actualisation en arrière-plan est coupée : Pli ne peut pas relever le courrier quand il est fermé. Active-la dans Réglages." : "Seulement les messages de personnes. L’iPhone choisit quand Pli relève le courrier : l’avis peut arriver bien après le message. Tes tâches datées s’annoncent toujours à l’heure.").font(.pli(14)).foregroundStyle(Theme.muted)
                 }
                 Section { Text(box.me.email).foregroundStyle(Theme.muted); Button(box.me.demo ? "Quitter la démo" : "Se déconnecter", role: .destructive, action: leave) } header: { Text("Compte") }
             }
             .font(.pli(17)).scrollContentBackground(.hidden).background(Theme.chat).tint(Theme.primary)
-            .task(id: phase) { isRefused = await app.alerts.isRefused() }
+            .task(id: phase) { isAsleep = UIApplication.shared.backgroundRefreshStatus != .available; isRefused = await app.alerts.isRefused() }
             .navigationTitle("Réglages").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Fermer", systemImage: "xmark") { dismiss() } } }
         }

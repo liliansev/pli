@@ -70,10 +70,15 @@ struct MainView: View {
         #if DEBUG
         .onAppear { AppModel.mark("écran") }
         #endif
-        .fullScreenCover(isPresented: $app.isSorting, onDismiss: { box.stopSorting() }) { SortView(box: box).modifier(Desk(box: box, level: .sorting)).modifier(Dress()) }
+        .fullScreenCover(isPresented: $app.isSorting, onDismiss: { leaveSorting() }) { SortView(box: box).modifier(Desk(box: box, level: .sorting)).modifier(Dress()) }
         .onChange(of: box.openKey) { _, key in app.followed(key) }
         // Une action faite se sent sous le doigt, où qu'on soit ; une erreur autrement.
         .sensoryFeedback(trigger: box.notice?.id) { _, now in now == nil ? nil : box.notice?.isError == true ? .error : .impact(weight: .light) }
+    }
+    /// La discussion en cours de tri n'est plus à l'écran : restée ouverte, elle lirait toute seule ce qui y arrive.
+    private func leaveSorting() {
+        box.stopSorting()
+        if app.opened == nil { box.close() }
     }
 }
 
@@ -111,11 +116,11 @@ struct Desk: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background { Color.clear.sheet(item: Binding { isTurn ? app.composing.flatMap { box.composers[$0] } : nil } set: { app.composing = $0?.id }) { ComposeView(box: box, model: $0).modifier(Dress()) } }
-            .background { Color.clear.sheet(item: Binding { isTurn ? app.planning : nil } set: { app.planning = $0 }) { TodoSheet(box: box, request: $0).modifier(Dress()) } }
+            .background { Color.clear.sheet(item: Binding { isTurn ? app.composing.flatMap { box.composers[$0] } : nil } set: { app.composing = $0?.id }) { ComposeView(box: box, model: $0).modifier(Asks(isTurn: true)).modifier(Dress()) } }
+            .background { Color.clear.sheet(item: Binding { isTurn ? app.planning : nil } set: { app.planning = $0 }) { TodoSheet(box: box, request: $0).modifier(Asks(isTurn: true)).modifier(Dress()) } }
             .background { Color.clear.sheet(item: Binding { isTurn ? app.reading : nil } set: { app.reading = $0 }) { FullEmail(box: box, message: $0).modifier(Asks(isTurn: true)).modifier(Dress()) } }
             .background { Color.clear.sheet(isPresented: Binding { isTurn && app.showsSettings } set: { app.showsSettings = $0 }) { SettingsView(box: box).modifier(Asks(isTurn: true)).modifier(Dress()) } }
-            .modifier(Asks(isTurn: isTurn && app.reading == nil && !app.showsSettings))
+            .modifier(Asks(isTurn: isTurn && app.reading == nil && !app.showsSettings && app.composing == nil && app.planning == nil))
     }
 }
 

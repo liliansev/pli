@@ -217,11 +217,11 @@ struct Bubble: View {
 
     @ViewBuilder private func menu(_ message: Message) -> some View {
         let id = message.id
-        if Replying.canReact(message), !trashed {
+        if Replying.canReact(message), !box.isElsewhere {
             ControlGroup { ForEach(reactionEmojis, id: \.self) { emoji in Button(emoji) { box.react(message, emoji) }.accessibilityLabel("Réagir avec \(emoji)") } }.controlGroupStyle(.palette)
         }
         Section {
-            if !trashed {
+            if !box.isElsewhere {
                 Button(isGroup ? "Répondre à tous" : "Répondre", systemImage: "arrowshape.turn.up.left") { reply(message, true) }
                 if isGroup, !fromMe { Button("Répondre en privé", systemImage: "person") { reply(message, false) } }
             }
@@ -230,7 +230,7 @@ struct Bubble: View {
             Button("Lire en grand", systemImage: "arrow.up.left.and.arrow.down.right") { app.reading = message }
         }
         Section {
-            if !trashed, let conversation = box.current { Button("À faire…", systemImage: "checklist") { app.plan(conversation, message: item.meta) } }
+            if !box.isElsewhere, let conversation = box.current { Button("À faire…", systemImage: "checklist") { app.plan(conversation, message: item.meta) } }
             Button(starred ? "Retirer des favoris" : "Ajouter aux favoris", systemImage: starred ? "star.slash" : "star") { box.star(id, !starred) }
             if parsed == .rich, scheme == .dark, Look.shared.darkensMail {
                 Button(app.plainMails.contains(id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d’origine", systemImage: "circle.lefthalf.filled") { app.plainMails.formSymmetricDifference([id]) }
@@ -274,7 +274,7 @@ struct PendingBubble: View {
             if speaks {
                 let most = Bubble.share(room), segments = Reader.written(text)
                 // Déjà à la taille qu'il aura une fois parti.
-                let crop = Crop.roomy(space - (pending.files.isEmpty ? 0 : min(CGFloat(pending.files.count) * 60 + 12, 230)) - 40)
+                let crop = Crop.roomy(space - min(LeavingCard<EmptyView>.height(pending.files, most), 230) - 40)
                 let isCut = crop.isExceeded(by: segments.map(\.text).joined(), "\(pending.id)", width: most - 28)
                 BubbleLayout(most: most) {
                     if !text.isEmpty {
@@ -289,12 +289,7 @@ struct PendingBubble: View {
                 .fixedSize(horizontal: false, vertical: true).foregroundStyle(Theme.onMine).onPaper()
                 .background { BubbleShape(fromMe: true, tail: pending.files.isEmpty).fill(Theme.mine).bubbleShadow() }
             }
-            if !pending.files.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(pending.files) { file in FileFace(name: file.name, mime: file.mime, size: file.data.count) }
-                    if !speaks { stamp.padding(.horizontal, 10).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .trailing) }
-                }.padding(4).frame(width: EnclosureCard<EmptyView>.width(Bubble.share(room))).background { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.bubble).bubbleShadow() }
-            }
+            if !pending.files.isEmpty { LeavingCard(files: pending.files, most: Bubble.share(room)) { if !speaks { stamp.padding(.horizontal, 9).padding(.vertical, 2) } } }
             state.buttonStyle(.word).font(.pli(15, 500)).padding(.horizontal, 14).background(Theme.bubble, in: .capsule).bubbleShadow()
         }.frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -318,7 +313,7 @@ struct PendingBubble: View {
         HStack(spacing: 5) {
             Text(Dates.timeOf(pending.createdAt)).font(.pli(12)).monospacedDigit()
             Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 11)).accessibilityLabel(isFailed ? "Pas envoyé" : "Pas encore parti")
-        }.foregroundStyle(pending.input.text.isEmpty && !pending.files.isEmpty ? Theme.muted : Theme.mineMuted)
+        }.foregroundStyle(pending.input.text.isEmpty && !pending.files.isEmpty ? (pending.files.allSatisfy(\.isPicture) ? .white : Theme.muted) : Theme.mineMuted)
     }
     private var isFailed: Bool { if case .failed = pending.status { true } else { false } }
 }

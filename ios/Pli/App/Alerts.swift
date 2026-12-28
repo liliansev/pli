@@ -55,6 +55,23 @@ import UserNotifications
         guard app.session.preferences.notifications, app.box?.me.demo == false else { return }
         ask()
     }
+    /// Ce qui n'a pas pu partir en quittant Pli : l'iPhone le réveillera pour ça aussi, et un envoi raté se dit.
+    func stayed(_ box: Mailbox) {
+        guard !box.me.demo, box.hasUnsent else { return }
+        ask()
+        for mail in box.outbox { if case .failed = mail.status { failed(mail) } }
+    }
+    private func failed(_ mail: Pending) {
+        let id = "envoi:\(mail.id.uuidString)"
+        guard !told.contains(id) else { return }
+        told.append(id)
+        let content = UNMutableNotificationContent()
+        content.title = "Un message n’est peut-être pas parti"
+        content.body = "Touche pour l’ouvrir et le renvoyer."
+        content.sound = .default
+        if mail.key != "none" { content.userInfo = ["key": mail.key] }
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { @Sendable _ in }
+    }
     func came() { center.removeAllDeliveredNotifications() }
 
     func announce(_ message: MessageMeta, _ key: String) {
@@ -81,10 +98,15 @@ import UserNotifications
     }
     /// L'iPhone vient de réveiller Pli, souvent sans l'avoir gardé en mémoire.
     func refresh() async {
-        guard app.session.preferences.notifications else { return }
-        ask()
-        if let box = app.box { await box.sync() } else { await app.start() }
+        if app.session.preferences.notifications { ask() }
+        // Tant que Google n'a pas confirmé le compte, un relevé rend la main sans rien lire : le lancement passe d'abord.
+        await app.start()
+        await app.box?.sync()
         guard let box = app.box else { return }
+        // L'iPhone peut nous rendormir juste après : ce qui attendait le réseau part maintenant.
+        await box.flush()
+        stayed(box)
+        guard app.session.preferences.notifications else { return }
         // Pli vient de se relancer : ce qui est arrivé entre-temps est déjà dans sa liste, il ne le voit pas « arriver ».
         for conversation in box.conversations {
             for message in conversation.threads.flatMap(\.messages) where message.has("INBOX") && message.has("UNREAD") { announce(message, conversation.key) }
@@ -139,7 +161,7 @@ import UserNotifications
         guard let conversation = app.box?.subject(of: todo) else { return }
         let content = UNMutableNotificationContent()
         content.title = todo.title
-        content.body = todo.reminder?.unlessAnswered == true ? "Toujours pas de réponse de \(conversation.title) ?" : "\(conversation.title) · \(conversation.subject)"
+        content.body = todo.reminder?.unlessAnswered == true ? "Regarde si \(conversation.title) t’a répondu depuis." : "\(conversation.title) · \(conversation.subject)"
         content.sound = .default
         content.threadIdentifier = conversation.key
         content.userInfo = ["key": conversation.key]
@@ -170,7 +192,7 @@ import UserNotifications
         nonisolated(unsafe) let finish = done
         Task { @MainActor in
             switch action {
-            case "archiver": if let thread, await !archive(thread) { missed(title, subtitle, key, thread) }
+            case "archiver": if let thread { await archive(thread) { self.missed(title, subtitle, key, thread) } }
             case "repondre": if let key { app.run(.answer(key)) }
             default: if let key { app.run(.see(key)) }
             }
@@ -178,21 +200,36 @@ import UserNotifications
         }
     }
     /// Rangé depuis l'annonce, sans ouvrir Pli : l'iPhone peut nous rendormir juste après, donc Gmail doit le savoir avant.
-    private func archive(_ thread: String) async -> Bool {
-        let hold = UIApplication.shared.beginBackgroundTask()
-        defer { UIApplication.shared.endBackgroundTask(hold) }
-        if app.box == nil { await app.start() }
-        guard let box = app.box else { return false }
+    private func archive(_ thread: String, lost: @escaping () -> Void) async {
+        // Passé son délai, l'iPhone arrête une app qui ne rend pas la main. Une fois écrit, le geste partira au prochain réveil ; avant, il faut dire qu'il n'a pas eu lieu.
+        var hold = UIBackgroundTaskIdentifier.invalid, isKept = false, isLost = false
+        func lose() { if !isKept, !isLost { isLost = true; lost() } }
+        func release() { UIApplication.shared.endBackgroundTask(hold); hold = .invalid }
+        hold = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated { lose(); release() } }
+        defer { release() }
+        // La copie locale suffit pour ranger : inutile d'attendre Google, qui l'apprendra juste après.
+        let start = Task { await app.start() }
+        for _ in 0..<40 where app.box?.held(topic: thread) == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        if let box = app.box, let topic = box.held(topic: thread) {
+            box.archive([topic])
+            isKept = true
+            await start.value
+            await (app.box ?? box).flush()
+            try? await center.setBadgeCount((app.box ?? box).alerting)
+            return
+        }
+        await start.value
+        guard let box = app.box else { return lose() }
         // Pli vient peut-être de se réveiller : le message n'est pas encore dans sa liste.
         for _ in 0..<5 where box.held(topic: thread) == nil {
             await box.sync()
             if box.held(topic: thread) == nil { try? await Task.sleep(for: .seconds(1)) }
         }
-        guard let topic = box.held(topic: thread) else { return false }
+        guard !isLost, let topic = box.held(topic: thread) else { return lose() }
         box.archive([topic])
+        isKept = true
         await box.flush()
         try? await center.setBadgeCount(box.alerting)
-        return true
     }
     /// L'annonce a disparu en touchant « Archiver » : sans ce mot, on croirait le message rangé.
     private func missed(_ title: String, _ subtitle: String, _ key: String?, _ thread: String) {

@@ -112,6 +112,65 @@ private struct Picture: View {
     }
 }
 
+/// Une photo choisie sur l'iPhone : on voit ce qu'on envoie, pas son nom.
+struct LocalPicture: View {
+    var file: LocalFile
+    var side: CGFloat
+    @State private var thumb: CGImage?
+    var body: some View {
+        Theme.fill.overlay { if let thumb { Image(decorative: thumb, scale: 3).resizable().scaledToFill() } else { Image(systemName: "photo").foregroundStyle(Theme.muted) } }.clipped()
+            .task(id: file.id) { thumb = await Thumb.make(file.data, side: side)?.image }
+            .accessibilityElement().accessibilityLabel(file.name).accessibilityAddTraits(.isImage)
+    }
+}
+extension LocalFile { var isPicture: Bool { mime.hasPrefix("image/") } }
+
+/// Des photos côte à côte : deux par rangée, la première en large si leur nombre est impair.
+private struct Mosaic<Cell: View>: View {
+    var count: Int
+    var width: CGFloat
+    @ViewBuilder var cell: (Int, CGFloat) -> Cell
+    static func height(_ count: Int, _ width: CGFloat) -> CGFloat {
+        if count < 2 { return CGFloat(count) * width * 0.75 }
+        let half = (width - 3) / 2 * 0.75
+        return CGFloat(count / 2) * (half + 3) - 3 + (count % 2 == 1 ? width * 0.56 + 3 : 0)
+    }
+    var body: some View {
+        let odd = count % 2 == 1, half = (width - 3) / 2
+        VStack(spacing: 3) {
+            if odd { cell(0, width).frame(width: width, height: count == 1 ? width * 0.75 : width * 0.56) }
+            ForEach(Array(stride(from: odd ? 1 : 0, to: count, by: 2)), id: \.self) { i in
+                HStack(spacing: 3) { ForEach([i, i + 1], id: \.self) { cell($0, half).frame(width: half, height: half * 0.75) } }
+            }
+        }
+    }
+}
+
+/// Ce qui est en train de partir, déjà comme il sera une fois parti.
+struct LeavingCard<Foot: View>: View {
+    var files: [LocalFile]
+    var most: CGFloat
+    @ViewBuilder var foot: Foot
+    static func height(_ files: [LocalFile], _ most: CGFloat) -> CGFloat {
+        let photos = files.filter(\.isPicture).count
+        return files.isEmpty ? 0 : Mosaic<EmptyView>.height(photos, min(most, 340)) + CGFloat(files.count - photos) * 60 + 12
+    }
+    var body: some View {
+        let width = min(most, 340), photos = files.filter(\.isPicture), rest = files.filter { !$0.isPicture }, bare = rest.isEmpty
+        VStack(alignment: .leading, spacing: 0) {
+            if !photos.isEmpty {
+                Mosaic(count: photos.count, width: bare ? width : width - 8) { i, side in LocalPicture(file: photos[i], side: side) }
+                    .clipShape(.rect(cornerRadius: bare ? 18 : 14, style: .continuous)).padding(bare ? 0 : 4)
+                    .overlay(alignment: .bottomTrailing) { if bare { foot.modifier(OnPicture()) } }
+            }
+            if !bare {
+                VStack(spacing: 0) { ForEach(rest) { FileFace(name: $0.name, mime: $0.mime, size: $0.data.count) } }.padding(4)
+                foot.foregroundStyle(Theme.muted).padding(.horizontal, 14).padding(.bottom, 9).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }.frame(width: width).background { if !bare { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.bubble).bubbleShadow() } }
+    }
+}
+
 /// Les photos d'un message, en mosaïque.
 private struct Pictures: View {
     var box: Mailbox
@@ -121,22 +180,8 @@ private struct Pictures: View {
     @State private var preview: URL?
     @State private var all: [URL] = []
 
-    static func height(_ count: Int, _ width: CGFloat) -> CGFloat {
-        if count < 2 { return CGFloat(count) * width * 0.75 }
-        let half = (width - 3) / 2 * 0.75
-        return CGFloat(count / 2) * (half + 3) - 3 + (count % 2 == 1 ? width * 0.56 + 3 : 0)
-    }
-
     var body: some View {
-        let odd = files.count > 1 && files.count % 2 == 1
-        let half = (width - 3) / 2
-        VStack(spacing: 3) {
-            if files.count == 1 || odd { cell(files[0], width).frame(width: width, height: files.count == 1 ? width * 0.75 : width * 0.56) }
-            let rest = files.count == 1 ? [] : Array(files.dropFirst(odd ? 1 : 0))
-            ForEach(Array(stride(from: 0, to: rest.count, by: 2)), id: \.self) { i in
-                HStack(spacing: 3) { ForEach(rest[i..<min(i + 2, rest.count)], id: \.stableKey) { cell($0, half).frame(width: half, height: half * 0.75) } }
-            }
-        }
+        Mosaic(count: files.count, width: width) { i, side in cell(files[i], side).id(files[i].stableKey) }
         .clipShape(.rect(cornerRadius: radius, style: .continuous)).quickLookPreview($preview, in: all)
     }
     private func cell(_ file: Attachment, _ side: CGFloat) -> some View {
@@ -170,7 +215,7 @@ struct EnclosureCard<Foot: View>: View {
     /// De quoi réserver sa place sous un e-mail mis en page, sans la mesurer.
     static func height(_ pieces: Pieces, _ most: CGFloat) -> CGFloat {
         if pieces.isEmpty { return 0 }
-        return Pictures.height(pieces.photos.count, width(most)) + CGFloat(min(pieces.files.count, few)) * 60 + 12
+        return Mosaic<EmptyView>.height(pieces.photos.count, width(most)) + CGFloat(min(pieces.files.count, few)) * 60 + 12
     }
 
     var body: some View {

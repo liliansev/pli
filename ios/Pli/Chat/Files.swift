@@ -46,18 +46,21 @@ enum Files {
 
 /// Le trombone : une photo, ou un fichier.
 struct AttachButton: View {
+    /// Une photo rangée dans iCloud met du temps à venir : envoyer avant la laisserait derrière.
+    @Binding var busy: Bool
+    /// Le choix est à l'écran : le clavier s'est refermé, mais on écrit toujours.
+    var isPicking: Binding<Bool> = .constant(false)
     var add: ([LocalFile]) -> Void
     /// Un fichier n'a pas pu être lu.
     var fail: (String) -> Void
     @State private var picksPhotos = false
     @State private var picksFiles = false
     @State private var photos: [PhotosPickerItem] = []
-    @State private var busy = false
 
     var body: some View {
         Menu {
-            Button("Photo ou vidéo", systemImage: "photo.on.rectangle") { picksPhotos = true }
-            Button("Fichier", systemImage: "folder") { picksFiles = true }
+            Button("Photo ou vidéo", systemImage: "photo.on.rectangle") { isPicking.wrappedValue = true; picksPhotos = true }
+            Button("Fichier", systemImage: "folder") { isPicking.wrappedValue = true; picksFiles = true }
         } label: {
             Group { if busy { ProgressView() } else { Image(systemName: "paperclip").font(.system(size: 20, weight: .medium)) } }.foregroundStyle(Theme.foreground).frame(width: 44, height: 44).contentShape(.rect)
         }
@@ -69,6 +72,7 @@ struct AttachButton: View {
             case .failure(let error): fail(explain(error))
             }
         }
+        .onChange(of: picksPhotos || picksFiles) { _, now in isPicking.wrappedValue = now }
         .onChange(of: photos) { _, items in
             guard !items.isEmpty else { return }
             (photos, busy) = ([], true)
@@ -84,6 +88,8 @@ struct AttachButton: View {
 /// Les fichiers prêts à partir.
 struct FileChips: View {
     var names: [(id: String, name: String, mime: String, size: Int)]
+    /// Les fichiers de l'iPhone : une photo se montre au lieu de se nommer.
+    var local: [LocalFile] = []
     /// Posées sur un fond déjà teinté, elles prennent l'autre.
     var tint = Theme.fill
     var remove: (String) -> Void
@@ -91,14 +97,20 @@ struct FileChips: View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(names, id: \.id) { file in
-                    HStack(spacing: 8) {
+                    if let photo = local.first(where: { $0.id.uuidString == file.id && $0.isPicture }) {
+                        LocalPicture(file: photo, side: 72).frame(width: 72, height: 72).clipShape(.rect(cornerRadius: 14, style: .continuous))
+                            .overlay(alignment: .topTrailing) {
+                                Button { remove(file.id) } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white).frame(width: 24, height: 24).background(.black.opacity(0.6), in: .circle).padding(5).frame(width: 44, height: 44, alignment: .topTrailing).contentShape(.rect) }
+                                    .buttonStyle(.plain).accessibilityLabel("Retirer \(file.name)")
+                            }
+                    } else { HStack(spacing: 8) {
                         Image(systemName: Files.symbol(file.mime, file.name)).foregroundStyle(Theme.muted)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(file.name).font(.pli(14, 600)).truncationMode(.middle)
                             Text(formatSize(file.size)).font(.pli(12)).foregroundStyle(Theme.muted)
                         }.lineLimit(1).frame(maxWidth: 160, alignment: .leading).fixedSize(horizontal: true, vertical: false)
                         Button { remove(file.id) } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(Theme.muted).frame(width: 40, height: 44).contentShape(.rect) }.buttonStyle(.plain).padding(.trailing, -8).accessibilityLabel("Retirer \(file.name)")
-                    }.padding(.horizontal, 12).frame(minHeight: 48).background(tint, in: .rect(cornerRadius: 14, style: .continuous))
+                    }.padding(.horizontal, 12).frame(minHeight: 48).background(tint, in: .rect(cornerRadius: 14, style: .continuous)) }
                 }
             }
         }.scrollIndicators(.hidden)
