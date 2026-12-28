@@ -185,6 +185,9 @@ public enum Due {
     private static let today = Pattern(#"\b(aujourd'hui|ce (soir|midi|matin)|cet apres-midi|dans la journee|today|tonight)\b"#)
     private static let after = Pattern(#"\bapres-demain\b"#)
     private static let tomorrow = Pattern(#"\b(demain|tomorrow)\b"#)
+    /// « dans 4 jours », « d'ici deux semaines ». Des jours ouvrés ne se comptent pas ici.
+    private static let ahead = Pattern(#"\b(?:dans|d'ici|sous) (\d{1,3}|une?|deux|trois|quatre|cinq|six|dix|quinze) (jour|semaine|mois)s?\b(?! ouvr)"#)
+    private static let counts = ["un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "dix": 10, "quinze": 15]
     private static let written = Pattern("\\b(1er|\\d{1,2}) (\(months.joined(separator: "|")))\\b")
     /// Il faut l'annoncer : « 24/7 » et « 1/2 » ne sont pas des dates.
     private static let digits = Pattern("\\b(?:le|au|du|avant|pour|ici|\(days.joined(separator: "|"))) (\\d{1,2})/(\\d{1,2})(?:/(\\d{4}|\\d{2}))?(?![\\d/])")
@@ -210,6 +213,7 @@ public enum Due {
         if let found = today.first(flat) { return (start, found.range) }
         if let found = after.first(flat) { return (add(2), found.range) }
         if let found = tomorrow.first(flat) { return (add(1), found.range) }
+        if let found = ahead.first(flat), let count = counts[found[1]] ?? Int(found[1]), count > 0 { return (found[2] == "mois" ? calendar.date(byAdding: .month, value: count, to: start) : add(found[2] == "semaine" ? count * 7 : count), found.range) }
         // Le prochain à porter ce nom, jamais le jour même.
         if let found = weekday.first(flat), let day = days.firstIndex(of: found[1]) { let gap = (day + 1 - now + 7) % 7; return (add(gap == 0 ? 7 : gap), found.range) }
         // Le vendredi. Écrit le week-end, c'est celui d'après.
