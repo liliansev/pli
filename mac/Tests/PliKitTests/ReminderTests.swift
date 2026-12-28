@@ -713,15 +713,16 @@ private extension DemoServer {
     /// Déjà sortie d'Inbox, elle n'a plus rien à archiver : le même geste la retire d'ici.
     @Test func archivingWhatLeftInboxHidesIt() async throws {
         let (box, _) = try await home { s, me in
-            await s.put("z1", "TZ", from: me, to: zoe, days: 6, ["SENT"], "Peux-tu m'envoyer le plan ?")
+            await s.put("z1", "TZ", from: zoe, to: me, days: 0.02, ["INBOX", "CATEGORY_PERSONAL"], "Peux-tu m'envoyer le plan ?")
         }
         box.goHome()
-        let item = try #require(box.home.chases.first { $0.message.id == "z1" })
+        let item = try #require(box.home.answers.first { $0.message.id == "z1" })
+        box.archive(item.threads)
         #expect(!box.isInInbox(item))
         box.dismiss(item, .archive)
-        #expect(box.notice?.text == "Retiré de l’accueil" && !box.home.chases.contains { $0.message.id == "z1" })
+        #expect(box.notice?.text == "Retiré de l’accueil" && box.preferences.settled[box.me.email]?["z1"] != nil)
         box.undoLast()
-        #expect(box.home.chases.contains { $0.message.id == "z1" })
+        #expect(box.preferences.settled[box.me.email]?["z1"] == nil)
     }
 
     /// Une ligne visée sans l'ouvrir : l'e-mail ouvert reste ouvert, et le message dit de qui était l'autre.
@@ -857,22 +858,31 @@ private extension DemoServer {
         #expect(!box.home.answers.contains { $0.id == Z })
     }
 
-    /// Une relance ne se propose qu'après trois jours, sur une vraie question.
-    @Test func chasesAfterThreeDays() async throws {
+    /// Mes messages envoyés, déjà connus de ce Mac.
+    private func sent(_ box: Mailbox, _ thread: String = "TZ") async throws -> Conversation {
+        box.setView("SENT")
+        try await quiet(box)
+        return try #require(box.subject(of: [thread]))
+    }
+
+    /// Une question restée sans réponse ne se relance pas toute seule : seulement si j'ai demandé à la suivre.
+    @Test func chasesOnlyWhatIFollow() async throws {
         let (box, _) = try await home { s, me in
             await s.put("z1", "TZ", from: me, to: zoe, days: 4, ["SENT"], "Peux-tu m'envoyer le devis ?")
-            await s.put("a1", "TA", from: me, to: ana, days: 1, ["SENT"], "Peux-tu m'envoyer le devis ?")
-            await s.put("b1", "TB", from: me, to: "bob@exemple.example", days: 5, ["SENT"], "C'est noté, merci.")
+            await s.put("a1", "TA", from: me, to: ana, days: 5, ["SENT"], "Peux-tu m'envoyer le devis ?")
         }
-        let keys = box.home.chases.map(\.id)
-        #expect(keys.contains(Z) && !keys.contains(A) && !keys.contains("p:bob@exemple.example"))
-        // Mise de côté, elle quitte l'accueil ; revenue, elle y passe parmi les choses à faire.
-        let item = try #require(box.home.chases.first { $0.id == Z })
-        try box.plan(item.conversation, at: Date().addingTimeInterval(day), unlessAnswered: true, message: item.message)
-        #expect(!box.home.chases.contains { $0.id == Z })
+        let row = try await sent(box)
+        #expect(box.home.chases.isEmpty)
+        try box.plan(row, at: Date().addingTimeInterval(day), unlessAnswered: true)
+        #expect(box.home.chases.isEmpty && box.urgentTodos.map(\.thread) == ["TZ"])
         box.clock = { Date().addingTimeInterval(1.1 * day) }
         await box.landReminders()
-        #expect(box.dueTodos.map(\.thread) == ["TZ"] && !box.home.chases.contains { $0.id == Z })
+        #expect(box.home.chases.map(\.id) == [Z] && box.dueTodos.map(\.thread) == ["TZ"] && box.urgentTodos.isEmpty)
+        // Une tâche ordinaire du même jour ne passe pas pour une relance.
+        try box.plan(try await sent(box, "TA"), at: box.clock().addingTimeInterval(day))
+        box.clock = { Date().addingTimeInterval(2.2 * day) }
+        await box.landReminders()
+        #expect(box.home.chases.map(\.id) == [Z] && box.urgentTodos.map(\.thread) == ["TA"])
     }
 
     /// Répondre sans ouvrir la discussion : dans le sujet de la question, à tous ceux qui la lisaient, et sans revenir tant que c'est en route.
@@ -953,14 +963,14 @@ private extension DemoServer {
     /// « C'est fait » vaut aussi pour la question : elle ne reparaît pas sous un autre titre. Annuler remet tout.
     @Test func doneIsDone() async throws {
         let (box, _) = try await home { s, me in await s.put("z1", "TZ", from: me, to: zoe, days: 5, ["SENT"], "Peux-tu m'envoyer le devis ?") }
-        let item = try #require(box.home.chases.first { $0.id == Z })
-        try box.plan(item.conversation, at: Date().addingTimeInterval(day), unlessAnswered: true, message: item.message)
+        try box.plan(try await sent(box), at: Date().addingTimeInterval(day), unlessAnswered: true)
         box.clock = { Date().addingTimeInterval(1.1 * day) }
         await box.landReminders()
+        #expect(box.home.chases.map(\.id) == [Z])
         box.check(try #require(box.dueTodos.first))
-        #expect(box.dueTodos.isEmpty && !box.home.chases.contains { $0.id == Z })
+        #expect(box.dueTodos.isEmpty && box.home.chases.isEmpty)
         box.undoLast()
-        #expect(box.dueTodos.map(\.thread) == ["TZ"] && !box.home.chases.contains { $0.id == Z })
+        #expect(box.dueTodos.map(\.thread) == ["TZ"] && box.home.chases.map(\.id) == [Z])
     }
 
     /// Une relance posée d'ici n'emporte que la question, pas les vieux sujets archivés avec la même personne.
@@ -969,12 +979,12 @@ private extension DemoServer {
             await s.put("z1", "TZ", from: me, to: zoe, days: 5, ["SENT"], "Peux-tu m'envoyer le devis ?")
             await s.put("z0", "TZ0", from: me, to: zoe, days: 9, ["SENT"], "Les photos sont en ligne.")
         }
-        let item = try #require(box.home.chases.first { $0.id == Z })
-        #expect(item.threads.map(\.id) == ["TZ"])
-        try box.plan(item.conversation, at: Date().addingTimeInterval(day), unlessAnswered: true, message: item.message)
-        #expect(!box.home.chases.contains { $0.id == Z })
+        let row = try await sent(box)
+        try box.plan(row, at: Date().addingTimeInterval(day), unlessAnswered: true, message: row.last)
+        #expect(box.home.chases.isEmpty)
         box.clock = { Date().addingTimeInterval(1.1 * day) }
         await box.landReminders()
+        #expect(box.home.chases.first?.threads.map(\.id) == ["TZ"])
         await box.settle()
         let kept = await server.kept()
         #expect(kept["z1"]?.contains("INBOX") == true && kept["z0"]?.contains("INBOX") == false)
@@ -983,7 +993,7 @@ private extension DemoServer {
     /// Gmail muet : l'accueil ne dit pas que tout va bien, et se complète dès son retour.
     @Test func claimsNothingWhenCut() async throws {
         let transport = Flaky()
-        await transport.demo.put("z1", "TZ", from: "camille@atelier-roche.example", to: zoe, days: 5, ["SENT"], "Peux-tu m'envoyer le devis ?")
+        await transport.demo.put("z1", "TZ", from: zoe, to: "camille@atelier-roche.example", days: 0.02, ["INBOX", "CATEGORY_PERSONAL"], "Peux-tu m'envoyer le devis ?")
         let box = try await open(transport)
         try await quiet(box)
         transport.isCut = true
@@ -993,6 +1003,6 @@ private extension DemoServer {
         transport.isCut = false
         box.reloadFailed()
         try await wait("lu") { box.home.isReady }
-        #expect(!box.home.isCut && box.home.chases.contains { $0.id == Z })
+        #expect(!box.home.isCut && box.home.answers.contains { $0.id == Z })
     }
 }

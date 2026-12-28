@@ -8,7 +8,7 @@ extension Mailbox {
     public var pendingTodos: [Todo] { todos.filter { $0.done == nil && $0.reminder?.landed == false } }
     /// La discussion d'une tâche, si elle est sur ce Mac.
     public func subject(of todo: Todo) -> Conversation? { subject(of: todo.reminder?.threads ?? todo.origin) }
-    private func subject(of threads: [String]) -> Conversation? {
+    func subject(of threads: [String]) -> Conversation? {
         Conversations.group(threads.compactMap { summaries[$0] }, mine: mine, grouping: preferences.grouping, view: "ALL", knows: knows).first
     }
     /// Le dernier mot est de moi : c'est une réponse que j'attends. Un emoji posé sur un message n'en demande pas.

@@ -25,9 +25,9 @@ extension Mailbox {
         return TodoGroup.allCases.compactMap { when in all[when].map { (when, $0) } }
     }
     func group(_ todo: Todo) -> TodoGroup { isLater(todo) ? .later : todo.moment == nil ? .undated : isLate(todo) ? .late : .today }
-    /// Les échéances les plus proches, en retard d'abord. Ce qui n'a pas de date complète.
-    public var urgentTodos: [Todo] { Array(lined { _ in true }.prefix(3)) }
-    private func lined(_ test: (Todo) -> Bool) -> [Todo] {
+    /// Les échéances les plus proches, en retard d'abord. Ce qui n'a pas de date complète. L'accueil montre à part les messages sans réponse.
+    public var urgentTodos: [Todo] { let chased = Set(home.chases.compactMap(\.todo?.id)); return Array(lined { !chased.contains($0.id) }.prefix(3)) }
+    func lined(_ test: (Todo) -> Bool) -> [Todo] {
         todos.filter { $0.done == nil && test($0) }.sorted {
             ($0.moment ?? .distantFuture, -$0.made.timeIntervalSince1970, $0.id.uuidString) < ($1.moment ?? .distantFuture, -$1.made.timeIntervalSince1970, $1.id.uuidString)
         }

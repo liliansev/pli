@@ -712,7 +712,7 @@ public struct Notice: Identifiable, Sendable {
 
     /// Chaque mot tapé dans un filtre fait une liste : on ne garde que celles qui servent encore.
     private func prune() {
-        let used = Set(views.flatMap { [ListKey(view: $0.scope, criteria: $0.criteria.tidy), unreadKey($0)] } + [listKey] + found.keys + Self.homeKeys)
+        let used = Set(views.flatMap { [ListKey(view: $0.scope, criteria: $0.criteria.tidy), unreadKey($0)] } + [listKey] + found.keys + [Self.answerKey])
         lists = lists.filter { $0.key.criteria.isEmpty || used.contains($0.key) }
     }
 
@@ -1347,7 +1347,7 @@ public struct Notice: Identifiable, Sendable {
         if left != toSort { toSort = left }
         if showsHome {
             func rows(_ key: ListKey) -> [Conversation] { arrange(key).filter { fits($0, key.criteria, trusts: isOffline) } }
-            arrangeHome(rows(Self.answerKey), rows(Self.chaseKey), known)
+            arrangeHome(rows(Self.answerKey), known)
         }
         if showsClutter > 0 {
             let inbox = ListKey(view: Folder.inbox.rawValue)
