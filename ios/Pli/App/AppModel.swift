@@ -8,7 +8,7 @@ import UIKit
 enum Place: Hashable { case home, inbox, todos, people, search }
 
 /// Ce qu'on demande à Pli depuis l'extérieur : un avis touché, un raccourci de l'icône.
-enum Errand: Equatable { case see(String), answer(String), sort, write, search }
+enum Errand: Equatable { case see(String), answer(String), todo(UUID), sort, write, search }
 
 /// Une question à poser avant d'agir.
 struct Question: Identifiable {
@@ -94,6 +94,7 @@ struct Question: Identifiable {
         box.onIncoming = { [weak self] in self?.alerts.announce($0, $1) }
         box.isActive = isFront
         box.opensNext = false
+        if session.preferences.copiesTodos, let mirror = mirror(for: box) { box.mirror(in: mirror) }
         // La démo redonne les mêmes numéros à ses messages : ceux d'hier passeraient pour déjà annoncés.
         if box.me.demo { alerts.forget() }
         turn()
@@ -145,6 +146,10 @@ struct Question: Identifiable {
         switch errand {
         case .see(let key): reveal(key, in: box)
         case .answer(let key): answering = key; reveal(key, in: box)
+        case .todo(let id):
+            // N'importe quelle page peut appeler cette adresse : elle ne sait qu'ouvrir une tâche que j'ai déjà.
+            (opened, place) = (nil, .todos)
+            if let todo = box.todos.first(where: { $0.id == id }) { box.open(todo) } else { box.say("Cette tâche n’est plus dans Pli.") }
         case .write: write()
         case .search: (opened, place, seeks) = (nil, .search, true)
         case .sort:
@@ -264,8 +269,9 @@ struct Question: Identifiable {
         ask("Ce lien mène ailleurs", "Il affiche « \(lie.shown) », mais il ouvre « \(lie.real) ». Si tu attends un mot de passe ou un paiement, passe plutôt par le site que tu connais.", "Ouvrir \(lie.real)", destructive: false) { UIApplication.shared.open(target) }
     }
 
-    /// Une adresse « mailto: », touchée dans un e-mail ou dans une autre app.
+    /// Une adresse « mailto: », touchée dans un e-mail ou dans une autre app. Ou « pli: », celle d'une tâche dans Rappels.
     func receive(_ url: URL) {
+        if url.scheme?.lowercased() == "pli" { if let id = TodoLink.find(url.absoluteString) { run(.todo(id)) }; return }
         guard url.scheme?.lowercased() == "mailto", box != nil, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
         func field(_ name: String) -> String { parts.queryItems?.first { $0.name.lowercased() == name }?.value ?? "" }
         let to = readTypedAddresses(parts.path.removingPercentEncoding ?? parts.path).valid, subject = field("subject"), text = field("body")
@@ -273,6 +279,48 @@ struct Question: Identifiable {
         // Une feuille n'en ouvre pas une autre tant qu'elle n'est pas partie.
         reading = nil
         Task { try? await Task.sleep(for: .milliseconds(450)); write(to: to, subject: subject, text: text) }
+    }
+
+    /* --- Les tâches, partagées par Rappels avec les autres appareils --- */
+
+    @ObservationIgnored private lazy var reminders = AppleReminders(session.preferences) { [weak self] in self?.box?.matchSoon() }
+    /// La démo n'écrit pas ses tâches inventées dans les vrais Rappels.
+    var canShareTodos: Bool {
+        #if DEBUG
+        true
+        #else
+        box?.me.demo == false
+        #endif
+    }
+    private func mirror(for box: Mailbox) -> (any TodoMirror)? {
+        guard box.me.demo else { return reminders }
+        #if DEBUG
+        // « -vraisRappels YES » : la démo dans l'app Rappels du simulateur.
+        if UserDefaults.standard.bool(forKey: "vraisRappels") { return reminders }
+        DemoReminders.shared.onChange = { [weak self] in self?.box?.matchSoon() }
+        return DemoReminders.shared
+        #else
+        return nil
+        #endif
+    }
+    /// Rend ce qui a empêché de commencer. L'iPhone demande l'accès la première fois.
+    func shareTodos(_ on: Bool) async -> MirrorTrouble? {
+        guard let box, on, let mirror = mirror(for: box) else {
+            session.preferences.copiesTodos = false
+            box?.mirror(in: nil)
+            return nil
+        }
+        do {
+            if let apple = mirror as? AppleReminders { try await apple.start() }
+            #if DEBUG
+            if let demo = mirror as? DemoReminders { try demo.start() }
+            #endif
+        } catch { return error as? MirrorError == .noAccess ? .noAccess : .unwritable }
+        // La boîte a pu se fermer pendant que l'iPhone posait sa question.
+        guard self.box === box else { return nil }
+        session.preferences.copiesTodos = true
+        box.mirror(in: mirror, afresh: true)
+        return nil
     }
 
     /* --- Connexion --- */
@@ -307,6 +355,8 @@ struct Question: Identifiable {
     func turned(_ phase: ScenePhase) {
         isFront = phase == .active
         box?.isActive = isFront
+        // Ce que le Mac a noté ou coché entre-temps.
+        if phase == .active, let box, session.preferences.copiesTodos { reminders.refresh(); box.matchSoon() }
         if phase == .active { alerts.came(); if let box, box.isConfirmed, box.notice == nil { box.tellDoubts() } }
         if phase == .background { alerts.left(); leave() }
     }
@@ -317,7 +367,9 @@ struct Question: Identifiable {
         Task {
             // Le message en cours d'écriture reste ouvert : sa copie sur le disque suffit.
             for model in box.composers.values { model.backUp() }
+            async let shared: Void = box.matchNow()
             await box.flush()
+            await shared
             alerts.stayed(box)
             rest()
         }

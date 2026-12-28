@@ -57,6 +57,57 @@ private struct FileRow: View {
     }
 }
 
+/// Une invitation d'agenda : ce qui se passe et quand, au lieu de « invite.ics ». La toucher l'ajoute à Calendrier.
+private struct InvitationRow: View {
+    var box: Mailbox
+    var file: Attachment
+    @State private var invitation: Invitation?
+    @State private var isAdding = false
+
+    var body: some View {
+        Group {
+            if let invitation, !invitation.isCancelled {
+                Button { isAdding = true } label: { face(invitation, "calendar.badge.plus", invitation.when(now: box.now)) }
+                    .buttonStyle(.row).clipShape(.rect(cornerRadius: 13, style: .continuous))
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Rendez-vous \(invitation.title), \(invitation.when(now: box.now))").accessibilityHint("Ajouter à Calendrier").accessibilityAddTraits(.isButton)
+            } else if let invitation {
+                face(invitation, "calendar.badge.minus", "Annulé · \(invitation.when(now: box.now))").accessibilityElement(children: .combine)
+            } else { FileRow(box: box, file: file) }
+        }
+        .task { if invitation == nil { invitation = await read() } }
+        .sheet(isPresented: $isAdding) {
+            if let invitation { EventEditor(invitation: invitation) { isAdded in isAdding = false; if isAdded { box.say("Ajouté à Calendrier") } }.ignoresSafeArea() }
+        }
+    }
+    private func read() async -> Invitation? {
+        #if DEBUG
+        // « -invitation YES » : les fichiers de la démo se lisent comme cette invitation.
+        if UserDefaults.standard.bool(forKey: "invitation") {
+            return Invitation(Data("BEGIN:VCALENDAR\nMETHOD:REQUEST\nBEGIN:VEVENT\nDTSTART;TZID=Europe/Paris:20270114T140000\nDTEND;TZID=Europe/Paris:20270114T153000\nRRULE:FREQ=WEEKLY;BYDAY=TH;COUNT=4\nSUMMARY:Visite du chantier\nLOCATION:12 rue des Lilas\\nLyon\nDESCRIPTION:Apporter les plans.\nEND:VEVENT\nEND:VCALENDAR".utf8))
+        }
+        #endif
+        return (try? await box.content(file)).flatMap(Invitation.init)
+    }
+    private func face(_ invitation: Invitation, _ symbol: String, _ when: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.onPrimary).frame(width: 42, height: 42).background(Theme.primary, in: .rect(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(invitation.title).font(.pli(15, 600)).foregroundStyle(Theme.foreground)
+                Text(when).font(.pli(13)).foregroundStyle(Theme.muted)
+            }.lineLimit(1)
+            Spacer(minLength: 0)
+        }.padding(9)
+    }
+}
+private extension Attachment {
+    var showsInvitation: Bool {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "invitation") { return true }
+        #endif
+        return isInvitation
+    }
+}
+
 /// Une image réduite à la taille où on la montre : vingt photos ne remplissent pas la mémoire.
 private struct Thumb: Sendable {
     let image: CGImage
@@ -230,7 +281,7 @@ struct EnclosureCard<Foot: View>: View {
             if !pieces.files.isEmpty {
                 let folds = pieces.files.count > Self.few && !unfolded
                 VStack(spacing: 0) {
-                    ForEach(folds ? Array(pieces.files.prefix(Self.few - 1)) : pieces.files, id: \.stableKey) { FileRow(box: box, file: $0) }
+                    ForEach(folds ? Array(pieces.files.prefix(Self.few - 1)) : pieces.files, id: \.stableKey) { if $0.showsInvitation { InvitationRow(box: box, file: $0) } else { FileRow(box: box, file: $0) } }
                     if folds { Button("Voir les \(pieces.files.count - Self.few + 1) autres fichiers") { unfolded = true }.buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.primary).frame(maxWidth: .infinity) }
                 }.padding(4)
             }

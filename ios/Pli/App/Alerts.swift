@@ -105,6 +105,8 @@ import UserNotifications
         guard let box = app.box else { return }
         // L'iPhone peut nous rendormir juste après : ce qui attendait le réseau part maintenant.
         await box.flush()
+        // Une tâche notée sur le Mac s'annonce ici à son heure, même si Pli n'a pas été rouvert.
+        await box.matchNow()
         stayed(box)
         guard app.session.preferences.notifications else { return }
         // Pli vient de se relancer : ce qui est arrivé entre-temps est déjà dans sa liste, il ne le voit pas « arriver ».

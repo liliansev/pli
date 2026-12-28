@@ -29,6 +29,9 @@
 	<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
 	<key>UIBackgroundModes</key><array><string>fetch</string></array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>$(PRODUCT_BUNDLE_IDENTIFIER).releve</string></array>
+	<key>CFBundleURLTypes</key>
+	<array><dict><key>CFBundleURLName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string><key>CFBundleURLSchemes</key><array><string>pli</string></array></dict></array>
+	<key>NSRemindersFullAccessUsageDescription</key><string>Pli partage tes tâches avec ton Mac par une liste « Pli » de Rappels, et suit ce que tu y coches. Il ne touche à aucune autre liste.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>Pli ajoute à Photos les images que tu choisis d’enregistrer. Il ne voit pas les autres.</string>
 </dict>
 </plist>

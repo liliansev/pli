@@ -11,6 +11,9 @@ struct SettingsView: View {
     /// L'iPhone ne laisse pas Pli relever le courrier quand il est fermé.
     @State private var isAsleep = false
     @State private var isAsking = false
+    /// Rappels a refusé, ou ne répond pas.
+    @State private var trouble: MirrorTrouble?
+    @State private var isLinking = false
 
     var body: some View {
         @Bindable var look = Look.shared
@@ -34,6 +37,12 @@ struct SettingsView: View {
                 } header: { Text("Notifications") } footer: {
                     Text(isRefused ? "Les notifications de Pli sont coupées sur cet iPhone. Tes tâches datées ne s’annoncent pas non plus." : isAsleep && box.preferences.notifications ? "L’actualisation en arrière-plan est coupée : Pli ne peut pas relever le courrier quand il est fermé. Active-la dans Réglages." : "Seulement les messages de personnes. L’iPhone choisit quand Pli relève le courrier : l’avis peut arriver bien après le message. Tes tâches datées s’annoncent toujours à l’heure.").font(.pli(14)).foregroundStyle(Theme.muted)
                 }
+                if app.canShareTodos {
+                    Section {
+                        Toggle("Partager avec mon Mac", isOn: Binding { box.preferences.copiesTodos && refusal != .noAccess } set: { share($0) }).disabled(isLinking)
+                        if refusal == .noAccess { Button("Autoriser dans Réglages") { if let page = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(page) } } }
+                    } header: { Text("À faire") } footer: { Text(sharing).font(.pli(14)).foregroundStyle(Theme.muted) }
+                }
                 Section {
                     if box.isRearranged { Button("Remettre les dossiers dans l’ordre de départ") { withAnimation { box.resetOrder() } } }
                     Button("Rétablir tous les réglages…", action: reset)
@@ -45,6 +54,19 @@ struct SettingsView: View {
             .navigationTitle("Réglages").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Fermer", systemImage: "xmark") { dismiss() } } }
         }
+    }
+    private var refusal: MirrorTrouble? { trouble ?? box.mirrorTrouble }
+    private var sharing: String {
+        switch refusal {
+        case .noAccess: "Pli n’a pas accès à Rappels sur cet iPhone : tes tâches restent ici."
+        case .noList: "La liste « Pli » a été effacée dans Rappels. Tes tâches sont toujours ici."
+        case .unwritable: "Rappels ne répond pas bien. Pli réessaiera au prochain changement."
+        case nil: "Tes tâches passent par une liste « Pli » de l’app Rappels, avec iCloud. Active aussi la copie dans Rappels sur le Mac : ce que tu notes, coches ou supprimes d’un côté suit de l’autre."
+        }
+    }
+    private func share(_ on: Bool) {
+        (isLinking, trouble) = (true, nil)
+        Task { trouble = await app.shareTodos(on); isLinking = false }
     }
     private func announce(_ on: Bool) {
         guard on else { return box.preferences.notifications = false }
