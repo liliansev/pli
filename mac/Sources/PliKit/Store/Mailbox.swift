@@ -259,6 +259,10 @@ public struct Notice: Identifiable, Sendable {
     /// Ce que cherche `searchTask`.
     @ObservationIgnored private var sought = ""
     @ObservationIgnored private var labelsTask: Task<Void, Never>?
+    /// Les libellés déplacés partent l'un après l'autre.
+    @ObservationIgnored var labelWork: (turn: UUID, task: Task<Void, Never>)?
+    /// Pendant ce temps, ce que Gmail a vraiment : les noms, et l'ordre qui allait avec.
+    @ObservationIgnored var labelBase: (run: UUID, names: [(id: String, name: String)], order: [String]?)?
     @ObservationIgnored private var historyId: String
     /// La relève en cours : qui en veut une attend celle-ci.
     @ObservationIgnored private var pulling: Task<Bool, Never>?
@@ -584,6 +588,14 @@ public struct Notice: Identifiable, Sendable {
         if saved == nil { criteria = Criteria() }
         rebuild()
         if on { Task { await loadUnread() } }
+    }
+    /// Général et la barre latérale, comme au départ. Ce qui change les listes passe par les mêmes gestes que dans les réglages.
+    public func resetSettings() {
+        regroup(.person)
+        split(true)
+        for shelf in Shelf.optional { separate(shelf, false) }
+        ignoreInvitations(true)
+        preferences.reset(me.email)
     }
     /// Non lus d'une vue de la barre latérale.
     public func unread(_ view: String, _ side: Shelf = .people) -> Int {
@@ -1139,7 +1151,8 @@ public struct Notice: Identifiable, Sendable {
     func loadLabels() async {
         do {
             let fresh = try await api.labels()
-            guard deeds.isEmpty else { return }
+            // Un renommage en route relira la liste lui-même.
+            guard deeds.isEmpty, labelWork == nil else { return }
             labels = LabelColors.spread(fresh)
             await library.setState(fresh, "labels")
             // Un libellé supprimé ailleurs ramène aux discussions.

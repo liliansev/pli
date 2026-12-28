@@ -145,6 +145,10 @@ Gmail cherche message par message. `Sources/PliKit/Store/Hunt.swift` demande don
 
 La barre latérale montre d'abord ce qui sert tous les jours : Accueil, Inbox, À faire, Contacts et Notifications. Les autres catégories se déplient sous Notifications, qui compte tous leurs non lus tant qu'elle est repliée. Favoris, Envoyés, Brouillons, Archives, Spam et Corbeille sont dans **Dossiers**, replié au départ. Un groupe replié garde visible la ligne où l'on se trouve. Le code est dans `Rules/SideGroup.swift` et `Main/Sidebar.swift`.
 
+**Tout s'y déplace à la souris**, chaque ligne parmi les siennes : les lignes du haut, les catégories sous Notifications, les dossiers, les vues, les libellés et les groupes, qu'on prend par leur titre. Un trait montre où la ligne va se glisser, Échap laisse tout en place. L'ordre est gardé sur ce Mac, et une nouvelle venue se range derrière sa voisine habituelle (`Rules/Arrangement.swift`). Posé **sur** un autre, un libellé entre dedans : Pli le renomme alors dans Gmail, avec ses sous-libellés, et « Annuler » rend tout. Pour l'en sortir par le bas, on lâche plus à gauche. **Réglages > Libellés** a les mêmes gestes. Les listes de macOS ne disent pas sur quelle ligne on lâche : `Look/Movable.swift` suit donc la souris lui-même et rend les simples clics intacts.
+
+**Réglages > Général > Réglages par défaut** remet l'ordre de la barre latérale, ou tout ce que règlent Général et Apparence. Ni les e-mails, ni les tâches, vues, signature, règles et libellés, ni les accords donnés au Mac ne changent.
+
 Une action groupée ne touche que les sujets que la liste montrait. Sur une petite fenêtre, la barre latérale devient un tiroir.
 
 ## Mettre en forme

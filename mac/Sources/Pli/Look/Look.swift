@@ -58,6 +58,9 @@ import SwiftUI
         textSize = Self.sizes[min(max(now + by, 0), Self.sizes.count - 1)].value
     }
 
+    /// La photo choisie reste sur le Mac : la reprendre dans Apparence la retrouve.
+    func reset() { (theme, motif, paper, softensPhoto, density, textSize, darkensMail) = (.postal, .varied, .theme, true, .comfort, 14, true) }
+
     @ObservationIgnored private let defaults = UserDefaults.standard
     private func save(_ value: Any, _ key: String) { defaults.set(value, forKey: key) }
 

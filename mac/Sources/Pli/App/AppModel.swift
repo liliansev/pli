@@ -197,6 +197,12 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /* --- Fenêtres --- */
 
     func split(_ on: Bool) { box?.split(on) }
+    /// Tout ce que règlent Général et Apparence, comme au premier jour.
+    func resetSettings() {
+        if let box { box.resetSettings() } else { session.preferences.reset(nil) }
+        Look.shared.reset()
+        for key in ["appearance", Sounds.key] { UserDefaults.standard.removeObject(forKey: key) }
+    }
     func showMain() {
         uncover()
         openWindow?(id: "main")

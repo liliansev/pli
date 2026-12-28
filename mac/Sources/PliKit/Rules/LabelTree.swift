@@ -11,14 +11,14 @@ public struct LabelRow: Identifiable, Sendable {
     public var id: String { label.id }
 
     /// La recherche porte aussi sur les parents, même repliés dans la barre latérale.
-    public static func settings(_ labels: [MailLabel], search: String) -> [LabelRow] {
-        let rows = visible(labels, folded: [])
+    public static func settings(_ labels: [MailLabel], search: String, order: [String]? = nil) -> [LabelRow] {
+        let rows = visible(labels, folded: [], order: order)
         let query = search.trimmed
         return query.isEmpty ? rows : rows.filter { $0.label.name.localizedStandardContains(query) }
     }
 
-    static func visible(_ labels: [MailLabel], folded: Set<String>) -> [LabelRow] {
-        let own = labels.filter(\.isUser)
+    static func visible(_ labels: [MailLabel], folded: Set<String>, order: [String]? = nil) -> [LabelRow] {
+        let own = Arrangement.arranged(labels.filter(\.isUser), order, \.id)
         let ids = Dictionary(own.map { ($0.name, $0.id) }, uniquingKeysWith: { first, _ in first })
         var children: [String?: [(MailLabel, String)]] = [:]
         for label in own {
@@ -93,8 +93,10 @@ public struct LabelDraft: Identifiable {
 
 extension Mailbox {
     public var labelRows: [LabelRow] {
-        LabelRow.visible(labels, folded: Set(preferences.foldedLabels[me.email] ?? []))
+        LabelRow.visible(labels, folded: Set(preferences.foldedLabels[me.email] ?? []), order: preferences.labelOrder[me.email])
     }
+    /// Pour les réglages : tous, dans le même ordre que la barre latérale.
+    public func labelRows(matching search: String) -> [LabelRow] { LabelRow.settings(labels, search: search, order: preferences.labelOrder[me.email]) }
 
     public func toggleLabel(_ id: String) {
         guard labelRows.contains(where: { $0.id == id && $0.hasChildren }) else { return }

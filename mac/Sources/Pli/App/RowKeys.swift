@@ -60,7 +60,7 @@ import SwiftUI
     /// Sortie de l'écran en faisant défiler, sans que la souris bouge : on ne touche pas ce qu'on ne voit plus.
     private func isHidden(_ row: Row) -> Bool {
         guard let seen, seen.row == row, let view = seen.view(), view.window != nil else { return false }
-        return view.visibleRect.isEmpty
+        return view.onScreen.isEmpty
     }
 }
 

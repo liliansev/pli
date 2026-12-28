@@ -281,7 +281,11 @@ extension Mailbox {
         return label
     }
     public func updateLabel(_ label: MailLabel, name: String, color: LabelColor?) async throws {
-        try await api.updateLabel(label.id, name, color)
+        let names = renames(label.id, to: name)
+        do { try await sendNames(names, names.compactMap { new in labels.first { $0.id == new.id }.map { ($0.id, $0.name) } }, color: color) } catch {
+            await loadLabels()
+            throw error
+        }
         await loadLabels()
     }
     public func deleteLabel(_ label: MailLabel) async throws {

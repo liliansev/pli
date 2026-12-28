@@ -6,26 +6,32 @@ struct LabelSettings: View {
     @State private var search = ""
     @State private var editing: LabelDraft?
     @State private var reveal: String?
+    @State private var shuffle = Shuffle()
 
     private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        let rows = LabelRow.settings(box.labels, search: search)
+        let rows = box.labelRows(matching: search)
         SettingsList(rows: rows, search: $search, placeholder: "Rechercher un libellé", addTitle: "Nouveau libellé",
                      emptyTitle: "Aucun libellé", emptyHint: "Crée un libellé pour regrouper les e-mails d’un projet ou d’un client.",
                      noResultHint: "Essaie un autre nom ou crée ce libellé.",
+                     explanation: query.isEmpty && rows.count > 1 ? "Fais glisser un libellé pour le déplacer, ou pose-le sur un autre pour le ranger dedans." : nil,
                      editing: editing != nil, reveal: reveal) { row in
             reveal = nil
             editing = LabelDraft(row, name: rows.isEmpty ? query : "")
         } accessibilityName: { "Modifier \($0.label.name)" } detail: { row in
             guard row.hasChildren && query.isEmpty else { return nil }
             return "\(row.childCount) sous-libellé\(row.childCount == 1 ? "" : "s")"
+        } moves: { row in
+            // Pendant une recherche, il manque des lignes : l'ordre ne voudrait plus rien dire.
+            Movable(box: box, shuffle: shuffle, item: SideItem(.label, row.id), title: row.title, rows: query.isEmpty ? rows : [], margin: 16, indent: 24, tint: Theme.primary)
         } content: { row in
             HStack(spacing: 11) {
                 Swatch(color: row.label.shownColor, size: 13)
                 Text(query.isEmpty ? row.title : row.label.name).font(.pli(13.5, row.hasChildren ? 700 : 500))
             }.padding(.leading, query.isEmpty ? CGFloat(min(row.depth, 6)) * 24 : 0)
         }
+        .shuffles(shuffle)
         .sheet(item: $editing) { draft in
             LabelEditor(box: box, draft: draft) { saved in
                 editing = nil
