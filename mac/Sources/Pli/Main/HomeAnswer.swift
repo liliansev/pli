@@ -12,11 +12,12 @@ struct AnswersList: View {
     var opensFirst = true
     /// Monte pour écrire au premier.
     var focus = 0
+    /// Combien en montrer, et la place de chaque texte, pour que l'accueil tienne à l'écran.
+    var few = HomeFit.most
+    var fit = HomeFit()
     @State private var chosen: String?
     @State private var all = false
     @State private var writes = 0
-    /// Au-delà, la liste dépasserait ce qu'on lit d'un coup d'œil.
-    private static let few = 4
 
     /// Celui qu'on a choisi, celui à qui on avait commencé à répondre, ou le premier.
     private var current: String? {
@@ -25,20 +26,27 @@ struct AnswersList: View {
     }
 
     var body: some View {
-        let isWhole = all || items.count <= Self.few + 1, now = current
+        let now = current, fit = now != nil && !opensFirst ? fit.opened : fit
         VStack(alignment: .leading, spacing: 2) {
-            HomeTitle(text: title, count: items.count)
-            ForEach(isWhole ? items : Array(items.prefix(Self.few))) { item in
-                if item.id == now { AnswerBox(box: box, item: item, focus: writes, onSent: next).id(item.id).transition(.opacity) }
-                else { HomeRow(box: box, item: item) { choose(item) }.transition(.opacity) }
+            HomeTitle(text: title, count: items.count) {
+                if items.count > few { Button(all ? "Réduire" : "Tout voir") { all.toggle() }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary) }
             }
-            if !isWhole { Button("Voir les \(items.count - Self.few) autres") { all = true }.buttonStyle(.pliQuiet) }
+            ForEach(all ? items : shown(now)) { item in
+                if item.id == now { AnswerBox(box: box, item: item, fit: fit, focus: writes, onSent: next).id(item.id).transition(.opacity) }
+                else { HomeRow(box: box, item: item, lines: fit.lines) { choose(item) }.transition(.opacity) }
+            }
         }
         .animation(still ? nil : .snappy(duration: 0.24), value: now)
         .onChange(of: focus) { if now != nil { writes += 1 } }
         .onChange(of: box.givenBack.count) { chosen = box.givenBack.last }
     }
 
+    /// Les premiers, et celui qui est ouvert même s'il vient plus loin.
+    private func shown(_ now: String?) -> [Home.Item] {
+        let first = items.prefix(few)
+        guard let now, !first.contains(where: { $0.id == now }), let open = items.first(where: { $0.id == now }) else { return Array(first) }
+        return first.dropLast() + [open]
+    }
     private func choose(_ item: Home.Item) { chosen = item.id; write() }
     /// Le champ du suivant n'existe qu'une fois la carte ouverte.
     private func write() { Task { try? await Task.sleep(for: .milliseconds(60)); writes += 1 } }
@@ -53,6 +61,7 @@ private struct AnswerBox: View {
     @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
     var item: Home.Item
+    var fit = HomeFit()
     var focus: Int
     var onSent: () -> Void
     @State private var question: Mailbox.Question?
@@ -111,11 +120,11 @@ private struct AnswerBox: View {
 
     /// Son message, avec ce qu'il demande en plus foncé. Un clic ouvre la discussion, au complet.
     private var said: some View {
-        let parts = question?.parts ?? [Excerpt.Part(text: item.text, hit: true)]
+        let parts = fit.trim(question?.parts ?? [Excerpt.Part(text: item.text, hit: true)])
         let who = isChase ? "Toi : " : item.conversation.kind == .group ? "\(firstName(item.message.from)) : " : ""
         return Button(action: open) {
             parts.reduce(Text(who).foregroundStyle(Theme.muted)) { $0 + Text($1.text).fontWeight($1.hit ? .semibold : .regular).foregroundStyle($1.hit ? Theme.foreground : Theme.foreground.opacity(0.78)) }
-                .font(.pli(14.5)).lineSpacing(2.5).lineLimit(9).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                .font(.pli(14.5)).lineSpacing(2.5).lineLimit(fit.quote).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 14).padding(.vertical, 10).background(Theme.fill, in: .rect(cornerRadius: 16, style: .continuous)).contentShape(.rect(cornerRadius: 16))
         }.buttonStyle(.pliTouch(16)).tip("Ouvrir la discussion").accessibilityLabel(who + parts.map(\.text).joined())
     }

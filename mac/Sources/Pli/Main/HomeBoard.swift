@@ -41,14 +41,17 @@ extension HomeTitle where Trailing == EmptyView {
 struct DueCard: View {
     var box: Mailbox
     var todos: [Todo]
+    /// La place manque : le nom rejoint la date.
+    var isTight = false
     /// Descend aussi bas que sa voisine.
     var fills = false
     var body: some View {
         let others = box.openTodos.count - todos.count
         HomeCard(fills: fills) {
-            HomeTitle(text: "À faire")
-            ForEach(todos) { DueRow(box: box, todo: $0).transition(.opacity) }
-            if others > 0 { Button(others == 1 ? "Voir l’autre tâche" : "Voir les \(others) autres") { box.setView(Folder.todos.rawValue) }.buttonStyle(.pliQuiet) }
+            HomeTitle(text: "À faire", count: others > 0 ? box.openTodos.count : 0) {
+                if others > 0 { Button("Tout voir") { box.setView(Folder.todos.rawValue) }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary) }
+            }
+            ForEach(todos) { DueRow(box: box, todo: $0, isTight: isTight).transition(.opacity) }
             if todos.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Rien ne presse. Tes trois tâches les plus proches s’afficheront ici.").foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -64,10 +67,11 @@ private struct DueRow: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var todo: Todo
+    var isTight = false
     @State private var over = false
 
     var body: some View {
-        let (day, detail, tint) = deadline, isDated = todo.moment != nil || isBack
+        let (day, detail, tint) = deadline, who = todo.who + (box.isAnswered(todo) ? " · tu as répondu" : ""), isDated = todo.moment != nil || isBack
         HStack(alignment: .top, spacing: 11) {
             // Dans la colonne des avatars : les textes restent alignés d'une carte à l'autre.
             TodoCheck(box: box, todo: todo, size: 22).frame(width: 34)
@@ -76,10 +80,10 @@ private struct DueRow: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         // Sans échéance, rien ne presse : le mot reste discret.
                         Text(day).font(isDated ? .pli(15, 750) : .pli(13)).foregroundStyle(tint).fixedSize()
-                        if let detail { Text(detail).font(.pli(12.5)).foregroundStyle(Theme.muted).truncationMode(.tail) }
+                        if let more = isTight ? [detail, who].compactMap({ $0 }).joined(separator: " · ") : detail { Text(more).font(.pli(12.5)).foregroundStyle(Theme.muted).truncationMode(.tail) }
                     }.lineLimit(1).frame(height: 22)
-                    Text(todo.title).font(.pli(13.5, 550)).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    Text(todo.who + (box.isAnswered(todo) ? " · tu as répondu" : "")).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(todo.title).font(.pli(13.5, 550)).lineLimit(isTight ? 1 : 2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    if !isTight { Text(who).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1) }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, over ? 34 : 0).contentShape(.rect)
             }
             .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 8)).tip("Ouvrir l’e-mail")
@@ -170,7 +174,7 @@ struct WeekCard: View {
                     .contentShape(.rect).pointed { pointed = $0 ? day.date : pointed == day.date ? nil : pointed }
                 }
             }
-        }.frame(minHeight: 96, maxHeight: 270).padding(.horizontal, 4)
+        }.frame(minHeight: 56, maxHeight: .infinity).padding(.horizontal, 4)
     }
     private func bar(_ value: Int, _ most: Int, _ tall: CGFloat, _ color: Color) -> some View {
         RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(value > 0 ? color : Theme.accent)

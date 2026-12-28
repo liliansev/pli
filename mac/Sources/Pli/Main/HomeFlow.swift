@@ -43,7 +43,7 @@ struct FlowCard: View {
             }.padding(.horizontal, 10).frame(height: 32).accessibilityElement(children: .combine)
             Group {
                 if points.count > 1 { FlowPlot(points: points, isMonth: step == .months, pointed: $pointed) } else { Text(waiting(points)).font(.pli(13)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).opacity(late || !points.isEmpty ? 1 : 0).frame(maxWidth: .infinity, maxHeight: .infinity) }
-            }.frame(minHeight: 176, maxHeight: .infinity).padding(.top, 8)
+            }.frame(minHeight: 96, maxHeight: .infinity).padding(.top, 8)
         }
         .animation(still ? nil : .snappy(duration: 0.2), value: shown)
         .onChange(of: step) { pointed = nil }

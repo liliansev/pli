@@ -303,6 +303,8 @@ actor DemoServer: GmailTransport {
         }.sorted { $0.date > $1.date }
         if request.path[0] == "messages" {
             let (items, next) = page(hits, request)
+            // Quand rien ne répond aux champs demandés, Gmail renvoie une page vide (204), pas un objet vide.
+            if items.isEmpty, request.query.contains(where: { $0.0 == "fields" }) { return Data() }
             return try json(Out(messages: items.map { Ref(id: $0.id, threadId: $0.threadId) }, nextPageToken: next))
         }
         let (ids, next) = page(hits.map(\.threadId).unique, request)

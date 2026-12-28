@@ -1,7 +1,7 @@
 import PliKit
 import SwiftUI
 
-/// L'accueil : où j'en suis, puis les gens qui attendent un mot, et à côté ce que j'ai à faire.
+/// L'accueil : les gens qui attendent un mot, à côté ce que j'ai à faire, puis où j'en suis. Tout tient dans la fenêtre.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
@@ -22,12 +22,15 @@ struct HomeView: View {
             let full = min(area.size.width - 2 * margin, isWide ? 1080 : 620)
             ScrollViewReader { scroller in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: Self.gap) {
-                        header(home, isWide).padding(.bottom, 8)
+                    let air: CGFloat = area.size.height > 820 ? 28 : 12, foot: CGFloat = isWide ? 20 : 32, room = area.size.height - air - foot
+                    // Le titre et les écarts pris, les dessins gardent de quoi se lire : le reste va aux gens et aux tâches.
+                    let fit = isWide ? HomeFit(answers: home.answers.count, chases: home.chases.count, todos: todos.count, room: room - 84 - (keeps ? HomeColumn.least + Self.gap : 0), width: wide(full)) : nil
+                    HomeColumn(height: isWide ? room : 0, gap: Self.gap) {
+                        header(home, isWide).padding(.bottom, isWide ? 4 : 8)
+                        waiting(home, todos, full, fit)
                         if keeps { charts(full, isWide) }
-                        waiting(home, todos, full, isWide)
                     }
-                    .frame(width: full).padding(.top, 28).padding(.bottom, 32).frame(maxWidth: .infinity)
+                    .frame(width: full).padding(.top, air).padding(.bottom, foot).frame(maxWidth: .infinity)
                 }.scrollBounceBehavior(.basedOnSize)
                     // R écrit au premier : on l'amène sous les yeux.
                     .onChange(of: writes) { withAnimation(still ? nil : .snappy(duration: 0.25)) { scroller.scrollTo(Self.answersID) } }
@@ -83,31 +86,32 @@ struct HomeView: View {
     /// Où j'en suis : l'année ou les semaines d'un côté, les jours de l'autre.
     @ViewBuilder private func charts(_ full: CGFloat, _ isWide: Bool) -> some View {
         if isWide {
-            HStack(spacing: Self.gap) { FlowCard(box: box).frame(width: wide(full)); WeekCard(box: box) }.fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: Self.gap) { FlowCard(box: box).frame(width: wide(full)); WeekCard(box: box) }.layoutValue(key: HomeColumn.Fills.self, value: true)
         } else {
-            FlowCard(box: box).fixedSize(horizontal: false, vertical: true)
-            WeekCard(box: box).fixedSize(horizontal: false, vertical: true)
+            FlowCard(box: box).frame(height: 276)
+            WeekCard(box: box).frame(height: 236)
         }
     }
 
     /// Les gens d'un côté, mes tâches de l'autre, sur les colonnes des dessins.
-    @ViewBuilder private func waiting(_ home: Home, _ todos: [Todo], _ full: CGFloat, _ isWide: Bool) -> some View {
+    @ViewBuilder private func waiting(_ home: Home, _ todos: [Todo], _ full: CGFloat, _ fit: HomeFit?) -> some View {
         let isLooking = home.isEmpty && !home.isReady && !isCut(home)
         if home.isEmpty, !isLooking {
-            if !todos.isEmpty { DueCard(box: box, todos: todos) } else if box.preferences.countsWeek { nothing } else { HomeCard { calm } }
-        } else if isWide {
-            HStack(alignment: .top, spacing: Self.gap) { people(home, fills: true).frame(width: wide(full)); DueCard(box: box, todos: todos, fills: true) }.fixedSize(horizontal: false, vertical: true)
+            if !todos.isEmpty { DueCard(box: box, todos: todos, isTight: fit?.isTight == true) } else if box.preferences.countsWeek { nothing } else { HomeCard { calm } }
+        } else if let fit {
+            HStack(alignment: .top, spacing: Self.gap) { people(home, fit).frame(width: wide(full)); DueCard(box: box, todos: todos, isTight: fit.isTight, fills: true) }.fixedSize(horizontal: false, vertical: true)
         } else {
             people(home)
             DueCard(box: box, todos: todos)
         }
     }
     /// Ceux à qui je dois une réponse, puis ceux qui m'en doivent une, dans un seul bloc.
-    private func people(_ home: Home, fills: Bool = false) -> some View {
-        HomeCard(fills: fills) {
+    private func people(_ home: Home, _ fit: HomeFit? = nil) -> some View {
+        let fills = fit != nil, fit = fit ?? HomeFit(), (few, more) = (fit.answers, fit.chases)
+        return HomeCard(fills: fills) {
             if home.isEmpty { ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 96).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend") }
-            if !home.answers.isEmpty { AnswersList(box: box, title: "À répondre", items: home.answers, focus: writes).id(Self.answersID) }
-            if !home.chases.isEmpty { AnswersList(box: box, title: "À relancer", items: home.chases, opensFirst: false, focus: chases).padding(.top, home.answers.isEmpty ? 0 : 12).id(Self.chasesID) }
+            if !home.answers.isEmpty { AnswersList(box: box, title: "À répondre", items: home.answers, focus: writes, few: few, fit: fit).id(Self.answersID) }
+            if !home.chases.isEmpty { AnswersList(box: box, title: "À relancer", items: home.chases, opensFirst: false, focus: chases, few: more, fit: fit).padding(.top, home.answers.isEmpty ? 0 : 12).id(Self.chasesID) }
         }
     }
     private func wide(_ full: CGFloat) -> CGFloat { ((full - Self.gap) * 0.62).rounded() }
@@ -158,10 +162,37 @@ struct HomeView: View {
     }
 }
 
+/// Une colonne haute comme la fenêtre : les dessins prennent ce que le reste leur laisse.
+struct HomeColumn: Layout {
+    /// Un dessin plus bas ne se lit plus, plus haut il n'apprend rien de plus.
+    static let least: CGFloat = 196, most: CGFloat = 420
+    struct Fills: LayoutValueKey { static let defaultValue = false }
+    /// 0 : chacun garde sa hauteur, et l'écran défile.
+    var height: CGFloat
+    var gap: CGFloat
+
+    private func heights(_ width: CGFloat?, _ views: Subviews) -> [CGFloat] {
+        let own = views.map { $0[Fills.self] ? 0 : $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        let left = height - own.reduce(0, +) - gap * CGFloat(max(0, views.count - 1))
+        return zip(views, own).map { $0[Fills.self] ? min(Self.most, max(Self.least, left.rounded(.down))) : $1 }
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: proposal.width ?? 0, height: heights(proposal.width, subviews).reduce(0, +) + gap * CGFloat(max(0, subviews.count - 1)))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (view, height) in zip(subviews, heights(bounds.width, subviews)) {
+            view.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: height))
+            y += height + gap
+        }
+    }
+}
+
 struct HomeRow: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var item: Home.Item
+    var lines = 2
     /// Y répondre d'ici, plutôt que d'ouvrir la discussion.
     var answer: (() -> Void)?
     @State private var over = false
@@ -188,7 +219,7 @@ struct HomeRow: View {
                         Spacer(minLength: 0)
                         Text(date).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1).fixedSize().opacity(over ? 0 : 1)
                     }
-                    Text(text).font(.pli(13)).foregroundStyle(Theme.foreground.opacity(0.86)).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text(text).font(.pli(13)).foregroundStyle(Theme.foreground.opacity(0.86)).lineLimit(lines).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, over ? 62 : 0)
                 }
             }

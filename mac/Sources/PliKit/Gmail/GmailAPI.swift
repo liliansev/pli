@@ -36,7 +36,9 @@ struct GmailAPI: Sendable {
     /// Prévient quand Gmail ne répond plus, et quand il répond de nouveau.
     func watched(_ link: Link) -> GmailAPI { GmailAPI(transport: WatchedTransport(inner: transport, link: link), pace: pace) }
     private func fetch<T: Decodable>(_ type: T.Type, _ request: GmailRequest) async throws -> T {
-        try JSONDecoder().decode(T.self, from: try await transport.send(request))
+        let data = try await transport.send(request)
+        // Rien à dire, et Gmail renvoie une page vide : ce n'est pas une panne.
+        return try JSONDecoder().decode(T.self, from: data.isEmpty ? Data("{}".utf8) : data)
     }
     private func fetch<T: Decodable>(_ request: GmailRequest) async throws -> T { try await fetch(T.self, request) }
 
