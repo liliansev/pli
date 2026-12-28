@@ -104,7 +104,11 @@ extension Mailbox {
                 outbox.removeAll { $0.id == id }
                 rebuild()
             }
-            if pending.input.draftId != nil { await loadDrafts(); scheduleLabels() }
+            if pending.input.draftId != nil {
+                if let at = labels.firstIndex(where: { $0.id == "DRAFT" }) { labels[at].total = max(0, labels[at].total - 1) }
+                await loadDrafts()
+                scheduleLabels()
+            }
         } catch {
             guard let at = outbox.firstIndex(where: { $0.id == id }) else { return }
             let known = error as? GmailError
@@ -306,73 +310,6 @@ extension Mailbox {
         } catch { showError(error); return false }
     }
 
-    /* --- Brouillons --- */
-
-    /// Gmail donne le compte sans qu'on ait à lire les brouillons.
-    public var draftCount: Int { max(0, (labels.first { $0.id == "DRAFT" }?.total ?? 0) - discarding.count) + unsaved.count { $0.input.draftId == nil } }
-
-    /// Les brouillons, sans ceux dont l'envoi est en cours. Ceux que Gmail n'a pas encore viennent en tête.
-    public var shownDrafts: [DraftSummary] {
-        let hidden = Set((outbox.map(\.input) + unsaved.map(\.input)).compactMap(\.draftId))
-        let me = Address(name: me.name, email: me.email)
-        return unsaved.reversed().map { $0.summary(me) } + (hidden.isEmpty ? drafts : drafts.filter { !hidden.contains($0.id) })
-    }
-
-    func loadDrafts(more: Bool = false) async {
-        if drafts.isEmpty { draftsStatus = .loading }
-        do {
-            let page = try await api.drafts(page: more ? draftsNext : nil)
-            let fresh = page.drafts.filter { discarding[$0.id] == nil }
-            drafts = more ? drafts + fresh.filter { draft in !drafts.contains { $0.id == draft.id } } : fresh
-            (draftsNext, draftsStatus) = (page.next, .ready)
-        } catch { draftsStatus = drafts.isEmpty ? .failed(explain(error)) : .ready }
-    }
-    public func loadMoreDrafts() async { if draftsNext != nil { await loadDrafts(more: true) } }
-
-    /// Le brouillon Gmail qui attend dans cette discussion : par fil si c'est une réponse, sinon par destinataires.
-    public func draft(for conversation: Conversation) -> DraftSummary? {
-        let threads = Set(conversation.threads.map(\.id))
-        return shownDrafts.first { threads.contains($0.message.threadId) } ?? draft(key: conversation.key)
-    }
-    public func draft(key: String) -> DraftSummary? {
-        shownDrafts.first { draft in
-            let people = (draft.message.to + draft.message.cc).filter { !mine.contains($0.email) }
-            return !people.isEmpty && Conversations.key(for: people.reduce(into: [Address]()) { list, person in
-                if !list.contains(where: { $0.email == person.email }) { list.append(person) }
-            }) == key
-        }
-    }
-
-    /// Le brouillon Gmail n'est effacé qu'une fois le délai d'annulation passé.
-    func discardDraft(_ id: String, restore: @escaping () -> Void) {
-        let at = drafts.firstIndex { $0.id == id }, removed = at.map { drafts.remove(at: $0) }
-        show("Brouillon supprimé", seconds: 8) { [weak self] in
-            self?.discarding[id]?.cancel()
-            self?.discarding[id] = nil
-            if let self, let at, let removed { drafts.insert(removed, at: min(at, drafts.count)) }
-            restore()
-        }
-        // Son annulation, pas celle de l'action qui aura suivi.
-        let own = notice?.id
-        discarding[id] = Task {
-            try? await Task.sleep(for: discardDelay)
-            guard !Task.isCancelled else { return }
-            dropUndo(own)
-            while true {
-                do { try await api.deleteDraft(id); break } catch {
-                    guard !Task.isCancelled else { return }
-                    // Sans réseau, la suppression attend son retour : le brouillon ne réapparaît pas entre-temps.
-                    guard (error as? GmailError)?.status == 0, !isClosed else { showError(error); break }
-                }
-                repeat { try? await Task.sleep(for: .seconds(1)) } while isOffline && !isClosed && !Task.isCancelled
-                guard !Task.isCancelled else { return }
-            }
-            discarding[id] = nil
-            await loadLabels()
-            await loadDrafts()
-        }
-    }
-
     /* --- Carnet d'adresses et fichiers --- */
 
     /// Les personnes déjà croisées dans la boîte, celles à qui j'écris d'abord.
@@ -430,16 +367,43 @@ extension Mailbox {
         register(ComposeModel(self, to: to, subject: forward.map { "Tr: \(stripSubjectPrefix($0.subject))" } ?? subject, text: text, forward: forward))
     }
     public func compose(draft id: String) async -> UUID? {
-        if id.hasPrefix(Unsaved.mark) { return await reopenUnsaved(id) }
-        if let open = composers.first(where: { $0.value.draftId == id }) { return open.key }
+        if let open = composer(of: id) { return claim(open) }
+        if let item = kept(id) {
+            while storing.contains(item.id) { try? await Task.sleep(for: .milliseconds(50)) }
+            if let item = kept(id) { return leaveList(take(item), id) }
+        }
+        // Gmail vient de le recevoir : il s'y rouvre sous son nouveau nom.
+        let id = storedAs[id] ?? id
+        guard !id.hasPrefix(Unsaved.mark) else { await loadDrafts(); return nil }
         do {
             let draft = try await api.draft(id)
-            return register(ComposeModel(self, draft: draft))
+            // Ouvert ailleurs pendant la lecture : il n'y a qu'un texte.
+            if let open = composer(of: id) { return claim(open) }
+            let model = ComposeModel(self, draft: draft)
+            composers[model.id] = model
+            return leaveList(model, id)
         } catch {
             showError(error)
             await loadDrafts()
             return nil
         }
+    }
+    /// Il passe du volet à sa fenêtre, où qu'il en soit.
+    private func claim(_ open: ComposeModel) -> UUID {
+        open.stay()
+        if openDraft?.model === open { return detachDraft() ?? open.id }
+        open.isBesideList = false
+        return open.id
+    }
+    /// Retrouve un brouillon : dans sa liste si elle est à l'écran, sinon dans une fenêtre.
+    func find(draft row: String) {
+        if isDraftList { return pickedDrafts = [storedAs[row] ?? row] }
+        Task { if let window = await compose(draft: row) { onReopen?(window) } else { setView(Folder.draft.rawValue) } }
+    }
+    /// Choisi dans la liste mais ouvert dans sa fenêtre : le volet de droite le dit.
+    private func leaveList(_ model: ComposeModel, _ id: String) -> UUID {
+        if openDraft?.id == id { draftTask?.cancel(); openDraft?.state = .elsewhere(model) }
+        return model.id
     }
     func register(_ model: ComposeModel) -> UUID {
         composers[model.id] = model
@@ -500,6 +464,10 @@ extension Mailbox {
     @ObservationIgnored private let forwardId: String?
     /// La signature se pose à l'envoi : elle n'est jamais dans le texte qu'on écrit.
     @ObservationIgnored private let signs: Bool
+    /// Il s'écrit à droite de la liste des brouillons, pas dans sa fenêtre.
+    public internal(set) var isBesideList = false
+    /// Ce que ce Mac gardait, sa place, et ce qu'il contenait en s'ouvrant.
+    @ObservationIgnored private var asKept: (item: Unsaved, at: Int, print: [String])?
 
     init(_ box: Mailbox, to: [Address], cc: [Address] = [], bcc: [Address] = [], subject: String, text: String, forward: Message?) {
         (id, self.box, self.to, self.cc, self.bcc, self.subject, self.text, self.forward, forwardId, isDraft, signs) = (UUID(), box, to, cc, bcc, subject, text, forward, forward?.id, false, true)
@@ -508,13 +476,14 @@ extension Mailbox {
         initial = fingerprint
     }
     /// Un message que ce Mac gardait. Il n'a pas d'état d'origine : le refermer le garde toujours.
-    init(_ box: Mailbox, _ item: Unsaved) {
+    init(_ box: Mailbox, _ item: Unsaved, at: Int) {
         let input = item.input
         (id, self.box, to, cc, bcc, subject, text) = (item.id, box, input.to, input.cc, input.bcc, input.subject, input.text)
         (forward, forwardId, isDraft, signs, carried) = (item.forward, input.forwardId, input.draftId != nil, input.signature, input.below)
         below = item.forward.map(Below.init) ?? input.below.map(Below.init) ?? input.forwardId.map { _ in Below(who: "", text: "") }
         (typedTo, typedCc, typedBcc) = (item.typed[0], item.typed[1], item.typed[2])
         (files, kept, draftId) = (item.files, item.kept, input.draftId)
+        asKept = (item, at, fingerprint)
     }
     init(_ box: Mailbox, draft: Draft) {
         let message = draft.message
@@ -536,6 +505,8 @@ extension Mailbox {
     public var hasCopies: Bool { !cc.isEmpty || !bcc.isEmpty }
     private var fingerprint: [String] { [to, cc, bcc].map { $0.map(\.email).joined(separator: ",") } + [typedTo, typedCc, typedBcc, subject, text] + files.map(\.name) + kept.map(\.name) }
     public var isUnchanged: Bool { fingerprint == initial }
+    /// Rien d'écrit depuis qu'il est ouvert, ici ou déjà gardé par ce Mac.
+    public var isSaved: Bool { isUnchanged || asKept?.print == fingerprint }
 
     public func loadSignature() async { if signs, let box { signature = await box.plainSignature() } }
 
@@ -566,9 +537,13 @@ extension Mailbox {
     /// Envoie. Faux : il manque quelque chose, la fenêtre reste ouverte avec l'explication.
     public func send() async -> Bool {
         let sent = await leave()
-        // Refermée entre-temps, elle ne peut plus rien expliquer.
-        if !sent, closesAfter { closesAfter = false; await close() }
-        return sent
+        guard !sent, closesAfter, !isDone else { return sent }
+        // Refermée entre-temps, elle ne peut plus rien expliquer : on le dit à sa place, sinon on le croirait parti.
+        closesAfter = false
+        let why = error
+        await close()
+        if let why { box?.show("Ton message n’est pas parti. \(why)", isError: true, seconds: 30, action: "Rouvrir", isUndo: false) { [weak box, id = draftId ?? Unsaved.mark + id.uuidString] in box?.find(draft: id) } }
+        return false
     }
     private func leave() async -> Bool {
         guard let box, !isBusy else { return false }
@@ -590,9 +565,9 @@ extension Mailbox {
             let key = Conversations.key(for: people)
             let pending = box.enqueue(onlyHidden ? "none" : key, input, all, window: true)
             finish()
-            if onlyHidden {
-                // Destinataires cachés : aucune discussion où montrer le message en partance.
-                box.show("Message envoyé", seconds: Double(max(box.preferences.undoSeconds, 3))) { [weak box] in
+            if onlyHidden || isBesideList {
+                // Destinataires cachés : aucune discussion où montrer le message en partance. Depuis la liste des brouillons, on y reste.
+                box.show(box.isOffline ? "Ton message partira au retour du réseau." : "Message envoyé", seconds: Double(max(box.preferences.undoSeconds, 3))) { [weak box] in
                     if box?.recall(pending) != nil { box?.reopen(self) } else { box?.say("Le message est déjà parti.") }
                 }
             } else { box.reveal(key) }
@@ -607,16 +582,46 @@ extension Mailbox {
     private func snapshot() -> Unsaved {
         Unsaved(id: id, input: input(), typed: [read(to, typedTo).rest, read(cc, typedCc).rest, read(bcc, typedBcc).rest], files: files, kept: kept, forward: forward)
     }
+    /// Sa ligne dans la liste des brouillons.
+    var row: DraftSummary { snapshot().summary(box.map { Address(name: $0.me.name, email: $0.me.email) } ?? Address(email: "")) }
+
     /// Fermer ne perd rien : ce qui est commencé devient un brouillon Gmail, ou reste sur ce Mac en attendant.
-    public func close() async {
-        guard let box, !isDone else { return }
+    public func close() async { if let item = setAside() { await store(item) } }
+
+    /// Sur ce Mac tout de suite. Rend ce que Gmail doit encore recevoir.
+    func setAside() -> Unsaved? {
+        guard let box, !isDone else { return nil }
         // L'envoi se prépare encore : c'est lui qui dira s'il reste quelque chose à garder.
-        if isBusy { closesAfter = true; return box.shelve(snapshot()) }
+        if isBusy { closesAfter = true; box.shelve(snapshot()); return nil }
+        // Seulement regardé, sans réseau : il reprend sa place, sans rien annoncer.
+        let isIdle = box.isOffline && asKept?.print == fingerprint
         let changed = !isUnchanged
         finish()
-        guard changed else { return }
-        let item = snapshot(), isNew = draftId == nil
+        if isIdle, let asKept { box.shelve(asKept.item, at: asKept.at); return nil }
+        guard changed else { return nil }
+        let item = snapshot()
         box.shelve(item)
+        return item
+    }
+    /// On y revient pendant que son envoi se prépare : la copie mise de côté ne doit pas partir vers Gmail à sa place.
+    func stay() {
+        guard let box, closesAfter else { return }
+        closesAfter = false
+        box.hold(id)
+    }
+    /// Supprimé pendant que son envoi se préparait : il ne part plus.
+    func halt() { if !isDone { finish() } }
+
+    @ObservationIgnored private var backedUp: [String] = []
+    /// Une panne n'emporte rien : ce qu'on tape est aussi sur le disque, quelques secondes plus tard.
+    public func backUp() {
+        guard let box, !isDone, !isBusy, !box.isClosed, !isSaved, backedUp != fingerprint else { return }
+        backedUp = fingerprint
+        box.backUp(snapshot())
+    }
+    func store(_ item: Unsaved) async {
+        guard let box else { return }
+        let isNew = item.input.draftId == nil
         do {
             let id = try await box.store(item)
             draftId = id
@@ -625,12 +630,7 @@ extension Mailbox {
             if isNew { box.show("Brouillon enregistré", action: "Supprimer") { [weak box] in box?.discardDraft(id) {} } } else { box.show("Brouillon enregistré") }
         } catch {
             let isCut = error is SignInError || (error as? GmailError).map { $0.status == 0 || $0.status == 401 } ?? true
-            box.show("\(isCut ? "Gmail ne répond pas." : explain(error)) Ton message est gardé dans Brouillons.", seconds: 15, action: "Rouvrir") { [weak box, id] in
-                Task {
-                    // S'il devient un brouillon Gmail au même moment, c'est là-bas qu'il se rouvre : pas deux fois le même.
-                    if let window = await box?.reopenUnsaved(Unsaved.mark + id.uuidString) { box?.onReopen?(window) } else { box?.setView(Folder.draft.rawValue) }
-                }
-            }
+            box.show("\(isCut ? "Gmail ne répond pas." : explain(error)) Ton message est gardé dans Brouillons.", seconds: 15, action: "Rouvrir") { [weak box] in box?.find(draft: item.row) }
         }
     }
     /// Garde le texte sans rien demander à Gmail : la boîte s'arrête maintenant.
@@ -646,23 +646,28 @@ extension Mailbox {
         let changed = !isUnchanged
         finish()
         if let draftId { return box.discardDraft(draftId) { [weak box] in box?.reopen(self) } }
-        if changed { box.show("Message abandonné", seconds: 8) { [weak box] in box?.reopen(self) } }
+        if changed { box.show(isBesideList ? "Brouillon supprimé" : "Message abandonné", seconds: 8) { [weak box] in box?.reopen(self) } }
     }
 
     private func finish() {
         isDone = true
         box?.composers[id] = nil
         box?.unshelve(id)
+        box?.finished(self)
     }
     fileprivate func wakeUp() { isDone = false }
 }
 
 extension Mailbox {
-    /// Rouvre une fenêtre refermée ; l'app est prévenue par `onReopen`.
+    /// Rouvre un message refermé, à côté de sa liste ou dans sa fenêtre ; l'app est prévenue par `onReopen`.
     func reopen(_ model: ComposeModel) {
+        // Seulement regardé avant d'être supprimé, et on est passé à autre chose : sa ligne suffit.
+        if model.isBesideList, !isDraftList, model.isUnchanged { return }
         model.wakeUp()
         composers[model.id] = model
-        if let at = unsaved.firstIndex(where: { $0.id == model.id }) { unsaved.remove(at: at); reopened.insert(model.id) }
+        hold(model.id)
+        if model.isBesideList, isDraftList { return seatAgain(model) }
+        model.isBesideList = false
         onReopen?(model.id)
     }
 }

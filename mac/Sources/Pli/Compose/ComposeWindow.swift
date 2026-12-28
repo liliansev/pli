@@ -11,7 +11,7 @@ struct ComposeWindow: View {
 
     var body: some View {
         Group {
-            if let model { ComposeForm(model: model) } else { Color.clear }
+            if let model { ComposeForm(model: model).navigationTitle(model.title) } else { Color.clear }
         }
         .frame(minWidth: 460, minHeight: 360).toolbarBackground(.hidden, for: .windowToolbar).background { Theme.background.ignoresSafeArea() }.font(.pli(13)).foregroundStyle(Theme.foreground)
         .onAppear {
@@ -24,33 +24,52 @@ struct ComposeWindow: View {
     }
 }
 
-private struct ComposeForm: View {
+/// Ce qu'on écrit : dans sa fenêtre, ou à droite de la liste des brouillons.
+struct ComposeForm: View {
+    /// À côté d'une liste, le clavier reste à elle tant qu'on n'a pas demandé à écrire.
+    struct Beside {
+        /// On a demandé à écrire avant même que le texte soit là.
+        var writes = false
+        var delete: () -> Void
+        /// Échap, ou un message parti : le clavier revient à la liste.
+        var leave: () -> Void
+    }
     @Environment(AppModel.self) private var app
+    @Environment(\.cover) private var cover
     @Bindable var model: ComposeModel
+    var beside: Beside?
     @State private var copies = false
     @State private var field: WritingField.Field?
     @State private var formats: Set<Format> = []
     @State private var scrolled = false
     @State private var dropping = false
     @State private var focus = 0
+    @State private var peopleFocus = 0
+    /// Le champ d'adresses où l'on tape.
+    @State private var onPeople: String?
     @FocusState private var onSubject: Bool
+
+    private var takesKeys: Bool { beside?.writes ?? true }
+    /// À côté de la liste, ⌘↩ n'envoie que ce qu'on est en train d'écrire. Le texte, lui, répond déjà seul à cette touche.
+    private var canSendByKey: Bool { beside == nil || onSubject || onPeople != nil }
+    private func track(_ name: String) -> (Bool) -> Void { { on in if on { onPeople = name } else if onPeople == name { onPeople = nil } } }
 
     var body: some View {
         let contacts = model.box?.contacts ?? []
         VStack(spacing: 0) {
             line("À", rank: 3) {
-                RecipientField(list: $model.to, typed: $model.typedTo, contacts: contacts, label: "Destinataires", startsFocused: model.to.isEmpty)
+                RecipientField(list: $model.to, typed: $model.typedTo, contacts: contacts, label: "Destinataires", startsFocused: takesKeys && model.to.isEmpty, focus: peopleFocus, onFocus: track("À"))
                 if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.pliWord).foregroundStyle(Theme.muted).font(.pli(12, 500)).tip("Ajouter des personnes en copie") }
             }
             if copies {
-                line("Cc", rank: 2) { RecipientField(list: $model.cc, typed: $model.typedCc, contacts: contacts, label: "Copie") }
-                line("Cci", rank: 1) { RecipientField(list: $model.bcc, typed: $model.typedBcc, contacts: contacts, label: "Copie cachée") }
+                line("Cc", rank: 2) { RecipientField(list: $model.cc, typed: $model.typedCc, contacts: contacts, label: "Copie", onFocus: track("Cc")) }
+                line("Cci", rank: 1) { RecipientField(list: $model.bcc, typed: $model.typedBcc, contacts: contacts, label: "Copie cachée", onFocus: track("Cci")) }
             }
             TextField("", text: $model.subject).textFieldStyle(.plain).font(.pli(17, 700)).focused($onSubject)
                 .prompt("Objet", when: model.subject.isEmpty).font(.pli(17, 700)).accessibilityLabel("Objet")
                 .onSubmit { focus += 1 }.padding(.horizontal, margin).padding(.top, 16).padding(.bottom, 6)
             if let error = model.error { Label(error, systemImage: "exclamationmark.circle").font(.pli(12.5, 500)).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, margin).padding(.top, 3).padding(.bottom, 6) }
-            WritingField(text: $model.text, placeholder: "Écris ton message", size: Look.shared.textSize, inset: NSSize(width: margin, height: 8), focus: focus, label: "Message", tail: tail) { add($0) } onSend: { send() } onReady: { ready in Task { field = ready; if !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
+            WritingField(text: $model.text, placeholder: "Écris ton message", size: Look.shared.textSize, inset: NSSize(width: margin, height: 8), maxLine: 54 * Look.shared.textSize, focus: focus, label: "Message", tail: tail) { add($0) } onSend: { send() } onEscape: { beside?.leave() } onReady: { ready in Task { field = ready; if takesKeys, !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
                 // Le texte qui défile s'arrête à un filet, au lieu de buter contre l'objet.
                 .overlay(alignment: .top) { Theme.border.frame(height: 1).opacity(scrolled ? 1 : 0) }
             if !model.kept.isEmpty || !model.files.isEmpty { chips }
@@ -60,17 +79,21 @@ private struct ComposeForm: View {
                 IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30) { Task { let (files, problem) = await LocalFile.choose(); model.add(files); if let problem { model.error = problem } } }
                 EmojiButton(size: 30) { field }
                 Spacer(minLength: 8)
-                IconButton(title: "Supprimer ce message", symbol: "trash", size: 30) { model.discard() }.padding(.trailing, 6)
+                IconButton(title: "Supprimer ce message", symbol: "trash", size: 30) { if let beside { beside.delete() } else { model.discard() } }.padding(.trailing, 6)
                 Button(action: send) {
                     Label(model.isBusy ? "Envoi…" : "Envoyer", systemImage: "paperplane.fill").font(.pli(13, 700)).padding(.horizontal, 16).frame(height: 32)
                         .foregroundStyle(model.isBlank ? Theme.muted : Theme.onSignal).background(model.isBlank ? Theme.fill : Theme.signal, in: .capsule).contentShape(.capsule)
-                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).keyboardShortcut(.return, modifiers: .command).tip("Envoyer (⌘↩)").fixedSize()
+                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).keyboardShortcut(canSendByKey ? KeyboardShortcut(.return) : nil).tip("Envoyer (⌘↩)").fixedSize()
             }.padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 10).overlay(alignment: .top) { Theme.border.frame(height: 1) }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if beside != nil { app.footing = $0 } }
         }
-        .navigationTitle(model.title)
+        .onKeyPress(.escape) { guard let beside else { return .ignored }; beside.leave(); return .handled }
+        .onChange(of: app.focusReply) { if beside != nil { write() } }
         .onAppear { copies = model.hasCopies }
         .task { await model.loadSignature() }
+        .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(5)); model.backUp() } }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
+            guard cover?.isBehind != true else { return false }
             for provider in providers {
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
                     guard let url else { return }
@@ -80,12 +103,20 @@ private struct ComposeForm: View {
             }
             return true
         }
-        .overlay { if dropping { DropVeil() } }
+        .overlay { if dropping, cover?.isBehind != true { DropVeil() } }
         .announces(model.error)
     }
 
     private func add(_ files: [LocalFile]) { if files.isEmpty { model.error = LocalFile.refused } else { model.add(files) } }
-    private func send() { Task { if await model.send(), app.box?.openKey != nil, !app.isCovered { app.showMain() } } }
+    private func send() {
+        Task {
+            guard await model.send() else { return }
+            // On écrit peut-être déjà le suivant : le clavier n'est plus à prendre.
+            if let beside { if let box = app.box, box.isDraftList, box.pickedDrafts.isEmpty { beside.leave() } } else if app.box?.openKey != nil, !app.isCovered { app.showMain() }
+        }
+    }
+    /// Là où il manque quelque chose : à qui, ou la suite du texte.
+    private func write() { if model.to.isEmpty { peopleFocus += 1 } else { focus += 1 } }
 
     private let margin: CGFloat = 20
 

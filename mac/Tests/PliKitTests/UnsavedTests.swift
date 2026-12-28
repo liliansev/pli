@@ -70,16 +70,16 @@ import Testing
         box.composers[window]?.text = "Tout autre chose"
         await box.composers[window]?.close()
         let row = try #require(box.shownDrafts.first)
-        #expect(row.id.hasPrefix(Unsaved.mark) && box.shownDrafts.count == count)
+        #expect(row.id == older && row.isKept && box.shownDrafts.count == count)
 
-        box.delete(row)
+        box.delete([row])
         #expect(box.unsaved.isEmpty && box.shownDrafts.count == count - 1)
         box.runNoticeAction()
         #expect(box.shownDrafts.map(\.id).contains(row.id) && box.unsaved.map(\.input.text) == ["Tout autre chose"] && box.shownDrafts.count == count)
 
         // Toujours sans réseau : elle attend, sans rien faire réapparaître, puis part.
         box.discardDelay = .milliseconds(20)
-        box.delete(row)
+        box.delete([row])
         try await Task.sleep(for: .milliseconds(300))
         #expect(box.discarding[older] != nil && !box.shownDrafts.contains { $0.id == older || $0.id == row.id })
         transport.isCut = false

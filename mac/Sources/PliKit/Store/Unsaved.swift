@@ -14,9 +14,11 @@ public struct Unsaved: Codable, Identifiable, Sendable {
 
     /// Le même message dans la liste des brouillons.
     static let mark = "mac:"
+    /// Récrit ici, un brouillon Gmail garde sa ligne.
+    var row: String { input.draftId ?? Self.mark + id.uuidString }
     func summary(_ me: Address) -> DraftSummary {
         let meta = MessageMeta(id: Self.mark + id.uuidString, threadId: "", labelIds: ["DRAFT"], date: at, from: me, to: input.to, cc: input.cc, subject: input.subject, snippet: Reader.start(input.text), bulk: false)
-        return DraftSummary(id: meta.id, message: meta)
+        return DraftSummary(id: row, message: meta)
     }
 }
 
@@ -33,15 +35,25 @@ extension Library {
 
 extension Mailbox {
     /// Sur le disque d'abord : quoi qu'il arrive ensuite, le texte existe.
-    func shelve(_ item: Unsaved) {
+    func shelve(_ item: Unsaved, at: Int? = nil) {
         unsaved.removeAll { $0.id == item.id }
-        unsaved.append(item)
+        unsaved.insert(item, at: min(at ?? unsaved.count, unsaved.count))
         save { await $0.keep(item) }
     }
     func unshelve(_ id: UUID) {
         guard unsaved.contains(where: { $0.id == id }) || reopened.remove(id) != nil else { return }
         unsaved.removeAll { $0.id == id }
         save { await $0.forget(unsaved: id) }
+    }
+    /// Il est de nouveau à l'écran : seul le disque en garde la copie, jusqu'à ce qu'on sache ce qu'il devient.
+    func hold(_ id: UUID) {
+        guard unsaved.contains(where: { $0.id == id }) else { return }
+        unsaved.removeAll { $0.id == id }
+        reopened.insert(id)
+    }
+    func backUp(_ item: Unsaved) {
+        reopened.insert(item.id)
+        save { await $0.keep(item) }
     }
     /// La boîte se ferme sans prévenir : ce qui était en train de s'écrire l'attendra.
     public func park() { for model in composers.values { model.park() } }
@@ -62,8 +74,19 @@ extension Mailbox {
             input.draftId = nil
             id = try await api.saveDraft(input, files: files, id: nil)
         }
+        settle(item, as: id)
         unshelve(item.id)
         return id
+    }
+    /// Sa ligne garde sa place et son nouveau texte, sans attendre que Gmail relise la liste. Choisie, elle le reste sous son nouveau nom.
+    private func settle(_ item: Unsaved, as id: String) {
+        var row = item.summary(Address(name: me.name, email: me.email))
+        (row.id, row.message.threadId) = (id, drafts.first { $0.id == item.row }?.message.threadId ?? "")
+        drafts.removeAll { $0.id == id || $0.id == item.row }
+        drafts.insert(row, at: 0)
+        guard id != item.row else { return }
+        storedAs[item.row] = id
+        if pickedDrafts.contains(item.row) { pickedDrafts = Set(pickedDrafts.map { $0 == item.row ? id : $0 }) }
     }
     /// Gmail répond de nouveau : ce que ce Mac gardait devient des brouillons.
     func storeUnsaved() {
@@ -83,30 +106,12 @@ extension Mailbox {
         }
     }
 
-    /// Supprime un brouillon depuis la liste, avec de quoi changer d'avis.
-    public func delete(_ draft: DraftSummary) {
-        if composers.values.contains(where: { $0.draftId == draft.id }) { return say("Ce brouillon est ouvert. Ferme d’abord sa fenêtre.") }
-        guard draft.id.hasPrefix(Unsaved.mark) else { return discardDraft(draft.id) {} }
-        // En route vers Gmail : la liste va le montrer sous son nouveau nom.
-        guard let item = unsaved.first(where: { Unsaved.mark + $0.id.uuidString == draft.id }), !storing.contains(item.id) else { return }
-        unshelve(item.id)
-        // Ce texte remplaçait un brouillon que Gmail a encore. Les deux partent ensemble, sinon l'ancienne version reviendrait.
-        if let older = item.input.draftId { return discardDraft(older) { [weak self] in self?.shelve(item) } }
-        show("Brouillon supprimé") { [weak self] in self?.shelve(item) }
-    }
-
-    /// Rouvre un message que ce Mac gardait. Rien, s'il vient de devenir un brouillon Gmail.
-    func reopenUnsaved(_ id: String) async -> UUID? {
-        guard let id = UUID(uuidString: String(id.dropFirst(Unsaved.mark.count))) else { return nil }
-        while storing.contains(id) { try? await Task.sleep(for: .milliseconds(50)) }
-        guard let item = unsaved.first(where: { $0.id == id }) else { await loadDrafts(); return nil }
-        return take(item).id
-    }
     /// Il reste sur le disque tant que sa fenêtre n'a pas dit ce qu'il devient.
     func take(_ item: Unsaved) -> ComposeModel {
+        let at = unsaved.firstIndex { $0.id == item.id } ?? unsaved.count
         unsaved.removeAll { $0.id == item.id }
         reopened.insert(item.id)
-        let model = ComposeModel(self, item)
+        let model = ComposeModel(self, item, at: at)
         composers[model.id] = model
         return model
     }

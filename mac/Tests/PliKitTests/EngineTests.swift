@@ -63,13 +63,13 @@ import Testing
     @Test func draftsLeaveAndComeBack() async throws {
         let box = try await open()
         let before = box.shownDrafts.map(\.id), draft = try #require(box.shownDrafts.first)
-        box.delete(draft)
+        box.delete([draft])
         #expect(!box.shownDrafts.contains { $0.id == draft.id } && box.notice?.text == "Brouillon supprimé")
         box.runNoticeAction()
         #expect(box.shownDrafts.map(\.id) == before)
         // Sa fenêtre est ouverte : on ne le retire pas sous les doigts.
         let window = try #require(await box.compose(draft: draft.id))
-        box.delete(draft)
+        box.delete([draft])
         #expect(box.notice?.text.contains("ouvert") == true && box.composers[window] != nil)
     }
 

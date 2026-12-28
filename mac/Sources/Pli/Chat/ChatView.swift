@@ -34,12 +34,7 @@ struct ChatView: View {
         }
         .background { Backdrop(seed: conversationKey).ignoresSafeArea() }
         .overlay { if dropping, cover?.isBehind != true { DropVeil() } }
-        .overlay(alignment: .top) {
-            GeometryReader { area in
-                let band = area.safeAreaInsets.top
-                heading.padding(.leading, headingStart).padding(.trailing, headingEnd).frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
-            }
-        }
+        .titleBand { heading.padding(.leading, headingStart).padding(.trailing, headingEnd) }
         .onDrop(of: canWrite ? [.fileURL] : [], isTargeted: $dropping) { cover?.isBehind != true && drop($0) }
         .onAppear {
             scroll.start(at: box.aim)

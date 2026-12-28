@@ -115,7 +115,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
             // L'accueil n'a pas de champ : on cherche depuis la liste.
             searchWhenVisible = true
             box.setView(Folder.inbox.rawValue)
-        } else if isSingle, let box, !box.selection.isEmpty {
+        } else if isSingle, let box, box.showsOne || !box.selection.isEmpty {
             searchWhenVisible = true
             box.close()
         } else { focusSearch += 1 }
@@ -405,6 +405,20 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
                 Entry("Mettre à la corbeille", "trash", destructive: true, shortcut: "⌫") { box.dismiss(list, .trash) },
             ],
         ].filter { !$0.isEmpty }
+    }
+    func entries(_ drafts: [DraftSummary]) -> [[Entry]] {
+        guard let first = drafts.first else { return [] }
+        let isMany = drafts.count > 1
+        return [
+            isMany ? [] : [Entry("Ouvrir dans une fenêtre", "macwindow") { [weak self] in Task { await self?.resume(first) } }],
+            [Entry(isMany ? "Supprimer…" : "Supprimer", "trash", destructive: true, shortcut: "⌫") { [weak self] in self?.askDiscard(drafts) }],
+        ].filter { !$0.isEmpty }
+    }
+    /// Gmail n'a pas de corbeille pour les brouillons : on ne demande que s'il y en a plusieurs, un seul se récupère d'un clic.
+    func askDiscard(_ drafts: [DraftSummary]) {
+        guard let box, !drafts.isEmpty else { return }
+        guard drafts.count > 1 else { return box.delete(drafts) }
+        ask("Supprimer ces \(drafts.count) brouillons ?", "Gmail les efface pour de bon, sans passer par la corbeille. Tu auras 8 secondes pour annuler.", "Supprimer") { box.delete(drafts) }
     }
     private func tasks(_ list: [Conversation]) -> [Entry] {
         let todo = list.count == 1 ? box?.todo(of: list[0]) : nil

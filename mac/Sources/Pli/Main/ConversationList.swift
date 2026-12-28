@@ -45,13 +45,11 @@ struct ConversationList: View {
     private func goOn() { (barren, asked) = (0, true); if box.moreFailed { Task { await seek() } } }
     private func restart() { (barren, asked) = (0, false) }
 
-    private var showsDrafts: Bool { box.view == Folder.draft.rawValue && !box.isSearching }
-
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 header
-                Group { if showsDrafts { DraftList(box: box, focused: $focused) } else if box.isDirectory { ContactList(box: box, focused: $focused) } else if box.isTodoList { TodoList(box: box, focused: $focused) } else { conversations } }
+                Group { if box.isDraftList { DraftList(box: box, focused: $focused) } else if box.isDirectory { ContactList(box: box, focused: $focused) } else if box.isTodoList { TodoList(box: box, focused: $focused) } else { conversations } }
                     // En une colonne, les filtres s'ouvrent sur la liste.
                     .behind(noticed || app.isSingle && app.showsFilters)
             }.overlay(alignment: .bottom) { NoticeBar(box: box).covers($noticed).padding(.bottom, 12) }
@@ -84,14 +82,14 @@ struct ConversationList: View {
 
     /// Quand la barre latérale est cachée, son compteur vient sous le titre.
     private var unread: String {
-        let count = box.isSearching || showsDrafts || box.isDirectory ? 0 : box.unread(box.view, box.shelf)
+        let count = box.isSearching || box.isDraftList || box.isDirectory ? 0 : box.unread(box.view, box.shelf)
         if count > 0, box.viewCounts[box.view]?.more == true || (box.splits && box.waitsForMore) { return "\(count)+ discussions non lues" }
         return count > 0 ? plural(count, "discussion non lue", "discussions non lues") : ""
     }
 
     private func focusList() {
         focused = true
-        if box.selection.isEmpty { box.step(0) }
+        if box.selection.isEmpty, box.pickedDrafts.isEmpty { box.step(0) }
     }
     /// Dans le carnet, le champ cherche une personne. Partout ailleurs, il cherche dans les messages.
     private var typed: Binding<String> { box.isDirectory ? $box.contactText : $box.searchText }
@@ -163,7 +161,7 @@ struct ConversationList: View {
                 + (box.view == Folder.inbox.rawValue ? [Entry("Newsletters et notifications…", "newspaper") { app.clean(.clutter) }, Entry("Repartir à neuf…", "sparkles") { app.clean(.fresh) }] : []),
             box.isDirectory && box.hiddenContacts > 0 ? [Entry("Afficher tous les contacts", "person.2") { box.showAllContacts() }] : [],
             [Entry("Relever le courrier", "arrow.clockwise", shortcut: "⇧⌘N") { Task { await box.sync(); await box.refresh() } }]
-                + (unread.isEmpty || showsDrafts ? [] : [Entry("Tout marquer comme lu", "envelope.open") { box.markRead(unread) }])
+                + (unread.isEmpty || box.isDraftList ? [] : [Entry("Tout marquer comme lu", "envelope.open") { box.markRead(unread) }])
                 + (box.canCreateViewFromList ? [Entry("Nouvelle vue…", "plus.rectangle.on.rectangle") { app.newView(box.draftView) }] : [])
                 + [Entry("Raccourcis clavier", "keyboard") { app.showsShortcuts = true }],
             Density.allCases.map { density in Entry("Affichage \(density.title)", Look.shared.density == density ? "checkmark" : density.symbol) { Look.shared.density = density } },
@@ -221,20 +219,8 @@ struct ConversationList: View {
     }
     private func centered(@ViewBuilder _ content: () -> some View) -> some View { content().fillsColumn() }
 
-    /// Après un tri ou un filtre, seuls les voisins encore sélectionnés se rejoignent.
-    private var joinedEdges: [String: Edge.Set] {
-        let selected = box.selection
-        guard selected.count > 1 else { return [:] }
-        var edges = [String: Edge.Set]()
-        for (a, b) in zip(box.shown, box.shown.dropFirst()) where selected.contains(a.key) && selected.contains(b.key) {
-            edges[a.key, default: []].insert(.bottom)
-            edges[b.key, default: []].insert(.top)
-        }
-        return edges
-    }
-
     private var list: some View {
-        let joins = joinedEdges
+        let joins = RowHighlight.joins(box.shown.map(\.key), box.selection)
         return ScrollViewReader { scroller in
             List(selection: $box.selection) {
                 ForEach(box.shown) { conversation in
@@ -362,6 +348,17 @@ struct RowHighlight: View {
     /// Comparé ici, pas dans la liste : la souris ne redessine que des fonds.
     @Binding var hovered: String?
     var joins: Edge.Set = []
+
+    /// Après un tri ou un filtre, seuls les voisins encore sélectionnés se rejoignent.
+    static func joins(_ rows: [String], _ selected: Set<String>) -> [String: Edge.Set] {
+        guard selected.count > 1 else { return [:] }
+        var edges = [String: Edge.Set]()
+        for (a, b) in zip(rows, rows.dropFirst()) where selected.contains(a) && selected.contains(b) {
+            edges[a, default: []].insert(.bottom)
+            edges[b, default: []].insert(.top)
+        }
+        return edges
+    }
 
     var body: some View {
         let radius: CGFloat = Look.shared.density == .zen ? 8 : 10
@@ -591,91 +588,105 @@ private struct RowSkeletons: View {
 
 /* --- Brouillons --- */
 
+/// Comme Inbox : un brouillon choisi s'ouvre à côté, plusieurs se traitent ensemble.
 private struct DraftList: View {
     @Environment(AppModel.self) private var app
-    var box: Mailbox
+    @Bindable var box: Mailbox
     var focused: FocusState<Bool>.Binding
-    @State private var picked: String?
     @State private var hovered: String?
-    @State private var opening = false
-    private var look: Look { .shared }
 
     var body: some View {
-        if case .failed(let message) = box.draftsStatus, box.shownDrafts.isEmpty { LoadError(message: message) { Task { await box.refresh() } }.fillsColumn() }
-        else if box.shownDrafts.isEmpty, box.draftsStatus == .loading { RowSkeletons() }
-        else if box.shownDrafts.isEmpty { EmptyState(title: emptiness("DRAFT").title, text: emptiness("DRAFT").text).fillsColumn() }
+        let rows = box.shownDrafts
+        if case .failed(let message) = box.draftsStatus, rows.isEmpty { LoadError(message: message) { Task { await box.refresh() } }.fillsColumn() }
+        else if rows.isEmpty, box.draftsStatus == .loading { RowSkeletons() }
+        else if rows.isEmpty { EmptyState(title: emptiness("DRAFT").title, text: emptiness("DRAFT").text).fillsColumn() }
         else {
-            List(selection: $picked) {
-                ForEach(box.shownDrafts) { draft in
-                    let people = draft.message.to + draft.message.cc
-                    let name = Text(people.isEmpty ? "Sans destinataire" : people.map(displayName).joined(separator: ", ")).font(.pli((look.density == .comfort ? 14 : 13) * look.scale, look.density == .zen ? 500 : 600))
-                    let subject = Text(draft.message.subject.isEmpty ? "Sans objet" : draft.message.subject)
-                    let start = Text(draft.message.snippet.isEmpty ? "vide" : draft.message.snippet).foregroundStyle(Theme.muted)
-                    let date = Text(Dates.list(draft.message.date)).font(.pli(11.5 * look.scale)).foregroundStyle(Theme.muted)
-                    HStack(spacing: look.density == .comfort ? 12 : 9) {
-                        if look.density == .zen {
-                            ZenLine(name: name, subject: subject) { date }
-                        } else {
-                            Avatar(kind: people.count > 1 ? .group : .person, people: people.isEmpty ? [Address(name: box.me.name, email: box.me.email)] : people, size: look.density.avatar * look.scale)
-                            VStack(alignment: .leading, spacing: look.density == .comfort ? 2 : 0) {
-                                HStack(alignment: .firstTextBaseline) { name; Spacer(minLength: 4); date.layoutPriority(1) }
-                                if look.density == .comfort {
-                                    subject.font(.pli(13 * look.scale))
-                                    start.font(.pli(12.5 * look.scale))
-                                } else { (subject + Text("  ") + start).font(.pli(12 * look.scale)) }
-                            }
-                        }
+            let joins = RowHighlight.joins(rows.map(\.id), box.pickedDrafts)
+            ScrollViewReader { scroller in
+                List(selection: $box.pickedDrafts) {
+                    ForEach(rows) { draft in
+                        let selected = box.pickedDrafts.contains(draft.id)
+                        DraftRow(box: box, draft: draft, selected: selected, hovered: $hovered).tag(draft.id)
+                            .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
+                            .listRowBackground(RowHighlight(selected: selected, key: draft.id, hovered: $hovered, joins: joins[draft.id] ?? []))
+                            .swipeActions(edge: .trailing) { Button("Supprimer", systemImage: "trash", role: .destructive) { box.delete([draft]) } }
                     }
-                    .lineLimit(1).padding(.horizontal, 10).frame(height: look.density.row * look.scale).background(NoSystemSelection()).tag(draft.id).listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4))
-                    .listRowBackground(RowHighlight(selected: picked == draft.id, key: draft.id, hovered: $hovered))
-                    .swipeActions(edge: .trailing) { Button("Supprimer", systemImage: "trash", role: .destructive) { delete(draft.id) } }
-                    // Un clic ouvre le brouillon, comme une discussion. Les flèches ne font que le choisir.
-                    .contentShape(.rect).pointed { if $0 { hovered = draft.id } else if hovered == draft.id { hovered = nil } }.onTapGesture { picked = draft.id; open() }
-                    .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction { picked = draft.id; open() }
+                    if box.draftsNext != nil {
+                        Button("Voir les brouillons plus anciens") { Task { await box.loadMoreDrafts() } }.buttonStyle(.pli).frame(maxWidth: .infinity).frame(height: 56).listRowSeparator(.hidden).selectionDisabled()
+                    }
                 }
-                if box.draftsNext != nil { Button("Voir les brouillons plus anciens") { Task { await box.loadMoreDrafts() } }.buttonStyle(.pli).frame(maxWidth: .infinity).frame(height: 56).listRowSeparator(.hidden) }
-            }
-            .listStyle(.inset).scrollContentBackground(.hidden).focused(focused)
-            .task { await Task.yield(); if !Task.isCancelled, !app.isCovered, !(NSApp.keyWindow?.firstResponder is NSText) { focused.wrappedValue = true } }
-            .contextMenu(forSelectionType: String.self) { ids in
-                if let id = ids.first {
-                    Button("Ouvrir", systemImage: "square.and.pencil") { picked = id; open() }
-                    Divider()
-                    Button("Supprimer", systemImage: "trash", role: .destructive) { delete(id) }
+                .listStyle(.inset).scrollContentBackground(.hidden).focused(focused)
+                .task { await Task.yield(); if !Task.isCancelled, !app.searchWhenVisible, !app.isCovered, !(NSApp.keyWindow?.firstResponder is NSText) { focused.wrappedValue = true } }
+                .contextMenu(forSelectionType: String.self) { ids in EntryList(groups: app.entries(box.shownDrafts.filter { ids.contains($0.id) })) } primaryAction: { _ in app.focusReply += 1 }
+                .onDeleteCommand { if isListening { app.askDiscard(box.pickedRows) } }
+                .onKeyPress(phases: .down, action: press)
+                .task(id: box.openDraft?.id) {
+                    guard let id = box.openDraft?.id else { return }
+                    // Laisser le tableau finir de changer sa sélection avant de le faire défiler.
+                    await Task.yield()
+                    if !Task.isCancelled { scroller.scrollTo(id) }
                 }
             }
-            .onDeleteCommand { if let picked { delete(picked) } }
-            .onKeyPress(.return) { open(); return .handled }
-            .onKeyPress(phases: .down, action: press)
         }
     }
 
+    private var isListening: Bool { app.isFront && !app.isCovered && app.question == nil && !(NSApp.keyWindow?.firstResponder is NSText) }
+
     /// Les mêmes lettres que dans les autres listes.
     private func press(_ press: KeyPress) -> KeyPress.Result {
-        guard press.modifiers.isDisjoint(with: [.command, .control, .option]), app.isFront, !app.isCovered else { return .ignored }
-        let rows = box.shownDrafts.map(\.id), at = rows.firstIndex { $0 == picked }
+        guard isListening, press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
         switch press.characters.lowercased() {
-        case "j": picked = at.map { rows[min($0 + 1, rows.count - 1)] } ?? rows.first
-        case "k": picked = at.map { rows[max($0 - 1, 0)] } ?? rows.first
-        case "#", "\u{7f}": if let picked { delete(picked) }
+        case "j": box.step(1)
+        case "k": box.step(-1)
+        case "#", "\u{7f}": app.askDiscard(box.pickedRows)
+        case "r", "\r": if box.openDraft == nil { return .ignored }; app.focusReply += 1
         case "n": app.compose()
         case "/": app.search()
         case "?": app.showsShortcuts = true
+        case "\u{1b}" where !box.pickedDrafts.isEmpty: box.close()
         default: return .ignored
         }
         return .handled
     }
-    /// La ligne suivante prend sa place : on peut en jeter plusieurs de suite.
-    private func delete(_ id: String) {
-        let rows = box.shownDrafts
-        guard let at = rows.firstIndex(where: { $0.id == id }) else { return }
-        box.delete(rows[at])
-        if picked == id { picked = box.shownDrafts.indices.contains(at) ? box.shownDrafts[at].id : box.shownDrafts.last?.id }
-    }
-    private func open() {
-        guard !opening, let draft = box.shownDrafts.first(where: { $0.id == picked }) else { return }
-        opening = true
-        Task { await app.resume(draft); opening = false }
+}
+
+private struct DraftRow: View {
+    var box: Mailbox
+    var draft: DraftSummary
+    var selected: Bool
+    @Binding var hovered: String?
+    private var look: Look { .shared }
+    private var over: Bool { hovered == draft.id }
+
+    var body: some View {
+        let people = draft.message.to + draft.message.cc, scale = look.scale
+        let name = Text(people.isEmpty ? "Sans destinataire" : people.map(displayName).joined(separator: ", ")).font(.pli((look.density == .comfort ? 14 : 13) * scale, look.density == .zen ? 500 : 600))
+        let subject = Text(draft.message.subject.isEmpty ? "Sans objet" : draft.message.subject)
+        let start = Text(draft.message.snippet.isEmpty ? "vide" : draft.message.snippet).foregroundStyle(Theme.muted)
+        let date = Text(Dates.list(draft.message.date)).font(.pli(11.5 * scale)).foregroundStyle(Theme.muted)
+        HStack(spacing: look.density == .comfort ? 12 : 9) {
+            if look.density == .zen {
+                ZenLine(name: name, subject: subject) { date }
+            } else {
+                Avatar(kind: people.count > 1 ? .group : .person, people: people.isEmpty ? [Address(name: box.me.name, email: box.me.email)] : people, size: look.density.avatar * scale, ring: selected ? Theme.selection : over ? Theme.fill : Theme.background)
+                VStack(alignment: .leading, spacing: look.density == .comfort ? 2 : 0) {
+                    HStack(alignment: .firstTextBaseline) { name; Spacer(minLength: 4); date.layoutPriority(1) }
+                    if look.density == .comfort {
+                        subject.font(.pli(13 * scale))
+                        start.font(.pli(12.5 * scale))
+                    } else { (subject + Text("  ") + start).font(.pli(12 * scale)) }
+                }
+            }
+        }
+        .lineLimit(1).padding(.horizontal, 10).frame(height: look.density.row * scale).background(NoSystemSelection())
+        .contentShape(.rect).pointed { if $0 { hovered = draft.id } else if over { hovered = nil } }
+        .onDisappear { if over { hovered = nil } }
+        .task(id: over) {
+            guard over else { return }
+            // Traverser la liste ne déclenche pas une lecture par ligne.
+            try? await Task.sleep(for: .milliseconds(160))
+            if !Task.isCancelled { await box.prepare(draft) }
+        }
+        .accessibilityElement(children: .combine).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }

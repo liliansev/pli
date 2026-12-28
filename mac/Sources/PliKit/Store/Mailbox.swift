@@ -118,6 +118,9 @@ public struct Notice: Identifiable, Sendable {
     public internal(set) var drafts: [DraftSummary] = []
     public internal(set) var draftsStatus = LoadStatus.loading
     public internal(set) var draftsNext: String?
+    /// Les brouillons choisis dans leur liste. Un seul : il s'ouvre à droite.
+    public var pickedDrafts: Set<String> = [] { didSet { if pickedDrafts != oldValue { draftsPicked() } } }
+    public internal(set) var openDraft: OpenDraft?
     public internal(set) var outbox: [Pending] = []
     /// Messages refermés que Gmail n'a pas encore : ils sont sur ce Mac.
     public internal(set) var unsaved: [Unsaved] = []
@@ -334,7 +337,13 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var noticeTask: Task<Void, Never>?
     @ObservationIgnored var sendTasks: [UUID: Task<Void, Never>] = [:]
     /// Brouillons abandonnés, encore récupérables.
-    @ObservationIgnored var discarding: [String: Task<Void, Never>] = [:]
+    var discarding: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var draftTask: Task<Void, Never>?
+    /// Les brouillons déjà lus, par version, et les lectures en route.
+    @ObservationIgnored var readDrafts: [String: Draft] = [:]
+    @ObservationIgnored var draftReads: [String: Task<Draft, any Error>] = [:]
+    /// Le nom Gmail de ce que ce Mac gardait.
+    @ObservationIgnored var storedAs: [String: String] = [:]
     /// Le temps de changer d'avis. Les essais le raccourcissent.
     @ObservationIgnored var discardDelay = Duration.seconds(8)
     @ObservationIgnored let files = FileCache()
@@ -448,6 +457,7 @@ public struct Notice: Identifiable, Sendable {
         guard !isClosed, !next.isEmpty else { return }
         searchText = ""
         searchTask?.cancel()
+        pickedDrafts = []
         (sorting, isHome, roams, selection) = (nil, false, true, [])
         criteria = next
         rebuild()
@@ -459,6 +469,7 @@ public struct Notice: Identifiable, Sendable {
         guard next != view || side != shelf || isHome || isSearching || !searchText.isEmpty else { return }
         (sorting, isHome) = (nil, false)
         searchTask?.cancel()
+        pickedDrafts = []
         shelf = side
         (view, searchText, search, roams, selection, contactText, pickedTodo) = (next, "", "", false, [], "", nil)
         contactLimit = Self.pageOfContacts
@@ -675,7 +686,7 @@ public struct Notice: Identifiable, Sendable {
     private var listKey: ListKey { ListKey(view: folder, search: search, criteria: criteria.tidy) }
 
     private func refreshIfOld() {
-        if view == Folder.draft.rawValue, !isSearching { Task { await loadDrafts() }; return }
+        if isDraftList { Task { await loadDrafts(afresh: true) }; return }
         if isDirectory { return openDirectory() }
         let key = listKey
         guard (lists[key]?.readAt ?? .distantPast).timeIntervalSinceNow < -60 else { return }
@@ -684,7 +695,7 @@ public struct Notice: Identifiable, Sendable {
 
     /// Relit le dossier affiché.
     public func refresh() async {
-        if view == Folder.draft.rawValue, !isSearching { return await loadDrafts() }
+        if isDraftList { return await loadDrafts(afresh: true) }
         if isDirectory {
             refreshDirectory()
             if let key = openKey { histories[key]?.readAt = .distantPast; await loadHistory(key) }
@@ -728,6 +739,7 @@ public struct Notice: Identifiable, Sendable {
     /// Remplace la recherche précédente d'un coup : les lignes ne disparaissent pas entre deux lettres.
     private func begin(_ text: String, _ kept: Criteria, _ near: Near?) {
         lists = lists.filter { $0.key.search.isEmpty }
+        pickedDrafts = []
         (search, roams, criteria, hits, echoes, selection, needsGmail) = (text, false, kept, Set(near?.hits ?? []), [], [], near == nil)
         lists[listKey] = Listing(ids: near?.threads ?? [], here: near?.threads ?? [], hereNext: near?.next, askedHere: true, isHereOver: near?.next == nil, doubtful: near?.doubtful ?? [])
         rebuild()
@@ -817,6 +829,8 @@ public struct Notice: Identifiable, Sendable {
     }
 
     private func selectionChanged(from old: Set<String>) {
+        // Une discussion et un brouillon n'occupent pas la même place en même temps.
+        if !selection.isEmpty, !pickedDrafts.isEmpty { pickedDrafts = [] }
         // Ouvrir autre chose, c'est quitter le tri.
         if let sorting, openKey != sorting.at || selection.count > 1 { self.sorting = nil }
         // Une ligne maintenue à l'écran par la sélection peut sortir du filtre quand on la quitte.
@@ -925,12 +939,13 @@ public struct Notice: Identifiable, Sendable {
 
     /// Ouvre une discussion, même si elle n'est pas dans la liste.
     public func open(_ key: String) { selection = [key] }
-    public func close() { selection = [] }
+    public func close() { (selection, pickedDrafts) = ([], []) }
 
     /// Passe à la discussion voisine dans la liste.
     public func step(_ offset: Int, extending: Bool = false) {
         if sorting != nil { return offset > 0 ? passSorting() : backSorting() }
         if isTodoList { return stepTodo(offset) }
+        if isDraftList { return stepDraft(offset, extending: extending) }
         let rows = isHome ? home.keys : isDirectory ? listedContacts.map(\.id) : shown.map(\.key)
         let at = selection.isEmpty ? nil : offset < 0
             ? rows.firstIndex(where: selection.contains)
@@ -1632,7 +1647,7 @@ public struct Notice: Identifiable, Sendable {
         downloads.stop()
         preparing?.task.cancel()
         prepared = nil
-        [todoTask, mirrorTask, historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask, unreadTask, homeTask, askTask, sprintTask, seekTask].forEach { $0?.cancel() }
+        [todoTask, draftTask, mirrorTask, historyTask, recallTask, searchTask, labelsTask, noticeTask, directoryTask, contactTask, unreadTask, homeTask, askTask, sprintTask, seekTask].forEach { $0?.cancel() }
         pulling?.cancel()
         bodyTasks.values.forEach { $0.cancel() }
     }

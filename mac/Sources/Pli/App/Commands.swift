@@ -14,7 +14,9 @@ struct PliCommands: Commands {
 
     private var box: Mailbox? { app.box }
     /// Une fenêtre d'écriture ou de lecture devant : les actions de tri ne la concernent pas.
-    private var list: [Conversation] { app.isFront && !app.isCovered && !app.showsFilters && app.question == nil ? box?.selected ?? [] : [] }
+    private var isListening: Bool { app.isFront && !app.isCovered && !app.showsFilters && app.question == nil }
+    private var list: [Conversation] { isListening ? box?.selected ?? [] : [] }
+    private var drafts: [DraftSummary] { isListening ? box?.pickedRows ?? [] : [] }
 
     /// ⌘Z revient d'abord sur ce qu'on tape, puis sur la dernière action.
     private var typing: UndoManager? { (NSApp.keyWindow?.firstResponder as? NSTextView).flatMap { $0.isEditable ? $0.undoManager : nil } }
@@ -100,11 +102,11 @@ struct PliCommands: Commands {
             }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(disabled)
             Button("Signaler comme spam") { box?.dismiss(list, .spam) }.keyboardShortcut("j", modifiers: [.command, .shift]).disabled(disabled)
             Divider()
-            Button("Mettre à la corbeille") {
+            Button(drafts.isEmpty ? "Mettre à la corbeille" : drafts.count > 1 ? "Supprimer les brouillons…" : "Supprimer le brouillon") {
                 // ⌘⌫ dans un champ efface la ligne, comme partout sur le Mac. La discussion n'y est pour rien.
                 if NSApp.currentEvent?.type == .keyDown, let field = NSApp.keyWindow?.firstResponder as? NSTextView, field.isEditable { field.deleteToBeginningOfLine(nil) }
-                else { box?.dismiss(list, .trash) }
-            }.keyboardShortcut(.delete).disabled(disabled)
+                else if !drafts.isEmpty { app.askDiscard(drafts) } else { box?.dismiss(list, .trash) }
+            }.keyboardShortcut(.delete).disabled(disabled && drafts.isEmpty)
             Button("Supprimer définitivement…") { app.askDestroy(list) }.disabled(threads.isEmpty || box?.isElsewhere != true)
             Divider()
             Button("Discussion précédente") { box?.step(-1) }.keyboardShortcut(.upArrow, modifiers: [.command, .option]).disabled(box == nil || app.isCovered)

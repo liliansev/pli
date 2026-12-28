@@ -10,6 +10,8 @@ struct WritingField: NSViewRepresentable {
     /// Grandit avec le texte jusqu'à cette hauteur ; `nil` : remplit la place.
     var maxHeight: CGFloat?
     var inset = NSSize(width: 0, height: 0)
+    /// Au-delà, une ligne est trop longue pour se relire : dans une grande fenêtre, le texte s'arrête avant le bord.
+    var maxLine = CGFloat.infinity
     var enterSends = false
     var focus = 0
     var label: String
@@ -29,6 +31,7 @@ struct WritingField: NSViewRepresentable {
         var placeholder = ""
         var size: CGFloat = 14
         var inset = NSSize.zero
+        var maxLine = CGFloat.infinity { didSet { if maxLine != oldValue { fitLine() } } }
         var onFiles: ([LocalFile]) -> Void = { _ in }
         var onSend: () -> Void = {}
         override var isBehind: Bool { didSet { if isBehind != oldValue { enclosingScrollView?.documentCursor = isBehind ? .arrow : .iBeam } } }
@@ -154,7 +157,7 @@ struct WritingField: NSViewRepresentable {
         private func placeTail() {
             var room = inset.height
             if let tail {
-                let width = bounds.width - inset.width * 2
+                let width = line
                 guard width > 10 else { return }
                 let height = ceil(tail.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
                 shelf.frame = NSRect(x: inset.width, y: inset.height + Markup.height(string, size, width) + 22, width: width, height: height)
@@ -166,7 +169,15 @@ struct WritingField: NSViewRepresentable {
         override func setFrameSize(_ size: NSSize) {
             let before = frame.width
             super.setFrameSize(size)
-            if size.width != before { placeTail() }
+            if size.width != before { fitLine() }
+        }
+        private var line: CGFloat { min(bounds.width - inset.width * 2, maxLine) }
+        private func fitLine() {
+            if maxLine < .infinity, line > 10 {
+                textContainer?.widthTracksTextView = false
+                textContainer?.size = NSSize(width: line, height: .greatestFiniteMagnitude)
+            }
+            placeTail()
         }
 
         // Un fichier déposé devient une pièce jointe, pas son chemin écrit dans le texte.
@@ -213,7 +224,7 @@ struct WritingField: NSViewRepresentable {
     func updateNSView(_ scroller: NSScrollView, context: Context) {
         guard let field = scroller.documentView as? Field else { return }
         context.coordinator.parent = self
-        (field.placeholder, field.onFiles, field.onSend) = (placeholder, onFiles, onSend)
+        (field.placeholder, field.onFiles, field.onSend, field.maxLine) = (placeholder, onFiles, onSend, maxLine)
         field.isBehind = context.environment.cover?.isBehind == true
         let ink = Theme.Ink.bubble
         if field.insertionPointColor !== ink || field.size != size {

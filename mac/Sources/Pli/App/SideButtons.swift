@@ -29,7 +29,7 @@ extension AppModel {
         // Une seule colonne : la discussion cache les résultats, on revient d'abord à eux.
         if box.isSearching, isSingle, box.openKey != nil { return box.close() }
         if box.isSearching, let start = trail.current { _ = box.revisit(start); return }
-        if !trail.move(-1, box.revisit), box.openKey != nil, box.isHome || isSingle { box.close() }
+        if !trail.move(-1, box.revisit), box.showsOne, box.isHome || isSingle { box.close() }
     }
     func goForward() {
         guard let box, question == nil, layers.isEmpty else { return }

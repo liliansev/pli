@@ -10,6 +10,9 @@ struct RecipientField: View {
     var contacts: [Address]
     var label: String
     var startsFocused = false
+    /// Chaque changement demande le clavier.
+    var focus = 0
+    var onFocus: (Bool) -> Void = { _ in }
     @FocusState private var focused: Bool
     @State private var picked = 0
     @State private var hushed = false
@@ -33,11 +36,12 @@ struct RecipientField: View {
                     (picked, hushed) = (0, false)
                     if text.contains(where: { ",;\n".contains($0) }) { commit() }
                 }
-                .onChange(of: focused) { _, on in if !on { commit() } }
+                .onChange(of: focused) { _, on in if !on { commit() }; onFocus(on) }
         }
         .contentShape(.rect).onTapGesture { focused = true }
         .overlay(alignment: .bottomLeading) { if !found.isEmpty { menu(found).fixedSize().frame(height: 0, alignment: .top).offset(y: 5) } }
         .onAppear { if startsFocused { focused = true } }
+        .onChange(of: focus) { focused = true }
     }
 
     private func chip(_ person: Address) -> some View {

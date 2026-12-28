@@ -54,7 +54,7 @@ public struct Trail: Equatable, Sendable {
 extension Mailbox {
     /// Là où l'on est. Rien pendant le tri ou une recherche : on n'y revient pas, on en sort.
     public var place: Trail.Place? {
-        sorting != nil || isSearching ? nil : Trail.Place(view: view, shelf: shelf, isHome: isHome, key: openKey)
+        sorting != nil || isSearching ? nil : Trail.Place(view: view, shelf: shelf, isHome: isHome, key: isDraftList ? openDraft?.id ?? openKey : openKey)
     }
 
     /// Retourne à un endroit déjà vu, et dit où l'on arrive. Rien : il n'existe plus, et l'écran n'a pas bougé.
@@ -69,8 +69,9 @@ extension Mailbox {
         // Rangée depuis : revenir à une discussion partie de cette liste ne montrerait qu'une ligne absente.
         if isHere, let key = place.key, !holds(key) { return nil }
         setView(place.view, place.shelf)
-        if let key = place.key { if holds(key) { open(key) } } else { close() }
+        if let key = place.key { if holds(key) { if isDraft(key) { pickedDrafts = [key] } else { open(key) } } } else { close() }
         return self.place
     }
-    private func holds(_ key: String) -> Bool { isDirectory || isTodoList || status == .loading || shown.contains { $0.key == key } }
+    private func isDraft(_ key: String) -> Bool { isDraftList && shownDrafts.contains { $0.id == key } }
+    private func holds(_ key: String) -> Bool { isDraft(key) || isDirectory || isTodoList || status == .loading || shown.contains { $0.key == key } }
 }

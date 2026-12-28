@@ -133,7 +133,9 @@ On écrit en Markdown, dans un nouveau message comme dans une réponse : `**gras
 
 `Sources/PliKit/Rules/Markdown.swift` est le seul lecteur de ces signes : il sert au champ, à la bulle et au HTML envoyé. La version texte de l'e-mail garde la saisie telle quelle, ce qui permet de rouvrir un brouillon avec ses signes.
 
-Un message dont la fenêtre se ferme est d'abord écrit sur ce Mac, puis rangé dans les brouillons Gmail. Sans réseau, après une expiration de l'accès ou un arrêt brutal, il attend dans **Brouillons** et rejoint Gmail dès que possible (`Store/Unsaved.swift`). Annuler un envoi rouvre la fenêtre où il a été écrit, avec ses copies cachées et le message transféré.
+**Brouillons se lit comme Inbox** (`Compose/DraftPane.swift`, `Store/Mailbox+Drafts.swift`) : un clic ouvre le brouillon à droite de la liste, Entrée ou un double clic met le clavier dans son texte, Échap le rend à la liste. Passer à un autre enregistre ce qu'on a changé. Maj, ⌘ clic et ⌘A en choisissent plusieurs, et ⌫ les supprime ensemble : Gmail n'a pas de corbeille pour les brouillons, donc Pli demande avant et laisse huit secondes pour annuler. Un envoi depuis là reste dans la liste, sans ouvrir le suivant. Le bouton en haut à droite l'ouvre dans sa propre fenêtre.
+
+Ce qu'on tape est recopié sur ce Mac toutes les cinq secondes, en plus de l'enregistrement en quittant : un arrêt brutal n'emporte rien. Un message dont la fenêtre se ferme est d'abord écrit sur ce Mac, puis rangé dans les brouillons Gmail. Sans réseau, après une expiration de l'accès ou un arrêt brutal, il attend dans **Brouillons** et rejoint Gmail dès que possible (`Store/Unsaved.swift`). Annuler un envoi rouvre la fenêtre où il a été écrit, avec ses copies cachées et le message transféré.
 
 ## Pièces jointes
 

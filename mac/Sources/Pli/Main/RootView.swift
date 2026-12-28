@@ -83,9 +83,9 @@ struct MailboxView: View {
     }
 
     /// Le message bref se pose au pied de la liste. Quand elle n'est pas là, au-dessus de ce qui borde la discussion.
-    private var showsList: Bool { box.sorting == nil && !box.isHome && (room != .one || box.openKey == nil) }
+    private var showsList: Bool { box.sorting == nil && !box.isHome && (room != .one || !box.showsOne) }
     private var footing: CGFloat {
-        guard box.openKey != nil else { return 14 }
+        guard box.showsOne else { return 14 }
         return app.footing + (box.sorting == nil ? 0 : SortBar.height) + (box.sorting?.sprint?.isOver == true ? SprintOver.height : 0) + 4
     }
 
@@ -156,14 +156,20 @@ struct MailboxView: View {
 
     /// Une seule colonne : la liste, ou la discussion ouverte avec de quoi revenir.
     @ViewBuilder private var single: some View {
-        if box.isHome { home } else if box.openKey == nil {
+        if box.isHome { home } else if !box.showsOne {
             GeometryReader { area in
                 VStack(spacing: 0) {
                     ConversationList(box: box)
-                    if box.selection.count > 1 { SelectionBar(box: box) }
+                    if box.selection.count > 1 || box.pickedDrafts.count > 1 { SelectionBar(box: box) }
                 }.overlay(alignment: .top) { filters(area.size.height) }
             }.toolbar { ToolbarItem(placement: .navigation) { sidebarButton } }
+        } else if box.openDraft != nil {
+            // Le clavier est au texte : les lettres de la liste n'ont rien à y faire.
+            chat.navigationTitle("").toolbar { ToolbarItem(placement: .navigation) { exit("Revenir à la liste", "chevron.left") { box.close() } } }
         } else { alone(leave: "Revenir à la liste", "chevron.left") { box.close() } }
+    }
+    private func exit(_ title: String, _ symbol: String, _ leave: @escaping @MainActor () -> Void) -> some View {
+        Button(action: leave) { Image(systemName: symbol) }.tip(title).accessibilityLabel(title).disabled(app.isCovered)
     }
 
     /// La discussion occupe toute la fenêtre, avec les touches de la liste et de quoi en sortir.
@@ -181,9 +187,7 @@ struct MailboxView: View {
                 }
             }
             .onChange(of: app.focusList) { reading = true }
-            .navigationTitle("").toolbar { ToolbarItem(placement: .navigation) {
-                Button(action: leave) { Image(systemName: symbol) }.tip(title).accessibilityLabel(title).disabled(app.isCovered)
-            } }
+            .navigationTitle("").toolbar { ToolbarItem(placement: .navigation) { exit(title, symbol, leave) } }
     }
 
     /// « Faire le tri » : ni liste ni dossiers, seulement celle dont on s'occupe.
@@ -251,21 +255,23 @@ struct MailboxView: View {
     /// La liste est vide et le dit déjà : proposer d'ouvrir quelque chose n'aurait pas de sens.
     private var hasNothing: Bool {
         if box.isTodoList { return box.openTodos.isEmpty && box.doneTodos.isEmpty }
-        if box.view == Folder.draft.rawValue, !box.isSearching { return box.shownDrafts.isEmpty && box.draftsStatus == .ready }
+        if box.isDraftList { return box.shownDrafts.isEmpty && box.draftsStatus == .ready }
         return box.shown.isEmpty && box.status == .ready && !box.isDirectory
     }
 
     @ViewBuilder private func detail(_ inset: CGFloat) -> some View {
         if let key = box.openKey {
             ChatPane(box: box, key: key, inset: inset).environment(mailPages)
+        } else if let draft = box.openDraft {
+            DraftPane(box: box, open: draft).id(draft.id)
         } else {
             ZStack {
                 Backdrop(seed: "pli")
                 if !hasNothing { Group {
-                    if box.selection.count > 1 {
+                    if box.selection.count > 1 || box.pickedDrafts.count > 1 {
                         SelectionCard(box: box)
-                    } else if box.view == Folder.draft.rawValue {
-                        EmptyState(title: "Reprends un brouillon", text: "Clique dessus ou appuie sur Entrée : il se rouvre dans sa fenêtre, là où tu l’as laissé.", seed: "pli")
+                    } else if box.isDraftList {
+                        EmptyState(title: "Choisis un brouillon", text: "Il s’ouvre ici, là où tu l’as laissé. ⌘A les sélectionne tous.", seed: "pli")
                     } else if box.isTodoList {
                         EmptyState(title: "Choisis une tâche", text: "L’e-mail qui la demande s’ouvre ici, au bon message.", seed: "pli")
                     } else if box.isDirectory {
@@ -314,12 +320,13 @@ private struct SelectionBar: View {
     let box: Mailbox
 
     var body: some View {
-        let rows = box.selected
+        let rows = box.selected, drafts = box.pickedRows
         HStack(spacing: 10) {
             IconButton(title: "Désélectionner tout (Échap)", symbol: "xmark", size: 24) { box.close() }
-            Text("\(rows.count) discussions").font(.pli(13, 600)).monospacedDigit()
+            Text(drafts.isEmpty ? "\(rows.count) discussions" : "\(drafts.count) brouillons").font(.pli(13, 600)).monospacedDigit()
             Spacer(minLength: 4)
-            if !box.isElsewhere, rows.contains(where: { box.scope($0).contains(where: \.inInbox) }) {
+            if !drafts.isEmpty { Button("Supprimer…", systemImage: "trash") { app.askDiscard(drafts) }.buttonStyle(.pli).tip("Supprimer la sélection (⌫)") }
+            else if !box.isElsewhere, rows.contains(where: { box.scope($0).contains(where: \.inInbox) }) {
                 Button { box.dismiss(rows, .archive) } label: {
                     HStack(spacing: 7) {
                         Label("Archiver", systemImage: "archivebox")
@@ -327,8 +334,10 @@ private struct SelectionBar: View {
                     }
                 }.buttonStyle(.pli).tip("Archiver la sélection (E)")
             }
-            Menu { EntryList(groups: app.entries(rows)) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 17)).frame(width: 28, height: 28).contentShape(.rect) }
-                .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.pliTouch(14)).fixedSize().tip("Autres actions").accessibilityLabel("Autres actions")
+            if drafts.isEmpty {
+                Menu { EntryList(groups: app.entries(rows)) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 17)).frame(width: 28, height: 28).contentShape(.rect) }
+                    .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.pliTouch(14)).fixedSize().tip("Autres actions").accessibilityLabel("Autres actions")
+            }
         }
         .padding(.horizontal, 14).frame(height: 54).background(Theme.background)
         .overlay(alignment: .top) { Divider() }
@@ -340,11 +349,11 @@ private struct SelectionCard: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var body: some View {
-        let list = box.selected
-        let groups = app.entries(list)
+        let list = box.selected, drafts = box.pickedRows
+        let groups = drafts.isEmpty ? app.entries(list) : app.entries(drafts)
         VStack(spacing: 6) {
             HStack(spacing: 8) {
-                Text("\(list.count) discussions sélectionnées").font(.pli(17, 700)).monospacedDigit().accessibilityAddTraits(.isHeader)
+                Text(drafts.isEmpty ? "\(list.count) discussions sélectionnées" : "\(drafts.count) brouillons sélectionnés").font(.pli(17, 700)).monospacedDigit().accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 CloseButton(title: "Désélectionner tout") { box.close() }
             }
