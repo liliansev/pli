@@ -9,6 +9,8 @@ public struct Home: Equatable, Sendable {
         public var text: String
         /// Une question courte, sans rien à lire à côté : deux minutes suffisent.
         public var isQuick = false
+        /// La relance qui l'amène ici : ce message est suivi, et personne n'y a répondu.
+        public var todo: Todo?
         public var id: String { conversation.key }
         /// Ce qu'une tâche notée d'ici emporte : la question, et ce que la discussion a dans Inbox. Pas ses vieux sujets archivés.
         public var threads: [ThreadSummary] {
@@ -30,10 +32,6 @@ public struct Home: Equatable, Sendable {
 
 extension Mailbox {
     static let answerKey = ListKey(view: "INBOX", criteria: Criteria { ($0.kind, $0.turn, $0.period) = (.people, .answer, .month) })
-    static let chaseKey = ListKey(view: "ALL", criteria: Criteria { ($0.kind, $0.turn, $0.period) = (.people, .waiting, .month) })
-    static let homeKeys = [answerKey, chaseKey]
-    /// Avant, on laisse aux gens le temps de répondre.
-    static let patience: TimeInterval = 3 * 86_400
 
     /// L'accueil est à l'écran, ou ne l'est plus. Rien ne se calcule tant qu'on ne le regarde pas.
     /// Quand la fenêtre change de forme, le nouvel écran arrive avant que l'ancien ne parte : on les compte.
@@ -47,32 +45,29 @@ extension Mailbox {
         Task { await countFlow() }
     }
     func loadHome() async {
-        for key in Self.homeKeys where showsHome { await prefill(key) }
+        let key = Self.answerKey
+        await prefill(key)
         // Tant que Google n'a pas confirmé à qui est cette boîte, ce Mac suffit : `start` y revient.
         guard showsHome, isConfirmed, !isClosed, !isLoadingHome else { return }
         isLoadingHome = true
-        await withTaskGroup(of: Void.self) { group in
-            for key in Self.homeKeys where (lists[key]?.readAt ?? .distantPast).timeIntervalSinceNow < -300 { group.addTask { await self.hunt(key, .background) } }
-        }
+        if (lists[key]?.readAt ?? .distantPast).timeIntervalSinceNow < -300 { await hunt(key, .background) }
         // Rien dans les plus récents : un peu plus loin, avant de le dire.
-        for key in Self.homeKeys {
-            for _ in 0..<2 where rowsAtHome(key) == 0 && lists[key]?.isOpen == true && !isClosed { await hunt(key, more: true, .background) }
-        }
-        homeFailedAt = Self.homeKeys.allSatisfy(isRead) ? nil : Date()
+        for _ in 0..<2 where home.answers.isEmpty && lists[key]?.isOpen == true && !isClosed { await hunt(key, more: true, .background) }
+        homeFailedAt = isHomeRead ? nil : Date()
         isLoadingHome = false
         if !isClosed { rebuild() }
     }
-    private func rowsAtHome(_ key: ListKey) -> Int { key == Self.answerKey ? home.answers.count : home.chases.count }
-    private func isRead(_ key: ListKey) -> Bool { lists[key].map { $0.status != .loading && $0.readAt > .distantPast } ?? false }
+    private var isHomeRead: Bool { lists[Self.answerKey].map { $0.status != .loading && $0.readAt > .distantPast } ?? false }
     /// Gmail répond de nouveau : ce qu'il n'avait pas pu dire se redemande, sans insister s'il vient de refuser.
     func retryHome() {
         guard showsHome, isConfirmed, !isClosed else { return }
-        if !isLoadingHome, !Self.homeKeys.allSatisfy(isRead), (homeFailedAt ?? .distantPast).timeIntervalSinceNow < -60 { homeTask = Task { await loadHome() } }
+        if !isLoadingHome, !isHomeRead, (homeFailedAt ?? .distantPast).timeIntervalSinceNow < -60 { homeTask = Task { await loadHome() } }
         if !guessed.isEmpty { readAsks(guessed.sorted()) }
     }
 
-    /// « C'est bon » : ce message n'attend rien. Le suivant pourra revenir ici.
+    /// « C'est bon » : ce message n'attend rien. Le suivant pourra revenir ici. Une relance, elle, est faite.
     public func settle(_ item: Home.Item) {
+        if let todo = item.todo { return settle(todo) }
         let id = item.message.id
         mark(id, settled: true)
         rebuild()
@@ -142,10 +137,10 @@ extension Mailbox {
         return Question(parts: Ask.passage(own(asked), item.text), readers: to + cc, detour: Replying.detour(origin, mine: mine),
                         files: Pieces.sort(Reader.pieces(asked), marks: preferences.pieceMarks, skipsInvitations: preferences.ignoresInvitations).shown.count)
     }
-    /// Une réponse déjà préparée dans la discussion, avec un fichier, un autre sujet ou un message choisi : elle se finit là-bas, où tout se voit.
+    /// Une réponse déjà préparée dans la discussion, avec un suivi, un fichier, un autre sujet ou un message choisi : elle se finit là-bas, où tout se voit.
     public func isBegunElsewhere(_ item: Home.Item) -> Bool {
         guard let reply = replies[item.id] else { return false }
-        return reply.target != nil || !reply.files.isEmpty || reply.topic != .latest && reply.topic != .thread(item.message.threadId)
+        return reply.target != nil || reply.follow != nil || !reply.files.isEmpty || reply.topic != .latest && reply.topic != .thread(item.message.threadId)
     }
     /// Il y a de quoi envoyer.
     public func hasAnswer(_ item: Home.Item) -> Bool { !replyText(item.id).trimmed.isEmpty }
@@ -177,17 +172,17 @@ extension Mailbox {
         preferences.settled[me.email] = all.filter { $0.value > clock().addingTimeInterval(-40 * 86_400) }
     }
 
-    func arrangeHome(_ answers: [Conversation], _ chases: [Conversation], _ wholes: [String: Conversation]) {
-        let now = clock(), settled = preferences.settled[me.email] ?? [:]
+    func arrangeHome(_ answers: [Conversation], _ wholes: [String: Conversation]) {
+        let settled = preferences.settled[me.email] ?? [:]
         // Ma réponse est en route : rien ne m'attend plus dans ce sujet, sauf si l'envoi échoue.
         let leaving = Set(outbox.compactMap(answeredThread))
         var unread: [String] = []
-        /// Les messages écrits depuis que l'autre a parlé pour la dernière fois, du plus récent au plus ancien. L'un d'eux demande-t-il quelque chose ?
-        func item(_ row: Conversation, mineLast: Bool) -> Home.Item? {
+        /// Les messages reçus depuis que j'ai parlé pour la dernière fois, du plus récent au plus ancien. L'un d'eux demande-t-il quelque chose ?
+        func item(_ row: Conversation) -> Home.Item? {
             let all = (wholes[row.key] ?? row).threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }
             // « C'est bon » vaut pour ce message et ce qui le précède, pas pour la suite.
-            let run = all.prefix { mine.wrote($0) == mineLast && settled[$0.id] == nil }.prefix(Ask.reach)
-            var light = !mineLast
+            let run = all.prefix { !mine.wrote($0) && settled[$0.id] == nil }.prefix(Ask.reach)
+            var light = true
             for message in run {
                 light = light && brisk.contains(message.id)
                 guard let text = asks[message.id] else { unread.append(message.id); continue }
@@ -195,10 +190,18 @@ extension Mailbox {
             }
             return nil
         }
-        var next = Home()
-        next.answers = answers.compactMap { item($0, mineLast: false) }
-        next.chases = chases.compactMap { item($0, mineLast: true) }.filter { $0.message.date < now.addingTimeInterval(-Self.patience) }
-        next.isReady = unread.isEmpty && Self.homeKeys.allSatisfy(isRead)
+        /// Un message que j'ai suivi exprès, son jour venu, sans réponse. On n'en devine aucun : écrire à quelqu'un n'est pas toujours en attendre un mot.
+        func chase(_ todo: Todo) -> Home.Item? {
+            guard !leaving.contains(todo.thread), let row = subject(of: todo), let mail = summaries[todo.thread]?.messages.last(where: { $0.id == todo.message || mine.wrote($0) }) else { return nil }
+            // Ce que j'y demandais, une fois lu. Sinon, son début.
+            if asks[mail.id] == nil { unread.append(mail.id) }
+            let ask = asks[mail.id] ?? ""
+            return Home.Item(conversation: row, message: mail, text: ask.isEmpty ? mail.snippet : ask, todo: todo)
+        }
+        var next = Home(), seen: Set<String> = []
+        next.answers = answers.compactMap(item)
+        next.chases = lined { $0.reminder.map { $0.unlessAnswered && $0.landed } == true }.compactMap(chase).filter { seen.insert($0.id).inserted }
+        next.isReady = unread.isEmpty && isHomeRead
         next.isCut = !next.isReady && homeFailedAt != nil
         if next != home { home = next }
         if !unread.isEmpty { readAsks(unread.unique) }

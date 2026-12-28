@@ -10,6 +10,7 @@ public struct Unsaved: Codable, Identifiable, Sendable {
     /// Les fichiers que le brouillon Gmail a déjà.
     var kept: [Attachment] = []
     var forward: Message?
+    var follow: Date?
     var at = Date()
 
     /// Le même message dans la liste des brouillons.
@@ -125,7 +126,7 @@ extension Mailbox {
     }
     /// L'envoi est annulé : le message retrouve sa fenêtre, avec tout ce qu'il portait.
     func reopen(_ pending: Pending) {
-        let item = Unsaved(input: pending.input, files: pending.files)
+        let item = Unsaved(input: pending.input, files: pending.files, follow: pending.follow)
         shelve(item)
         Task {
             var item = item

@@ -25,6 +25,8 @@ public struct Pending: Codable, Identifiable, Sendable {
     /// Ce qu'il a rangé en partant : les messages sortis d'Inbox, ceux qui n'étaient pas lus, leurs discussions et les tâches cochées. Gardé avec lui, pour tout remettre s'il ne part pas.
     struct Tidied: Codable, Sendable { var messages: [String]; var unseen: [String]?; var threads: [String]; var todos: [UUID] }
     var tidied: Tidied?
+    /// « Envoyer et suivre » : le moment où il revient si personne n'a répondu.
+    var follow: Date?
 }
 
 /// Ce qu'on est en train d'écrire dans une discussion.
@@ -37,6 +39,8 @@ public struct Reply: Sendable {
     public var target: Message?
     /// Faux : seulement à l'expéditeur.
     public var toAll = true
+    /// Suivie : le moment où elle revient si personne n'a répondu.
+    public var follow: Date?
     public init() {}
 }
 
@@ -62,10 +66,10 @@ extension Array where Element == LocalFile {
 extension Mailbox {
     /* --- Envoyer --- */
 
-    @discardableResult func enqueue(_ key: String, _ input: Outgoing, _ files: [LocalFile] = [], window: Bool = false, reply: Reply? = nil) -> UUID {
+    @discardableResult func enqueue(_ key: String, _ input: Outgoing, _ files: [LocalFile] = [], window: Bool = false, reply: Reply? = nil, follow: Date? = nil) -> UUID {
         // Une réaction part tout de suite : il n'y a rien à relire.
         let delay = input.reaction == nil ? Double(preferences.undoSeconds) : 0
-        let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay), window: window, targetId: reply?.target?.id, toAll: reply?.toAll)
+        let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay), window: window, targetId: reply?.target?.id, toAll: reply?.toAll, follow: follow ?? reply?.follow)
         outbox.append(pending)
         rebuild()
         // Sur le disque dès maintenant : même si l'app s'arrête pendant le délai, il partira.
@@ -108,10 +112,12 @@ extension Mailbox {
                 if let date = threads.flatMap(\.messages).first(where: { $0.id == sent.id })?.date { stillOpen(sent.threadId, since: pending.createdAt, until: date) }
                 receive(threads, since: started)
                 outbox.removeAll { $0.id == id }
+                follow(pending, sent.id, in: sent.threadId)
                 place(threads)
             } else {
                 stillOpen(sent.threadId, since: pending.createdAt, until: clock())
                 outbox.removeAll { $0.id == id }
+                follow(pending, sent.id, in: sent.threadId)
                 rebuild()
             }
             if pending.input.draftId != nil {
@@ -132,6 +138,27 @@ extension Mailbox {
             } else { await hold(id, .failed(explain((known?.status ?? 0) >= 500 ? GmailError.unsure : error))) }
         }
         sendTasks[id] = nil
+    }
+    /// Il est chez Gmail : sa relance commence. Avant, annuler ou échouer ne devait rien laisser dans la liste.
+    private func follow(_ pending: Pending, _ id: String, in thread: String) {
+        let now = clock()
+        // Resté longtemps sans réseau, il part après le jour prévu : on laisse quand même le temps de répondre.
+        guard let wished = pending.follow, let due = wished > now ? wished : ReminderTime.usual(now: now, waits: true) else { return }
+        let all = summaries[thread], mail = all?.messages.first { $0.id == id }
+        let who = subject(of: [thread])?.title ?? (pending.input.to + pending.input.cc + pending.input.bcc).first.map(displayName) ?? ""
+        // Ce sujet est déjà suivi : on attend la réponse à ce dernier message, pas deux fois la même.
+        let known = todos.first { $0.done == nil && $0.reminder.map { $0.unlessAnswered && !$0.landed && $0.threads.contains(thread) } == true }
+        var todo = Todo(id: known?.id ?? UUID(), title: known?.title ?? TodoTitle.chase(who, subject: stripSubjectPrefix(mail?.subject ?? pending.input.subject)), message: id, thread: thread, who: known?.who ?? who, made: known?.made ?? now)
+        // Ce message lance l'attente : il ne veut pas dire que c'est fait.
+        (todo.copy, todo.heard) = (known?.copy, max(now, mail?.date ?? now))
+        todo.plan(due, all.map { [$0] } ?? [], unlessAnswered: true, now: now)
+        // Une réponse déjà là en relisant le sujet en est bien une.
+        if let all, let mail { todo.reminder?.known = Set(all.messages.filter { $0.date <= mail.date }.map(\.id)) }
+        todos = todos.filter { $0.id != todo.id } + [todo]
+    }
+    /// Ce que dit l'avis d'envoi quand le message est suivi.
+    func followed(_ pending: UUID) -> String {
+        outbox.first { $0.id == pending }?.follow.map { ". Relance \(Dates.dueDay($0, now: clock())) si personne ne répond" } ?? ""
     }
     /// Quitter ou redémarrer ne perd pas ce qu'on a écrit.
     private func hold(_ id: UUID, _ status: Pending.Status) async {
@@ -188,6 +215,7 @@ extension Mailbox {
         else if pending.input.replyToId == nil { (reply.topic, reply.subject) = (.new, pending.input.subject) }
         reply.toAll = pending.toAll ?? true
         reply.target = pending.targetId.flatMap { bodies[$0] }
+        reply.follow = pending.follow ?? replies[pending.key]?.follow
         replies[pending.key] = reply
         if let id = pending.targetId, reply.target == nil {
             Task { if let message = try? await loader.messages([id], .action).first { replies[pending.key]?.target = message } }
@@ -237,8 +265,8 @@ extension Mailbox {
     public func setReply(_ reply: Reply, _ key: String) { replies[key] = reply }
     /// À qui et dans quel sujet : gardé à part des fichiers, trop lourds pour être récrits à chaque lettre de l'objet.
     private struct Aim: Codable, Equatable {
-        var topic: Reply.Topic, subject: String, target: Message?, toAll: Bool
-        init(_ reply: Reply) { (topic, subject, target, toAll) = (reply.topic, reply.subject, reply.target, reply.toAll) }
+        var topic: Reply.Topic, subject: String, target: Message?, toAll: Bool, follow: Date?
+        init(_ reply: Reply) { (topic, subject, target, toAll, follow) = (reply.topic, reply.subject, reply.target, reply.toAll, reply.follow) }
         static func all(_ replies: [String: Reply]) -> [String: Aim] { let plain = Aim(Reply()); return replies.mapValues(Aim.init).filter { $0.value != plain } }
     }
     /// Le texte commencé survit à un arrêt de l'app. Sans le reste, une réponse à une seule personne partirait à tout le groupe, et sans ses fichiers.
@@ -255,7 +283,7 @@ extension Mailbox {
         defer { isRecallingReplies = false }
         for key in Set(aims.keys).union(files.keys) where replies[key] == nil {
             var reply = Reply()
-            if let aim = aims[key] { (reply.topic, reply.subject, reply.target, reply.toAll) = (aim.topic, aim.subject, aim.target, aim.toAll) }
+            if let aim = aims[key] { (reply.topic, reply.subject, reply.target, reply.toAll, reply.follow) = (aim.topic, aim.subject, aim.target, aim.toAll, aim.follow) }
             reply.files = files[key] ?? []
             replies[key] = reply
         }
@@ -323,7 +351,7 @@ extension Mailbox {
         let ends = ending(with: threads.filter(\.inInbox)).count
         leave([key], as: move)
         let back = shelve(threads, with: pending)
-        show((isOffline ? "Ta réponse partira au retour du réseau" : "Réponse envoyée, discussion archivée") + checked(ends), seconds: max(6, Double(preferences.undoSeconds))) { [weak self] in
+        show((isOffline ? "Ta réponse partira au retour du réseau" : "Réponse envoyée, discussion archivée") + checked(ends) + followed(pending), seconds: max(6, Double(preferences.undoSeconds))) { [weak self] in
             guard let self else { return }
             if !recallToReply(pending) { tooLate(pending, back, "Ta réponse était déjà partie.", "La discussion est revenue dans Inbox.") }
             // Pendant le tri, c'est lui qui y ramène. Sauf si elle était déjà revenue, après un envoi raté.
@@ -571,6 +599,8 @@ extension Mailbox {
     /// Fichiers déjà dans le brouillon.
     public var kept: [Attachment] = []
     public let forward: Message?
+    /// Suivi : le moment où il revient si personne n'a répondu.
+    public var follow: Date?
     /// Ce que l'e-mail portera sous le texte : le message transmis, ou celui auquel répond un brouillon.
     public struct Below {
         public var who: String
@@ -635,7 +665,7 @@ extension Mailbox {
         below = item.forward.map(Below.init) ?? input.below.map(Below.init) ?? input.forwardId.map { _ in Below(who: "", text: "") }
         from = input.from
         (typedTo, typedCc, typedBcc) = (item.typed[0], item.typed[1], item.typed[2])
-        (files, kept, draftId) = (item.files, item.kept, input.draftId)
+        (files, kept, draftId, follow) = (item.files, item.kept, input.draftId, item.follow)
         asKept = (item, at, fingerprint)
     }
     init(_ box: Mailbox, draft: Draft) {
@@ -730,14 +760,14 @@ extension Mailbox {
             let people = (input.to + input.cc).filter { !box.mine.contains($0.email) }
             let onlyHidden = (input.to + input.cc).isEmpty
             let key = Conversations.key(for: people)
-            let pending = box.enqueue(onlyHidden ? "none" : key, input, all, window: true)
+            let pending = box.enqueue(onlyHidden ? "none" : key, input, all, window: true, follow: follow)
             // Après l'attente des fichiers : l'e-mail a pu changer, ou être rangé, entre-temps.
             let thread = archiving ? answered : nil
             finish()
             let ends = thread.map { box.ending(with: [$0]).count } ?? 0, back = thread.flatMap { box.tidy($0, with: pending) }
             if onlyHidden || isBesideList || back != nil {
                 // Destinataires cachés : aucune discussion où montrer le message en partance. Depuis la liste des brouillons, on y reste. L'e-mail rangé, il n'y a plus rien à y voir.
-                box.show((box.isOffline ? "Ton message partira au retour du réseau" : "Message envoyé" + (back == nil ? "" : ", e-mail archivé")) + box.checked(ends), seconds: Double(max(box.preferences.undoSeconds, back == nil ? 3 : 6))) { [weak box] in
+                box.show((box.isOffline ? "Ton message partira au retour du réseau" : "Message envoyé" + (back == nil ? "" : ", e-mail archivé")) + box.checked(ends) + box.followed(pending), seconds: Double(max(box.preferences.undoSeconds, back == nil ? 3 : 6))) { [weak box] in
                     if box?.recall(pending) != nil { box?.reopen(self) } else { box?.tooLate(pending, back, "Le message est déjà parti.", "L’e-mail est revenu dans Inbox.") }
                 }
             } else { box.reveal(key) }
@@ -750,7 +780,7 @@ extension Mailbox {
 
     /// Ce que la fenêtre contient, pour ce Mac.
     private func snapshot() -> Unsaved {
-        Unsaved(id: id, input: input(), typed: [read(to, typedTo).rest, read(cc, typedCc).rest, read(bcc, typedBcc).rest], files: files, kept: kept, forward: forward)
+        Unsaved(id: id, input: input(), typed: [read(to, typedTo).rest, read(cc, typedCc).rest, read(bcc, typedBcc).rest], files: files, kept: kept, forward: forward, follow: follow)
     }
     /// Sa ligne dans la liste des brouillons.
     var row: DraftSummary { snapshot().summary(box.map { Address(name: $0.me.name, email: $0.me.email) } ?? Address(email: "")) }
