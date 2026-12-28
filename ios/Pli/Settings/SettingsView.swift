@@ -34,6 +34,10 @@ struct SettingsView: View {
                 } header: { Text("Notifications") } footer: {
                     Text(isRefused ? "Les notifications de Pli sont coupées sur cet iPhone. Tes tâches datées ne s’annoncent pas non plus." : isAsleep && box.preferences.notifications ? "L’actualisation en arrière-plan est coupée : Pli ne peut pas relever le courrier quand il est fermé. Active-la dans Réglages." : "Seulement les messages de personnes. L’iPhone choisit quand Pli relève le courrier : l’avis peut arriver bien après le message. Tes tâches datées s’annoncent toujours à l’heure.").font(.pli(14)).foregroundStyle(Theme.muted)
                 }
+                Section {
+                    if box.isRearranged { Button("Remettre les dossiers dans l’ordre de départ") { withAnimation { box.resetOrder() } } }
+                    Button("Rétablir tous les réglages…", action: reset)
+                } header: { Text("Réglages par défaut") }
                 Section { Text(box.me.email).foregroundStyle(Theme.muted); Button(box.me.demo ? "Quitter la démo" : "Se déconnecter", role: .destructive, action: leave) } header: { Text("Compte") }
             }
             .font(.pli(17)).scrollContentBackground(.hidden).background(Theme.chat).tint(Theme.primary)
@@ -49,6 +53,13 @@ struct SettingsView: View {
             box.preferences.notifications = await app.alerts.allow()
             isRefused = await app.alerts.isRefused()
             isAsking = false
+        }
+    }
+    private func reset() {
+        app.ask("Rétablir les réglages par défaut ?", "L’apparence, le temps pour annuler un envoi, les images, les logos et l’ordre des dossiers reviennent comme au premier jour.\n\nTes e-mails, tes tâches, tes libellés, ta signature et les notifications ne changent pas.", "Rétablir") {
+            box.resetSettings()
+            box.preferences.showsLogos = true
+            Look.shared.reset()
         }
     }
     /// La question cite ce que Gmail n'a pas encore : on part en le sachant.

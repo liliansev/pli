@@ -145,6 +145,7 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
         darkensMail = defaults.object(forKey: "darkensMail") as? Bool ?? true
         dress()
     }
+    func reset() { (theme, appearance, darkensMail) = (.postal, .system, true) }
     /// Ce que le système dessine lui-même : les titres du haut, et le nombre de non lus sur l'onglet.
     private func dress() {
         let bar = UINavigationBar.appearance(), ink = UIColor(palette.foreground)

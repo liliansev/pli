@@ -27,7 +27,7 @@ struct InboxView: View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 if box.preferences.splitsInbox {
-                    ForEach(box.preferences.inboxShelves, id: \.self) { side in
+                    ForEach([.people] + box.sideShelves, id: \.self) { side in
                         choice(side == .people ? "Personnes" : side.title, count: box.unread(Folder.inbox.rawValue, side), isOn: isInbox && box.shelf == side) { box.setView(Folder.inbox.rawValue, side) }
                     }
                 } else { choice("Inbox", count: box.unread(Folder.inbox.rawValue), isOn: isInbox) { box.setView(Folder.inbox.rawValue) } }
@@ -39,14 +39,7 @@ struct InboxView: View {
         }
     }
     private var folders: some View {
-        Menu {
-            Section { ForEach([Folder.starred, .sent, .draft, .archive, .spam, .trash], id: \.self) { folder in item(folder.title, folder.symbol, folder.rawValue) } }
-            let own = box.labels.filter(\.isUser)
-            if !own.isEmpty { Section("Libellés") { ForEach(own) { item($0.name, "tag", $0.id) } } }
-        } label: { pill(isInbox ? "Dossiers" : box.title, count: 0, isOn: !isInbox, symbol: "chevron.down") }
-    }
-    private func item(_ title: String, _ symbol: String, _ view: String) -> some View {
-        Button(title, systemImage: box.view == view ? "checkmark" : symbol) { box.setView(view) }
+        Button { app.showsFolders = true } label: { pill(isInbox ? "Dossiers" : box.title, count: 0, isOn: !isInbox, symbol: "chevron.down") }.buttonStyle(.word).accessibilityHint("Dossiers et libellés")
     }
     private func choice(_ title: String, count: Int, isOn: Bool, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { pill(title, count: isOn ? 0 : count, isOn: isOn) }.buttonStyle(.word).accessibilityAddTraits(isOn ? .isSelected : [])

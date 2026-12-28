@@ -120,7 +120,8 @@ struct Desk: ViewModifier {
             .background { Color.clear.sheet(item: Binding { isTurn ? app.planning : nil } set: { app.planning = $0 }) { TodoSheet(box: box, request: $0).modifier(Asks(isTurn: true)).modifier(Dress()) } }
             .background { Color.clear.sheet(item: Binding { isTurn ? app.reading : nil } set: { app.reading = $0 }) { FullEmail(box: box, message: $0).modifier(Asks(isTurn: true)).modifier(Dress()) } }
             .background { Color.clear.sheet(isPresented: Binding { isTurn && app.showsSettings } set: { app.showsSettings = $0 }) { SettingsView(box: box).modifier(Asks(isTurn: true)).modifier(Dress()) } }
-            .modifier(Asks(isTurn: isTurn && app.reading == nil && !app.showsSettings && app.composing == nil && app.planning == nil))
+            .background { Color.clear.sheet(isPresented: Binding { isTurn && app.showsFolders } set: { app.showsFolders = $0 }) { FolderSheet(box: box).modifier(Asks(isTurn: true)).modifier(Dress()) } }
+            .modifier(Asks(isTurn: isTurn && app.reading == nil && !app.showsSettings && !app.showsFolders && app.composing == nil && app.planning == nil))
     }
 }
 

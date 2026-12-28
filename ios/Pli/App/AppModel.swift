@@ -35,6 +35,8 @@ struct Question: Identifiable {
     var reading: Message?
     var isSorting = false
     var showsSettings = false
+    /// Les dossiers et les libellés, sous le pouce.
+    var showsFolders = false
     var question: Question?
     /// Les e-mails laissés à leurs couleurs d'origine, en sombre.
     var plainMails: Set<String> = []
@@ -99,7 +101,7 @@ struct Question: Identifiable {
         Task { if let waiting { run(waiting) } }
     }
     private func forget() {
-        (opened, composing, planning, reading, isSorting, showsSettings) = (nil, nil, nil, nil, false, false)
+        (opened, composing, planning, reading, isSorting, showsSettings, showsFolders) = (nil, nil, nil, nil, false, false, false)
         (plainMails, waiting, answering) = ([], nil, nil)
         place = .home
         alerts.forget()
@@ -138,7 +140,7 @@ struct Question: Identifiable {
         guard let box else { return waiting = errand }
         // Le tri est déjà ouvert : on n'y perd pas sa place.
         if errand == .sort, isSorting { return waiting = nil }
-        (waiting, composing, planning, reading, question, showsSettings, isSorting) = (nil, nil, nil, nil, nil, false, false)
+        (waiting, composing, planning, reading, question, showsSettings, showsFolders, isSorting) = (nil, nil, nil, nil, nil, false, false, false)
         box.stopSorting()
         switch errand {
         case .see(let key): reveal(key, in: box)
@@ -348,6 +350,7 @@ struct Question: Identifiable {
         if let key = defaults.string(forKey: "ouvre") { open(key) }
         if defaults.bool(forKey: "tri") { sort() }
         if defaults.bool(forKey: "reglages") { showsSettings = true }
+        if defaults.bool(forKey: "dossiers") { showsFolders = true }
     }
     #endif
 }
