@@ -221,7 +221,7 @@ private struct Source { var segments: [Segment]; var forwarded: Bool; var hasMor
 
 private func fromHtml(_ message: Message, signed: Bool) -> Source {
     let body = HTMLNode.parse(message.html)
-    HTMLNode.remove(body.all { ["style", "script", "title", "head", "template"].contains($0.tag) })
+    HTMLNode.remove(body.all { unread.contains($0.tag) })
     let (forwarded, history) = takeHistory(body, message.subject)
     let signatures = body.all(isSignature)
     if !signed { HTMLNode.remove(signatures) }
@@ -349,6 +349,12 @@ private func isRich(_ message: Message) -> Bool {
     return message.bulk ? tables + images > 0 : tables > 3 || images > 3
 }
 
+/// Une ligne qui annonce un message recopié, un trait, ou rien.
+private let announces = Pattern(#"^[\s>*|]*+((De|From|Von|Envoyé|Sent|Gesendet|Date|À|To|An|Cc|Cci|Bcc|Objet|Subject|Betreff)[\s*]*+:.*|[-_=\s]*+|--.*--\s*)$"#, .caseInsensitive)
+/// « Mes réponses ci-dessous, en rouge » : elles sont dans la copie, qu'il faut donc garder.
+private let within = Pattern(#"\b(ci-dessous|ci-apres|en (rouge|bleu|vert|gras|couleur)|dans (le|ton|votre) (texte|corps|mail|message)|below|in-?line|in (red|blue|green|bold))\b"#)
+/// Ce qu'une page porte sans le montrer.
+private let unread: Set = ["style", "script", "title", "head", "template"]
 private let titleSize = Pattern(#"(?:^|;)\s*font(?:-size)?\s*:[^;]*?\b(\d+(?:\.\d+)?)(px|pt)"#, .caseInsensitive)
 /// Un titre d'affiche. Personne n'en met dans un message écrit à la main ; un nom en gras dans une signature n'atteint pas cette taille.
 private func isHeadline(_ node: HTMLNode) -> Bool {
@@ -399,6 +405,7 @@ public enum Reader {
     private final class Sheet { let letter: Letter?; init(_ letter: Letter?) { self.letter = letter } }
     nonisolated(unsafe) private static let letters = NSCache<NSString, Sheet>()
     nonisolated(unsafe) private static let designs = NSCache<NSString, NSNumber>()
+    nonisolated(unsafe) private static let plains = NSCache<NSString, NSString>()
     // NSCache se protège lui-même des accès simultanés.
     nonisolated(unsafe) private static let cache = NSCache<NSString, Box>()
 
@@ -429,7 +436,7 @@ public enum Reader {
         let key = "\(message.id)/\(message.html.utf8.count)" as NSString
         if let known = designs.object(forKey: key) { return known.boolValue }
         let body = HTMLNode.parse(message.html)
-        HTMLNode.remove(body.all { ["style", "script", "title", "head", "template"].contains($0.tag) })
+        HTMLNode.remove(body.all { unread.contains($0.tag) })
         _ = takeHistory(body, message.subject)
         HTMLNode.remove(body.all(isSignature))
         let found = body.all(isHeadline).first != nil || optOut.test(textOf(body).folded)
@@ -454,7 +461,59 @@ public enum Reader {
     /// Le texte à chercher ou à copier.
     public static func plain(_ message: Message) -> String {
         if case .text(let body) = body(message) { return body.plain }
-        return message.text.isEmpty ? textOf(HTMLNode.parse(message.html)).trimmed : message.text
+        let key = "\(message.id)/\(message.html.utf8.count)/\(message.text.utf8.count)" as NSString
+        if let known = plains.object(forKey: key) { return known as String }
+        var plain = message.text
+        let own = alone(message)
+        // Une signature pleine de logos fait passer une réponse pour une affiche : l'échange recopié dessous n'est pas de cette personne pour autant.
+        if own != nil || plain.isEmpty {
+            let page = own ?? HTMLNode.parse(message.html)
+            HTMLNode.remove(page.all { isSignature($0) || unread.contains($0.tag) })
+            plain = manyLines.replace(textOf(page).replacingOccurrences(of: "\u{a0}", with: " "), "\n\n").trimmed
+        }
+        plains.setObject(plain as NSString, forKey: key)
+        return plain
+    }
+    /// Cette réponse, sans l'échange qu'elle recopie : il est déjà dans la discussion. `nil` : rien à retirer, un message transmis, ou des réponses glissées dans la copie.
+    private static func alone(_ message: Message) -> HTMLNode? {
+        guard !message.bulk, message.html.utf8.count <= 1_500_000, answer.test(message.subject), !transfer.test(message.subject), case .rich = body(message) else { return nil }
+        let body = HTMLNode.parse(message.html)
+        HTMLNode.remove(body.all { unread.contains($0.tag) })
+        let history = takeHistory(body, message.subject).history, text = textOf(body)
+        return history.trimmed.isEmpty || text.trimmed.isEmpty || within.test(text.folded) ? nil : body
+    }
+    /// Sa mise en page, pour la bulle.
+    static func ownPage(_ message: Message) -> String? {
+        guard let body = alone(message) else { return nil }
+        // Le trait et les lignes vides qui séparaient la copie s'en vont avec elle.
+        for _ in 0..<200 {
+            let last = body.last
+            guard last !== body, last.isText ? last.text.trimmed.isEmpty : ["br", "hr", "div", "p", "span"].contains(last.tag) else { break }
+            last.remove()
+        }
+        return styles(in: message.html) + body.html
+    }
+    /// Ce texte, sans l'échange que certains logiciels recopient sans le marquer. `before` : le début des messages précédents, écrits par d'autres.
+    static func own(_ text: String, before: [String]) -> String {
+        var end = text.endIndex
+        for start in before {
+            let words = start.split { $0.isWhitespace || $0 == "\u{a0}" }.prefix(10)
+            // Trop court, un message peut se redire sans être recopié.
+            guard words.count >= 5 else { continue }
+            let pattern = words.map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: #"[\s\u00a0>*_|]+"#)
+            guard let found = text.range(of: pattern, options: [.regularExpression, .caseInsensitive]), found.lowerBound < end,
+                  text[..<found.lowerBound].contains(where: \.isLetter) else { continue }
+            end = found.lowerBound
+        }
+        guard end < text.endIndex else { return text }
+        // Ce qui annonçait la copie s'en va avec elle : « De, Envoyé, À, Objet », ou « Le … a écrit ».
+        var lines = String(text[..<end]).unixLines.lines
+        while !lines.isEmpty {
+            if announces.test(lines[lines.count - 1]) { lines.removeLast(); continue }
+            guard let count = (1...3).first(where: { $0 <= lines.count && attribution.test(lines.suffix($0).joined(separator: " ")) }) else { break }
+            lines.removeLast(count)
+        }
+        return lines.joined(separator: "\n").trimmedEnd
     }
 
     /// Le texte à chercher, sans ce que la réponse recopie : le mot se trouve ainsi dans le message qui l'a dit le premier.

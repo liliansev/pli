@@ -369,7 +369,7 @@ struct MailWeb: View {
 
     private var sender: String { message.from.email }
     private var images: Bool { !box.preferences.blockImages || showsImages || box.preferences.imageSenders.contains(sender) }
-    private var hasRemote: Bool { Reader.page(message, images: images).hasRemote }
+    private var hasRemote: Bool { Reader.page(message, images: images, own: !full).hasRemote }
     private var paint: MailPaint? {
         guard scheme == .dark, Look.shared.darkensMail, !app.plainMails.contains(message.id) else { return nil }
         return MailPaint(paper: NSColor(full ? Theme.background : Theme.bubble), ink: Theme.Ink.bubble)
@@ -383,7 +383,7 @@ struct MailWeb: View {
         }.sorted { ($0.file.cid?.count ?? 0) > ($1.file.cid?.count ?? 0) } // « image1 » est aussi le début de « image10 ».
     }
     private var page: String {
-        var html = Reader.page(message, images: images).html
+        var html = Reader.page(message, images: images, own: !full).html
         for (place, file) in embedded { html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "\(Reader.blank)#pli-\(place)-", options: .caseInsensitive) }
         return """
             <!doctype html><html data-pli-mail><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="\(Reader.policy(images: images))"><meta name="referrer" content="no-referrer">

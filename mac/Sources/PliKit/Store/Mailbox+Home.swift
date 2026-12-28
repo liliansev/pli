@@ -105,7 +105,7 @@ extension Mailbox {
         }
         guard let asked = bodies[item.message.id] else { return nil }
         let origin = bodies[last.id] ?? asked, (to, cc) = Replying.recipients(origin, mine: mine)
-        return Question(parts: Ask.passage(Reader.plain(asked), item.text), readers: to + cc, detour: Replying.detour(origin, mine: mine),
+        return Question(parts: Ask.passage(own(asked), item.text), readers: to + cc, detour: Replying.detour(origin, mine: mine),
                         files: Pieces.sort(Reader.pieces(asked), marks: preferences.pieceMarks, skipsInvitations: preferences.ignoresInvitations).shown.count)
     }
     /// Une réponse déjà préparée dans la discussion, avec un fichier, un autre sujet ou un message choisi : elle se finit là-bas, où tout se voit.

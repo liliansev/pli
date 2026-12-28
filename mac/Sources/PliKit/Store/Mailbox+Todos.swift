@@ -111,7 +111,12 @@ extension Mailbox {
     }
     /// Les échanges déjà chargés suffisent à savoir si j'écris à cette personne : celui-ci en fait partie.
     func asked(in message: Message) -> String {
-        Ask.asked(in: message) { summaries.values.contains { $0.messages.contains { mine.wrote($0) && ($0.to + $0.cc).contains { $0.email == message.from.email } } } }
+        Ask.asked(in: message, text: own(message)) { summaries.values.contains { $0.messages.contains { mine.wrote($0) && ($0.to + $0.cc).contains { $0.email == message.from.email } } } }
+    }
+    /// Ce que cette personne a écrit elle-même : ma phrase, recopiée sous sa réponse, n'est pas une demande qu'elle me fait.
+    func own(_ message: Message) -> String {
+        let before = summaries[message.threadId]?.messages.filter { $0.id != message.id && $0.date < message.date && $0.from.email != message.from.email } ?? []
+        return Reader.own(Reader.plain(message), before: before.suffix(6).map(\.snippet))
     }
     private func wanted(in conversation: Conversation) -> MessageMeta {
         let all = conversation.threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }

@@ -106,6 +106,13 @@ final class HTMLNode {
 
     /* --- Chercher --- */
 
+    /// Le tout dernier morceau de la page.
+    var last: HTMLNode {
+        var node = self
+        while let child = node.children.last { node = child }
+        return node
+    }
+
     var isText: Bool { tag.isEmpty }
     var id: String { attributes["id"] ?? "" }
     var classes: String { attributes["class"] ?? "" }
@@ -144,5 +151,24 @@ final class HTMLNode {
         }
         removed.forEach(cut.append)
         return cut
+    }
+
+    /* --- Écrire --- */
+
+    private static let single: Set = ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]
+    /// La page réparée, prête à être affichée.
+    var html: String {
+        var out = ""
+        func write(_ node: HTMLNode) {
+            if node.isText { out += escapeHtml(node.text); return }
+            out += "<\(node.tag)"
+            for (name, value) in node.attributes.sorted(by: { $0.key < $1.key }) { out += " \(name)=\"\(escapeHtml(value))\"" }
+            out += ">"
+            if Self.single.contains(node.tag) { return }
+            node.children.forEach(write)
+            out += "</\(node.tag)>"
+        }
+        write(self)
+        return out
     }
 }

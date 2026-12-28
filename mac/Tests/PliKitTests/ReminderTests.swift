@@ -32,6 +32,12 @@ private let day: TimeInterval = 86_400
         ("Salut Camille,\n\nLe chantier avance bien. Tu peux m'envoyer le plan corrigé avant jeudi ?\n\nMerci,\nKarim", "Tu peux m'envoyer le plan corrigé avant jeudi ?"),
         ("Bonjour,\nMerci de me retourner le devis signé.\nCordialement", "Merci de me retourner le devis signé."),
         ("Dis-moi si ça te va.", "Dis-moi si ça te va."),
+        // Beaucoup oublient le point d'interrogation.
+        ("Bonjour Camille\n\nBelle journée à toi, est-il possible de plutôt livrer les carreaux au dépôt.\n\nBonne réception,\nPaul", "Belle journée à toi, est-il possible de plutôt livrer les carreaux au dépôt."),
+        ("Est-ce que le plan est prêt.", "Est-ce que le plan est prêt."),
+        ("Je voulais savoir si vous passez par l'atelier.", "Je voulais savoir si vous passez par l'atelier."),
+        ("Seriez-vous disponible en fin de journée.", "Seriez-vous disponible en fin de journée."),
+        ("Notre rendez-vous est confirmé. C'est possible de venir à pied.", nil),
         ("Je te laisse m'envoyer la facture du solde ? Bonne soirée !", "Je te laisse m'envoyer la facture du solde ?"),
         ("On dit mardi à 14 h. Et toi ?", "On dit mardi à 14 h. Et toi ?"),
         ("Voir https://exemple.example/page?id=3 pour les horaires. Bonne journée.", nil),
@@ -777,6 +783,24 @@ private extension DemoServer {
         #expect(!box.home.answers.contains { $0.id == item.id })
         box.undoLast()
         #expect(box.notice?.text == "Ta réponse était déjà partie." && box.outbox.isEmpty && box.givenBack.count == 1)
+    }
+
+    /// Sa réponse recopie mon message, avec ou sans marque : l'Accueil montre ses mots, jamais les miens. Sans question d'elle, rien ne m'attend.
+    @Test(arguments: [("Deux pots de blanc, ça te va ?", true), ("Deux pots de blanc suffiront.", false)])
+    func neverQuotesMeBack(_ hers: String, _ waits: Bool) async throws {
+        let mine = "Bonjour Zoé, je passe au magasin ce soir pour la peinture. Dis-moi combien de pots il te faut. Camille"
+        let logos = String(repeating: "<img src=\"https://x.fr/a.png\">", count: 5)
+        for html in [nil, "<p>\(hers)</p>\(logos)<div class=\"gmail_quote\"><blockquote>\(mine)</blockquote></div>"] {
+            let (box, _) = try await home { s, me in
+                await s.put("z0", "TZ", from: me, to: zoe, days: 2, ["SENT"], mine)
+                await s.put("z1", "TZ", from: zoe, to: me, days: 1, ["INBOX", "CATEGORY_PERSONAL"], "\(hers)\n\n\(mine)", html: html)
+            }
+            let item = box.home.answers.first { $0.id == Z }
+            #expect((item != nil) == waits)
+            guard let item else { continue }
+            let question = try #require(await box.question(item))
+            #expect(item.text == hers && question.parts.map(\.text) == [hers])
+        }
     }
 
     /// Un fichier joint dans la discussion ne se voit pas d'ici : la réponse s'y termine.

@@ -93,6 +93,67 @@ private func text(_ message: Message) -> MessageBody.Plain? {
         #expect(Ask.asked(in: message(html: sent, subject: "Fwd: checkout")) == "T’en penses quoi ?")
     }
 
+    /// Ma question, recopiée sous une réponse, n'est pas une demande qu'on me fait. Même si la signature est pleine de logos.
+    @Test func maPropreQuestionNeRevientPas() {
+        let mine = "Bonjour Paul, je passe commande ce soir au magasin. Il reste la peinture : dites-moi combien de pots il vous faut. Bien à vous, Camille"
+        let logos = String(repeating: "<img src=\"https://x.fr/a.png\">", count: 5), new = "<p>Deux pots suffiront.</p><p>Paul</p>"
+        let outlook = "<div><p><b>De :</b> Camille &lt;c@x.fr&gt;<br><b>Envoyé :</b> lundi 08:40<br><b>À :</b> Paul<br><b>Objet :</b> Re: Peinture</p></div><p>\(mine)</p>"
+        let gmail = "<div class=\"gmail_quote\"><div>Le lun. 28 déc. 2026 à 08:40, Camille a écrit :</div><blockquote>\(mine)</blockquote></div>"
+        for quote in [outlook, gmail] {
+            for text in ["", "Deux pots suffiront.\n\nPaul\n\nDe : Camille\nEnvoyé : lundi 08:40\nObjet : Re: Peinture\n\n\(mine)"] {
+                let answer = message(text, html: new + logos + quote, subject: "RE: Peinture")
+                #expect(Reader.parse(answer) == .rich && Reader.plain(answer).lines.filter { !$0.isEmpty } == ["Deux pots suffiront.", "Paul"] && Ask.asked(in: answer) == "")
+            }
+        }
+        // Sa question à elle reste.
+        #expect(Ask.asked(in: message(html: "<p>Deux pots, ça vous va ?</p>" + logos + outlook, subject: "RE: Peinture")) == "Deux pots, ça vous va ?")
+        // Une newsletter garde son texte entier, traits compris.
+        let news = "Bonjour\n____________________________\nLa suite"
+        #expect(Reader.plain(message(news, html: logos + "<p>Bonjour</p>", bulk: true)) == news)
+    }
+
+    /// La bulle d'une réponse mise en page ne redit pas mon message. En grand, l'e-mail est entier.
+    @Test func laBulleNeMeRecopiePas() {
+        let logos = String(repeating: "<img alt=\"A &amp; B\" src=\"https://x.fr/a.png?u=1&amp;v=2\">", count: 5)
+        let head = "<html><head><style>p.a > b{color:red}</style><link rel=stylesheet href=\"https://x.fr/a.css\"></head><body bgcolor=\"#eeeeee\"><style>td{margin:0}</style>"
+        let new = "<p class=\"a\">Deux pots, 2 &lt; 3 &amp; &eacute;t&eacute;.</p>" + logos
+        let outlook = "<div><hr></div><p>&nbsp;</p><div id=\"x_divRplyFwdMsg\"><b>De :</b> Camille</div><div>Ma question ?</div></body></html>"
+        let gmail = "<br><div class=\"gmail_quote\"><div>Le lun. 28 déc. 2026 à 08:40, Camille a écrit :</div><blockquote>Ma question ?</blockquote></div></body></html>"
+        for quote in [outlook, gmail] {
+            let answer = message(html: head + new + quote, subject: "RE: Peinture"), own = Reader.page(answer, images: true, own: true)
+            #expect(Reader.parse(answer) == .rich && !own.html.contains("Ma question") && !own.html.contains("<hr") && own.hasRemote)
+            for kept in ["p.a > b{color:red}", "td{margin:0}", "a.css", "bgcolor=\"#eeeeee\"", "class=\"a\"", "2 &lt; 3 &amp; été", "a.png?u=1&amp;v=2", "alt=\"A &amp; B\""] { #expect(own.html.components(separatedBy: kept).count == (kept.hasPrefix("a.png") || kept.hasPrefix("alt") ? 6 : 2), "\(kept)") }
+            #expect(Reader.page(answer, images: true).html.contains("Ma question"))
+        }
+        // Rien de cité, un message transmis, une newsletter, rien d'autre que la copie, ou des réponses glissées dedans : tout reste.
+        let sent = "<p>Pour info.</p>" + logos + "<div class=\"gmail_quote\">---------- Forwarded message ---------<br>Ma question ?</div>"
+        let apple = "<p>Pour info.</p>" + logos + "<blockquote type=\"cite\">Début du message réexpédié :<br>Ma question ?</blockquote>"
+        for (n, (html, subject, bulk)) in [(head + new, "RE: Peinture", false), (head + new + outlook, "TR: Peinture", false), (sent, "Fwd: Peinture", false), (apple, "Peinture", false), (head + new + gmail, "RE: Peinture", true),
+                                           (head + gmail, "RE: Peinture", false), (head + "<p>Mes réponses en rouge ci-dessous.</p>" + new + gmail, "RE: Peinture", false)].enumerated() {
+            let whole = message(html: "<!-- \(n) -->" + html, subject: subject, bulk: bulk)
+            #expect(Reader.page(whole, images: true, own: true).html == Reader.page(whole, images: true).html, "\(n)")
+            #expect([0, 5].contains(n) || Reader.plain(whole).contains("Ma question"), "\(n)")
+        }
+        // La copie est une page entière, ou l'en-tête parle à Outlook en commentaire : rien ne se dédouble, rien ne se perd.
+        for html in ["<p>Deux pots suffiront.</p>" + logos + "<div class=\"gmail_quote\"><html><body><p>Ma question ?</p></body></html></div>",
+                     "<html><head><!--[if mso]><style>p{color:lime}</style><body><![endif]--><style><!-- p{color:navy} --></style></head><body><p>Deux pots suffiront.</p>\(logos)\(gmail)"] {
+            let page = Reader.page(message(html: html, subject: "RE: Peinture"), images: true, own: true).html
+            #expect(page.components(separatedBy: "Deux pots suffiront").count == 2 && !page.contains("Ma question") && !page.contains("lime") && page.contains("navy") == html.contains("navy"))
+        }
+    }
+
+    /// Recopié sans rien pour le dire : le début de mon message suffit à le reconnaître.
+    @Test func copieSansMarque() {
+        let mine = "Bonjour Paul, je passe commande ce soir au magasin. Il reste la peinture : dites-moi combien de pots il vous faut."
+        for head in ["", "\n________________\nDe : Camille <c@x.fr>\nDate : lundi 08:40\nÀ : Paul\nObjet : Peinture\n\n", "\n\nLe lun. 28 déc. 2026 à 08:40,\nCamille <c@x.fr> a écrit :\n\n", "\n-----Message d'origine-----\n"] {
+            let copied = mine.replacingOccurrences(of: "je passe", with: "je\n> passe")
+            #expect(Reader.own("Deux pots suffiront.\nPaul\n\(head)\(copied)", before: ["Autre chose, bien plus tôt dans cet échange", mine]) == "Deux pots suffiront.\nPaul", "\(head)")
+        }
+        // Rien avant : ce n'est pas une copie. Un message trop court peut se redire.
+        #expect(Reader.own(mine, before: [mine]) == mine)
+        #expect(Reader.own("Oui. Merci beaucoup ! À jeudi ?", before: ["Merci beaucoup !"]) == "Oui. Merci beaucoup ! À jeudi ?")
+    }
+
     @Test func liensEtEmojis() {
         let body = text(message("Voir https://x.fr/a?b=1, ou www.y.fr."))
         #expect(body?.segments.compactMap(\.href) == ["https://x.fr/a?b=1", "https://www.y.fr"])

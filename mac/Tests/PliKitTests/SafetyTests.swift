@@ -42,9 +42,23 @@ import Testing
         let message = letter(html)
         let start = ContinuousClock.now
         _ = Reader.page(message, images: false)
-        _ = Reader.parse(message)
+        _ = Reader.page(message, images: false, own: true)
+        _ = Reader.plain(message) // Lit aussi le corps, comme la bulle.
         _ = Reader.letter(message)
         #expect(ContinuousClock.now - start < .seconds(2), "\(name)")
+    }
+    @Test func copiesStayQuick() {
+        let quote = "<div class=gmail_quote>b</div>", styled = String(repeating: "<style>a</style><br>", count: 20_000), open = String(repeating: "<!-- <style", count: 20_000)
+        staysQuick("feuilles", "<p>a</p>" + styled + quote)
+        staysQuick("commentaires", "<p>a</p>" + quote + open)
+    }
+    /// Une ligne sans fin, juste avant une copie.
+    @Test func longLinesStayQuick() {
+        let mine = "Je vous propose mardi matin, dites-moi", start = ContinuousClock.now
+        for line in [String(repeating: "-", count: 20_000) + "x", String(repeating: " ", count: 20_000) + "x", String(repeating: "-- ", count: 8000) + "x"] {
+            #expect(Reader.own("Oui.\n\(line)\n\(mine)", before: [mine]).hasSuffix("x"))
+        }
+        #expect(ContinuousClock.now - start < .seconds(1))
     }
     private func letter(_ html: String, from: Address = Address(name: "Paul", email: "paul@client.example"), labels: [String] = ["INBOX"], replyTo: [Address] = []) -> Message {
         let meta = MessageMeta(id: UUID().uuidString, threadId: "t", labelIds: labels, date: Date(), from: from, to: [Address(email: "camille@atelier-roche.example")], cc: [], subject: "Re: Test", snippet: "", bulk: false)

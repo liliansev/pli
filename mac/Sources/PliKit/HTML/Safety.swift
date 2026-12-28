@@ -76,10 +76,11 @@ extension Reader {
         return cache
     }()
     /// `images` : faux quand on les bloque. Même une simple prise de contact avec un serveur dirait alors qu'on lit.
-    public static func page(_ message: Message, images: Bool) -> Page {
-        let key = "\(message.id)/\(message.html.utf8.count)/\(images)" as NSString
+    /// `own` : dans la discussion, sans l'échange que la réponse recopie dessous. En grand, l'e-mail est entier.
+    public static func page(_ message: Message, images: Bool, own: Bool = false) -> Page {
+        let key = "\(message.id)/\(message.html.utf8.count)/\(images)/\(own)" as NSString
         if let known = pages.object(forKey: key) { return known.page }
-        var html = grabsKeys.replace(withoutTrackers(message.html), "data-calme")
+        var html = grabsKeys.replace(withoutTrackers(own ? ownPage(message) ?? message.html : message.html), "data-calme")
         let hasRemote = distant.test(html)
         if !images { html = html.replacingOccurrences(of: "<link", with: "<x-link", options: .caseInsensitive) }
         let page = Page(html: html, hasRemote: hasRemote)
@@ -90,6 +91,30 @@ extension Reader {
     /// Ce qu'une page porte avant son corps, et qui ne se lit pas.
     private static let pageHead = Pattern(#"<!doctype[^>]*>|<html\b[^>]*>|<head\b[\s\S]*?</head>|<head\b[\s\S]*$|<title\b[^<]*</title>|<style\b[\s\S]*?</style>"#, .caseInsensitive)
 
+    /// Les feuilles de style de cette page, dans l'ordre. Celles en commentaire ne s'adressent qu'à Outlook. Une seule lecture, même d'un e-mail piégé.
+    static func styles(in html: some StringProtocol) -> String {
+        let bytes = Array(html.utf8)
+        func reads(_ word: StaticString, at start: Int) -> Bool {
+            let count = word.utf8CodeUnitCount
+            guard start + count <= bytes.count else { return false }
+            return (0..<count).allSatisfy { let byte = bytes[start + $0]; return (byte >= 65 && byte <= 90 ? byte + 32 : byte) == word.utf8Start[$0] }
+        }
+        var styles = "", at = 0
+        while at < bytes.count {
+            guard bytes[at] == 60 else { at += 1; continue } // « < »
+            let isNote = reads("<!--", at: at)
+            guard isNote || reads("<style", at: at) || reads("<link", at: at) else { at += 1; continue }
+            let end: StaticString = isNote ? "-->" : reads("<link", at: at) ? ">" : "</style>"
+            var close = at + 4
+            while close < bytes.count, bytes[close] != end.utf8Start[0] || !reads(end, at: close) { close += 1 }
+            guard close < bytes.count else { break }
+            close += end.utf8CodeUnitCount
+            if !isNote { styles += String(decoding: bytes[at..<close], as: UTF8.self) }
+            at = close
+        }
+        return styles
+    }
+
     /// Un e-mail écrit autour d'une pièce jointe arrive en plusieurs pages entières, l'une derrière l'autre. WebKit les réunit ; pour lire le texte ou le transférer, on le fait ici.
     static func oneBody(_ html: String) -> String {
         guard let first = html.range(of: "</html>", options: .caseInsensitive), html[first.upperBound...].contains(where: { !$0.isWhitespace }) else { return html }
@@ -98,8 +123,7 @@ extension Reader {
         parts.append(String(rest))
         let bodies = parts.filter { !$0.trimmed.isEmpty }.map { part -> String in
             guard let open = part.range(of: "<body", options: .caseInsensitive), let start = part[open.upperBound...].firstIndex(of: ">") else { return part }
-            var styles = "", head = part[..<open.lowerBound]
-            while let from = head.range(of: "<style", options: .caseInsensitive), let to = head[from.upperBound...].range(of: "</style>", options: .caseInsensitive) { styles += head[from.lowerBound..<to.upperBound]; head = head[to.upperBound...] }
+            let styles = styles(in: part[..<open.lowerBound])
             let inner = part[part.index(after: start)...]
             // Une réponse qui cite une page entière commence avant cette page : son texte passe devant.
             return styles + pageHead.replace(String(part[..<open.lowerBound])) + (inner.range(of: "</body>", options: [.caseInsensitive, .backwards]).map { String(inner[..<$0.lowerBound]) } ?? String(inner))
