@@ -18,7 +18,7 @@ struct ChatMessages: View {
     private var kind: ConversationKind { box.identity?.kind ?? .person }
     private var outgoing: [Pending] { box.outbox.filter { $0.key == key && $0.input.reaction == nil } }
     /// Le blanc entre deux sujets.
-    private static let gap: CGFloat = 34
+    private static let gap: CGFloat = 26
 
     var body: some View {
         // Mesurer avant de composer le texte, dès la première image de la discussion.
@@ -116,7 +116,7 @@ struct ChatMessages: View {
                 box.setReply(reply, key)
                 write()
             } jump: { id in scroll.show(id); Task { await blink(id) } } hold: { scroll.hold(item.id, folding: $0) } holdFoot: { scroll.holdFoot(item.id) }
-                .padding(.top, item.head || item.opens ? 10 : 3)
+                .padding(.top, item.opens ? 10 : item.head ? 12 : 4)
         }
         .background(ScrollMark(scroll: scroll, id: item.id))
     }

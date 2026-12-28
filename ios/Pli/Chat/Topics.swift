@@ -84,7 +84,9 @@ struct FloatingTopic: View {
         if let stuck = scroll.stuck, let item = box.displayTimeline.first(where: { $0.id == stuck.id }) {
             TopicTag(box: box, thread: item.thread, resumes: item.resumes, onReply: onReply(item.thread))
                 .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
-                .padding(.horizontal, 16).padding(.top, ChatScroll.rest).offset(y: stuck.push)
+                .padding(.horizontal, 16).padding(.top, ChatScroll.rest).offset(y: max(stuck.push, -ChatScroll.rest))
+                // Poussée dehors, elle s'efface avant d'atteindre le nom et l'avatar de l'en-tête.
+                .opacity(max(0, 1 + stuck.push / 12)).allowsHitTesting(stuck.push > -8)
         }
     }
 }

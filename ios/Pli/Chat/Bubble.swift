@@ -35,9 +35,19 @@ private struct BubbleLayout: Layout {
 struct BubbleShape: Shape {
     var fromMe: Bool
     var tail: Bool
-    static let radius: CGFloat = 20
+    static let radius: CGFloat = 18
+    /// La dernière bulle d'une suite a sa pointe, du côté de qui parle.
     func path(in rect: CGRect) -> Path {
-        UnevenRoundedRectangle(topLeadingRadius: Self.radius, bottomLeadingRadius: tail && !fromMe ? 7 : Self.radius, bottomTrailingRadius: tail && fromMe ? 7 : Self.radius, topTrailingRadius: Self.radius, style: .continuous).path(in: rect)
+        let body = RoundedRectangle(cornerRadius: Self.radius, style: .continuous).path(in: rect)
+        guard tail, rect.height > 30 else { return body }
+        let (edge, side): (CGFloat, CGFloat) = fromMe ? (rect.maxX, 1) : (rect.minX, -1)
+        let point = Path { path in
+            path.move(to: CGPoint(x: edge, y: rect.maxY - 17))
+            path.addQuadCurve(to: CGPoint(x: edge + side * 6, y: rect.maxY), control: CGPoint(x: edge, y: rect.maxY - 4))
+            path.addQuadCurve(to: CGPoint(x: edge - side * 12, y: rect.maxY - 3), control: CGPoint(x: edge - side * 4, y: rect.maxY + 1))
+            path.closeSubpath()
+        }
+        return body.union(point)
     }
 }
 
@@ -74,7 +84,7 @@ struct Bubble: View {
     @State private var sheet: Color?
 
     /// La plus grande largeur d'un message écrit.
-    static func share(_ room: CGFloat) -> CGFloat { min(room * 0.88, 560) }
+    static func share(_ room: CGFloat) -> CGFloat { min(room * 0.84, 560) }
 
     private var fromMe: Bool { box.mine.wrote(item.meta) }
     /// En sombre, un e-mail mis en page n'a pas de cadre à ma couleur : il est à droite, avec sa coche.
@@ -96,7 +106,7 @@ struct Bubble: View {
         .overlay(alignment: fromMe ? .bottomTrailing : .bottomLeading) { reactions }
         .brightness(isFlashing ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isFlashing)
         .frame(maxWidth: .infinity, alignment: fromMe ? .trailing : .leading)
-        .padding(.bottom, item.reactions.isEmpty ? 0 : 22)
+        .padding(.bottom, item.reactions.isEmpty ? 0 : 26)
     }
 
     private func crop(_ space: CGFloat) -> Crop { isLast || stays ? .roomy(space) : .small }
@@ -117,20 +127,23 @@ struct Bubble: View {
         // La mienne, je la connais.
         let sign = fromMe ? [] : item.message.map(Reader.signature) ?? []
         let crop = crop(below(pieces, most) - (isRich ? 0 : 40))
-        let isCut = bare == nil && plain.map { crop.isExceeded(by: $0.plain, item.id, width: most - 28) } == true
+        let isCut = bare == nil && plain.map { crop.isExceeded(by: $0.plain, item.id, width: most - 24) } == true
+        let ends = plain.map { !$0.plain.isEmpty && !$0.forwarded } == true && bare == nil && !isCut && sign.isEmpty && !isPrivate
         BubbleLayout(most: most) {
-            if isGroup, !fromMe, item.head { Text(displayName(item.meta.from)).font(.pli(14, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 14).padding(.top, 9) }
-            if box.mine.usurped(item.meta) { Label("Porte ton adresse, mais ne vient pas de ton compte", systemImage: "exclamationmark.shield").font(.pli(14, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 14).padding(.top, 10) }
+            if isGroup, !fromMe, item.head { Text(displayName(item.meta.from)).font(.pli(14, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 9) }
+            if box.mine.usurped(item.meta) { Label("Porte ton adresse, mais ne vient pas de ton compte", systemImage: "exclamationmark.shield").font(.pli(14, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 12).padding(.top, 10) }
             if let quoted = item.quoted { quote(quoted) }
-            if let message = item.message, let parsed { content(message, parsed, bare, isCut && !isOpen ? crop.kept : nil, crop, most, pieces) }
-            else { Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet).font(.pli(17)).lineLimit(3).padding(.horizontal, 14).padding(.top, 10) }
-            if isOpen, !sign.isEmpty { SignatureText(id: item.id, segments: sign).padding(.horizontal, 14).padding(.top, 12) }
+            if let message = item.message, let parsed { content(message, parsed, bare, isCut && !isOpen ? crop.kept : nil, ends ? StampSize.width(Dates.timeOf(item.meta.date), checked: fromMe, starred: starred) : 0, crop, most, pieces) }
+            else { Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet).font(.pli(17)).lineLimit(3).padding(.horizontal, 12).padding(.top, 10) }
+            if isOpen, !sign.isEmpty { SignatureText(id: item.id, segments: sign).padding(.horizontal, 12).padding(.top, 12) }
             if isRich, isTall, let message = item.message { foot("Lire en entier") { app.reading = message }.fillsBubble() }
             else if isCut { foot(isOpen ? "Voir moins" : "Voir plus") { hold(isOpen); isOpen.toggle() }.fillsBubble() }
             else if !sign.isEmpty { foot(isOpen ? "Voir moins" : "Voir plus") { holdFoot(); isOpen.toggle() }.fillsBubble() }
-            else { stamp.foregroundStyle(bare != nil ? Theme.muted : inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, 14).padding(.top, 3).padding(.bottom, 9).trailingInBubble() }
+            else if !ends { stamp.foregroundStyle(bare != nil ? Theme.muted : inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, 12).padding(.top, 3).padding(.bottom, 9).trailingInBubble() }
         }
         .fixedSize(horizontal: false, vertical: true)
+        // L'heure au bout de la dernière ligne, dans le coin : une réponse courte tient sur une seule ligne.
+        .overlay(alignment: .bottomTrailing) { if ends { stamp.foregroundStyle(inked ? Theme.mineMuted : Theme.muted).padding(.trailing, 12).padding(.bottom, 6) } }
         .foregroundStyle(inked && bare == nil ? Theme.onMine : Theme.foreground).onPaper(inked && bare == nil)
         .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: item.tail && pieces.isEmpty).fill(inked ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
         .contentShape(.contextMenuPreview, BubbleShape(fromMe: fromMe, tail: item.tail && pieces.isEmpty))
@@ -149,7 +162,7 @@ struct Bubble: View {
     }
 
     /// `kept` : la hauteur gardée quand le message est coupé.
-    @ViewBuilder private func content(_ message: Message, _ parsed: MessageBody, _ bare: String?, _ kept: CGFloat?, _ crop: Crop, _ most: CGFloat, _ pieces: Pieces) -> some View {
+    @ViewBuilder private func content(_ message: Message, _ parsed: MessageBody, _ bare: String?, _ kept: CGFloat?, _ tail: CGFloat, _ crop: Crop, _ most: CGFloat, _ pieces: Pieces) -> some View {
         switch parsed {
         case .rich:
             // L'e-mail est la bulle : il va d'un bord à l'autre.
@@ -158,11 +171,11 @@ struct Bubble: View {
         case .text(let text):
             if let bare { Text(bare).font(.system(size: 52)).padding(.horizontal, 4) }
             else if !text.plain.isEmpty {
-                BubbleText(id: item.id, segments: text.segments, ink: inked ? Theme.onMine : Theme.foreground, link: inked ? Theme.onMine : Theme.link)
+                BubbleText(id: item.id, segments: text.segments, ink: inked ? Theme.onMine : Theme.foreground, link: inked ? Theme.onMine : Theme.link, tail: tail)
                     .frame(height: kept, alignment: .top).clipped()
                     .overlay(alignment: .bottom) { if kept != nil { Veil(color: inked ? Theme.mine : Theme.bubble).environment(\.colorScheme, scheme).allowsHitTesting(false) } }
-                    .padding(.horizontal, 14).padding(.top, 10)
-            } else if pieces.isEmpty, !text.forwarded { Text(box.blank(message)).font(.pli(17)).italic().opacity(0.75).padding(.horizontal, 14).padding(.top, 10) }
+                    .padding(.horizontal, 12).padding(.top, isGroup && !fromMe && item.head && item.quoted == nil ? 3 : 8).padding(.bottom, tail > 0 ? 8 : 0)
+            } else if pieces.isEmpty, !text.forwarded { Text(box.blank(message)).font(.pli(17)).italic().opacity(0.75).padding(.horizontal, 12).padding(.top, 10) }
             if text.forwarded {
                 Button { app.reading = message } label: {
                     Label("Lire le message transféré", systemImage: "arrowshape.turn.up.right").font(.pli(15, 600)).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).background(.primary.opacity(0.08), in: .rect(cornerRadius: 14, style: .continuous)).contentShape(.rect)
@@ -186,7 +199,7 @@ struct Bubble: View {
             Button(title, action: run).buttonStyle(.word).font(.pli(15, 650)).foregroundStyle(inked ? Theme.onMine : Theme.primary).fixedSize()
             Spacer(minLength: 0)
             stamp.foregroundStyle(inked ? Theme.mineMuted : Theme.muted).fixedSize()
-        }.padding(.horizontal, 14)
+        }.padding(.horizontal, 12)
     }
     /// En privé, en favori, à quelle heure.
     private var stamp: some View {
@@ -195,7 +208,7 @@ struct Bubble: View {
             if starred { Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
             Text(Dates.timeOf(item.meta.date)).font(.pli(12)).monospacedDigit()
             if fromMe { Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold)).accessibilityLabel("Envoyé") }
-        }
+        }.fixedSize()
     }
 
     @ViewBuilder private var reactions: some View {
@@ -209,7 +222,7 @@ struct Bubble: View {
                     .padding(.horizontal, 8).frame(height: 28).background(Theme.bubble, in: .capsule).bubbleShadow().opacity(reaction.pending ? 0.6 : 1)
                     .accessibilityElement(children: .ignore).accessibilityLabel("\(reaction.emoji) de \(reaction.names.joined(separator: ", "))")
                 }
-            }.offset(x: fromMe ? -10 : 10, y: 20)
+            }.offset(x: fromMe ? -10 : 10, y: 25)
         }
     }
 
@@ -240,6 +253,17 @@ struct Bubble: View {
             if trashed { Button("Restaurer ce message", systemImage: "arrow.uturn.backward") { box.trashMessage(id, restore: true) } }
             else { Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { box.trashMessage(id) } }
         }
+    }
+}
+
+/// Ce que l'heure prend au bout d'une ligne, avec ce qui l'accompagne. Calculé, pour que la bulle ait sa taille du premier coup.
+enum StampSize {
+    @MainActor private static var known: [String: CGFloat] = [:]
+    @MainActor static func width(_ time: String, checked: Bool, starred: Bool = false) -> CGFloat {
+        let size = UIFontMetrics(forTextStyle: .caption1).scaledValue(for: 12), key = "\(time.count)/\(size)"
+        let text = known[key] ?? (String(repeating: "0", count: max(0, time.count - 1)) + ":" as NSString).size(withAttributes: [.font: UIFont(name: "WixMadeforText-Regular", size: size) ?? .systemFont(ofSize: size)]).width
+        known[key] = text
+        return (text + (checked ? 17 : 0) + (starred ? 18 : 0) + 12).rounded(.up)
     }
 }
 
@@ -275,22 +299,22 @@ struct PendingBubble: View {
                 let most = Bubble.share(room), segments = Reader.written(text)
                 // Déjà à la taille qu'il aura une fois parti.
                 let crop = Crop.roomy(space - min(LeavingCard<EmptyView>.height(pending.files, most), 230) - 40)
-                let isCut = crop.isExceeded(by: segments.map(\.text).joined(), "\(pending.id)", width: most - 28)
+                let isCut = crop.isExceeded(by: segments.map(\.text).joined(), "\(pending.id)", width: most - 24)
                 BubbleLayout(most: most) {
                     if !text.isEmpty {
-                        BubbleText(id: "\(pending.id)", segments: segments, ink: Theme.onMine, link: Theme.onMine).frame(height: isCut && !isOpen ? crop.kept : nil, alignment: .top).clipped()
+                        BubbleText(id: "\(pending.id)", segments: segments, ink: Theme.onMine, link: Theme.onMine, tail: isCut ? 0 : StampSize.width(Dates.timeOf(pending.createdAt), checked: true)).frame(height: isCut && !isOpen ? crop.kept : nil, alignment: .top).clipped()
                             .overlay(alignment: .bottom) { if isCut, !isOpen { Veil(color: Theme.mine).environment(\.colorScheme, scheme).allowsHitTesting(false) } }
-                            .padding(.horizontal, 14).padding(.top, 10)
+                            .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, isCut ? 0 : 8)
                     }
                     if isCut {
-                        HStack { Button(isOpen ? "Voir moins" : "Voir plus") { hold(isOpen); isOpen.toggle() }.buttonStyle(.word).font(.pli(15, 650)); Spacer(minLength: 14); stamp }.padding(.horizontal, 14).fillsBubble()
-                    } else { stamp.padding(.horizontal, 14).padding(.top, 3).padding(.bottom, 9).trailingInBubble() }
+                        HStack { Button(isOpen ? "Voir moins" : "Voir plus") { hold(isOpen); isOpen.toggle() }.buttonStyle(.word).font(.pli(15, 650)); Spacer(minLength: 14); stamp }.padding(.horizontal, 12).fillsBubble()
+                    } else if text.isEmpty { stamp.padding(.horizontal, 12).padding(.top, 3).padding(.bottom, 9).trailingInBubble() }
                 }
-                .fixedSize(horizontal: false, vertical: true).foregroundStyle(Theme.onMine).onPaper()
+                .fixedSize(horizontal: false, vertical: true).overlay(alignment: .bottomTrailing) { if !isCut, !text.isEmpty { stamp.fixedSize().padding(.trailing, 12).padding(.bottom, 6) } }.foregroundStyle(Theme.onMine).onPaper()
                 .background { BubbleShape(fromMe: true, tail: pending.files.isEmpty).fill(Theme.mine).bubbleShadow() }
             }
             if !pending.files.isEmpty { LeavingCard(files: pending.files, most: Bubble.share(room)) { if !speaks { stamp.padding(.horizontal, 9).padding(.vertical, 2) } } }
-            state.buttonStyle(.word).font(.pli(15, 500)).padding(.horizontal, 14).background(Theme.bubble, in: .capsule).bubbleShadow()
+            state.buttonStyle(.word).font(.pli(15, 500)).padding(.horizontal, 12).background(Theme.bubble, in: .capsule).bubbleShadow()
         }.frame(maxWidth: .infinity, alignment: .trailing)
     }
 

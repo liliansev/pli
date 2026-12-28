@@ -38,13 +38,13 @@ struct ChatScreen: View {
     }
 
     private var heading: some View {
-        HStack(spacing: 10) {
-            Avatar(kind: kind, people: box.identity?.people ?? [], isService: box.identity?.isService ?? false, size: 34)
+        HStack(spacing: 9) {
+            Avatar(kind: kind, people: box.identity?.people ?? [], isService: box.identity?.isService ?? false, size: 36)
             VStack(alignment: .leading, spacing: 0) {
                 Text(box.identity?.title ?? "").font(.pli(16, 700))
                 if kind == .group { Text("\((box.identity?.people.count ?? 0) + 1) participants").font(.pli(12)).foregroundStyle(Theme.muted) }
             }.lineLimit(1)
-        }.dynamicTypeSize(...DynamicTypeSize.xxLarge).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+        }.padding(.leading, 4).padding(.trailing, 16).frame(height: 44).glassEffect(.regular.interactive(), in: .capsule).dynamicTypeSize(...DynamicTypeSize.xxLarge).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private var bottom: some View {

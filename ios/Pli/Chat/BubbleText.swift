@@ -11,11 +11,16 @@ struct BubbleText: View {
     var size: CGFloat = 17
     var ink = Theme.foreground
     var link = Theme.link
+    /// La place que l'heure prend au bout de la dernière ligne. Sans elle, l'heure se poserait sur le texte.
+    var tail: CGFloat = 0
+    /// Des lignes serrées comme dans une messagerie : 22 points pour un texte de 17.
+    static let leading: CGFloat = 0.05
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(TextBlock.read(id, segments).enumerated()), id: \.offset) { i, block in
-                line(block).padding(.top, i == 0 ? 0 : block.isApart ? size * 0.55 : block.marker == nil ? 0 : 2)
+            let blocks = TextBlock.read(id, segments)
+            ForEach(Array(blocks.enumerated()), id: \.offset) { i, block in
+                line(block, i == blocks.count - 1 ? tail : 0).padding(.top, i == 0 ? 0 : block.isApart ? size * 0.55 : block.marker == nil ? 0 : 2)
             }
         }
         .environment(\.openURL, OpenURLAction { url in
@@ -24,15 +29,15 @@ struct BubbleText: View {
         })
     }
 
-    @ViewBuilder private func line(_ block: TextBlock) -> some View {
+    @ViewBuilder private func line(_ block: TextBlock, _ tail: CGFloat) -> some View {
         if let marker = block.marker {
-            HStack(alignment: .firstTextBaseline, spacing: 7) { Text(marker).font(.pli(size)).foregroundStyle(ink); words(block) }
+            HStack(alignment: .firstTextBaseline, spacing: 7) { Text(marker).font(.pli(size)).foregroundStyle(ink); words(block, tail) }
         } else if block.isQuote {
-            words(block).padding(.leading, 12).overlay(alignment: .leading) { Capsule().fill(ink.opacity(0.3)).frame(width: 3) }
-        } else { words(block) }
+            words(block, tail).padding(.leading, 12).overlay(alignment: .leading) { Capsule().fill(ink.opacity(0.3)).frame(width: 3) }
+        } else { words(block, tail) }
     }
-    private func words(_ block: TextBlock) -> some View {
-        Text(block.pieces.reduce(into: AttributedString()) { out, piece in
+    private func words(_ block: TextBlock, _ tail: CGFloat) -> some View {
+        let text = Text(block.pieces.reduce(into: AttributedString()) { out, piece in
             var run = AttributedString(piece.text)
             let head: CGFloat = piece.title == 0 ? 1 : piece.title == 1 ? 1.24 : 1.12
             run.font = piece.code ? .system(size: size * 0.94, design: .monospaced) : .pli(size * head, piece.bold || piece.title > 0 ? 700 : 400)
@@ -43,7 +48,20 @@ struct BubbleText: View {
             if let url = piece.href.flatMap(URL.init) { run.link = url; run.foregroundColor = link; run.underlineStyle = .single }
             out += run
         })
-        .lineSpacing(size * 0.14).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        return Group { if tail > 0 { Text("\(text)\(Text(Image(uiImage: Self.blank(tail))).font(.pli(12)))") } else { text } }
+        .lineSpacing(size * Self.leading).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+extension BubbleText {
+    /// Un blanc de cette largeur, qui passe à la ligne d'un bloc s'il ne tient pas.
+    @MainActor private static var blanks: [CGFloat: UIImage] = [:]
+    @MainActor fileprivate static func blank(_ width: CGFloat) -> UIImage {
+        if let known = blanks[width] { return known }
+        let image = UIGraphicsImageRenderer(size: CGSize(width: width, height: 1)).image { _ in }
+        image.accessibilityLabel = ""
+        blanks[width] = image
+        return image
     }
 }
 
@@ -121,7 +139,7 @@ struct Crop: Hashable {
         if let height = Self.known[key] { return height > most }
         if Self.known.count > 400 { Self.known = [:] }
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = size * 0.14
+        paragraph.lineSpacing = size * BubbleText.leading
         let font = UIFont(name: "WixMadeforText-Regular", size: size) ?? .systemFont(ofSize: size)
         let height = (text as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font, .paragraphStyle: paragraph], context: nil).height
         Self.known[key] = height
