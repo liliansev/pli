@@ -35,7 +35,7 @@ private let P = "p:p0@exemple.example", day: TimeInterval = 86_400
         let (box, server) = try await one(), due = Date().addingTimeInterval(day)
         write(box, "Tu me confirmes la date ?", for: due)
         await box.sendReply(P, archiving: true)
-        #expect(box.notice?.text == "Réponse envoyée, discussion archivée. Relance demain si personne ne répond" && box.todos.isEmpty && box.reply(P).follow == nil)
+        #expect(box.notice?.text == "Envoyé et archivé, relance demain sauf réponse" && box.todos.isEmpty && box.reply(P).follow == nil)
         box.undoLast()
         #expect(box.outbox.isEmpty && box.todos.isEmpty && box.reply(P).follow == due && box.replyText(P) == "Tu me confirmes la date ?")
 
