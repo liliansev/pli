@@ -490,13 +490,17 @@ extension Mailbox {
     }
 
     /// Un prénom ou un nom qui commence pareil passe avant une ressemblance au milieu de l'adresse.
+    /// Ce que toutes les adresses partagent ne compte pas : « co » montrait tous les « .com », et « ma » tous les « gmail ».
     public static func suggest(_ contacts: [Address], _ typed: String, except: Set<String>) -> [Address] {
         let query = typed.trimmed.folded
         return contacts.enumerated().compactMap { at, person -> (Int, Int, Address)? in
             if except.contains(person.email) { return nil }
             let name = person.name.folded
             let starts = name.hasPrefix(query) || name.split(whereSeparator: { " -".contains($0) }).contains { $0.hasPrefix(query) }
-            let rank = query.isEmpty || starts ? 0 : person.email.hasPrefix(query) ? 1 : name.contains(query) || person.email.contains(query) ? 2 : 3
+            let parts = person.email.split(separator: "@", maxSplits: 1), house = parts.last ?? ""
+            let words = ([house.startIndex] + house.indices.filter { ".-".contains(house[$0]) }.map(house.index(after:))).dropLast()
+            let isInside = name.contains(query) || parts.first?.contains(query) == true || words.contains { house[$0...].hasPrefix(query) } || query.contains("@") && person.email.contains(query)
+            let rank = query.isEmpty || starts ? 0 : person.email.hasPrefix(query) ? 1 : isInside ? 2 : 3
             return rank < 3 ? (rank, at, person) : nil
         }.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.prefix(6).map(\.2)
     }
