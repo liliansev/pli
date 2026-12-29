@@ -2,7 +2,7 @@
 
 Phase : MVP, utilisable au quotidien, pas publié
 Plateforme : iOS 26 et plus, SwiftUI, dossier `ios/`, moteur `PliKit` partagé avec le Mac
-Dernière revue : 29/12/2026, tour de tous les écrans au simulateur, une capture après chaque clic (voir « Tour des écrans »). Avant, le même jour : audit du code et des écrans avec `swiftui-pro`, `swiftui-expert-skill`, `ios-hig-design` et Mobbin, corrections vérifiées dans le simulateur avec la boîte de démonstration. Tous les écrans n'ont pas été vus dans toutes les variantes : le détail est plus bas.
+Dernière revue : 29/12/2026, chasse aux bugs et ménage du code (voir plus bas). Avant, le même jour : tour de tous les écrans au simulateur, une capture après chaque clic (voir « Tour des écrans »), et audit du code et des écrans avec `swiftui-pro`, `swiftui-expert-skill`, `ios-hig-design` et Mobbin, corrections vérifiées dans le simulateur avec la boîte de démonstration. Tous les écrans n'ont pas été vus dans toutes les variantes : le détail est plus bas.
 
 ## Audit du 29/12/2026
 
@@ -45,6 +45,25 @@ Demande de Lilian : pouvoir sélectionner plusieurs brouillons sur l'iPhone, et,
 - « Annuler » remet les lignes aussitôt, même si la liste s'est relue entre-temps.
 - Pas essayé sur la vraie boîte. Pour des discussions que l'iPhone n'a jamais lues, Gmail limite la lecture à environ 130 par minute (calcul d'après son quota, pas une mesure).
 - Essai : `-brouillons 200` remplit la démo de brouillons.
+
+## Chasse aux bugs et ménage, 29/12/2026
+
+Demande de Lilian : « Chasse tous les bugs », « Fais du clean code », sur Mac et iPhone. Ici, tout `ios/` ; le moteur et l'app Mac ont été relus à part. Aucun changement de goût, aucune nouvelle fonction.
+
+Corrigé :
+
+- Répondre : le message part à la personne affichée, une adresse tapée en entier est gardée, un envoi sans réseau se dit.
+- Rien ne se perd sans prévenir : réglage pas enregistré, tâche commencée, déconnexion avec des messages en attente.
+- Notifications relues au réveil de l'app, et un message arrivé juste avant de la quitter s'annonce.
+- Listes : une recherche longue le dit, « Réessayer » garde la sélection, « Hors connexion » s'affiche en entier, la ligne d'un brouillon qui s'ouvre ne grandit plus.
+- E-mails : liens trompeurs mieux repérés, images distantes bloquées dans Indésirables même quand le blocage est coupé, images dont le nom est écrit avec « %40 » affichées, photo touchée ouverte sans attendre les autres.
+- « Réduire les animations » suivi partout. L'écran se remet en veille après les 2 minutes. Une série d'agenda garde son heure.
+
+Ménage : code mort retiré, gestes répétés écrits une seule fois, fichiers trop longs découpés. Le modèle de l'app est réparti dans `App/` (`Questions`, `Links`, `GoogleDoor`, `System`, et `Staging` pour les options d'essai), une page de réglages par fichier dans `Settings/` avec un socle commun (`SettingsForm`), la bulle et la page d'e-mail dans `Chat/` (`BubbleLayout`, `PendingBubble`, `WebPage`).
+
+Revu au simulateur sur la démo après le ménage : six écrans principaux comparés avant et après, réglages, bulles, newsletter en clair et en sombre, brouillons cochés, raccourcis de l'icône, réseau coupé, réseau lent, animations réduites. Essais du moteur : 664, tous bons.
+
+Relu dans le code mais pas joué : « Réessayer » après une coupure pendant « Tout sélectionner », une discussion ouverte sans aucun résumé, une tâche annoncée déjà reportée sur un autre appareil, une série d'agenda d'un autre fuseau, l'enregistrement lent d'une règle.
 
 ## Listes flottantes, logos officiels et ronds partout, 29/12/2026
 
@@ -185,14 +204,14 @@ Prochaine étape : avis de Lilian sur le dock, la barre latérale et les trois f
 - Rejouer un envoi coupé : `-latence 3`, envoyer, attendre « Envoi… », tuer l'app, relancer la même `-base`.
 
 - `ios/scripts/build.sh` compile pour le simulateur, `build.sh device` pour un iPhone.
-- Options Debug : `-demo YES`, `-lectureSeule YES`, `-onglet`, `-dossier`, `-ouvre`, `-tri YES`, `-reglages YES`, `-dossiers YES`, `-releve 6`, `-rappels YES`, `-coupe YES`, `-base nom`, `-invitation YES` (les fichiers de la démo deviennent une invitation), `-panneau filtres|menage|neuf|infos`, `-mesure p:adresse` avec `-seulement discussion` ou `-seulement liste` (chronomètre l'écran, résultat dans `tmp/mesure.txt`), `-vraisRappels YES` (la démo dans l'app Rappels du simulateur), `-refuse YES`, `-suivi YES` (la démo a déjà un message suivi, sans réponse), `-graine chemin.json` (échanges d'essai chargés en plus), `-taches YES` (liste remplie) ou `-taches fini` (tout coché) : ces deux dernières ouvrent À faire d'elles-mêmes, sans `-onglet`.
+- Options Debug : `-demo YES`, `-lectureSeule YES`, `-onglet`, `-dossier`, `-ouvre`, `-tri YES`, `-reglages YES`, `-dossiers YES`, `-releve 6`, `-rappels YES`, `-coupe YES`, `-base nom`, `-invitation YES` (les fichiers de la démo deviennent une invitation), `-panneau filtres|menage|neuf|infos`, `-mesure p:adresse` avec `-seulement discussion` ou `-seulement liste` (chronomètre l'écran, résultat dans `tmp/mesure.txt`), `-vraisRappels YES` (la démo dans l'app Rappels du simulateur), `-refuse YES`, `-suivi YES` (la démo a déjà un message suivi, sans réponse), `-graine chemin.json` (échanges d'essai chargés en plus), `-taches YES` (liste remplie) ou `-taches fini` (tout coché) : ces deux dernières ouvrent À faire d'elles-mêmes, sans `-onglet` : avec lui, la liste reste vide quatre secondes et les tâches nées d'un e-mail manquent.
 - Un sélecteur système (photos, fichiers) retire le clavier : la vue qui le présente ne doit pas dépendre du focus.
 - Une question posée par `app.ask` s'affiche dans la feuille du dessus : toute nouvelle feuille porte `Asks`.
 - Un menu d'appui long se met dans une vue à part, pas dans une méthode `@ViewBuilder`.
 - Un geste UIKit posé sur une liste de boutons (`UIGestureRecognizerRepresentable`) n'est reconnu que si son délégué accepte les autres gestes ; il refuse les défilements, sinon le panneau bouge avec la ligne.
 - Un repère de coordonnées nommé ne traverse pas `NavigationStack` : mesurer dans `.global`.
 - L'aperçu de lien de `WKWebView` ouvre la page chez l'expéditeur : toujours fournir sa propre configuration de menu. L'enregistrement d'une image demande `NSPhotoLibraryAddUsageDescription`.
-- Un e-mail mis en page attend le lancement de son moteur : `MailPages.warm()` en garde deux prêts.
+- Un e-mail mis en page attend le lancement de son moteur : `MailPages.warm()` en garde deux prêts (`Chat/WebPage.swift`).
 - Partage des tâches : l'adresse `pli://tache/…` écrite sous chaque rappel porte tout ce qu'il faut à l'autre appareil (`TodoTrail`). Une tâche supprimée dans Pli y laisse un mot, effacé par l'autre appareil ; supprimée dans Rappels, elle reste dans Pli.
 - La répétition voyage dans la même adresse (`?r=w1-5-900`). Une ancienne version de Pli l'ignore et la laisse en place. Une occurrence avancée puis cochée revient à sa date normale, comme dans Todoist.
 - Le presse-papiers du simulateur est partagé avec celui du Mac : ne pas y écrire pendant un essai.
