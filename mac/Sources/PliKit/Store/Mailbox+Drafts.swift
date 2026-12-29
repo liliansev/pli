@@ -285,7 +285,8 @@ extension Mailbox {
         if endsList { draftsNext = nil }
         show(count > 1 ? "\(count) brouillons supprimés" : "Brouillon supprimé", seconds: 8) { [weak self] in
             guard let self else { return }
-            for id in ids { discarding[id]?.cancel(); discarding[id] = nil }
+            for id in ids { discarding[id]?.cancel() }
+            discarding = discarding.filter { !ids.contains($0.key) }
             for (at, row) in removed where !drafts.contains(where: { $0.id == row.id }) { drafts.insert(row, at: min(at, drafts.count)) }
             if endsList, draftsNext == nil { draftsNext = following }
             restore()
@@ -304,10 +305,19 @@ extension Mailbox {
             }
             guard !Task.isCancelled else { return }
             await loadLabels()
-            for id in ids { discarding[id] = nil }
+            discarding = discarding.filter { !ids.contains($0.key) }
             await loadDrafts()
         }
-        for id in ids { discarding[id] = task }
+        discarding.merge(ids.map { ($0, task) }) { $1 }
+    }
+    /// Supprimés avant que Gmail ait pu l'apprendre : ils n'attendent plus que lui.
+    func eraseLater(_ ids: [String]) {
+        for id in ids where discarding[id] == nil {
+            discarding[id] = Task {
+                await erase(id)
+                if !Task.isCancelled { discarding[id] = nil }
+            }
+        }
     }
     private func erase(_ id: String) async {
         while !Task.isCancelled {
@@ -315,7 +325,7 @@ extension Mailbox {
                 guard !Task.isCancelled else { return }
                 let status = (error as? GmailError)?.status
                 // Sans réseau, la suppression attend son retour : le brouillon ne réapparaît pas entre-temps. Déjà parti, il n'y a rien à faire.
-                guard status == 0, !isClosed else { return status == 404 ? () : showError(error) }
+                guard status == 0 || error is SignInError, !isClosed else { return status == 404 ? () : showError(error) }
             }
             repeat { try? await Task.sleep(for: .seconds(1)) } while isOffline && !isClosed && !Task.isCancelled
         }

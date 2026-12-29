@@ -109,6 +109,8 @@ private final class FakeGoogle: URLProtocol, @unchecked Sendable {
         let session = Session(client: nil, defaults: MemoryDefaults(), opened: OpenedFiles(root: place.appending(path: "Pli")))
         await session.startDemo()
         let box = try #require(session.mailbox)
+        var closed: [Bool] = []
+        session.onClose = { closed.append($0) }
         let neighbour = place.appending(path: "Voisin/note.txt"), exists = { (url: URL) in FileManager.default.fileExists(atPath: url.path) }
         try FileManager.default.createDirectory(at: neighbour.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("à garder".utf8).write(to: neighbour)
@@ -119,6 +121,8 @@ private final class FakeGoogle: URLProtocol, @unchecked Sendable {
         #expect(try Data(contentsOf: url) == (try await box.content(file)))
         await session.signOut()
         #expect(!exists(url) && !exists(place.appending(path: "Pli")) && exists(neighbour))
+        // Partir de soi-même n'est pas perdre l'accès.
+        #expect(closed == [false])
 
         // Un téléchargement qui finit après la déconnexion ne remet rien sur le disque.
         await #expect(throws: CancellationError.self) { try await box.open(file) }

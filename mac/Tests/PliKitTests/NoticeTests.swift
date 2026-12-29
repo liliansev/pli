@@ -49,17 +49,17 @@ import Testing
         let (box, _) = try await two()
         let one = try #require(box.writeTodo(title: "Appeler", due: Date().addingTimeInterval(60)))
         // Pas encore l'heure : rien n'a pu être annoncé.
-        box.tidy(todo: one.id, isDone: true)
+        #expect(!box.tidy(todo: one.id, isDone: true))
         #expect(box.openTodos.map(\.id) == [one.id] && !box.isWaiting(todo: one.id))
         box.clock = { Date().addingTimeInterval(120) }
         #expect(box.isWaiting(todo: one.id))
-        box.tidy(todo: one.id, isDone: false)
+        #expect(box.tidy(todo: one.id, isDone: false))
         #expect((box.todos.first?.moment ?? .distantPast) > box.clock() && !box.isWaiting(todo: one.id))
         // Une vieille notification, une fois la tâche reportée, ne la coche plus.
-        box.tidy(todo: one.id, isDone: true)
+        #expect(!box.tidy(todo: one.id, isDone: true))
         #expect(box.openTodos.count == 1)
         box.clock = { Date().addingTimeInterval(3 * 86_400) }
-        box.tidy(todo: one.id, isDone: true)
+        #expect(box.tidy(todo: one.id, isDone: true))
         #expect(box.openTodos.isEmpty && box.doneTodos.count == 1)
     }
 }

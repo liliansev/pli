@@ -28,9 +28,14 @@ extension Mailbox {
     /// La tâche annoncée est toujours à faire, et c'est toujours son heure. Cochée ou reportée ailleurs, sa notification ne vaut plus rien.
     public func isWaiting(todo id: UUID) -> Bool { due(id) != nil }
     private func due(_ id: UUID) -> Todo? { todos.first { $0.id == id && $0.done == nil && ($0.moment ?? .distantPast) <= clock() } }
-    /// Coche la tâche annoncée, ou la remet à demain.
-    public func tidy(todo id: UUID, isDone: Bool) {
-        guard let todo = due(id) else { return }
-        if isDone { check(todo) } else if let next = ReminderTime.usual(now: clock()) { replan(todo, next) }
+    /// Coche la tâche annoncée, ou la remet à demain. Faux : il n'y avait plus rien à faire.
+    @discardableResult public func tidy(todo id: UUID, isDone: Bool) -> Bool {
+        guard let todo = due(id) else { return false }
+        if isDone { check(todo) } else if let next = ReminderTime.usual(now: clock()) { replan(todo, next) } else { return false }
+        return true
+    }
+    /// Quand est arrivé le plus récent e-mail d'Inbox que Pli connaît, quelle que soit la liste affichée.
+    public var lastArrival: Date? {
+        summaries.values.lazy.flatMap(\.messages).filter { $0.has("INBOX") && !$0.has("DRAFT") && !self.mine.wrote($0) }.map(\.date).max()
     }
 }

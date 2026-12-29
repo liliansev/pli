@@ -363,6 +363,8 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var saving: Task<Void, Never>?
     @ObservationIgnored var savesLeft = 0
     @ObservationIgnored var isRecallingReplies = false
+    /// Les discussions dont la réponse se prépare : deux Entrée n'envoient pas deux fois.
+    @ObservationIgnored var launching: Set<String> = []
     @ObservationIgnored var undoSteps: [UndoStep] = []
     @ObservationIgnored var noticeTask: Task<Void, Never>?
     @ObservationIgnored var sendTasks: [UUID: Task<Void, Never>] = [:]
@@ -370,8 +372,15 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var takenBack: Set<UUID> = []
     /// Les messages dont le rangement a déjà été défait.
     @ObservationIgnored var untidied: Set<UUID> = []
-    /// Brouillons abandonnés, encore récupérables.
-    var discarding: [String: Task<Void, Never>] = [:]
+    /// Brouillons abandonnés, encore récupérables. Leurs numéros sont sur le disque : fermer Pli sans réseau ne les fait pas revenir.
+    var discarding: [String: Task<Void, Never>] = [:] {
+        didSet {
+            guard !isClosed, Set(discarding.keys) != Set(oldValue.keys) else { return }
+            save { [ids = discarding.keys.sorted()] in await $0.setState(ids, "discarded") }
+        }
+    }
+    /// Avant de proposer de nouveau à Gmail un brouillon qu'il a refusé : une minute, puis deux, jusqu'à une heure.
+    @ObservationIgnored var storePause = (until: Date.distantPast, wait: 60.0)
     @ObservationIgnored var draftTask: Task<Void, Never>?
     /// Avance à chaque relecture de la liste des brouillons, et à chaque enregistrement : une réponse partie avant ne dit plus vrai.
     @ObservationIgnored var draftsTurn = 0
@@ -1114,15 +1123,7 @@ public struct Notice: Identifiable, Sendable {
         let (key, side, began) = (listKey, shelf, Date())
         var (threads, known) = (Set(shown.flatMap { $0.threads.map(\.id) }), Set(shown.map(\.key)))
         var (step, stalls) = (-1, 0)
-        while !isClosed, !Task.isCancelled, listKey == key, shelf == side, let listing = lists[key], stalls < 3 {
-            // Sans réseau depuis l'ouverture, la liste s'arrête à ce que cet appareil connaît : on ne dit pas que c'est tout.
-            guard listing.isOpen else { return listing.pages > 0 }
-            if listing.status == .loading || listing.loadingMore { try? await Task.sleep(for: .milliseconds(40)); continue }
-            // Arrêté au milieu d'une page, on la finit : elle est déjà payée, et la liste reprend sa lecture normale derrière elle.
-            await Task { await load(key, more: true) }.value
-            guard !isClosed, !Task.isCancelled, listKey == key, shelf == side, let now = lists[key], !now.moreFailed else { return false }
-            stalls = now.steps == step ? stalls + 1 : 0
-            step = now.steps
+        func hand() -> Bool {
             threads.formUnion(shown.flatMap(\.threads).filter { ($0.messages.map(\.date).max() ?? .distantPast) <= began }.map(\.id))
             let rows = shown.compactMap { row in
                 var row = row
@@ -1132,6 +1133,19 @@ public struct Notice: Identifiable, Sendable {
             let keys = Set(rows.map(\.key))
             guard each(rows, keys.subtracting(known)) else { return false }
             known.formUnion(keys)
+            return true
+        }
+        while !isClosed, !Task.isCancelled, listKey == key, shelf == side, let listing = lists[key], stalls < 3 {
+            // Sans réseau depuis l'ouverture, la liste s'arrête à ce que cet appareil connaît : on ne dit pas que c'est tout.
+            // La dernière page a pu arriver d'elle-même, déjà en route : elle passe aussi.
+            guard listing.isOpen else { return listing.pages > 0 && hand() }
+            if listing.status == .loading || listing.loadingMore { try? await Task.sleep(for: .milliseconds(40)); continue }
+            // Arrêté au milieu d'une page, on la finit : elle est déjà payée, et la liste reprend sa lecture normale derrière elle.
+            await Task { await load(key, more: true) }.value
+            guard !isClosed, !Task.isCancelled, listKey == key, shelf == side, let now = lists[key], !now.moreFailed else { return false }
+            stalls = now.steps == step ? stalls + 1 : 0
+            step = now.steps
+            guard hand() else { return false }
         }
         return false
     }
@@ -1660,6 +1674,7 @@ public struct Notice: Identifiable, Sendable {
         let started = epoch
         do {
             let result = try await api.sync(since: historyId)
+            retry()
             if result.reset {
                 areRemindersRead = false
                 (historyId, syncedSince, completeSince) = (result.historyId, Date(), [:])

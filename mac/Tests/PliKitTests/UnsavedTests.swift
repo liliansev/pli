@@ -103,6 +103,107 @@ import Testing
         #expect(await place.library.unsaved().map(\.input.text) == ["Au milieu d'une phrase"])
     }
 
+    /// Google refuse les envois un instant, sans coupure de réseau : tout repart au passage suivant.
+    @Test func leavesOnceGoogleAnswers() async throws {
+        let transport = Flaky(answerAfter: 600), box = try await open(transport)
+        transport.refusesWrites = true
+        box.open(lea)
+        try await wait { box.timeline.last?.message != nil }
+        box.setReplyText("Bien reçu", lea)
+        await box.sendReply(lea)
+        try await wait("retenu") { box.outbox.first?.status == .offline }
+        await written(box, "À garder").close()
+        #expect(!box.isOffline && box.unsaved.count == 1)
+        await box.sync()
+        try await wait("toujours retenu") { box.outbox.first?.status == .offline }
+        transport.refusesWrites = false
+        box.storePause.until = .distantPast
+        await box.sync()
+        try await wait("parti") { box.outbox.isEmpty && box.unsaved.isEmpty }
+        #expect(transport.writes.count { $0.hasSuffix("send") } == 1 && transport.writes.count { $0.hasSuffix("drafts") } == 1)
+    }
+    /// Un brouillon que Gmail refuse n'est pas renvoyé toutes les douze secondes.
+    @Test func refusedDraftsWait() async throws {
+        let transport = Flaky(), box = try await open(transport)
+        (transport.fails, transport.error) = (.post, GmailError(status: 413, message: "Trop lourd."))
+        await written(box, "Trop lourd").close()
+        await box.sync()
+        try await wait("essayé") { box.storing.isEmpty && box.storePause.wait == 120 }
+        let until = box.storePause.until
+        await box.sync()
+        #expect(box.storePause.until == until && until.timeIntervalSinceNow > 50 && box.unsaved.count == 1)
+    }
+
+    /// Supprimé sans réseau, puis Pli quitté : le brouillon ne revient pas.
+    @Test func deletedOfflineThenClosed() async throws {
+        let (transport, place) = (Flaky(), Place())
+        let box = try await open(transport, library: place.library)
+        await box.loadDrafts()
+        let row = try #require(box.drafts.first)
+        transport.isCut = true
+        box.delete([row])
+        await box.flush()
+        transport.isCut = false
+        let next = await relaunch(box, transport, place)
+        #expect(next.discarding[row.id] != nil)
+        await next.start()
+        await next.loadDrafts()
+        #expect(!next.shownDrafts.contains { $0.id == row.id })
+        try await wait("suppression") { next.discarding.isEmpty }
+        await next.saved()
+        #expect(transport.writes.contains { $0.contains(row.id) })
+        #expect(await place.library.state([String].self, "discarded") == [])
+    }
+
+    /// Ce qu'on corrige pendant « Envoi… » part aussi. Un fichier retiré ne part pas.
+    @Test func correctedWhileSending() async throws {
+        let transport = Flaky(), box = try await open(transport)
+        box.preferences.undoSeconds = 30
+        var out = Outgoing()
+        (out.to, out.text) = ([Address(email: "zoe@neuf.example")], "Rendez-vous mardi")
+        let id = try await box.api.saveDraft(out, files: [LocalFile(name: "plan.pdf", mime: "application/pdf", data: Data("a".utf8))], id: nil)
+        let window = try #require(await box.compose(draft: id)), model = try #require(box.composers[window])
+        #expect(model.kept.map(\.name) == ["plan.pdf"])
+        transport.meanwhile = { request in
+            guard request.path.contains("attachments") else { return }
+            await MainActor.run { (model.text, model.kept) = ("Rendez-vous jeudi", []) }
+        }
+        #expect(await model.send())
+        #expect(box.outbox.first?.input.text == "Rendez-vous jeudi" && box.outbox.first?.files.isEmpty == true)
+    }
+
+    /// Rouvert par « Annuler », il est de nouveau sur le disque même si on n'y touche plus.
+    @Test func reopenedIsBackedUp() async throws {
+        let place = Place(), box = try await open(library: place.library)
+        let model = written(box, "Presque jeté")
+        model.backUp()
+        model.discard()
+        await box.saved()
+        #expect(await place.library.unsaved().isEmpty)
+        box.runNoticeAction()
+        await box.saved()
+        #expect(await place.library.unsaved().map(\.input.text) == ["Presque jeté"] && box.composers.count == 1)
+    }
+
+    /// Deux Entrée pendant que le message d'origine se lit : une seule réponse. Un fichier ajouté entre-temps part avec elle.
+    @Test func enterTwiceSendsOnce() async throws {
+        let transport = Flaky(answerAfter: 600), box = try await open(transport)
+        box.preferences.undoSeconds = 30
+        box.open(lea)
+        try await wait { box.timeline.last?.message != nil }
+        let thread = try #require(box.topic(lea))
+        box.bodies = [:]
+        let file = { (name: String) in LocalFile(name: name, mime: "text/plain", data: Data("a".utf8)) }
+        box.addFiles([file("a.txt")], lea)
+        async let one = box.launch(lea, in: thread)
+        async let two = box.launch(lea, in: thread)
+        await Task.yield()
+        box.addFiles([file("b.txt")], lea)
+        let sent = await [one, two]
+        #expect(sent.compactMap(\.self).count == 1 && box.outbox.count == 1 && box.reply(lea).files.isEmpty)
+        #expect(box.outbox.first?.files.map(\.name) == ["a.txt", "b.txt"])
+    }
+
     /// Annuler l'envoi rouvre la fenêtre avec ce qu'elle portait, et laisse la réponse commencée entre-temps.
     @Test func recalledToItsWindow() async throws {
         let box = try await open()

@@ -49,8 +49,8 @@ public struct CutTransport: GmailTransport {
     public let preferences: Preferences
     /// Appelé pour chaque boîte ouverte : l'app y branche ses notifications et ses fenêtres.
     @ObservationIgnored public var onOpen: ((Mailbox) -> Void)?
-    /// La boîte se ferme : ses fenêtres n'ont plus lieu d'être.
-    @ObservationIgnored public var onClose: (() -> Void)?
+    /// La boîte se ferme : ses fenêtres n'ont plus lieu d'être. `expired` : Google ne reconnaît plus l'accès, et tout ce qui est gardé ici attend la prochaine connexion.
+    @ObservationIgnored public var onClose: ((_ expired: Bool) -> Void)?
 
     @ObservationIgnored private let client: GoogleClient?
     @ObservationIgnored private let auth: GoogleAuth?
@@ -113,23 +113,24 @@ public struct CutTransport: GmailTransport {
             let signIn = SignIn(client: client)
             try await auth.finish(signIn, answer: try await browser(signIn.url, client.scheme))
             account = .google
-            await openGmail()
+            // Peut-être un autre compte : la copie d'ici ne se montre qu'une fois Google d'accord.
+            await openGmail(showsCopy: false)
         } catch is CancellationError {
         } catch { self.error = explain(error) }
     }
 
-    private func openGmail() async {
+    private func openGmail(showsCopy: Bool = true) async {
         guard let auth else { return }
-        await open(GoogleTransport(tokens: auth), Library(url: Library.standard))
+        await open(GoogleTransport(tokens: auth), Library(url: Library.standard), showsCopy: showsCopy)
     }
 
-    func open(_ transport: any GmailTransport, _ library: Library) async {
+    func open(_ transport: any GmailTransport, _ library: Library, showsCopy: Bool = true) async {
         phase = .starting
         visit += 1
         let slow: @Sendable (Bool) -> Void = { [weak self] slow in Task { @MainActor in self?.mailbox?.isSlowed = slow } }
         let api = GmailAPI(transport: readsOnly ? ReadOnlyTransport(inner: transport) : transport, pace: Pace(unlimited: transport.isDemo, onSlow: slow))
         // La dernière boîte ouverte s'affiche tout de suite, même sans réseau.
-        if let known = await library.state(Me.self, "me") {
+        if showsCopy, let known = await library.state(Me.self, "me") {
             let box = Mailbox(me: known, api: api, library: library, preferences: preferences, opened: opened)
             await box.restore()
             show(box)
@@ -168,7 +169,8 @@ public struct CutTransport: GmailTransport {
             if isSame, let box = mailbox { await box.start(me) }
             else {
                 let box = Mailbox(me: me, api: api, library: library, preferences: preferences, opened: opened)
-                await box.recallWaiting()
+                // Tout ce que ce Mac garde, réponses commencées comprises : seules mes adresses ont pu changer.
+                await box.restore()
                 show(box)
                 await box.start()
             }
@@ -224,13 +226,14 @@ public struct CutTransport: GmailTransport {
 
     /// Google ne reconnaît plus l'accès : on garde la copie locale, seule la connexion est à refaire.
     private func expire() {
-        guard account == .google else { return }
+        // Dit deux fois, par la synchro et par la vérification du compte : la seconde ne trouverait plus rien à annoncer.
+        guard account == .google, mailbox != nil || link != nil else { return }
         mailbox?.park()
         leftBehind = mailbox?.unsent
-        close()
+        close(expired: true)
         phase = .welcome(expired: true)
     }
-    private func close() {
+    private func close(expired: Bool = false) {
         visit += 1
         link = nil
         network?.cancel()
@@ -238,7 +241,7 @@ public struct CutTransport: GmailTransport {
         pulse?.cancel()
         mailbox?.stop()
         faces.close()
-        onClose?()
+        onClose?(expired)
     }
 
     /// Faux : Gmail n'a pas pris un message en cours d'écriture, qui serait perdu. `losing` : ceux qu'on accepte de perdre.

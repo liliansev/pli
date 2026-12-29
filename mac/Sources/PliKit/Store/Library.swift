@@ -53,7 +53,8 @@ public actor Library {
             for shelf in Shelf.allCases { run(db, "ALTER TABLE \(shelf.rawValue) ADD COLUMN date REAL") }
         } else if found != version {
             for shelf in Shelf.allCases { run(db, "DROP TABLE IF EXISTS \(shelf.rawValue)") }
-            run(db, "DROP TABLE IF EXISTS state")
+            // Ce qui se relit chez Gmail s'en va. À qui est cette copie et les réponses commencées restent : sans propriétaire, tout ce qui attend serait effacé.
+            run(db, "DELETE FROM state WHERE id IN ('labels', 'mine', 'history', 'contacts') OR id LIKE 'list:%'")
             run(db, "DROP TABLE IF EXISTS pictures")
             run(db, "DROP TABLE IF EXISTS entries")
             run(db, "DROP TABLE IF EXISTS words")
@@ -69,7 +70,7 @@ public actor Library {
         run(db, "CREATE INDEX IF NOT EXISTS days ON messages (date)")
         run(db, "CREATE TABLE IF NOT EXISTS state (id TEXT PRIMARY KEY, json BLOB NOT NULL)")
         run(db, "CREATE TABLE IF NOT EXISTS pictures (id TEXT PRIMARY KEY, data BLOB NOT NULL, at REAL NOT NULL)")
-        // Ce qui n'existe nulle part ailleurs tant que Gmail ne l'a pas reçu : ces trois tables ne se jettent jamais avec la copie.
+        // Ce qui n'existe nulle part ailleurs tant que Gmail ne l'a pas reçu : ces tables ne se jettent jamais avec la copie.
         run(db, "CREATE TABLE IF NOT EXISTS deeds (n INTEGER PRIMARY KEY, json BLOB NOT NULL)")
         run(db, "CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, data BLOB NOT NULL, status BLOB NOT NULL, at REAL NOT NULL)")
         run(db, "CREATE TABLE IF NOT EXISTS unsaved (id TEXT PRIMARY KEY, data BLOB NOT NULL, at REAL NOT NULL)")

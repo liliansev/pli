@@ -328,15 +328,21 @@ struct GmailAPI: Sendable {
         async let forward = input.forwardId == nil ? nil : Parse.message(rawMessage(input.forwardId!))
         async let current = unsent(input.draftId)
         async let senders = sendAs()
-        let (forwarded, draft) = try await (forward, current)
-        // Les images du message transmis ou cité repartent avec lui.
-        let pictures = (draft?.attachments ?? []).filter { $0.isShown(in: input.below) }
+        let (answered, forwarded, draft) = try await (origin, forward, current)
+        // Les images du message transmis ou cité repartent avec lui. Trop lourdes, celles d'une citation n'empêchent pas la réponse de partir.
+        var room = 5_000_000
+        let quoted = input.quote ? (answered?.attachments ?? []).filter { file in
+            guard file.isShown(in: answered?.html), file.size <= room else { return false }
+            room -= file.size
+            return true
+        } : []
+        let pictures = quoted + (draft?.attachments ?? []).filter { $0.isShown(in: input.below) }
         let carried = try await pool((forwarded?.attachments ?? []) + pictures, 4) { file in
             Compose.Carried(file: LocalFile(name: file.name, mime: file.mime, data: try await attachment(file)), cid: file.inline ? file.cid : nil)
         }
         let list = try await senders
         return Compose.build(input, files: files, sender: list.sending(from: input.from), fallbackName: transport.fallbackName,
-                             origin: try await origin, forward: forwarded, draft: draft, carried: carried)
+                             origin: answered, forward: forwarded, draft: draft, carried: carried)
     }
     /// Le brouillon tel que Gmail le garde, avant qu'il soit remplacé ou envoyé. `nil` : il n'y est plus.
     private func unsent(_ id: String?) async throws -> Message? {

@@ -7,19 +7,20 @@ import Testing
 private final class FakeWeb: URLProtocol, @unchecked Sendable {
     struct Reply { var status = 200; var data = Data(); var move: String?; var error: URLError.Code? }
     nonisolated(unsafe) static var answer: (URLRequest) -> Reply = { _ in Reply(status: 404) }
-    nonisolated(unsafe) static var asked: [String] = []
+    nonisolated(unsafe) private static var addresses: [String] = []
+    static var asked: [String] { lock.withLock { addresses } }
     private static let lock = NSLock()
     static var configuration: URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [FakeWeb.self]
         return configuration
     }
-    static func reset(_ answer: @escaping (URLRequest) -> Reply) { lock.withLock { (asked, Self.answer) = ([], answer) } }
+    static func reset(_ answer: @escaping (URLRequest) -> Reply) { lock.withLock { (addresses, Self.answer) = ([], answer) } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        let reply = Self.lock.withLock { Self.asked.append(request.url!.absoluteString); return Self.answer(request) }
+        let reply = Self.lock.withLock { Self.addresses.append(request.url!.absoluteString); return Self.answer(request) }
         if let error = reply.error { client?.urlProtocol(self, didFailWithError: URLError(error)); return }
         let response = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: nil, headerFields: reply.move.map { ["Location": $0] })!
         if let move = reply.move { client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: URL(string: move)!), redirectResponse: response) }

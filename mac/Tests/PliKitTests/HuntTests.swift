@@ -145,6 +145,9 @@ private func news(_ s: DemoServer, _ me: String, _ count: Int) async {
         transport.fails = nil
         await box.loadMore()
         #expect(!box.moreFailed && box.shown.count > count)
+        // Aucune ne manque : ce que l'échec avait pris est revenu.
+        for _ in 0..<10 where box.hasMore { await box.loadMore() }
+        #expect(Set(box.conversations.flatMap(\.threads).map(\.id)).isSuperset(of: (0..<120).map { "t\($0)" }))
     }
 }
 

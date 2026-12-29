@@ -201,7 +201,8 @@ extension Mailbox {
     }
     /// Jamais par ⌘Z : renvoyer un message n'est pas revenir en arrière.
     private func offerAgain(_ id: UUID, _ text: String) {
-        show("Ton message n’est pas parti. \(text)", isError: true, seconds: 30, action: "Réessayer", isUndo: false) { [weak self] in self?.sendNow(id) }
+        let isDoubtful = outbox.first { $0.id == id }?.isDoubtful == true
+        show("Ton message n’est \(isDoubtful ? "peut-être " : "")pas parti. \(text)", isError: true, seconds: 30, action: "Réessayer", isUndo: false) { [weak self] in self?.sendNow(id) }
     }
     /// Au lancement : l'app s'est arrêtée pendant un envoi, et la liste des discussions ne le montre pas.
     public func tellDoubts() {
@@ -209,7 +210,7 @@ extension Mailbox {
         let doubts = outbox.compactMap { pending in if case .failed(let text) = pending.status { (pending, text) } else { nil } }
         guard let (pending, text) = doubts.first(where: { $0.0.key == "none" }) ?? doubts.first else { return }
         guard pending.key != "none" else { return offerAgain(pending.id, text) }
-        show("Un message n’est peut-être pas parti." + (back.contains(pending.id) ? " La discussion est revenue dans Inbox." : ""), isError: true, seconds: 30, action: "Voir", isUndo: false) { [weak self] in self?.open(pending.key) }
+        show("Un message n’est \(pending.isDoubtful ? "peut-être " : "")pas parti." + (back.contains(pending.id) ? " La discussion est revenue dans Inbox." : ""), isError: true, seconds: 30, action: "Voir", isUndo: false) { [weak self] in self?.open(pending.key) }
     }
 
     /// Reprend un message tant qu'il n'est pas parti, ou s'il a échoué.
@@ -255,8 +256,12 @@ extension Mailbox {
         for pending in outbox where pending.status == .waiting { sendNow(pending.id) }
         for task in Array(sendTasks.values) { await task.value }
         for task in discarding.values { task.cancel() }
-        _ = try? await pool(Array(discarding.keys), 8) { [api] id in try? await api.deleteDraft(id) }
+        let left = try? await pool(Array(discarding.keys), 8) { [api] id -> String? in
+            do { try await api.deleteDraft(id); return nil } catch { return (error as? GmailError)?.status == 0 || error is SignInError ? id : nil }
+        }
         discarding = [:]
+        // Sans réseau, ils attendent son retour, ou le prochain lancement.
+        eraseLater((left ?? []).compactMap(\.self))
         await settle()
         await saved()
     }
@@ -283,7 +288,12 @@ extension Mailbox {
         let (to, cc) = Replying.recipients(message, mine: mine, all: all)
         return (to + cc).filter { $0.email != message.from.email }
     }
-    public func setReply(_ reply: Reply, _ key: String) { replies[key] = reply }
+    /// « En privé » vaut pour le message visé : sans lui, la réponse va de nouveau à tout le monde.
+    public func setReply(_ reply: Reply, _ key: String) {
+        var reply = reply
+        if reply.target == nil { reply.toAll = true }
+        replies[key] = reply
+    }
     /// À qui et dans quel sujet : gardé à part des fichiers, trop lourds pour être récrits à chaque lettre de l'objet.
     private struct Aim: Codable, Equatable {
         var topic: Reply.Topic, subject: String, target: Message?, toAll: Bool, follow: Date?
@@ -332,6 +342,13 @@ extension Mailbox {
     public func detour(_ key: String) -> [Address] {
         guard let origin = reply(key).target ?? topic(key).flatMap({ $0.messages.last { !$0.has("DRAFT") } }).flatMap({ bodies[$0.id] }) else { return [] }
         return Replying.detour(origin, mine: mine)
+    }
+
+    /// Dans une discussion à plusieurs, la seule personne qui lira la réponse : le dernier message du sujet n'était qu'entre elle et moi.
+    public func onlyReader(_ key: String) -> Address? {
+        guard current?.kind == .group, reply(key).target == nil, let last = topic(key)?.messages.last(where: { !$0.has("DRAFT") }), let origin = bodies[last.id] else { return nil }
+        let (to, cc) = Replying.recipients(origin, mine: mine)
+        return to.count == 1 && cc.isEmpty ? to[0] : nil
     }
 
     public func canSend(_ key: String) -> Bool {
@@ -424,8 +441,10 @@ extension Mailbox {
     }
     /// Ce qui est écrit pour cette discussion part dans ce sujet, ou dans un nouveau. Rend l'envoi, ou rien s'il n'a pas pu partir.
     func launch(_ key: String, in thread: ThreadSummary?) async -> UUID? {
+        guard launching.insert(key).inserted else { return nil }
+        defer { launching.remove(key) }
         var reply = reply(key)
-        let text = replyText(key)
+        let text = replyText(key), before = replies[key] ?? Reply()
         var input = Outgoing()
         input.text = text.trimmed
         if let thread {
@@ -444,17 +463,22 @@ extension Mailbox {
             input.to = people.isEmpty ? [Address(name: me.name, email: me.email)] : people
             (input.subject, input.signature, input.from) = (reply.subject.trimmed, true, chosenSender)
         }
-        // Le texte a pu changer pendant la lecture du message d'origine.
-        guard replyText(key) == text else { return nil }
-        // La cloche aussi.
-        reply.follow = self.reply(key).follow
+        // Le texte, ou à qui il va, a pu changer pendant la lecture du message d'origine.
+        let now = replies[key] ?? Reply()
+        guard replyText(key) == text, (now.topic, now.target?.id, now.toAll) == (before.topic, before.target?.id, before.toAll) else {
+            show("Ta réponse a changé pendant l’envoi : elle n’est pas partie. Relis-la, puis envoie-la.", isError: true)
+            return nil
+        }
+        // La cloche et les fichiers aussi.
+        (reply.follow, reply.files) = (now.follow, now.files)
         replies[key] = nil
         setReplyText("", key)
         return enqueue(key, input, reply.files, reply: reply)
     }
 
     public func react(_ message: Message, _ emoji: String) {
-        guard let key = openKey else { return }
+        // Déjà la mienne, partie ou en route : la même ne part pas deux fois.
+        guard let key = openKey, timeline.first(where: { $0.id == message.id })?.reactions.contains(where: { $0.emoji == emoji && $0.names.contains("Toi") }) != true else { return }
         var input = Outgoing()
         (input.to, input.cc) = Replying.recipients(message, mine: mine)
         (input.replyToId, input.reaction, input.from) = (message.id, emoji, sender(of: message.meta))
@@ -514,13 +538,17 @@ extension Mailbox {
         }.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.prefix(6).map(\.2)
     }
 
-    public func content(_ file: Attachment) async throws -> Data {
+    /// `draft` : le brouillon qui porte ce fichier.
+    public func content(_ file: Attachment, draft: String? = nil) async throws -> Data {
         if let known = files[file] { return known }
         var data: Data
         do { data = try await api.attachment(file) }
         catch let error as GmailError where error.status == 400 || error.status == 404 {
             // Gmail a changé l'identifiant de la pièce jointe : on relit le message pour la retrouver.
-            guard let fresh = try await api.messages([file.messageId], priority: .action).first?.attachments.first(where: { $0.stableKey == file.stableKey }) else { throw error }
+            var fresh = try await api.messages([file.messageId], priority: .action).first?.attachments.first { $0.stableKey == file.stableKey }
+            // Récrit ailleurs, un brouillon change de message : ses fichiers y sont toujours.
+            if fresh == nil, let draft { fresh = try await api.draft(draft).message.attachments.first { $0.name == file.name && $0.size == file.size } }
+            guard let fresh else { throw error }
             data = try await api.attachment(fresh)
         }
         files[file] = data
@@ -757,7 +785,7 @@ extension Mailbox {
     private func allFiles() async throws -> [LocalFile] {
         guard let box else { return files }
         var out: [LocalFile] = []
-        for file in kept { out.append(LocalFile(name: file.name, mime: file.mime, data: try await box.content(file))) }
+        for file in kept { out.append(LocalFile(name: file.name, mime: file.mime, data: try await box.content(file, draft: draftId))) }
         return out + files
     }
 
@@ -777,21 +805,28 @@ extension Mailbox {
         if let why { box?.show("Ton message n’est pas parti. \(why)", isError: true, seconds: 30, action: "Rouvrir", isUndo: false) { [weak box, id = draftId ?? Unsaved.mark + id.uuidString] in box?.find(draft: id) } }
         return false
     }
-    private func leave(archiving: Bool) async -> Bool {
-        guard let box, !isBusy else { return false }
+    /// L'e-mail tel qu'il partirait maintenant. Rien : il manque quelque chose, et `error` dit quoi.
+    private func ready() -> Outgoing? {
         if let wrong = [read(to, typedTo), read(cc, typedCc), read(bcc, typedBcc)].map(\.rest).first(where: { !$0.isEmpty }) {
             error = "« \(wrong) » n’est pas une adresse e-mail."
-            return false
+            return nil
         }
         let input = input()
-        guard !(input.to + input.cc + input.bcc).isEmpty else { error = "Ajoute au moins un destinataire."; return false }
-        guard !text.trimmed.isEmpty || !files.isEmpty || !kept.isEmpty || below != nil else { error = "Écris un message avant de l’envoyer."; return false }
+        guard !(input.to + input.cc + input.bcc).isEmpty else { error = "Ajoute au moins un destinataire."; return nil }
+        guard !text.trimmed.isEmpty || !files.isEmpty || !kept.isEmpty || below != nil else { error = "Écris un message avant de l’envoyer."; return nil }
+        return input
+    }
+    private func leave(archiving: Bool) async -> Bool {
+        guard let box, !isBusy, ready() != nil else { return false }
         isBusy = true
         defer { isBusy = false }
         do {
-            let all = try await allFiles()
+            var (all, before) = ([LocalFile](), kept)
+            repeat { before = kept; all = try await allFiles() } while before != kept
             // Jeté, ou mis de côté parce que la boîte se ferme, pendant qu'on relisait ses fichiers : il ne part plus.
             guard !isDone, !box.isClosed else { return false }
+            // Relu maintenant : on a pu continuer à écrire pendant « Envoi… ».
+            guard let input = ready() else { return false }
             let people = (input.to + input.cc).filter { !box.mine.contains($0.email) }
             let onlyHidden = (input.to + input.cc).isEmpty
             let key = Conversations.key(for: people)
@@ -892,7 +927,8 @@ extension Mailbox {
         box?.unshelve(id)
         box?.finished(self)
     }
-    fileprivate func wakeUp() { isDone = false }
+    /// Sa copie est partie du disque avec la fenêtre : il en faut une autre, même si on n'y touche plus.
+    fileprivate func wakeUp() { (isDone, backedUp, asKept) = (false, [], nil) }
 }
 
 extension Mailbox {
@@ -903,6 +939,7 @@ extension Mailbox {
         model.wakeUp()
         composers[model.id] = model
         hold(model.id)
+        model.backUp()
         if model.isBesideList, isDraftList { return seatAgain(model) }
         model.isBesideList = false
         onReopen?(model.id)
