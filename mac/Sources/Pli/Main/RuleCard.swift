@@ -43,6 +43,8 @@ struct RuleCard: View {
     @State private var now = false
     @State private var busy = false
     @State private var error: String?
+    /// La règle d'avant, lue à l'ouverture. Celle qu'on crée ne doit pas changer la forme d'une carte qui se ferme : elle resterait posée, invisible, sur la fenêtre.
+    @State private var old: FilterRule?
 
     /// « @boutique.fr », si l'adresse appartient à une entreprise et non à une messagerie grand public.
     private var domain: String? { Shelf.company(request.sender.email).map { "@\($0)" } }
@@ -67,15 +69,21 @@ struct RuleCard: View {
                 Spacer()
                 Button("Créer la règle", action: create).buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(!isReady)
             }
-        }.announces(error).padding(20).frame(width: 400).task { try? await box.loadRules() }
+        }.announces(error).padding(20).frame(width: 400).task {
+            find()
+            try? await box.loadRules()
+            find()
+        }
     }
+
+    private func find() { if !busy { old = box.rules.first { $0.aims(at: request.sender.email) } } }
 
     private var choices: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let domain {
                 PliRadios(title: "Expéditeur", selection: $wide, choices: [(request.sender.email, false), ("Toutes les adresses \(domain)", true)])
             } else { Text(request.sender.email).font(.pli(13, 600)) }
-            if let old = box.rules.first(where: { $0.aims(at: request.sender.email) }) {
+            if let old {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("Déjà en place : \(old.words(box.labels).then).").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)

@@ -211,6 +211,12 @@ struct FreshCard: View {
     @State private var failed = false
     @State private var attempt = 0
     @State private var isRestoring = false
+    /// Ce qu'on peut encore remettre, lu à l'ouverture : la carte qui se ferme ne change pas de forme, sinon elle resterait posée, invisible, sur la fenêtre.
+    @State private var record: FreshRecord?
+    init(box: Mailbox, close: @escaping () -> Void) {
+        (self.box, self.close) = (box, close)
+        _record = State(initialValue: box.freshRecord)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -258,7 +264,7 @@ struct FreshCard: View {
                 stays("star", "Favoris", plan?.starred)
                 stays("checklist", "Notés dans À faire", plan?.planned)
             }.opacity(isStale ? Theme.off : 1).padding(.horizontal, 20).padding(.bottom, 14)
-            if let record = box.freshRecord { undo(record) }
+            if let record { undo(record) }
         }
     }
     /// Le compte affiché est celui de la durée d'avant : il reste là, pâle, le temps du nouveau.
