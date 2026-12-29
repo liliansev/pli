@@ -1042,6 +1042,8 @@ public struct Notice: Identifiable, Sendable {
         var query = Folder.query(key.view)
         if !key.search.isEmpty { query.q = [key.search, query.q].compactMap { $0 }.joined(separator: " ") }
         let started = epoch
+        // « Annuler » n'est peut-être pas encore arrivé chez Gmail : sa page ne le saura pas non plus.
+        let returning = more ? [] : Set(deeds.filter { $0.add.contains(key.view) || $0.move == .untrash }.flatMap(\.messages))
         do {
             let page = try await api.threads(label: query.label, q: query.q, page: more ? listing.next : nil, max: 25, priority: priority)
             // Dans une recherche, ce que ce Mac a déjà trouvé et tient à jour n'est pas relu.
@@ -1061,7 +1063,10 @@ public struct Notice: Identifiable, Sendable {
             if !isSearch, !now.wentOnHere { now.here = [] }
             let here = isSearch ? now.here : now.here.filter { !now.doubtful.contains($0) }
             // Remis dans cette liste pendant la lecture : la page, plus ancienne que le geste, ne le sait pas.
-            let late = more || isSearch ? [] : touched.filter { $0.value > started && summaries[$0.key].map { belongs($0, to: key.view) } == true }.map(\.key)
+            let late = more || isSearch ? [] : touched.keys.filter { id in
+                guard let thread = summaries[id], belongs(thread, to: key.view) else { return false }
+                return touched[id, default: 0] > started || !returning.isEmpty && thread.messages.contains { returning.contains($0.id) }
+            }
             now.ids = more ? (now.ids + ids).unique : keepsRest ? (ids + now.ids).unique : (ids + here + late).unique
             if !isSearch { (now.hereNext, now.isHereOver) = (nil, false) }
             let doubts = more ? [] : now.doubtful.subtracting(ids).sorted()

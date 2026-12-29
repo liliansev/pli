@@ -121,6 +121,26 @@ import Testing
         #expect(Set(rows.map(\.key)).isSubset(of: Set(box.shown.map(\.key))))
     }
 
+    /// Annulé, mais Gmail ne le sait pas encore : la liste relue à cet instant ne se vide pas.
+    @Test func undoneBeforeGmailKnows() async throws {
+        let transport = Flaky(answerAfter: 60), box = try await open(transport)
+        box.setView("INBOX")
+        try await quiet(box)
+        let rows = Set(box.shown.map(\.key))
+        box.dismiss(box.shown, .archive)
+        await box.settle()
+        await box.refresh()
+        #expect(rows.count > 3 && rows.isDisjoint(with: box.shown.map(\.key)))
+        transport.fails = .post
+        box.runNoticeAction()
+        await box.refresh()
+        #expect(rows.isSubset(of: box.shown.map(\.key)))
+        // Archivées de nouveau, elles ne reviennent pas.
+        box.dismiss(box.shown, .archive)
+        await box.refresh()
+        #expect(rows.isDisjoint(with: box.shown.map(\.key)))
+    }
+
     /// Décocher pendant la lecture tient, tout fermer l'arrête, et ce qui tombe entre-temps n'est pas choisi.
     @Test func whatChangesMeanwhile() async throws {
         let (box, server) = try await crowd()
