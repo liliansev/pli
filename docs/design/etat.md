@@ -6,18 +6,18 @@ Dernière revue : 29/12/2026, audit du code et des écrans avec `swiftui-pro`, `
 
 ## Audit du 29/12/2026
 
-Mesuré dans le simulateur, version optimisée, boîte de 616 échanges et discussion de 400 messages. Le chiffre est le plus long gel de l'écran, pas la durée totale. Les mesures varient avec la charge du Mac : une passe pendant une autre compilation a donné 369 ms à l'ouverture.
+Mesuré dans le simulateur, version optimisée, boîte de 616 échanges et discussion de 400 messages. Le chiffre est le plus long gel de l'écran, pas la durée totale. Les mesures varient avec la charge du Mac : une passe pendant une autre compilation a donné 369 ms à l'ouverture, et le premier lancement après une installation 646 ms.
 
 | | Avant | Après |
 |---|---|---|
-| Ouvrir une discussion (150 messages) | 690 à 1 099 ms | 177 à 202 ms |
-| Charger les échanges plus anciens | 385 à 594 ms | 80 à 133 ms |
+| Ouvrir une discussion (150 messages) | 690 à 1 099 ms | 139 à 202 ms |
+| Charger les échanges plus anciens | 385 à 594 ms | 80 à 246 ms, selon la façon de lancer l'essai |
 | Ouvrir le clavier à 400 messages | environ 1,1 s | 547 ms la première fois, 48 ms ensuite |
 | Taper une lettre à 400 messages | 27 à 29 ms | 20 à 25 ms |
 
 - Rien de commencé ne se perd : tâche, règle, recherche et message suivi, même si Pli est arrêté ou qu'une notification emmène ailleurs.
 - Très grand texte : vu à la plus grande taille sur Inbox, Accueil, À faire, Contacts, Brouillons, discussion, réponse, tri et sa fin, réglages (première page), filtres, ménage, « Quand », fiche de tâche, nouveau message, « Lire en grand », newsletter et bienvenue.
-- VoiceOver : textes et gestes relus un à un par un relevé, pas à l'oreille.
+- VoiceOver : textes et gestes relus un à un par un relevé, pas à l'oreille. Allumé dans le simulateur, il ne fige pas davantage les longues discussions (319 ms à l'ouverture sur une passe, 29 ms au pire en défilant).
 - Sombre, contraste augmenté et « Différencier sans couleur » : vus sur Inbox, une discussion, À faire et la courbe de l'Accueil.
 - Laissé tel quel : première visite d'un onglet (90 à 260 ms), couleurs et bouton jaune choisis par Lilian, police de l'app, boutons flottants, iPhone seul et en portrait.
 
@@ -98,5 +98,6 @@ Prochaine étape : avis de Lilian après usage sur son iPhone (fluidité des lon
 - Le choix « suivre » d'un brouillon n'existe pas chez Gmail : il est gardé sur l'appareil (`Preferences.followed`), pas partagé.
 - Un bouton teinté en verre se reflète sur le bord de ses voisins : le bouton fort d'une rangée est en couleur pleine.
 - Une ligne « nom + date » utilise `RowHead`, une pastille `.pill(…)`, un écran plein `Roomy` : ils tiennent en très grand texte. Derrière une action glissée : `Theme.swipe`, jamais `Theme.primary`, trop clair en sombre pour un dessin blanc.
-- Mesurer deux versions coup sur coup avant de conclure : la charge du Mac double les chiffres.
+- Mesurer deux versions coup sur coup, lancées de la même façon, avant de conclure : la charge du Mac double les chiffres. VoiceOver s'allume dans le simulateur par le réglage `VoiceOverTouchEnabled` de `com.apple.Accessibility` ; le rapport de `-mesure` dit s'il l'est.
+- `-lectureLente 9` : une pièce jointe met neuf secondes à venir. L'état « en lecture » vit dans `AppModel.attaching`, pas dans la barre de réponse.
 - `EKEventEditViewController` ajoute un rendez-vous sans demander l'accès au calendrier.
