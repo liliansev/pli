@@ -3,11 +3,14 @@ import SwiftUI
 
 /// Le reste de Gmail : ses dossiers, puis mes libellés. Toucher ouvre ; appuyer longuement prend la ligne pour la ranger ailleurs.
 struct FolderSheet: View {
+    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
     @State private var drag = Drag()
     @State private var position = ScrollPosition()
+    /// La feuille à ouvrir une fois celle-ci partie : deux à la fois, la seconde ne viendrait pas.
+    @State private var next: Panel?
     private static let margin: CGFloat = 20, indent: CGFloat = 24
 
     var body: some View {
@@ -31,21 +34,25 @@ struct FolderSheet: View {
         .presentationDetents([.medium, .large])
         .sensoryFeedback(.impact(weight: .medium), trigger: drag.item) { _, now in now != nil }
         .sensoryFeedback(.selection, trigger: drag.spot) { _, now in now != nil }
-        .onDisappear { drag.drop() }
+        .onDisappear { drag.drop(); if let next { app.panel = next } }
     }
 
     private var lines: some View {
         let labels = box.labelRows
         return VStack(alignment: .leading, spacing: 0) {
+            plain("Inbox", Folder.inbox.symbol, count: box.unread(Folder.inbox.rawValue), isOn: box.view == Folder.inbox.rawValue) { box.setView(Folder.inbox.rawValue); dismiss() }
             ForEach(box.sideFolders, id: \.self) { folder in
                 line(SideItem(.folder, folder.rawValue), folder.title) { Image(systemName: folder.symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.primary) }
             }
+            head("Ranger Inbox")
+            plain("Faire le ménage", "sparkles") { next = .clutter; dismiss() }
+            plain("Repartir à neuf", "archivebox") { next = .fresh; dismiss() }
             if !box.views.isEmpty {
-                Text("Vues").font(.pli(14, 700)).foregroundStyle(Theme.muted).padding(.horizontal, Self.margin).padding(.top, 18).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+                head("Vues")
                 ForEach(box.views) { view in line(SideItem(.view, view.id), view.name) { Image(systemName: view.symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.primary) } }
             }
             if !labels.isEmpty {
-                Text("Libellés").font(.pli(14, 700)).foregroundStyle(Theme.muted).padding(.horizontal, Self.margin).padding(.top, 18).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+                head("Libellés")
                 ForEach(labels) { row in line(SideItem(.label, row.id), row.title, row: row) { dot(row) } }
                 Text("Appuie longuement sur une ligne pour la déplacer. Un libellé posé sur un autre se range dedans, dans Gmail aussi.")
                     .font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, Self.margin).padding(.top, 18)
@@ -55,6 +62,23 @@ struct FolderSheet: View {
     /// Combien attendent là : les non lus d'un libellé ou d'une vue, tous les brouillons. Les autres dossiers n'attendent rien.
     private func count(_ item: SideItem) -> Int {
         switch item.kind { case .label, .view: box.unread(item.id); case .folder where item.id == Folder.draft.rawValue: box.draftCount; default: 0 }
+    }
+    private func head(_ title: String) -> some View {
+        Text(title).font(.pli(14, 700)).foregroundStyle(Theme.muted).padding(.horizontal, Self.margin).padding(.top, 18).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+    }
+    /// Une ligne qui reste à sa place : Inbox d'abord, et ce qui la range.
+    private func plain(_ title: String, _ symbol: String, count: Int = 0, isOn: Bool = false, _ run: @escaping () -> Void) -> some View {
+        Button { if drag.item == nil, !drag.isSettling { run() } } label: { face(title, count: count, isOn: isOn) { Image(systemName: symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.primary) } }
+            .buttonStyle(.row).accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+    private func face(_ title: String, count: Int, isOn: Bool, leading: CGFloat = 0, trailing: CGFloat? = nil, @ViewBuilder icon: () -> some View) -> some View {
+        HStack(spacing: 12) {
+            icon().frame(width: 26).accessibilityHidden(true)
+            Text(title).font(.pli(15, isOn ? 700 : 500)).lineLimit(2)
+            Spacer(minLength: 8)
+            if count > 0 { Text(count > 999 ? "999+" : "\(count)").font(.pli(14, isOn ? 700 : 500)).monospacedDigit().foregroundStyle(isOn ? Theme.foreground : Theme.muted) }
+        }.padding(.leading, Self.margin + leading).padding(.trailing, trailing ?? Self.margin + 4).padding(.vertical, 6).frame(minHeight: 46)
+            .background { if isOn { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.selection).padding(.horizontal, 8) } }
     }
     private func dot(_ row: LabelRow) -> some View {
         LabelDot(label: row.label)
@@ -69,13 +93,7 @@ struct FolderSheet: View {
                 box.setView(item.id)
                 dismiss()
             } label: {
-                HStack(spacing: 12) {
-                    icon().frame(width: 26).accessibilityHidden(true)
-                    Text(title).font(.pli(15, isOn ? 700 : 500)).lineLimit(2)
-                    Spacer(minLength: 8)
-                    if count(item) > 0 { Text(count(item) > 999 ? "999+" : "\(count(item))").font(.pli(14, isOn ? 700 : 500)).monospacedDigit().foregroundStyle(isOn ? Theme.foreground : Theme.muted) }
-                }.padding(.leading, Self.margin + depth * Self.indent).padding(.trailing, row?.hasChildren == true ? 4 : Self.margin + 4).padding(.vertical, 6).frame(minHeight: 46)
-                    .background { if isOn { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.selection).padding(.horizontal, 8) } }
+                face(title, count: count(item), isOn: isOn, leading: depth * Self.indent, trailing: row?.hasChildren == true ? 4 : nil, icon: icon)
             }
             .buttonStyle(.row).accessibilityAddTraits(isOn ? .isSelected : [])
             .accessibilityAction(named: "Monter") { box.nudge(item, down: false) }
@@ -98,7 +116,8 @@ struct FolderSheet: View {
         case .began:
             let y = finger.y - drag.top
             // Un bouton répond un peu au-delà de ses bords : la ligne éclairée est bien celle qu'on prend.
-            guard let (item, row) = drag.rows.min(by: { Self.away($0.value.frame, y) < Self.away($1.value.frame, y) }), Self.away(row.frame, y) < 16 else { return }
+            // Au-dessus de la première, c'est Inbox, qui ne bouge pas.
+            guard y >= drag.rows.values.map(\.frame.minY).min() ?? 0, let (item, row) = drag.rows.min(by: { Self.away($0.value.frame, y) < Self.away($1.value.frame, y) }), Self.away(row.frame, y) < 16 else { return }
             (drag.item, drag.title, drag.finger, drag.start) = (item, row.title, finger, finger.y)
             drag.scrolling = Task { while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(16)); scroll() } }
         case .changed:

@@ -4,52 +4,31 @@ import SwiftUI
 struct InboxView: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
-    @State private var isNaming = false
-    @State private var name = ""
 
     var body: some View {
         ConversationList(box: box) { VStack(alignment: .leading, spacing: 0) { shelves; FilterChips(box: box) } }
-            .navigationTitle(title)
+            // Le titre ouvre les dossiers : il se pose lui-même, celui du système ne se touche pas.
+            .navigationTitle(title).toolbar(removing: .title)
             .onChange(of: "\(box.view) \(box.shelf)") { app.picked = nil }.onChange(of: box.criteria) { app.picked = nil }
             // Un nouveau message en tête : ses fichiers se demandent avec lui.
             .task(id: "\(box.shown.first?.last.id ?? "") \(box.isConfirmed) \(box.preferences.ignoresInvitations)") { if isInbox { await box.lookFiles() } }
             .toolbar { if let picked = app.picked {
-                ToolbarItem(placement: .topBarLeading) { let isAll = box.shown.allSatisfy { picked[$0.key] != nil }; Button(isAll ? "Aucune" : "Toutes") { app.picked = isAll ? [:] : Dictionary(box.shown.map { ($0.key, picked[$0.key] ?? $0) }) { old, _ in old } }.font(.pli(15, 600)) }
+                ToolbarItem(placement: .topBarLeading) { TopTitle(title: title) }.sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) { let isAll = box.shown.allSatisfy { picked[$0.key] != nil }; Button(isAll ? "Aucune" : "Toutes") { app.picked = isAll ? [:] : Dictionary(box.shown.map { ($0.key, picked[$0.key] ?? $0) }) { old, _ in old } }.font(.pli(15, 600)) }
                 ToolbarItem(placement: .topBarTrailing) { Button("OK") { app.picked = nil }.font(.pli(15, 700)) }
             } else {
-                ToolbarItem(placement: .topBarTrailing) { Button { app.showsFolders = true } label: { TopIcon("Dossiers et libellés", "folder") } }.sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarLeading) { TopTitle(title: title) { app.showsFolders = true } }.sharedBackgroundVisibility(.hidden)
                 if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } }
                 else if box.isElsewhere, !box.shown.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("Vider", action: empty).font(.pli(15, 600)) } }
                 if box.canFilter {
                     let isOn = box.saved == nil ? !box.criteria.isEmpty : box.isChanged
                     ToolbarItem(placement: .topBarTrailing) { Button { app.panel = .filters } label: { TopIcon("Filtrer", isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") }.accessibilityValue(isOn ? "Un filtre est en place" : "") }.sharedBackgroundVisibility(.hidden)
                 }
-                if !box.isDraftList { ToolbarItem(placement: .topBarTrailing) { Menu { more } label: { TopIcon("Autres actions", "ellipsis") } }.sharedBackgroundVisibility(.hidden) }
             } }
-            .alert("Renommer la vue", isPresented: $isNaming) {
-                TextField("Nom", text: $name)
-                Button("Renommer") { if var view = box.saved, !name.allSatisfy(\.isWhitespace) { view.name = name; box.save(view) } }
-                Button("Annuler", role: .cancel) {}
-            }
     }
     private var title: String {
         if let picked = app.picked { let count = box.shown.count { picked[$0.key] != nil }; return count == 0 ? "Sélectionner" : plural(count, "choisie") }
         return isInbox ? "Inbox" : box.title
-    }
-    @ViewBuilder private var more: some View {
-        Button("Sélectionner", systemImage: "checkmark.circle") { app.picked = [:] }.disabled(box.shown.isEmpty)
-        if isInbox {
-            Section {
-                Button("Faire le ménage…", systemImage: "sparkles") { app.panel = .clutter }
-                Button("Repartir à neuf…", systemImage: "archivebox") { app.panel = .fresh }
-            }
-        }
-        if let view = box.saved {
-            Section {
-                Button("Renommer la vue…", systemImage: "pencil") { name = view.name; isNaming = true }
-                Button("Supprimer la vue", systemImage: "trash", role: .destructive) { box.remove(view) }
-            }
-        }
     }
     /// La corbeille ou les spams, effacés de Gmail pour de bon : c'est dit avant.
     private func empty() {
@@ -58,7 +37,7 @@ struct InboxView: View {
     }
     private var isInbox: Bool { box.view == Folder.inbox.rawValue }
 
-    /// Tout Inbox, puis ses catégories. Le reste de Gmail est derrière le dossier, en haut.
+    /// Tout Inbox, puis ses catégories. Le reste de Gmail est derrière le titre.
     private var shelves: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {

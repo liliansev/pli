@@ -15,8 +15,8 @@ struct Footed: ViewModifier {
                     if let picked { PickBar(box: box, picked: picked) } else { deeds }
                 }.padding(.bottom, picked != nil || !acts && box.notice == nil ? 0 : 10)
             }
-            // Le titre tient sur la ligne des boutons : la liste commence juste dessous.
-            .toolbarTitleDisplayMode(.inlineLarge).toolbarVisibility(picked == nil ? .automatic : .hidden, for: .tabBar)
+            // Le titre tient sur la ligne des boutons : la liste commence juste dessous. Inbox pose le sien, qui se touche.
+            .toolbarTitleDisplayMode(place == .inbox ? .inline : .inlineLarge).toolbarVisibility(picked == nil ? .automatic : .hidden, for: .tabBar)
     }
     private var picked: [String: Conversation]? { place == .inbox ? app.picked : nil }
     /// Contacts et Recherche servent à trouver : rien ne flotte sur leurs listes.
@@ -50,6 +50,20 @@ struct FloatingButton: View {
         Button(action: run) { Image(systemName: symbol).font(.system(size: 21, weight: isMain ? .semibold : .medium)).foregroundStyle(isMain ? Theme.onSignal : Theme.foreground).frame(width: 56, height: 56).contentShape(.circle) }
             .buttonStyle(.plain).glassEffect(isMain ? .regular.tint(Theme.signal).interactive() : .regular.interactive(), in: .circle)
             .accessibilityLabel(title).accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
+    }
+}
+
+/// Le titre d'Inbox : le toucher ouvre les dossiers, sauf pendant qu'on choisit. Même place et même lettre que les titres du système.
+struct TopTitle: View {
+    var title: String
+    var run: (() -> Void)?
+    var body: some View {
+        Button { run?() } label: {
+            HStack(spacing: 6) {
+                Text(title).font(UIFont.pliDisplay(22).map { Font($0) } ?? .pliDisplay(22)).foregroundStyle(Theme.foreground).lineLimit(1)
+                if run != nil { Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.muted).padding(.top, 3) }
+            }.frame(maxWidth: 250, minHeight: 44, alignment: .leading).fixedSize().contentShape(.rect)
+        }.buttonStyle(.press).allowsHitTesting(run != nil).accessibilityLabel(title).accessibilityHint(run == nil ? "" : "Ouvre les dossiers et les libellés").accessibilityAddTraits(.isHeader).accessibilityRemoveTraits(run == nil ? .isButton : [])
     }
 }
 

@@ -23,6 +23,7 @@ struct FilterSheet: View {
     /// D'où vient ce filtre : si la liste a changé entre-temps, il ne s'y applique plus.
     @State private var origin: Mailbox.FilterContext
     @State private var isNaming = false
+    @State private var isRenaming = false
     @State private var name = ""
     init(box: Mailbox) {
         self.box = box
@@ -49,6 +50,13 @@ struct FilterSheet: View {
                     if !labels.isEmpty { group("Libellés") { ForEach(labels) { label in
                         Choice(title: label.name, isOn: criteria.labels.contains(label.id), label: label) { if criteria.labels.remove(label.id) == nil { criteria.labels.insert(label.id) } }
                     } } }
+                    if let saved = box.saved {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("Cette vue").font(.pli(14, 700)).accessibilityAddTraits(.isHeader)
+                            Button("Renommer…") { name = saved.name; isRenaming = true }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.primary)
+                            Button("Supprimer la vue") { box.remove(saved); dismiss() }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.destructive)
+                        }
+                    }
                 }.padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollDismissesKeyboard(.interactively).background(Theme.background)
@@ -67,6 +75,11 @@ struct FilterSheet: View {
             Button("Garder") { settle(); var view = box.draftView; view.name = name.allSatisfy(\.isWhitespace) ? suggestion : name; box.save(view); criteria = view.criteria; dismiss() }
             Button("Annuler", role: .cancel) {}
         } message: { Text("Il se retrouvera dans Dossiers, sous « Vues ».") }
+        .alert("Renommer la vue", isPresented: $isRenaming) {
+            TextField("Nom", text: $name)
+            Button("Renommer") { if var view = box.saved, !name.allSatisfy(\.isWhitespace) { view.name = name; box.save(view) } }
+            Button("Annuler", role: .cancel) {}
+        }
     }
 
     private var foot: some View {
