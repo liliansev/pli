@@ -17,8 +17,8 @@ struct PliCommands: Commands {
     /// Une carte où l'on écrit garde l'écran : on la finit ou on la ferme d'abord.
     private var isHeld: Bool { box == nil || app.holdsText }
     private var isListening: Bool { app.isFront && !app.isCovered && !app.showsFilters && app.question == nil }
-    private var list: [Conversation] { isListening ? box?.selected ?? [] : [] }
-    private var drafts: [DraftSummary] { isListening ? box?.pickedRows ?? [] : [] }
+    private var list: [Conversation] { isListening && !app.reach.isReading ? box?.selected ?? [] : [] }
+    private var drafts: [DraftSummary] { isListening && !app.reach.isReading ? box?.pickedRows ?? [] : [] }
 
     /// ⌘Z revient d'abord sur ce qu'on tape, puis sur la dernière action.
     private var typing: UndoManager? { (NSApp.keyWindow?.firstResponder as? NSTextView).flatMap { $0.isEditable ? $0.undoManager : nil } }
@@ -103,19 +103,19 @@ struct PliCommands: Commands {
             Divider()
             let threads = rows.flatMap { box?.scope($0) ?? [] }
             let disabled = !canSort || threads.isEmpty
-            Button(list.count == 1 && box?.endsTodo(list[0]) == true ? "Archiver et cocher la tâche" : "Archiver") { box?.dismiss(list, .archive) }.keyboardShortcut("a", modifiers: [.command, .control]).disabled(disabled || !threads.contains(where: \.inInbox) || box?.sortingTodo != nil)
+            Button(list.count == 1 && box?.endsTodo(list[0]) == true ? "Archiver et cocher la tâche" : "Archiver") { app.dismiss(list, .archive) }.keyboardShortcut("a", modifiers: [.command, .control]).disabled(disabled || !threads.contains(where: \.inInbox) || box?.sortingTodo != nil)
             Button("À faire…") { app.plan(list) }.keyboardShortcut("t", modifiers: [.command, .control]).disabled(!canSort)
             Button("À faire plus tard…") { app.plan(list, dated: true) }.keyboardShortcut("r", modifiers: [.command, .control]).disabled(!canSort)
             Button("Libellés…") { app.label(list) }.keyboardShortcut("l").disabled(disabled)
             Button(threads.contains(where: \.isUnread) ? "Marquer comme lu" : "Marquer comme non lu") {
                 box?.toggleRead(list)
             }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(disabled)
-            Button("Signaler comme spam") { box?.dismiss(list, .spam) }.keyboardShortcut("j", modifiers: [.command, .shift]).disabled(disabled)
+            Button("Signaler comme spam") { app.dismiss(list, .spam) }.keyboardShortcut("j", modifiers: [.command, .shift]).disabled(disabled)
             Divider()
             Button(drafts.isEmpty ? "Mettre à la corbeille" : drafts.count > 1 ? "Supprimer les brouillons…" : "Supprimer le brouillon") {
                 // ⌘⌫ dans un champ efface la ligne, comme partout sur le Mac. La discussion n'y est pour rien.
                 if NSApp.currentEvent?.type == .keyDown, let field = NSApp.keyWindow?.firstResponder as? NSTextView, field.isEditable { field.deleteToBeginningOfLine(nil) }
-                else if !drafts.isEmpty { app.askDiscard(drafts) } else { box?.dismiss(list, .trash) }
+                else if !drafts.isEmpty { app.askDiscard(drafts) } else { app.dismiss(list, .trash) }
             }.keyboardShortcut(.delete).disabled(disabled && drafts.isEmpty)
             Button("Supprimer définitivement…") { app.askDestroy(list) }.disabled(threads.isEmpty || box?.isElsewhere != true)
             Divider()

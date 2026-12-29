@@ -34,6 +34,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
 @MainActor @Observable final class AppModel {
     let session: Session
     var question: Question?
+    let reach = Reach()
     var labelling: LabelRequest?
     var planning: TodoRequest?
     /// Une tâche déjà notée, dont on décide : un autre jour, faite, ou supprimée.
@@ -451,7 +452,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         let unread = threads.contains(where: \.isUnread), ends = list.count == 1 && box.endsTodo(first)
         // Pendant le tri, une discussion déjà dans mes tâches se range en cochant.
         let shelving = sortingTodo(list) != nil ? [] : [
-            threads.contains(where: \.inInbox) ? Entry(ends ? "Archiver et cocher la tâche" : "Archiver", "archivebox", shortcut: "E") { box.dismiss(list, .archive) } : Entry("Remettre dans Inbox", "tray.and.arrow.down") { box.unarchive(threads) },
+            threads.contains(where: \.inInbox) ? Entry(ends ? "Archiver et cocher la tâche" : "Archiver", "archivebox", shortcut: "E") { [weak self] in self?.dismiss(list, .archive) } : Entry("Remettre dans Inbox", "tray.and.arrow.down") { box.unarchive(threads) },
         ]
         return [
             !sorts ? tasks(list) : shelving + tasks(list) + [
@@ -463,10 +464,21 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
             list.count == 1 && first.kind == .person && !box.isDirectory ? first.people.prefix(1).map { person in Entry("Voir tous nos échanges", "person.crop.circle") { box.meet(person) } } : [],
             list.count == 1 && !first.people.isEmpty ? [Entry("Nouveau message à \(first.kind == .group ? "ce groupe" : first.title)", "square.and.pencil") { [weak self] in self?.compose(to: first.people) }] : [],
             !sorts ? [] : [
-                Entry("Signaler comme spam", "exclamationmark.shield", shortcut: "⇧⌘J") { box.dismiss(list, .spam) },
-                Entry("Mettre à la corbeille", "trash", destructive: true, shortcut: "⌫") { box.dismiss(list, .trash) },
+                Entry("Signaler comme spam", "exclamationmark.shield", shortcut: "⇧⌘J") { [weak self] in self?.dismiss(list, .spam) },
+                Entry("Mettre à la corbeille", "trash", destructive: true, shortcut: "⌫") { [weak self] in self?.dismiss(list, .trash) },
             ],
         ].filter { !$0.isEmpty }
+    }
+    /// Beaucoup d'un coup, une touche ne suffit pas : on dit d'abord combien.
+    func dismiss(_ list: [Conversation], _ how: Mailbox.Dismissal) {
+        guard let box, !reach.isReading || list.count == 1 else { return }
+        guard list.count >= 50, how != .archive || list.contains(where: { box.scope($0).contains(where: \.inInbox) }) else { return box.dismiss(list, how) }
+        let run = { @MainActor in box.dismiss(list, how) }
+        switch how {
+        case .archive: ask("Archiver ces \(list.count) discussions ?", "Elles sortent d’Inbox et restent dans Gmail. ⌘Z les remet.", "Archiver", destructive: false, run)
+        case .trash: ask("Mettre ces \(list.count) discussions à la corbeille ?", "Gmail les efface pour de bon au bout de 30 jours. ⌘Z les remet.", "Mettre à la corbeille", run)
+        case .spam: ask("Signaler ces \(list.count) discussions comme spam ?", "Gmail bloquera d’autres messages comme ceux-là. ⌘Z les remet.", "Signaler comme spam", run)
+        }
     }
     /// Quelqu'un de l'accueil : les gestes portent sur l'e-mail montré.
     func entries(_ item: Home.Item) -> [[Entry]] {
@@ -488,9 +500,15 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     }
     /// Gmail n'a pas de corbeille pour les brouillons : on ne demande que s'il y en a plusieurs, un seul se récupère d'un clic.
     func askDiscard(_ drafts: [DraftSummary]) {
-        guard let box, !drafts.isEmpty else { return }
+        guard let box, !drafts.isEmpty, !reach.isReading || drafts.count == 1 else { return }
         guard drafts.count > 1 else { return box.delete(drafts) }
-        ask("Supprimer ces \(drafts.count) brouillons ?", "Gmail les efface pour de bon, sans passer par la corbeille. Tu auras 8 secondes pour annuler.", "Supprimer") { box.delete(drafts) }
+        // Toute la liste est choisie : ceux qu'elle n'a pas encore montrés partent aussi.
+        let all = reach.drafts(in: box)
+        if all.count > drafts.count, Set(drafts.map(\.id)) == Set(box.pickedRows.map(\.id)) { return askDiscard(all.count) { box.deleteDrafts(all) } }
+        askDiscard(drafts.count) { box.delete(drafts) }
+    }
+    private func askDiscard(_ count: Int, _ run: @escaping @MainActor () -> Void) {
+        ask("Supprimer ces \(count) brouillons ?", "Gmail les efface pour de bon, sans passer par la corbeille. Tu auras 8 secondes pour annuler.", "Supprimer", run)
     }
     private func tasks(_ list: [Conversation]) -> [Entry] {
         let sorted = sortingTodo(list), todo = sorted ?? (list.count == 1 ? box?.todo(of: list[0]) : nil)

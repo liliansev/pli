@@ -226,7 +226,7 @@ Un e-mail s'affiche sans script, sans formulaire et sans redirection. `HTML/Safe
 
 **Archiver, c'est avoir fini** : ce qui n'était pas lu le devient, et « Annuler » rend l'état exact (`Mailbox.shelve`). Deux exceptions : un e-mail mis de côté pour un autre jour garde le sien, et une réponse arrivée entre-temps reste non lue dans Inbox.
 
-Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sélection. ⌘ clic ajoute ou retire une ligne et ⌘A sélectionne les discussions chargées de la liste courante. E archive la sélection en une fois. ⌘Z annule le geste. Après un tri groupé, les autres discussions restent fermées.
+Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sélection. ⌘ clic ajoute ou retire une ligne et ⌘A sélectionne ce que la liste montre, puis « Tout sélectionner dans Inbox » va jusqu’au bout, comme dans Gmail ; pour les brouillons, « Sélectionner les 200 brouillons ». À partir de 50 discussions, archiver ou jeter demande confirmation. E archive la sélection en une fois. ⌘Z annule le geste. Après un tri groupé, les autres discussions restent fermées.
 
 | Touche dans la liste | Action |
 | --- | --- |

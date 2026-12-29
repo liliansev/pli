@@ -104,6 +104,8 @@ struct MailboxView: View {
                 app.showsDrawer = false
                 columns = room == .three && showsSidebar ? .all : .doubleColumn
             }
+            .onChange(of: box.selection) { app.reach.follow($0, $1) }
+            .onChange(of: box.pickedDrafts) { app.reach.follow($0, $1) }
             .onChange(of: showsSidebar) {
                 app.hasSidebar = room == .three && showsSidebar
                 if room == .three { columns = showsSidebar ? .all : .doubleColumn }
@@ -330,21 +332,24 @@ private struct SelectionBar: View {
         let rows = box.selected, drafts = box.pickedRows
         HStack(spacing: 10) {
             IconButton(title: "Désélectionner tout (Échap)", symbol: "xmark", size: 24) { box.close() }
-            Text(drafts.isEmpty ? "\(rows.count) discussions" : "\(drafts.count) brouillons").font(.pli(13, 600)).monospacedDigit()
+            Text(drafts.isEmpty ? "\(rows.count) discussions" : "\(app.reach.drafts(in: box).count) brouillons").font(.pli(13, 600)).monospacedDigit().fixedSize()
+            ReachLine(box: box, short: true)
             Spacer(minLength: 4)
-            if !drafts.isEmpty { Button("Supprimer…", systemImage: "trash") { app.askDiscard(drafts) }.buttonStyle(.pli).tip("Supprimer la sélection (⌫)") }
-            else if !box.isElsewhere, rows.contains(where: { box.scope($0).contains(where: \.inInbox) }) {
-                Button { box.dismiss(rows, .archive) } label: {
-                    HStack(spacing: 7) {
-                        Label("Archiver", systemImage: "archivebox")
-                        KeyHint("E")
-                    }
-                }.buttonStyle(.pli).tip("Archiver la sélection (E)")
-            }
-            if drafts.isEmpty {
-                Menu { EntryList(groups: app.entries(rows)) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 17)).frame(width: 28, height: 28).contentShape(.rect) }
-                    .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.pliTouch(14)).fixedSize().tip("Autres actions").accessibilityLabel("Autres actions")
-            }
+            Group {
+                if !drafts.isEmpty { Button("Supprimer…", systemImage: "trash") { app.askDiscard(drafts) }.buttonStyle(.pli).tip("Supprimer la sélection (⌫)") }
+                else if !box.isElsewhere, rows.contains(where: { box.scope($0).contains(where: \.inInbox) }) {
+                    Button { app.dismiss(rows, .archive) } label: {
+                        HStack(spacing: 7) {
+                            Label("Archiver", systemImage: "archivebox")
+                            KeyHint("E")
+                        }
+                    }.buttonStyle(.pli).tip("Archiver la sélection (E)")
+                }
+                if drafts.isEmpty {
+                    Menu { EntryList(groups: app.entries(rows)) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 17)).frame(width: 28, height: 28).contentShape(.rect) }
+                        .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.pliTouch(14)).fixedSize().tip("Autres actions").accessibilityLabel("Autres actions")
+                }
+            }.disabled(app.reach.isReading)
         }
         .padding(.horizontal, 14).frame(height: 54).background(Theme.background)
         .overlay(alignment: .top) { Divider() }
@@ -360,21 +365,25 @@ private struct SelectionCard: View {
         let groups = drafts.isEmpty ? app.entries(list) : app.entries(drafts)
         VStack(spacing: 6) {
             HStack(spacing: 8) {
-                Text(drafts.isEmpty ? "\(list.count) discussions sélectionnées" : "\(drafts.count) brouillons sélectionnés").font(.pli(17, 700)).monospacedDigit().accessibilityAddTraits(.isHeader)
+                Text(drafts.isEmpty ? "\(list.count) discussions sélectionnées" : "\(app.reach.drafts(in: box).count) brouillons sélectionnés").font(.pli(17, 700)).monospacedDigit().accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 CloseButton(title: "Désélectionner tout") { box.close() }
             }
-            .padding(.leading, 10).padding(.bottom, 6)
-            ForEach(groups.indices, id: \.self) { i in
-                if i > 0 { Theme.border.frame(height: 1).padding(.horizontal, 10) }
-                VStack(spacing: 0) { ForEach(groups[i]) { SelectionAction(entry: $0) } }
-            }
+            .padding(.leading, 10)
+            ReachLine(box: box).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10)
+            VStack(spacing: 6) {
+                ForEach(groups.indices, id: \.self) { i in
+                    if i > 0 { Theme.border.frame(height: 1).padding(.horizontal, 10) }
+                    VStack(spacing: 0) { ForEach(groups[i]) { SelectionAction(entry: $0) } }
+                }
+            }.padding(.top, 6).disabled(app.reach.isReading)
         }.padding(14).frame(width: 350)
     }
 }
 
 private struct SelectionAction: View {
     var entry: Entry
+    @Environment(\.isEnabled) private var enabled
     @State private var over = false
     var body: some View {
         Button(role: entry.destructive ? .destructive : nil, action: entry.run) {
@@ -386,7 +395,7 @@ private struct SelectionAction: View {
             }
             .foregroundStyle(entry.destructive ? Theme.destructive : Theme.foreground)
             .padding(.horizontal, 10).frame(height: 34)
-            .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
+            .background(over && enabled ? Theme.fill : .clear, in: .rect(cornerRadius: 9, style: .continuous)).opacity(enabled ? 1 : Theme.off).contentShape(.rect)
         }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 9)).pointed { over = $0 }.accessibilityLabel(entry.title)
             .tip(entry.shortcut.map { "\(entry.title) (\($0))" } ?? entry.title)
     }

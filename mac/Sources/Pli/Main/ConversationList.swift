@@ -248,7 +248,7 @@ struct ConversationList: View {
                    !(NSApp.keyWindow?.firstResponder is NSText) { focused = true }
             }
             .onDisappear { focused = false }
-            .contextMenu(forSelectionType: String.self) { keys in EntryList(groups: app.entries(box.shown.filter { keys.contains($0.key) })) } primaryAction: { _ in app.focusReply += 1 }
+            .contextMenu(forSelectionType: String.self) { keys in EntryList(groups: app.reach.isReading && keys.count > 1 ? [] : app.entries(box.shown.filter { keys.contains($0.key) })) } primaryAction: { _ in app.focusReply += 1 }
             .modifier(DiscussionKeys(box: box))
             .task(id: box.openKey) {
                 guard let key = box.openKey else { return }
@@ -292,7 +292,7 @@ struct DiscussionKeys: ViewModifier {
         content
             .onKeyPress(phases: .down, action: press)
             .onDeleteCommand {
-                if available, !box.isElsewhere { box.dismiss(box.selected, .trash) }
+                if available, !box.isElsewhere { app.dismiss(box.selected, .trash) }
             }
     }
 
@@ -320,11 +320,13 @@ struct DiscussionKeys: ViewModifier {
                 return .handled
             }
         }
+        // La sélection grandit encore : agir maintenant n'en prendrait qu'une partie.
+        if app.reach.isReading, "etblmu#\u{7f}".contains(press.characters.lowercased()) { return .handled }
         switch press.characters.lowercased() {
         case "j": box.step(1)
         case "k": box.step(-1)
-        case "e" where !box.isElsewhere: box.dismiss(box.selected, .archive)
-        case "#", "\u{7f}": if !box.isElsewhere { box.dismiss(box.selected, .trash) }
+        case "e" where !box.isElsewhere: app.dismiss(box.selected, .archive)
+        case "#", "\u{7f}": if !box.isElsewhere { app.dismiss(box.selected, .trash) }
         case "t", "b": if box.isElsewhere { return .ignored }; app.plan(box.selected, dated: press.characters.lowercased() == "b")
         case "l" where !box.isElsewhere: app.label(box.selected)
         // Sur un clavier français, la touche 2 donne « é ».
