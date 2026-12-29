@@ -33,7 +33,8 @@ struct Question: Identifiable {
 
     var place = Place.inbox { didSet {
         guard place != oldValue else { return }
-        (picked, left) = (nil, oldValue)
+        stopPicking()
+        left = oldValue
         if oldValue == .search { sought = box?.searchText ?? "" }
         if !isFollowing { opened = nil; turn() }
     } }
@@ -74,6 +75,13 @@ struct Question: Identifiable {
     var panel: Panel?
     /// Les discussions cochées dans la liste, telles qu'on les a vues : un sujet arrivé depuis ne part pas avec elles. `nil` : on ne choisit rien.
     var picked: [String: Conversation]?
+    /// Les brouillons cochés, même ceux que la liste n'a pas encore lus. `nil` : on ne choisit rien.
+    var pickedDrafts: Set<String>?
+    var isPicking: Bool { picked != nil || pickedDrafts != nil }
+    /// On prend aussi ce qu'on n'a pas fait défiler : la suite se lit, elle ne vient pas, ou tout est là. `nil` : seulement ce qu'on a coché.
+    enum Reach { case reading, failed, whole }
+    private(set) var reach: Reach?
+    @ObservationIgnored private var reaching: Task<Void, Never>?
     /// Seule Inbox porte la barre qui agit sur une sélection.
     var canPick: Bool { place == .inbox }
     /// Le sujet, ou le message, que la discussion ouverte doit montrer.
@@ -150,7 +158,8 @@ struct Question: Identifiable {
         Task { if let waiting { run(waiting) } }
     }
     private func forget() {
-        (opened, composing, planning, reading, isSorting, showsSettings, showsSide, panel, picked) = (nil, nil, nil, nil, false, false, false, nil, nil)
+        (opened, composing, planning, reading, isSorting, showsSettings, showsSide, panel) = (nil, nil, nil, nil, false, false, false, nil)
+        stopPicking()
         (plainMails, shownImages, waiting, answering, postpones) = ([], [], nil, nil, false)
         // Quitter l'onglet Recherche y range la recherche en cours : on l'oublie après, pas avant.
         place = .inbox
@@ -170,6 +179,60 @@ struct Question: Identifiable {
             box.setView("ALL")
             if !sought.isEmpty { box.searchText = sought }
         }
+    }
+
+    /* --- Choisir plusieurs lignes --- */
+
+    /// Tout ce que la liste montre est coché.
+    var picksAllShown: Bool {
+        guard let box else { return false }
+        if let pickedDrafts { return box.shownDrafts.allSatisfy { pickedDrafts.contains($0.id) } }
+        return picked.map { picked in box.shown.allSatisfy { picked[$0.key] != nil } } ?? false
+    }
+    /// Et la liste continue plus bas : le reste peut se prendre aussi.
+    var canReach: Bool { reach == nil && picksAllShown && (pickedDrafts == nil ? box?.hasMore == true && box?.shown.isEmpty == false : box?.draftsNext != nil) }
+    func pickShown() {
+        guard let box else { return }
+        if let pickedDrafts { self.pickedDrafts = pickedDrafts.union(box.shownDrafts.map(\.id)) }
+        else if let picked { self.picked = picked.merging(box.shown.map { ($0.key, $0) }) { old, _ in old } }
+    }
+    func pickNone() {
+        stopReaching()
+        if pickedDrafts != nil { pickedDrafts = [] } else if picked != nil { picked = [:] }
+    }
+    func stopPicking() {
+        stopReaching()
+        (picked, pickedDrafts) = (nil, nil)
+    }
+    /// Toute la liste, jusqu'au bout. Ce qu'on a décoché le reste, même en réessayant. Les brouillons se comptent d'un coup ; les discussions se lisent page par page, et se cochent à mesure.
+    func reachAll() {
+        guard let box, isPicking else { return }
+        reaching?.cancel()
+        reach = .reading
+        reaching = Task {
+            var isWhole = false
+            if let before = pickedDrafts {
+                let seen = before.union(box.shownDrafts.map(\.id)), all = try? await box.everyDraft()
+                guard !Task.isCancelled, let now = pickedDrafts else { return }
+                if let all { (pickedDrafts, isWhole) = (all.subtracting(seen.subtracting(now)), true) }
+            } else {
+                isWhole = await box.readThrough { rows, fresh in
+                    guard !Task.isCancelled, var next = picked else { return false }
+                    // Une personne déjà cochée peut avoir un sujet plus ancien, qui vient seulement d'être lu.
+                    for row in rows where next[row.key] != nil || fresh.contains(row.key) { next[row.key] = row }
+                    picked = next
+                    return true
+                }
+            }
+            guard !Task.isCancelled else { return }
+            reach = isWhole ? .whole : .failed
+            let count = pickedDrafts?.count ?? picked?.count ?? 0
+            AccessibilityNotification.Announcement(isWhole ? plural(count, pickedDrafts == nil ? "choisie" : "choisi") : "La suite ne vient pas").post()
+        }
+    }
+    func stopReaching() {
+        reaching?.cancel()
+        (reaching, reach) = (nil, nil)
     }
 
     /* --- Ouvrir --- */
@@ -200,7 +263,8 @@ struct Question: Identifiable {
         // Une feuille n'en ouvre pas une autre tant qu'elle n'est pas partie.
         func next(_ run: @escaping @MainActor () -> Void) { if isCovered { after(run) } else { run() } }
         postpones = false
-        (waiting, composing, planning, reading, question, showsSettings, showsSide, isSorting, panel, picked) = (nil, nil, nil, nil, nil, false, false, false, nil, nil)
+        (waiting, composing, planning, reading, question, showsSettings, showsSide, isSorting, panel) = (nil, nil, nil, nil, nil, false, false, false, nil)
+        stopPicking()
         box.stopSorting()
         switch errand {
         case .see(let key): reveal(key, in: box)

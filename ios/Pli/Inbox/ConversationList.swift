@@ -28,9 +28,12 @@ struct ConversationList: View {
                 if box.hasMore { more.plainRow() }
             }
         }
-        .sensoryFeedback(.selection, trigger: app.picked.map { Set($0.keys) })
+        // La suite qui se coche toute seule ne fait pas vibrer l'iPhone à chaque page.
+        .sensoryFeedback(trigger: app.pickedDrafts?.count ?? app.picked?.count) { _, _ in app.reach == .reading ? nil : .selection }
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .animation(settled == showing ? .snappy(duration: 0.25) : nil, value: box.isDraftList ? box.shownDrafts.map(\.id) : box.shown.map(\.key))
+        // Un brouillon gardé sur l'iPhone faute de réseau change de nom quand Gmail le reçoit : il reste coché.
+        .onChange(of: box.isDraftList ? box.shownDrafts.map(\.id) : []) { if let picked = app.pickedDrafts { app.pickedDrafts = Set(picked.map(box.draftName)) } }
         .task(id: showing) { try? await Task.sleep(for: .milliseconds(300)); if !Task.isCancelled { settled = showing } }
         .refreshable { await box.refresh() }
     }

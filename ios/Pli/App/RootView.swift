@@ -61,7 +61,7 @@ struct MainView: View {
 
     var body: some View {
         @Bindable var app = app
-        Drawer(isOpen: $app.showsSide, canOpen: app.opened == nil && app.picked == nil) { SideBar(box: box) } page: {
+        Drawer(isOpen: $app.showsSide, canOpen: app.opened == nil && !app.isPicking) { SideBar(box: box) } page: {
             // Le système garde chaque écran où on l'a laissé ; sa barre est cachée, `Dock` la remplace.
             TabView(selection: $app.place) {
                 Tab(Place.inbox.title, systemImage: "tray", value: Place.inbox) { Shelfed(place: .inbox, box: box) { InboxView(box: box) } }

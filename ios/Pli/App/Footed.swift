@@ -20,11 +20,11 @@ struct Footed: ViewModifier {
                     layout {
                         // Barre latérale ouverte, c'est elle qui le dit.
                         if !app.showsSide { NoticeBar(box: box).frame(maxWidth: .infinity).opacity(isUnderGlass ? 0 : 1) } else { Spacer(minLength: 0) }
-                        if picked == nil, !app.isSeeking, sorts, box.toSort.count > 0 {
+                        if !isPicking, !app.isSeeking, sorts, box.toSort.count > 0 {
                             FloatingButton(title: "Faire le tri", symbol: "rectangle.stack") { app.sort() }.accessibilityValue(box.toSort.more ? "Plus de \(box.toSort.count)" : "\(box.toSort.count)").padding(.trailing, 16)
                         }
                     }
-                    if let picked { PickBar(box: box, picked: picked) }
+                    if isPicking { ReachBar(box: box); PickBar(box: box) }
                     // Le clavier prend sa place le temps de chercher.
                     else if !app.isSeeking {
                         // Sous le verre d'une feuille, ses couleurs feraient des taches.
@@ -37,17 +37,18 @@ struct Footed: ViewModifier {
             // Le titre du système se recentre en défilant : celui-ci reste à côté du bouton.
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline).toolbar(removing: .title)
             .toolbar {
-                if picked == nil { ToolbarItem(placement: .topBarLeading) { Button { app.showsSide = true } label: { MenuIcon() } } }
+                if !isPicking { ToolbarItem(placement: .topBarLeading) { Button { app.showsSide = true } label: { MenuIcon() } } }
                 ToolbarItem(placement: .topBarLeading) { TopTitle(title: title) }.sharedBackgroundVisibility(.hidden)
             }
     }
     private var isUnderGlass: Bool { app.panel?.isGlass == true || app.planning != nil || app.postpones }
     private var title: String {
         guard place == .inbox else { return place.title }
-        if let picked { let count = box.shown.count { picked[$0.key] != nil }; return count == 0 ? "Sélectionner" : plural(count, "choisie") }
+        if let drafts = app.pickedDrafts { return drafts.isEmpty ? "Sélectionner" : plural(drafts.count, "choisi") }
+        if let picked = app.picked { let count = box.shown.count { picked[$0.key] != nil }; return count == 0 ? "Sélectionner" : plural(count, "choisie") }
         return box.view == Folder.inbox.rawValue ? place.title : box.title
     }
-    private var picked: [String: Conversation]? { place == .inbox ? app.picked : nil }
+    private var isPicking: Bool { place == .inbox && app.isPicking }
     private var sorts: Bool { place == .home || place == .inbox && box.view == Folder.inbox.rawValue && box.shelf == .people }
 }
 

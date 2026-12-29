@@ -46,7 +46,7 @@ struct SideBar: View {
             ForEach(box.sideFolders, id: \.self) { folder in line(SideItem(.folder, folder.rawValue), folder.title) { icon(folder.symbol) } }
             head("Ranger Inbox")
             plain("Faire le ménage", "sparkles") { leave { app.panel = .clutter } }
-            plain("Repartir à neuf", "sunrise") { leave { app.panel = .fresh } }
+            plain("Repartir à neuf", "sunrise") { leave { Task { await box.recallFresh(); app.panel = .fresh } } }
             if !box.views.isEmpty {
                 head("Vues")
                 ForEach(box.views) { view in line(SideItem(.view, view.id), view.name) { icon(view.symbol) } }

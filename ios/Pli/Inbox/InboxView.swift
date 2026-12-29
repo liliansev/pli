@@ -11,12 +11,15 @@ struct InboxView: View {
             .fadesUnderTop(Theme.background, full: 0.8)
             .safeAreaBar(edge: .top, spacing: 0) { VStack(alignment: .leading, spacing: 0) { if isInbox { shelves }; FilterChips(box: box) } }
             .sensoryFeedback(.selection, trigger: box.shelf)
-            .onChange(of: "\(box.view) \(box.shelf)") { app.picked = nil }.onChange(of: box.criteria) { app.picked = nil }
+            .onChange(of: "\(box.view) \(box.shelf)") { app.stopPicking() }.onChange(of: box.criteria) { app.stopPicking() }
             // Un nouveau message en tête : ses fichiers se demandent avec lui.
             .task(id: "\(box.shown.first?.last.id ?? "") \(box.isConfirmed) \(box.preferences.ignoresInvitations)") { if isInbox { await box.lookFiles() } }
-            .toolbar { if let picked = app.picked {
-                ToolbarItem(placement: .topBarTrailing) { let isAll = box.shown.allSatisfy { picked[$0.key] != nil }; Button(isAll ? "Aucune" : "Toutes") { app.picked = isAll ? [:] : Dictionary(box.shown.map { ($0.key, picked[$0.key] ?? $0) }) { old, _ in old } }.font(.pli(15, 600)) }
-                ToolbarItem(placement: .topBarTrailing) { Button("OK") { app.picked = nil }.font(.pli(15, 700)) }
+            .toolbar { if app.isPicking {
+                ToolbarItem(placement: .topBarTrailing) {
+                    let isAll = app.picksAllShown, isDraft = app.pickedDrafts != nil
+                    Button(isAll ? isDraft ? "Aucun" : "Aucune" : isDraft ? "Tous" : "Toutes") { if isAll { app.pickNone() } else { app.pickShown() } }.font(.pli(15, 600))
+                }
+                ToolbarItem(placement: .topBarTrailing) { Button("OK") { app.stopPicking() }.font(.pli(15, 700)) }
             } else {
                 if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } }
                 else if box.isElsewhere, !box.shown.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("Vider", action: empty).font(.pli(15, 600)) } }
