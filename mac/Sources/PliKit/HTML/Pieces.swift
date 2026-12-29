@@ -54,8 +54,9 @@ let goodbye = Pattern(#"^(?:--|(?:(?:bien|très|avec|mes|nos|sincères|meilleure
 /// Un message cité ou transmis commence : ce n'est plus la même signature.
 private let nextLetter = Pattern(#"^[\s*>]*(?:(?:De|From)[\s*]*:|(?:Le|On)\s.{6,200}\s(?:a écrit|wrote)\s*:?\s*$|-{3,}\s*(?:Forwarded|Message))"#, .caseInsensitive)
 let lineTags: Set = ["p", "div", "li", "tr", "td", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "ul", "ol", "table", "section", "article", "pre", "hr", "br"]
-private let widthStyle = Pattern(#"(?:^|[;\s])width\s*:\s*([\d.]+)\s*(px|pt|in|cm|em)?"#, .caseInsensitive)
-private let heightStyle = Pattern(#"(?:^|[;\s])height\s*:\s*([\d.]+)\s*(px|pt|in|cm|em)?"#, .caseInsensitive)
+/// « width: 100% » n'est pas une largeur de 100 points.
+private let widthStyle = Pattern(#"(?:^|[;\s])width\s*:\s*([\d.]+)(?![\d.]*\s*%)\s*(px|pt|in|cm|em)?"#, .caseInsensitive)
+private let heightStyle = Pattern(#"(?:^|[;\s])height\s*:\s*([\d.]+)(?![\d.]*\s*%)\s*(px|pt|in|cm|em)?"#, .caseInsensitive)
 private let plainLength = Pattern(#"^\s*([\d.]+)\s*(?:px)?\s*$"#)
 
 /// Une image telle que l'e-mail la pose dans son texte.
@@ -104,6 +105,26 @@ func calls(_ html: String, _ cid: String) -> Bool {
     html.contains("cid:\(cid)") || anyReference.matches(html).contains { reference($0[0]) == cid.lowercased() }
 }
 
+extension Message {
+    /// Les images glissées dans le texte, avec leur rang parmi les pièces jointes.
+    public var embedded: [(place: Int, file: Attachment)] {
+        attachments.enumerated().compactMap { index, file in file.cid.flatMap { calls(html, $0) ? (index, file) : nil } }
+    }
+}
+extension Reader {
+    /// Met ces adresses à la place des images glissées dans l'e-mail, quelle que soit la façon dont il écrit leur identifiant. « image1 » n'est pas « image10 ».
+    public static func placing(_ pictures: [(cid: String, address: String)], in html: String) -> String {
+        let known = Dictionary(pictures.map { ($0.cid.lowercased(), $0.address) }) { first, _ in first }
+        var out = "", from = html.startIndex
+        for match in anyReference.matches(html) {
+            guard let id = reference(match[0]), let address = known[id] else { continue }
+            out += html[from..<match.range.lowerBound] + address
+            from = match.range.upperBound
+        }
+        return out + html[from...]
+    }
+}
+
 /// Les images que ce morceau d'e-mail montre, par leur identifiant.
 func images(in body: HTMLNode) -> [String: ShownImage] {
     var found: [(id: String, shown: ShownImage)] = []
@@ -138,7 +159,7 @@ extension Reader {
     private final class Judged { let list: [Piece]; init(_ list: [Piece]) { self.list = list } }
     nonisolated(unsafe) private static let judged = NSCache<NSString, Judged>()
     /// À augmenter quand ces règles changent : ce que le Mac avait noté est relu.
-    static let pieceRules = 2
+    static let pieceRules = 3
 
     /// Tous les fichiers d'un message, chacun avec ce qu'il vaut.
     static func pieces(_ message: Message) -> [Piece] {

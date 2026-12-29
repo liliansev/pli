@@ -402,6 +402,12 @@ extension Mailbox {
 }
 
 extension Mailbox {
+    /// Un indésirable, ou quelqu'un qui écrit sous mon adresse : ses images diraient que je l'ai ouvert.
+    public func isDoubtful(_ message: Message) -> Bool { view == Folder.spam.rawValue || message.has("SPAM") || mine.usurped(message.meta) }
+    /// Ses images distantes se chargent sans le demander.
+    public func loadsImages(of message: Message) -> Bool {
+        !isDoubtful(message) && (!preferences.blockImages || preferences.imageSenders.contains(message.from.email))
+    }
     /// Montre désormais les images de cet expéditeur.
     public func trustImages(_ sender: String) {
         preferences.imageSenders.insert(sender)

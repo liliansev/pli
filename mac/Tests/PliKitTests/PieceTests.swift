@@ -13,6 +13,16 @@ private func letter(id: String = UUID().uuidString, _ html: String, _ files: [Pl
 }
 private func roles(_ html: String, _ files: [PliKit.Attachment], subject: String = "Re: Bonjour", bulk: Bool = false) -> [Piece.Role] { Reader.roles(letter(html, files, subject: subject, bulk: bulk)) }
 
+@Suite struct PlacingTests {
+    /// L'e-mail écrit l'identifiant à sa façon, et « image1 » n'est pas « image10 ».
+    @Test func everySpelling() {
+        let html = #"<img src="cid:logo%40x.fr"><img src='CID:Logo@X.fr'><img src="cid:image10"><img src="cid:image1"><td background=cid:image1><div style="background:url(cid:image1)">cid:autre</div>"#
+        let out = Reader.placing([("logo@x.fr", "L"), ("image1", "un"), ("image10", "dix")], in: html)
+        #expect(out == #"<img src="L"><img src='L'><img src="dix"><img src="un"><td background=un><div style="background:url(un)">cid:autre</div>"#)
+        #expect(Reader.placing([("logo@x.fr", "L")], in: "<p>é 🙂</p>") == "<p>é 🙂</p>")
+    }
+}
+
 /// Un logo de signature n'est ni une photo ni une pièce jointe ; tout le reste se montre.
 @Suite struct PieceRoleTests {
     private let logo = file("logo.png", 48_000, cid: "logo")
@@ -43,6 +53,9 @@ private func roles(_ html: String, _ files: [PliKit.Attachment], subject: String
         #expect(roles("<p>Le bouton est ici :</p><img src=\"cid:p\" width=120 height=40><p>Cordialement</p>", [file("image001.png", 9_000, cid: "p")]) == [.photo])
         #expect(roles("<div>Regarde</div><img src=\"cid:ii_abc\" width=\"160\" height=\"90\">", [file("image.png", 8_000, cid: "ii_abc")]) == [.photo])
         #expect(roles("<div>Et la terrasse :</div><img src=\"cid:p\"><div>Envoyé de mon iPhone</div>", [file("image0.jpeg", 700_000, cid: "p", mime: "image/jpeg")]) == [.photo])
+        // « 100% » n'est pas une largeur de 100 points : la photo serait rangée avec les logos.
+        #expect(roles("<p>Le club :</p><img src=\"cid:p\" width=\"560\" style=\"display:block;width:100%\">", [file("club.jpg", 90_000, cid: "p")]) == [.photo])
+        #expect(roles("<p>Le club :</p><img src=\"cid:p\" style=\"width: 99.5 %;height:auto\">", [file("club.jpg", 90_000, cid: "p")]) == [.photo])
         // Sans formule de fin, un petit carré ou un lien vers un site trahit le logo.
         #expect(roles("<p>Vu</p><p>Zoé</p><img src=\"cid:logo\" width=96 height=96>", [logo]) == [.decor])
         #expect(roles("<p>Vu</p><p>Zoé</p><a href=\"https://exemple.example\"><img src=\"cid:logo\"></a>", [logo]) == [.decor])

@@ -224,4 +224,21 @@ private let pro = "bonjour@atelier-roche.example"
         try await box.saveSignature(box.me.email, "Camille")
         #expect(await box.plainSignature(from: nil) == "Camille")
     }
+
+    /// Couper le blocage, ou croire un expéditeur, ne vaut ni pour un indésirable ni pour qui écrit sous mon adresse.
+    @Test func doubtfulImagesWait() async throws {
+        let me = "camille@atelier-roche.example"
+        let (box, _) = try await mailbox { server, _ in
+            await server.put("bon", "tbon", from: "zoe@x.example", to: me, days: 1, ["INBOX"])
+            await server.put("spam", "tspam", from: "zoe@x.example", to: me, days: 1, ["SPAM"])
+            await server.put("faux", "tfaux", from: me, to: me, days: 1, ["INBOX", "UNREAD"])
+        }
+        let read = Dictionary(uniqueKeysWithValues: try await box.api.messages(["bon", "spam", "faux"], priority: .action).map { ($0.id, $0) })
+        func loads() -> [Bool] { ["bon", "spam", "faux"].map { box.loadsImages(of: read[$0]!) } }
+        #expect(loads() == [false, false, false])
+        box.trustImages("zoe@x.example")
+        #expect(loads() == [true, false, false])
+        box.preferences.blockImages = false
+        #expect(loads() == [true, false, false])
+    }
 }
