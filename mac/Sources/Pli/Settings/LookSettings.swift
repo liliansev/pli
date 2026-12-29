@@ -91,7 +91,7 @@ private struct ThemePicture: View {
                     Capsule().fill(side.text.opacity(width == 24 ? 0.9 : 0.45)).frame(width: CGFloat(width), height: 4)
                 }
                 Spacer(minLength: 0)
-            }.padding(9).frame(width: 46).background(side.background)
+            }.padding(.horizontal, 7).padding(.vertical, 8).frame(width: 42).background(side.background.opacity(isDark ? 1 : 0.78), in: .rect(cornerRadius: 7, style: .continuous)).padding(4).background(palette.chat)
             VStack(spacing: 6) {
                 bubble(palette.bubble, 61, .leading)
                 bubble(palette.mine, 48, .trailing)

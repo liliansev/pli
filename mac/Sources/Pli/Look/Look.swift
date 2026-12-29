@@ -14,6 +14,7 @@ import SwiftUI
     var softensPhoto: Bool { didSet { save(softensPhoto, "softensPhoto"); paint() } }
     /// `nil` tant qu'elle n'a pas servi, ou s'il n'y en a pas.
     private(set) var photo: NSImage?
+    var showsPhoto: Bool { motif == .photo && photo != nil }
     @ObservationIgnored private var photoColor: [Double]
     var density: Density { didSet { save(density.rawValue, "density") } }
     var textSize: Double { didSet { save(textSize, "textSize") } }

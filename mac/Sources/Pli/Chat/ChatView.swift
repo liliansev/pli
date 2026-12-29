@@ -62,7 +62,7 @@ struct ChatView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { app.footing = $0 }
                     .background { if !sheer { Theme.background.ignoresSafeArea() } }.overlay(alignment: .top) { if !sheer { Theme.border.frame(height: 1) } }
             }
-        .background { Backdrop(seed: conversationKey).ignoresSafeArea() }
+        .background { if box.isHome { Backdrop.Shared(seed: conversationKey) } else { Backdrop(seed: conversationKey).ignoresSafeArea() } }
         .overlay { if dropping, cover?.isBehind != true { DropVeil() } }
         .titleBand(sheer: sheer) {
             // Le texte du nom reste à sa place, avec ou sans sa capsule.

@@ -21,6 +21,7 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 460, minHeight: 480)
+        .background { Color.clear.ignoresSafeArea().onGeometryChange(for: CGSize.self) { $0.size } action: { app.windowSize = $0 } }
         .font(.pli(13)).foregroundStyle(Theme.foreground)
         .onAppear {
             (app.openWindow, app.dismissWindow, app.openSettings) = (openWindow, dismissWindow, openSettings)
@@ -139,13 +140,16 @@ struct MailboxView: View {
             Sidebar(box: box)
                 .toolbar(removing: .sidebarToggle)
                 .toolbar { if showsSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.pliTouch(7, spread: 5)) } } }
-                .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 300)
+                // La largeur se dit en dernier : enveloppée, macOS ne la lit plus.
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { app.sideEnd = $0 }
+                .navigationSplitViewColumnWidth(min: 206, ideal: 230, max: 310)
         } content: {
             Group { if box.isHome { Color.clear.navigationTitle(app.showsDrawer || box.openKey != nil ? "" : box.title) } else { ConversationList(box: box) } }
                 .background { ListFold(isFolded: box.isHome) }
                 .toolbar { if !app.hasSidebar, !box.isHome { ToolbarItem(placement: .navigation) { sidebarButton } } }
                 .navigationSplitViewColumnWidth(min: 310, ideal: 340, max: 480)
         } detail: { Group { if box.isHome { home } else { chat } }.frame(minWidth: 320) }
+            .overlay(alignment: .leading) { if app.hasSidebar { Seam(box: box) } }
     }
 
     /// L'accueil occupe tout ce que la barre latérale laisse. Une discussion ouverte de là glisse par-dessus, et s'y referme.
@@ -221,7 +225,7 @@ struct MailboxView: View {
             let wide = beside || area.size.width >= SideView.width + 180 ? SideView.width : area.size.width
             // Les messages prennent leur largeur d'un coup, une seule fois : l'ancienne image s'efface pendant que le volet entre.
             detail(inset).behind(panel != nil && !beside || filtering).padding(.trailing, inset).melts(at: app.panel == nil ? "seule" : "volet")
-                .background { if panel != nil, let key = box.openKey { Backdrop(seed: key).ignoresSafeArea() } }
+                .background { if panel != nil, let key = box.openKey { if box.isHome { Backdrop.Shared(seed: key) } else { Backdrop(seed: key).ignoresSafeArea() } } }
                 .onChange(of: area.size.width >= 680, initial: true) { app.fitsSide = $1 }
                 .overlay(alignment: .trailing) {
                     ZStack(alignment: .trailing) {
@@ -273,7 +277,7 @@ struct MailboxView: View {
             DraftPane(box: box, open: draft).id(draft.id)
         } else {
             ZStack {
-                Backdrop(seed: "pli")
+                Backdrop.Shared()
                 if !hasNothing { Group {
                     if box.selection.count > 1 || box.pickedDrafts.count > 1 {
                         SelectionCard(box: box)
@@ -303,6 +307,16 @@ struct MailboxView: View {
     }
 }
 
+/// macOS trace un trait entre les colonnes : le fond passe par-dessus, et la barre latérale flotte vraiment.
+private struct Seam: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var body: some View {
+        Backdrop.Shared(seed: box.isHome ? box.openKey ?? "pli" : "pli", isMisty: box.isHome && box.openKey == nil)
+            .frame(width: 1).offset(x: app.sideEnd).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
 /// La barre latérale par-dessus la liste. Un clic à côté, Échap ou un dossier choisi la referme.
 private struct Drawer: View {
     @Environment(\.accessibilityReduceMotion) private var still
@@ -312,8 +326,8 @@ private struct Drawer: View {
     var body: some View {
         ZStack(alignment: .leading) {
             Color.black.opacity(0.4).ignoresSafeArea().contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true).transition(.opacity)
-            Sidebar(box: box).frame(width: 236)
-                .background { Color.black.shadow(color: .black.opacity(0.35), radius: 18, x: 4).overlay { ModalFrame(guardian: guardian) }.ignoresSafeArea() }
+            Sidebar(box: box, isDrawer: true).frame(width: 246)
+                .background { Color.clear.overlay { ModalFrame(guardian: guardian) }.ignoresSafeArea() }
                 .transition(still ? .opacity : .move(edge: .leading))
         }
         .accessibilityElement(children: .contain).accessibilityLabel("Barre latérale").accessibilityAddTraits(.isModal).accessibilityAction(.escape, close)

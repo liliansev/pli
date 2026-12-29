@@ -36,13 +36,16 @@ struct HomeView: View {
                     .onChange(of: writes) { withAnimation(still ? nil : .snappy(duration: 0.25)) { scroller.scrollTo(Self.answersID) } }
                     .onChange(of: chases) { withAnimation(still ? nil : .snappy(duration: 0.25)) { scroller.scrollTo(Self.chasesID) } }
             }
-            // La bande du titre reste pleine : les cartes passent dessous sans la brouiller.
-            .overlay(alignment: .top) {
-                let band = area.safeAreaInsets.top
-                VStack(spacing: 0) { Theme.chat.frame(height: band); LinearGradient(colors: [Theme.chat, Theme.chat.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 10) }.offset(y: -band).allowsHitTesting(false)
+            // Le fond monte jusqu'en haut : ce sont les cartes qui s'effacent en passant sous le titre.
+            .mask {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: max(0, area.safeAreaInsets.top - 8))
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
+                    Color.black
+                }.ignoresSafeArea()
             }
         }
-        .background { Theme.chat.ignoresSafeArea() }
+        .background { Backdrop.Shared(isMisty: true) }
         .animation(still ? nil : .snappy(duration: 0.22), value: home)
         .animation(still ? nil : .snappy(duration: 0.22), value: todos.map(\.id))
         .onChange(of: keeps) { Task { await box.countFlow() } }
@@ -66,6 +69,8 @@ struct HomeView: View {
         }
     }
 
+    /// Sur une photo, le gris ne suffit plus.
+    private var quiet: Color { Look.shared.showsPhoto ? Theme.foreground : Theme.muted }
     private func header(_ home: Home, _ isWide: Bool) -> some View {
         // Barre latérale à l'écran, le tri y est déjà.
         let sorts = !app.hasSidebar && box.toSort.count > 0
@@ -75,10 +80,10 @@ struct HomeView: View {
                 Spacer(minLength: 0)
                 if sorts, isWide { SortCall(box: box, isRow: false).fixedSize() } else {
                     // Une date coupée ne dit plus rien : en étroit, elle s'écrit plus court.
-                    ViewThatFits(in: .horizontal) { ForEach([Dates.today(box.now), Dates.tick(box.now, isMonth: false)], id: \.self) { Text($0).fixedSize() } }.font(.pli(14)).foregroundStyle(Theme.muted).layoutPriority(-1)
+                    ViewThatFits(in: .horizontal) { ForEach([Dates.today(box.now), Dates.tick(box.now, isMonth: false)], id: \.self) { Text($0).fixedSize() } }.font(.pli(14)).foregroundStyle(quiet).layoutPriority(-1)
                 }
             }
-            Text(summary(home)).font(.pli(14.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(summary(home)).font(.pli(14.5)).foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
             if sorts, !isWide { SortCall(box: box, isRow: false).padding(.top, 10) }
         }
     }

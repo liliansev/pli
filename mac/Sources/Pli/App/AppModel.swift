@@ -45,6 +45,10 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// La vue en cours de réglage.
     var viewing: ViewRequest?
     var showsFilters = false
+    /// La fenêtre entière : le fond s'y étend d'un bord à l'autre, sous toutes les colonnes.
+    var windowSize = CGSize.zero
+    /// Où finit la colonne de la barre latérale.
+    var sideEnd: CGFloat = 0
     /// Fenêtre étroite : la barre latérale n'a plus sa colonne, elle s'ouvre par-dessus.
     var isNarrow = false
     /// La barre latérale est à l'écran, dans sa colonne.
