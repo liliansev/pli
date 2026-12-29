@@ -147,9 +147,9 @@ private struct OwnTodo: View {
     private func round(_ symbol: String, ink: Color, paper: Color) -> some View {
         Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(ink).frame(width: 44, height: 44).background(paper, in: .circle).contentShape(.circle)
     }
-    /// Choisi du doigt : « tous les lundis », encore dans la phrase, dirait autre chose.
+    /// Choisi du doigt : « tous les lundis », encore dans la phrase, dirait autre chose. « Sans date » : « demain » n'en était pas une, la phrase reste entière.
     private func pick(_ date: Date?) {
-        if !marks.isEmpty { title = TodoPhrase(title, now: box.clock(), repeats: true).title }
+        if date != nil, !marks.isEmpty { title = TodoPhrase(title, now: box.clock(), repeats: true).title }
         (moment, marks, isPicked) = (date, [], true)
     }
     /// « Appeler Karim demain à 14h » : le jour et l'heure se choisissent tout seuls.
