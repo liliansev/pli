@@ -25,13 +25,22 @@ Mesuré dans le simulateur, version optimisée, boîte de 616 échanges et discu
 
 Demande de Lilian : « une interface un peu plus léchée, moins grosse », puis « gros titre en haut, c'est pas top », et sur la barre du bas « les icônes sont grosses, le fond derrière chaque icône aussi, le texte n'est pas nécessaire ». Références : Linear, Notion Mail et Todoist.
 
-- Barre du bas : celle du système, avec « Faire le tri » et le bouton jaune en ronds au-dessus (`App/Footed.swift`). Une barre faite à la main, plus fine et sans texte, a été essayée puis refusée le jour même : « c'est pas bon, c'était mieux juste avant ». Ne pas la refaire. La barre du système sans les noms est possible (`Tab(value:) … label: { Image }`), à faire seulement si Lilian la choisit.
-- Titres d'onglet en 22, sur la ligne des boutons (`inlineLarge`) ; icônes du haut sans rond.
-- Haut d'Inbox : une seule icône, « Filtrer » (« il y a trop d'icônes en haut », 29/12/2026). Le titre se touche et ouvre les dossiers ; « Faire le ménage » et « Repartir à neuf » sont dans cette feuille ; renommer ou supprimer une vue est en bas de « Filtrer » ; on sélectionne en touchant un avatar ou par appui long. Le titre est posé à la main (`TopTitle`) en mode `.inline` : en `.inlineLarge`, `toolbar(removing: .title)` laisse le titre du système.
+- Navigation, bas et haut des écrans : voir « Navigation » plus bas, refaite le même jour d'après Proton Mail.
 - Texte : 15 pour le principal, 14 pour la suite, 13 et 12 pour les détails, 17 pour un titre de section. Bulles en 16.
 - Inbox : avatar 42 (52 avant), 78 points par ligne (92 avant), soit 8 discussions à l'écran au lieu de 6. Contacts : avatar 40, filtres passés en deux icônes en haut.
 - Boutons 44 de haut (50 avant), pastilles 32 à 34 avec une zone à toucher de 44, lignes de réglages 44 (58 avant).
 - Recherche : le même champ que Contacts, en haut, clavier ouvert en arrivant. « Annuler » le referme.
+
+## Navigation, 29/12/2026
+
+Demande de Lilian, capture de Proton Mail à l'appui : Inbox en premier à gauche, le Dashboard dans son onglet, les catégories en haut « avec de belles icônes », « le même dock » en bas, une barre latérale, et le verre des derniers iOS. Proton Mail n'est pas sur Mobbin et sa barre latérale n'apparaît pas dans ses captures publiques : la nôtre suit celle de ChatGPT (la page s'écarte, coins arrondis).
+
+- Dock (`App/Dock.swift`) : une capsule de verre avec Inbox, Dashboard et À faire, l'onglet choisi montre son nom et son nombre ; puis deux ronds, chercher et écrire (jaune ; « + » dans À faire). « Faire le tri » reste un rond au-dessus. Il remplace la barre du système, que Lilian avait préférée le matin même à une barre fine sans texte : c'est le dessin de Proton qui a changé son avis.
+- Le choix du dock glisse d'un onglet à l'autre. Chaque onglet a son propre dock, posé au même endroit, qui part de l'onglet quitté (`AppModel.left`). Tout découle de trois nombres animés (`DockTabs`, `Animatable`) : animés chacun de leur côté, fond, noms et icônes se croisaient.
+- Retoucher l'onglet où l'on est remonte en haut. Depuis un dossier, toucher Inbox y ramène.
+- Haut d'Inbox : catégories en pastilles de verre avec icône (`ShelfPill`), fixes, la liste passe dessous ; un point jaune dit qu'un message y attend. À droite, « Filtrer » seulement.
+- Barre latérale (`App/Drawer.swift`, `App/SideBar.swift`) : bouton à deux traits, ou le doigt depuis le bord gauche. Elle remplace la feuille Dossiers et porte tout : les écrans, Contacts, les dossiers, « Faire le ménage », « Repartir à neuf », les vues, les libellés et les réglages. Dossiers, vues et libellés s'y déplacent par appui long, comme dans Réglages > Libellés (`Look/Movable.swift`).
+- Titres d'onglet en 20, posés à la main à côté du bouton (`TopTitle`) : `.inlineLarge` envoie le bouton de gauche à droite et recentre le titre en défilant.
 
 ## Corrections ouvertes
 
@@ -51,6 +60,7 @@ Demande de Lilian : « une interface un peu plus léchée, moins grosse », puis
 - Annulation de la page de connexion Google.
 - Écoute réelle de VoiceOver, et fluidité mesurée sur le téléphone lui-même.
 - Un message en échec et l'écran « Pli n'a pas pu s'ouvrir » en très grand texte : corrigés dans le code, pas vus.
+- Dock, pastilles et barre latérale au doigt sur le vrai téléphone, avec la vraie boîte : vus dans le simulateur sur la démo.
 - Raccourcis de l'icône quand une feuille est ouverte, libellé ou signature commencés : même mécanique que la notification et la règle, qui sont vérifiées.
 - iPad et paysage : l'app est réglée pour l'iPhone en portrait.
 - Dossiers déplacés à la voix (« Monter », « Descendre » de VoiceOver), et un libellé refusé par Gmail en le déplaçant.
@@ -87,11 +97,14 @@ Demande de Lilian : « une interface un peu plus léchée, moins grosse », puis
 - 28/12/2026 : sur Mac aussi, Inbox réunit tout ; Notifications, Publicités et Newsletters restent dans la barre latérale (Lilian). À brancher par le fil Mac (`gatherInbox`).
 - 28/12/2026 : la cloche disparaît quand personne d'autre que moi ne reçoit le message. Le message en partance montre la cloche et le jour. Une relance arrivée compte dans « À relancer », pas aussi dans « À faire ».
 
+- 29/12/2026 : navigation d'après Proton Mail (voir « Navigation »). L'accueil s'appelle Dashboard sur iPhone, Contacts et les réglages passent dans la barre latérale.
+- 29/12/2026 : les libellés se déplacent aussi dans Réglages > Libellés (demande de Lilian).
+
 ## Décisions en attente
 
 Aucune.
 
-Prochaine étape : avis de Lilian après usage sur son iPhone (fluidité des longues discussions, liste À faire), puis essai d'une tâche répétée entre les deux vrais appareils après la prochaine version Mac.
+Prochaine étape : avis de Lilian sur le dock et la barre latérale après usage sur son iPhone, puis essai d'une tâche répétée entre les deux vrais appareils après la prochaine version Mac.
 
 ## Reprise technique
 
@@ -115,3 +128,5 @@ Prochaine étape : avis de Lilian après usage sur son iPhone (fluidité des lon
 - Mesurer deux versions coup sur coup, lancées de la même façon, avant de conclure : la charge du Mac double les chiffres. VoiceOver s'allume dans le simulateur par le réglage `VoiceOverTouchEnabled` de `com.apple.Accessibility` ; le rapport de `-mesure` dit s'il l'est.
 - `-lectureLente 9` : une pièce jointe met neuf secondes à venir. L'état « en lecture » vit dans `AppModel.attaching`, pas dans la barre de réponse.
 - `EKEventEditViewController` ajoute un rendez-vous sans demander l'accès au calendrier.
+- `accessibilityHidden` ne traverse pas les écrans du système (`TabView`, `NavigationStack`), et le poser sur le seul contrôleur d'onglets ne suffit pas : `Drawer.hush` le pose sur chacun.
+- Une vue qui bouge avec son masque, son fond et son voile passe par un seul `ViewModifier` `Animatable` : sinon chacun suit sa propre animation et ils se décalent.
