@@ -464,7 +464,9 @@ public enum Reader {
         await withTaskGroup(of: Void.self) { group in
             for hand in 0..<hands {
                 group.addTask(priority: .userInitiated) {
-                    for i in stride(from: hand, to: messages.count, by: hands) where !Task.isCancelled { _ = box(messages[i]) }
+                    for i in stride(from: hand, to: messages.count, by: hands) where !Task.isCancelled {
+                        if case .rich = box(messages[i]).body { _ = showsSubject(messages[i]) }
+                    }
                 }
             }
         }
