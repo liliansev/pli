@@ -49,7 +49,7 @@ final class Flaky: GmailTransport, @unchecked Sendable {
 
 @MainActor func open(_ transport: Flaky = Flaky(), library: Library = Library(url: nil), offline: Offline = .opened) async throws -> Mailbox {
     let api = GmailAPI(transport: transport, pace: Pace(unlimited: true))
-    let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
+    let defaults = MemoryDefaults()
     let preferences = Preferences(defaults)
     preferences.undoSeconds = 0
     preferences.splitsInbox = false
@@ -70,7 +70,7 @@ private let lea = "p:lea.marchand@courriel.example"
     @Test func foldedLabelsAreLocalToEachAccount() async throws {
         let transport = Flaky()
         let box = try await open(transport)
-        let defaults = UserDefaults(suiteName: "pli.labels.\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         func copy() -> Mailbox {
             let other = Mailbox(me: box.me, api: box.api, library: box.library, preferences: Preferences(defaults))
             other.labels = box.labels

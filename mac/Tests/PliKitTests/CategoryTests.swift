@@ -39,7 +39,7 @@ import Testing
     @Test func foldedGroupsKeepTheChosenRowAndEveryUnread() async throws {
         let box = try await open()
         defer { box.stop() }
-        let defaults = UserDefaults(suiteName: "pli.groups.\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         #expect(Preferences(defaults).foldedGroups == [.news, .folders])
         #expect(box.sideShelves.isEmpty)
         box.split(true)
@@ -132,7 +132,7 @@ import Testing
     }
 
     @Test func remembersOnlyOptionalShelves() {
-        let defaults = UserDefaults(suiteName: "pli.shelves.\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         defaults.set(["people", "unknown", "social"], forKey: "extraShelves")
         let prefs = Preferences(defaults)
         #expect(prefs.inboxShelves == [.people, .news, .social])

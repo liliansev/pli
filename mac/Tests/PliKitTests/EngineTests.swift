@@ -75,7 +75,7 @@ import Testing
 
     /// Bloquées au départ, et un choix déjà fait reste.
     @Test func imagesAreBlockedAtFirst() {
-        let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         defaults.set(false, forKey: "blockImages")
         #expect(Preferences(defaults).blockImages)
         Preferences(defaults).blockImages = false
@@ -84,7 +84,7 @@ import Testing
 
     /// Un autre compte arrive sur ce Mac : ce que le premier tapait ne s'y retrouve pas.
     @Test func textsStayWithTheirAccount() async throws {
-        let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         let preferences = Preferences(defaults)
         (preferences.unsent, preferences.imageSenders) = (["p:a@b.fr": "secret"], ["a@b.fr"])
         preferences.forgetTexts(nil)
@@ -93,7 +93,7 @@ import Testing
 
     /// Les discussions où un texte est commencé, tenues à jour à l'écriture, à l'effacement et au lancement.
     @Test func begunTextsAreKnown() {
-        let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         let preferences = Preferences(defaults)
         preferences.unsent["p:a@b.fr"] = "B"
         preferences.unsent["p:a@b.fr"] = "Bonjour"

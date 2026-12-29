@@ -184,7 +184,7 @@ private extension DemoServer {
         #expect(bubbles.map { box.pieces(of: $0, inPlace: false).count } == [2, 1] && box.blank(bubbles[1]) == "Message sans texte")
         box.ignoreInvitations(true)
         #expect(names(box.pieces.shown) == ["un:devis.pdf"])
-        #expect(Preferences(UserDefaults(suiteName: UUID().uuidString)!).ignoresInvitations)
+        #expect(Preferences(MemoryDefaults()).ignoresInvitations)
     }
 
     /// Le filtre « Pièce jointe » suit le même réglage, sur ce Mac comme chez Gmail.

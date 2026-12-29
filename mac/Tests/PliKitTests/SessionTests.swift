@@ -71,7 +71,7 @@ private final class FakeGoogle: URLProtocol, @unchecked Sendable {
     }
 
     @Test func demoOpensClosesAndReopens() async throws {
-        let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         let session = Session(client: nil, defaults: defaults)
         await session.start()
         guard case .welcome(false) = session.phase else { Issue.record("accueil attendu"); return }
@@ -88,7 +88,7 @@ private final class FakeGoogle: URLProtocol, @unchecked Sendable {
     }
 
     @Test func readOnlyNeverWrites() async throws {
-        let session = Session(client: nil, defaults: UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!, readsOnly: true)
+        let session = Session(client: nil, defaults: MemoryDefaults(), readsOnly: true)
         await session.startDemo()
         let box = session.mailbox!
         box.split(false)
@@ -106,7 +106,7 @@ private final class FakeGoogle: URLProtocol, @unchecked Sendable {
         #expect(OpenedFiles.standard.root.path == FileManager.default.temporaryDirectory.appending(path: "Pli").path)
         let place = FileManager.default.temporaryDirectory.appending(path: "pli-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: place) }
-        let session = Session(client: nil, defaults: UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!, opened: OpenedFiles(root: place.appending(path: "Pli")))
+        let session = Session(client: nil, defaults: MemoryDefaults(), opened: OpenedFiles(root: place.appending(path: "Pli")))
         await session.startDemo()
         let box = try #require(session.mailbox)
         let neighbour = place.appending(path: "Voisin/note.txt"), exists = { (url: URL) in FileManager.default.fileExists(atPath: url.path) }
