@@ -27,6 +27,7 @@ Demande de Lilian : « une interface un peu plus léchée, moins grosse », puis
 
 - Barre du bas : celle du système, avec « Faire le tri » et le bouton jaune en ronds au-dessus (`App/Footed.swift`). Une barre faite à la main, plus fine et sans texte, a été essayée puis refusée le jour même : « c'est pas bon, c'était mieux juste avant ». Ne pas la refaire. La barre du système sans les noms est possible (`Tab(value:) … label: { Image }`), à faire seulement si Lilian la choisit.
 - Titres d'onglet en 22, sur la ligne des boutons (`inlineLarge`) ; icônes du haut sans rond.
+- Haut d'Inbox : une seule icône, « Filtrer » (« il y a trop d'icônes en haut », 29/12/2026). Le titre se touche et ouvre les dossiers ; « Faire le ménage » et « Repartir à neuf » sont dans cette feuille ; renommer ou supprimer une vue est en bas de « Filtrer » ; on sélectionne en touchant un avatar ou par appui long. Le titre est posé à la main (`TopTitle`) en mode `.inline` : en `.inlineLarge`, `toolbar(removing: .title)` laisse le titre du système.
 - Texte : 15 pour le principal, 14 pour la suite, 13 et 12 pour les détails, 17 pour un titre de section. Bulles en 16.
 - Inbox : avatar 42 (52 avant), 78 points par ligne (92 avant), soit 8 discussions à l'écran au lieu de 6. Contacts : avatar 40, filtres passés en deux icônes en haut.
 - Boutons 44 de haut (50 avant), pastilles 32 à 34 avec une zone à toucher de 44, lignes de réglages 44 (58 avant).
