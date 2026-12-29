@@ -94,7 +94,7 @@ struct Sidebar: View {
         case .home:
             row(Self.home, "Dashboard", count: 0) { icon("house") }.modifier(moves(.line, line.rawValue, "Dashboard"))
                 // Déjà choisie, la ligne ne dit plus rien à la liste : un clic doit pourtant refermer la discussion.
-                .contentShape(.rect).onTapGesture { box.goHome() }
+                .contentShape(.rect).onTapGesture { box.goHome(); app.showsDrawer = false }
         case .inbox: row(Folder.inbox.rawValue, Folder.inbox.title, count: box.unread(Folder.inbox.rawValue), more: box.preferences.splitsInbox && box.waitsForMore, loud: true) { icon(Folder.inbox.symbol) }.modifier(moves(.line, line.rawValue, Folder.inbox.title))
         case .todos: row(Folder.todos.rawValue, Folder.todos.title, count: box.dueTodos.count) { icon(Folder.todos.symbol) }.modifier(moves(.line, line.rawValue, Folder.todos.title))
         case .contacts: row(Folder.contacts.rawValue, Folder.contacts.title, count: 0) { icon(Folder.contacts.symbol) }.modifier(moves(.line, line.rawValue, Folder.contacts.title))
@@ -144,7 +144,7 @@ struct Sidebar: View {
         let shelves = box.sideShelves, folded = box.isFolded(.news)
         if shelves.count > 1 {
             let title = Shelf.news.title
-            foldable(row(Shelf.news.sidebarID, title, count: box.foldedNews, more: box.waitsForMore) { icon(Shelf.news.symbol) }, isFolded: folded, folds: box.folds(Array(shelves.dropFirst())) { $0.sidebarID == selected },
+            foldable(row(Shelf.news.sidebarID, title, count: box.foldedNews, more: box.waitsForMore, folds: true) { icon(Shelf.news.symbol) }, isFolded: folded, folds: box.folds(Array(shelves.dropFirst())) { $0.sidebarID == selected },
                      hint: "\(folded ? "Déplier" : "Replier") les autres catégories", moves: moves(.line, SideLine.news.rawValue, title), open: { box.setView("INBOX", .news) }, toggle: { box.toggle(.news) })
             ForEach(box.shown(Array(shelves.dropFirst()), in: .news) { $0.sidebarID == selected }, id: \.self) { shelf in
                 row(shelf.sidebarID, shelf.title, count: box.unread(Folder.inbox.rawValue, shelf), more: box.waitsForMore) { icon(shelf.symbol) }.padding(.leading, 14).modifier(moves(.shelf, shelf.rawValue, shelf.title))
@@ -157,7 +157,7 @@ struct Sidebar: View {
     @ViewBuilder private func labelRow(_ item: LabelRow, _ rows: [LabelRow]) -> some View {
         // Replié, le groupe ne montre qu'une ligne : rien où la déplacer.
         let moves = moves(.label, item.id, item.title, box.isFolded(.labels) ? [] : rows)
-        let line = row(item.id, item.title, count: item.label.unread) { LabelDot(label: item.label) }
+        let line = row(item.id, item.title, count: item.label.unread, folds: item.hasChildren && !box.isFolded(.labels)) { LabelDot(label: item.label) }
             .padding(.leading, CGFloat(min(item.depth, 4)) * 14)
             .tip(item.label.name)
         // Groupe replié, il ne reste que cette ligne : rien à déplier dessous.
@@ -195,7 +195,7 @@ struct Sidebar: View {
         return [[Entry("Nouvelle vue…", "plus") { app.newView(SavedView(scope: label.id)) }, Entry("Gérer les libellés…", "tag") { app.settings(.labels) }]]
     }
 
-    private func row(_ id: String, _ title: String, count: Int, more: Bool = false, loud: Bool = false, @ViewBuilder icon: () -> some View) -> some View {
+    private func row(_ id: String, _ title: String, count: Int, more: Bool = false, loud: Bool = false, folds: Bool = false, @ViewBuilder icon: () -> some View) -> some View {
         let active = id == selected
         return HStack(spacing: 9) {
             icon().frame(width: 18)
@@ -210,6 +210,8 @@ struct Sidebar: View {
         .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : id == "TODOS" ? plural(count, "tâche") : (more ? "au moins " : "") + plural(count, "non lu", "non lus")) : "")
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { show(id) }
+        // Dans le tiroir, la ligne déjà ouverte ne change rien à l'écran : la choisir referme quand même.
+        .contentShape(.rect).gesture(TapGesture().onEnded { app.showsDrawer = false }, including: isDrawer && active && !folds && id != Self.home ? .all : .subviews)
     }
 
     private var top: some View {

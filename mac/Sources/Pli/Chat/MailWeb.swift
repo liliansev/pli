@@ -259,7 +259,16 @@ private struct WebPage: NSViewRepresentable {
             // Seul le texte qu'on a donné se charge : ni redirection, ni formulaire.
             return action.navigationType == .other && action.request.url?.absoluteString == "about:blank" ? .allow : .cancel
         }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { task?.cancel(); measure() }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            task?.cancel()
+            measure()
+            // Une image jointe peut ne jamais venir, hors connexion par exemple : l'e-mail se montre quand même, sans elle.
+            guard loaded?.html.contains("#pli-") == true else { return }
+            task = Task {
+                try? await Task.sleep(for: .seconds(2))
+                if !Task.isCancelled { measure(late: true) }
+            }
+        }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             // macOS arrête parfois ce qui dessine la page, pour reprendre de la mémoire. On la recharge avec ses images :
             // tout de suite, puis en laissant souffler le Mac, et pas en boucle si c'est la page qui échoue.

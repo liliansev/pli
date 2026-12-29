@@ -129,6 +129,9 @@ struct ReplyBar: View {
         if !list.isEmpty {
             (Text("La réponse ira à ") + Text(list.joined(separator: ", ")).fontWeight(.semibold).foregroundStyle(Theme.foreground) + Text(", pas à l’adresse de l’expéditeur."))
                 .font(.pli(12)).foregroundStyle(Theme.muted).lineLimit(2).padding(.horizontal, 15).padding(.top, 10).textSelection(.enabled)
+        } else if let one = box.onlyReader(key) {
+            (Text("La réponse ira à ") + Text(displayName(one)).fontWeight(.semibold).foregroundStyle(Theme.foreground) + Text(" seulement, comme le dernier message."))
+                .font(.pli(12)).foregroundStyle(Theme.muted).lineLimit(2).padding(.horizontal, 15).padding(.top, 10)
         }
     }
 

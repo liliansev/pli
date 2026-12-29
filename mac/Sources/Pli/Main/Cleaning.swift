@@ -222,6 +222,26 @@ struct FreshCard: View {
                 Spacer(minLength: 0)
                 CloseButton(close: close)
             }.padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 14)
+            // Petite fenêtre : le milieu défile, le titre et le bouton restent.
+            ViewThatFits(in: .vertical) { details; ScrollView { details } }
+            Theme.border.frame(height: 1)
+            HStack { Spacer(minLength: 0); button }.padding(.horizontal, 20).frame(height: 60)
+        }
+        .frame(width: 420)
+        .animation(still ? nil : .easeOut(duration: 0.16), value: plan)
+        .task(id: "\(age.rawValue) \(attempt)") {
+            failed = false
+            // Passer d'une durée à l'autre ne lance pas un compte à chaque clic.
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            do {
+                let found = try await box.measure(age)
+                if !Task.isCancelled { plan = found }
+            } catch { if !Task.isCancelled { (plan, failed) = (nil, true) } }
+        }
+    }
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Ce qui n’a pas bougé depuis plus de").font(.pli(13, 550))
                 HStack(spacing: 6) { ForEach(FreshStart.Age.allCases) { one in Pill(one.title, on: age == one, outlined: true) { age = one } } }
@@ -239,20 +259,6 @@ struct FreshCard: View {
                 stays("checklist", "Notés dans À faire", plan?.planned)
             }.opacity(isStale ? Theme.off : 1).padding(.horizontal, 20).padding(.bottom, 14)
             if let record = box.freshRecord { undo(record) }
-            Theme.border.frame(height: 1)
-            HStack { Spacer(minLength: 0); button }.padding(.horizontal, 20).frame(height: 60)
-        }
-        .frame(width: 420)
-        .animation(still ? nil : .easeOut(duration: 0.16), value: plan)
-        .task(id: "\(age.rawValue) \(attempt)") {
-            failed = false
-            // Passer d'une durée à l'autre ne lance pas un compte à chaque clic.
-            try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled else { return }
-            do {
-                let found = try await box.measure(age)
-                if !Task.isCancelled { plan = found }
-            } catch { if !Task.isCancelled { (plan, failed) = (nil, true) } }
         }
     }
     /// Le compte affiché est celui de la durée d'avant : il reste là, pâle, le temps du nouveau.

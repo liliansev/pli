@@ -57,7 +57,7 @@ import UserNotifications
         box.onIncoming = { [weak self] message, key in self?.announce(message, key) }
         app.resumeCopy(box)
         // La boîte s'affiche juste après cet appel.
-        Task { app.openWaitingKey() }
+        Task { app.openWaitingKey(); app.openWaitingMail() }
     }
 
     /* --- Mon IA --- */

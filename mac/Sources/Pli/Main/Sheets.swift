@@ -76,6 +76,7 @@ struct LabelPicker: View {
         box.change(threads: threads, add: on ? [label.id] : [], remove: on ? [] : [label.id])
     }
     private func create(_ name: String, _ box: Mailbox) {
+        guard !busy else { return }
         busy = true
         Task {
             do {
@@ -110,7 +111,7 @@ struct ShortcutsView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Raccourcis clavier").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
-                    Text("Elles visent la ligne sous ta souris, sinon l’e-mail ouvert. Pendant que tu écris, les lettres seules sont du texte.").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text("Les touches visent la ligne sous ta souris, sinon l’e-mail ouvert. Pendant que tu écris, les lettres seules sont du texte.").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 CloseButton(close: close)

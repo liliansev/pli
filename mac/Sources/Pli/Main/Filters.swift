@@ -241,6 +241,8 @@ struct FilterPanel: View {
             origin = box.filterContext
             if criteria.tidy != box.criteria { criteria = box.criteria }
         }
+        // Cocher des lignes n'arrête pas le filtre. Ouvrir une discussion, si : le panneau se ferme, et ne doit pas la refermer.
+        .onChange(of: box.selection) { if box.openKey == nil { origin = box.filterContext } }
         .onChange(of: criteria) { old, now in
             // Une pastille agit tout de suite. Un mot attend qu'on ait fini de le taper.
             if (old.who, old.words, old.without) == (now.who, now.words, now.without) { settle() }
