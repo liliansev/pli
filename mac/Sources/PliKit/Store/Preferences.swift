@@ -81,9 +81,22 @@ import Observation
     /// Éteint, rien ne se note plus et rien ne se montre. Ce qui était noté attend.
     public var countsWeek: Bool { didSet { defaults.set(countsWeek, forKey: "keepsRecords") } }
 
+    /// Une IA de ce Mac peut lire les e-mails et les tâches. Éteint au départ, et de nouveau dès que la boîte change : l'accord ne vaut que pour celle-ci.
+    public var opensToAI: Bool { didSet { defaults.set(opensToAI, forKey: AIKeys.opens); if opensToAI, aiCode.isEmpty { aiCode = Self.newCode() } } }
+    /// Elle peut aussi préparer des brouillons, noter des tâches et archiver. Jamais envoyer ni supprimer.
+    public var letsAIPrepare: Bool { didSet { defaults.set(letsAIPrepare, forKey: AIKeys.prepares) } }
+    /// Seule une IA configurée par la personne connaît ce code. En changer ferme la porte à toutes les autres.
+    public private(set) var aiCode: String { didSet { defaults.set(aiCode, forKey: "aiCode") } }
+    /// La dernière à être venue, et quand.
+    public internal(set) var aiVisit: AIVisit? { didSet { defaults.set(try? JSONEncoder().encode(aiVisit), forKey: "aiVisit") } }
+    private static func newCode() -> String { UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
+    /// Ferme la porte. Les IA déjà branchées devront l'être de nouveau.
+    public func closeToAI() { (opensToAI, letsAIPrepare, aiCode, aiVisit) = (false, false, "", nil) }
+
     /// À la déconnexion, rien de ce qu'on écrivait ni aucune adresse ne reste sur ce Mac.
     func forgetTexts(_ account: String?) {
         (unsent, imageSenders, shelves, pieceMarks, followed) = ([:], [], [:], [:], [:])
+        closeToAI()
         // Quitter la démo ne touche pas aux vues de la vraie boîte.
         if let account {
             views[account] = nil
@@ -103,6 +116,7 @@ import Observation
         (grouping, splitsInbox, extraShelves) = (.person, true, firstShelves)
         (enterSends, undoSeconds, blockImages, ignoresInvitations, countsWeek) = (true, 5, true, true, true)
         (foldedGroups, sideOrder) = (Set(SideGroup.foldedAtFirst), [:])
+        closeToAI()
         if let account { (senders[account], foldedLabels[account], labelOrder[account]) = (nil, nil, nil) }
     }
 
@@ -132,6 +146,10 @@ import Observation
         todos = defaults.data(forKey: "todos").flatMap { try? JSONDecoder().decode([String: [Todo]].self, from: $0) } ?? [:]
         journals = defaults.data(forKey: "journals").flatMap { try? JSONDecoder().decode([String: Journal].self, from: $0) } ?? [:]
         countsWeek = defaults.bool(forKey: "keepsRecords")
+        opensToAI = defaults.bool(forKey: AIKeys.opens)
+        letsAIPrepare = defaults.bool(forKey: AIKeys.prepares)
+        aiCode = defaults.string(forKey: "aiCode") ?? ""
+        aiVisit = defaults.data(forKey: "aiVisit").flatMap { try? JSONDecoder().decode(AIVisit.self, from: $0) }
         copiesTodos = defaults.bool(forKey: "copiesTodos")
         todoList = defaults.string(forKey: "todoList")
         tornCopies = defaults.stringArray(forKey: "tornCopies") ?? []
