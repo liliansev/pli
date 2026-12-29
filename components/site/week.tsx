@@ -8,7 +8,7 @@ const DAYS: [string, number, number][] = [["L", 4, 14], ["M", 6, 11], ["M", 3, 9
 const TOP = Math.max(...DAYS.flatMap(([, replies, settled]) => [replies, settled]))
 const total = (index: 1 | 2) => DAYS.reduce((sum, day) => sum + day[index], 0)
 
-/** « Ta semaine », comme sur l'Accueil de l'app. Les barres poussent une fois, quand on les regarde ; sans animation, elles sont déjà là. */
+/** « Ta semaine », comme sur le Dashboard de l'app. Les barres poussent une fois, quand on les regarde ; sans animation, elles sont déjà là. */
 export function Week() {
   const [grown, setGrown] = useState(true)
   const box = useRef<HTMLDivElement>(null)

@@ -39,6 +39,7 @@ import fresh from "@/public/mac/neuf.webp"
 import batch from "@/public/mac/newsletters.webp"
 import news from "@/public/mac/notifications.webp"
 import reply from "@/public/mac/repondre.webp"
+import replySmall from "@/public/mac/repondre-petit.webp"
 
 export const metadata: Metadata = {
   title: `${SITE_NAME} · Traite tes e-mails Gmail plus vite, et avec plaisir`,
@@ -55,7 +56,6 @@ const SORTING: { large: Shot; small: Shot } = {
   large: { video: "/mac/film/tri.mp4", start: sortingStart, end: sortingEnd },
   small: { video: "/mac/film/tri-petit.mp4", start: sortingSmallStart, end: sortingSmallEnd },
 }
-
 
 const HOME: { large: Shot; small: Shot } = {
   large: { video: "/mac/film/accueil.mp4", start: homeStart, end: homeEnd },
@@ -87,7 +87,7 @@ const READING: Point[] = [
 
 const WAITING: Point[] = [
   ["À répondre", "La première personne est déjà ouverte, sa question en gras. Tu lui réponds sur place, la suivante s'ouvre."],
-  ["À relancer", "Tu as posé une question, et rien depuis plus de trois jours ? Elle est là, prête à être relancée."],
+  ["À relancer", "Tu attends une réponse ? Choisis « Envoyer et suivre ». Si rien n'arrive en trois jours, ou le jour que tu préfères, ton message revient ici."],
   ["Tes mails en deux courbes", "Les reçus et les traités, par mois ou par semaine. Tu vois d'un coup d'œil si tu suis."],
 ]
 
@@ -103,9 +103,11 @@ const ANSWERS: [string, React.ReactNode][] = [
     : ["Je peux l'acheter maintenant ?", "Pas encore. L'app marche, et on l'essaie en ce moment sur un vrai compte Gmail. D'autres suivront. Elle doit aussi être signée par Apple et acceptée par Google avant d'arriver chez toi."],
   ["Et si Google change ses règles ?", `Pli a besoin de l'accès que Google lui donne. Si un changement casse l'app, la réparation est gratuite pendant au moins ${FIXES} après l'achat. Si Google retirait cet accès, Pli ne pourrait plus lire ta boîte. Tes e-mails, eux, restent dans Gmail.`],
   ["Et si ça ne me va pas ?", `Tu es remboursé pendant ${REFUND}. Tu rouvres Gmail et tout est là : messages, libellés, brouillons. Tes choses à faire et tes vues, elles, sont seulement dans Pli.`],
-  ["Qu'est-ce qu'il ne fait pas ?", "Il ne programme pas un envoi, et il ouvre une seule boîte Gmail à la fois, avec ses différentes adresses. Il n'existe pas sur téléphone, et il ne lit pas les adresses qui ne sont pas chez Google."],
+  ["Qu'est-ce qu'il ne fait pas ?", "Il ne programme pas un envoi, et il ouvre une seule boîte Gmail à la fois, avec ses différentes adresses. Il n'existe pas encore sur téléphone, et il ne lit pas les adresses qui ne sont pas chez Google."],
   ["Je peux garder Gmail à côté ?", "Oui. Ce que tu lis, archives ou envoies dans Pli l'est aussi dans Gmail, sur le web comme sur ton téléphone."],
 ]
+
+const REPLYING = "L'app Mac de Pli : une discussion en bulles, l'étiquette du sujet en haut, et une réponse en cours d'écriture avec le bouton « Envoyer et archiver »."
 
 const LINK = "font-semibold text-sidebar-accent-foreground underline decoration-sidebar-primary decoration-2 underline-offset-4"
 
@@ -143,7 +145,10 @@ export default function Home() {
           <div className="mt-10 md:mt-12"><Fold /></div>
           <div className="mt-14 grid grid-cols-[minmax(0,1fr)] gap-8 md:mt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-center lg:gap-12">
             <Points items={READING} beside />
-            <Window src={reply} alt="L'app Mac de Pli : une discussion en bulles, l'étiquette du sujet en haut, et une réponse en cours d'écriture avec le bouton « Envoyer et archiver »." sizes="(min-width: 1280px) 800px, (min-width: 640px) 100vw, 170vw" frame="max-sm:aspect-[6/7]" crop="object-right" />
+            <div className="min-w-0">
+              <Window src={reply} alt={REPLYING} sizes="(min-width: 1280px) 800px, 100vw" frame="max-sm:hidden" />
+              <Window src={replySmall} alt={REPLYING} sizes="100vw" frame="aspect-[4/5] sm:hidden" />
+            </div>
           </div>
         </div>
       </section>
@@ -156,7 +161,7 @@ export default function Home() {
           </Exchange>
 
           <div className="mt-10 md:mt-14">
-            <Film {...SORTING} title="la scène du tri" alt="L'app Mac de Pli pendant le tri : trois discussions passent en grand. On répond à Sofia, la demande du Cabinet Verdier devient une tâche pour vendredi, la dernière s'archive. L'enveloppe se ferme sur « Tout est trié ».">
+            <Film {...SORTING} title="la scène du tri" alt="L'app Mac de Pli pendant le tri : trois discussions passent en grand. On répond à Sofia, la demande du Cabinet Verdier devient une tâche pour demain, la dernière s'archive. L'enveloppe se ferme sur « Tout est trié ».">
               Le nombre qui reste baisse à chaque geste. Au bout de 25, Pli te demande si tu continues. <span className="text-muted-foreground">Scène montée à partir de l&apos;app, avec une boîte inventée.</span>
             </Film>
           </div>
@@ -173,10 +178,10 @@ export default function Home() {
       <section aria-labelledby="attente" className="bg-background">
         <div className="mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
           <Exchange id="attente" question="Par où je commence ?" answer={<>Par les gens <br className="max-sm:hidden" />qui t&apos;attendent</>}>
-            Pli s&apos;ouvre sur un seul écran. Il repère les questions restées sans réponse, celles des autres et les tiennes, puis met tes tâches les plus pressées à côté.
+            Pli s&apos;ouvre sur un seul écran. Il repère les questions auxquelles tu n&apos;as pas répondu, puis met tes tâches les plus pressées à côté.
           </Exchange>
           <div className="mt-10 md:mt-14">
-            <Film {...HOME} title="la scène de l'accueil" alt="L'app Mac de Pli : l'Accueil. Trois personnes attendent une réponse. On écrit à Karim sur place, et la question de Léa s'ouvre à son tour. À côté, les choses à faire ; en bas, la courbe des mails reçus et traités, et la semaine.">
+            <Film {...HOME} title="la scène du Dashboard" alt="L'app Mac de Pli : le Dashboard. Trois personnes attendent une réponse. On écrit à Karim sur place, et la question de Léa s'ouvre à son tour. À côté, les choses à faire ; en bas, la courbe des mails reçus et traités, et la semaine.">
               Pli repère les demandes avec des règles simples, sur ton Mac. Une question tournée autrement peut lui échapper. <span className="text-muted-foreground">Scène montée à partir de l&apos;app, avec une boîte inventée.</span>
             </Film>
           </div>
@@ -191,7 +196,7 @@ export default function Home() {
             Une touche, et l&apos;e-mail passe dans À faire. Tu choisis un jour, il quitte Inbox, et tu n&apos;y penses plus.
           </Exchange>
           <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-4 md:mt-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-5">
-            <Window src={todo} sizes="(min-width: 640px) 1300px, 360vw" frame="max-sm:aspect-[2/3] sm:max-lg:aspect-[16/10]" crop="max-sm:h-auto max-sm:w-[355%] max-sm:max-w-none max-sm:-ml-[62%] lg:absolute lg:inset-y-0 lg:left-2.5 lg:h-full lg:w-auto lg:max-w-none lg:-translate-x-[17.6%] lg:[clip-path:inset(0_0_0_17.6%)]" alt="L'app Mac de Pli : la liste À faire, rangée par jour, d'« En retard » à « Plus tard ». Une tâche est choisie, et l'e-mail de Karim d'où elle vient est ouvert à côté." />
+            <Window src={todo} sizes="(min-width: 640px) 1300px, 360vw" frame="max-sm:aspect-[2/3] sm:max-lg:aspect-[16/10]" crop="max-sm:h-auto max-sm:w-[353%] max-sm:max-w-none max-sm:-ml-[64.4%] lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-auto lg:max-w-none lg:-translate-x-[18.2%]" alt="L'app Mac de Pli : la liste À faire, rangée jour par jour : en retard, aujourd'hui, sans date, lundi. Une tâche est choisie, et l'e-mail de Karim d'où elle vient est ouvert à côté." />
             <NewTask />
           </div>
           <div className="mt-4 lg:mt-5"><ForMyAI /></div>
@@ -218,13 +223,13 @@ export default function Home() {
           <Exchange id="tri" question="Et les newsletters ?" answer={<>Rangées à part, <br className="max-sm:hidden" />archivées d&apos;un coup</>}>
             Les personnes d&apos;un côté&nbsp;; les reçus, alertes et newsletters de l&apos;autre. La pastille du Dock ne compte que les personnes. Si Pli se trompe, un clic droit corrige.
           </Exchange>
-          <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 md:mt-14 md:grid-cols-[minmax(0,1118fr)_minmax(0,1236fr)] md:gap-5 lg:gap-8">
+          <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 md:mt-14 md:grid-cols-[minmax(0,1684fr)_minmax(0,1928fr)] md:gap-5 lg:gap-8">
             <figure className="min-w-0">
-              <Card src={batch} radius={40} sizes="(min-width: 1280px) 580px, (min-width: 768px) 46vw, 100vw" alt="L'app Mac de Pli : la carte « Newsletters et notifications ». Une newsletter, une publicité et un réseau social sont cochés ; un colis et un billet de train ne le sont pas. En bas, un bouton « Archiver 3 sujets »." />
+              <Card src={batch} radius={62} sizes="(min-width: 1280px) 580px, (min-width: 768px) 46vw, 100vw" alt="L'app Mac de Pli : la carte « Faire le ménage ». Les newsletters, les publicités et les réseaux sont cochés ; les notifications, avec un colis et un billet de train, ne le sont pas. En bas, un bouton « Archiver 3 sujets »." />
               <figcaption className="mt-4 max-w-[52ch] text-[1.0625rem] font-medium text-pretty">Ce qui est coché quitte Inbox. Tes colis, billets et relevés restent, sauf si tu les coches.</figcaption>
             </figure>
             <figure className="min-w-0 max-md:hidden">
-              <div className="aspect-[1200/1136] overflow-hidden rounded-2xl shadow-2xl shadow-[oklch(0.2_0_0/0.25)]"><Image src={news} sizes="(min-width: 1280px) 880px, 70vw" alt="L'app Mac de Pli : le dossier Notifications, avec une newsletter ouverte, sa photo et son titre." className="size-full object-cover object-right" /></div>
+              <div className="aspect-[1668/1600] overflow-hidden rounded-2xl shadow-2xl shadow-[oklch(0.2_0_0/0.25)]"><Image src={news} sizes="(min-width: 1280px) 880px, 70vw" alt="L'app Mac de Pli : le dossier Notifications, avec une newsletter ouverte, sa photo et son titre." className="size-full object-cover object-right" /></div>
               <figcaption className="mt-4 max-w-[52ch] text-[1.0625rem] font-medium text-pretty">Une newsletter garde sa mise en page. Tu peux aussi l&apos;ouvrir en grand, sans quitter la discussion.</figcaption>
             </figure>
           </div>
@@ -234,7 +239,7 @@ export default function Home() {
               <p className="mt-4 max-w-[46ch] text-[1.0625rem] text-pretty">Un bouton archive tout ce qui a plus d&apos;une semaine, d&apos;un mois ou de trois mois. Les questions sans réponse, les favoris et les choses à faire restent là.</p>
               <p className="mt-3 max-w-[46ch] text-[1.0625rem] text-pretty">Rien n&apos;est supprimé. Pendant quatre semaines, tu peux tout remettre.</p>
             </div>
-            <Card src={fresh} radius={36} sizes="(min-width: 1280px) 420px, (min-width: 768px) 42vw, 90vw" alt="L'app Mac de Pli : la carte « Repartir à neuf ». 46 sujets de plus d'un mois quittent Inbox, une question sans réponse et un favori restent." />
+            <Card src={fresh} radius={62} sizes="(min-width: 1280px) 420px, (min-width: 768px) 42vw, 90vw" alt="L'app Mac de Pli : la carte « Repartir à neuf ». 46 sujets de plus d'un mois quittent Inbox, une question sans réponse et un favori restent." />
           </div>
         </div>
       </section>
@@ -274,7 +279,7 @@ export default function Home() {
             {GUARDS.map(([name, text]) => <div key={name}><dt className="text-[1.1875rem] font-bold text-sidebar-accent-foreground">{name}</dt><dd className="mt-1 max-w-[44ch] text-pretty">{glued(text)}</dd></div>)}
           </dl>
           <p className="mt-12 max-w-[64ch] text-[1.0625rem] text-pretty">
-            Pas de publicité, pas de mesure d&apos;audience, et aucune intelligence artificielle ne lit tes e&#x2060;-&#x2060;mails. Le code est public, <a href={REPO_URL} className={LINK}>va vérifier</a>, ou lis la <Link href="/confidentialite" className={LINK}>page confidentialité</Link>.
+            Pas de publicité, pas de mesure d&apos;audience. Aucune intelligence artificielle ne lit tes e&#x2060;-&#x2060;mails, sauf si tu branches la tienne dans les réglages. Le code est public, <a href={REPO_URL} className={LINK}>va vérifier</a>, ou lis la <Link href="/confidentialite" className={LINK}>page confidentialité</Link>.
           </p>
         </div>
       </section>

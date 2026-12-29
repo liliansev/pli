@@ -20,7 +20,7 @@ Pli est sur Mac pour le moment, pas sur téléphone.
 ## Ce que Pli sait faire
 
 - **Discuter** : une personne, tous ses sujets en bulles, chacun sous son étiquette. Signatures et longs messages se replient. « Envoyer et archiver » répond, range et ouvre la suite. Réactions emoji, pièces jointes, brouillons, annulation d'envoi.
-- **Voir ce qui reste** : l'Accueil montre les questions auxquelles tu n'as pas répondu, les tiennes restées sans réponse et tes tâches les plus proches. On répond sans le quitter. Deux dessins disent où tu en es : les e-mails reçus et traités, et ta semaine.
+- **Voir ce qui reste** : le Dashboard montre les questions auxquelles tu n'as pas répondu, les messages que tu as choisi de suivre et tes tâches les plus proches. On répond sans le quitter. Deux dessins disent où tu en es : les e-mails reçus et traités, et ta semaine.
 - **Aller plus vite** : pendant le tri, ce qui prend moins de deux minutes se règle tout de suite, avec un compteur autour de l'avatar. Les questions courtes sont repérées.
 - **Vider sa boîte** : « Faire le tri » montre une discussion à la fois, jusqu'à la dernière. « Repartir à neuf » archive ce qui a vieilli, sans rien supprimer, et garde les questions sans réponse, les favoris et les choses à faire.
 - **Noter ce qu'il reste à faire** : un e-mail devient une tâche. Avec une date, il quitte Inbox et revient ce jour-là. « Copier pour mon IA » prépare la tâche et son échange, à coller où tu veux : Pli n'envoie rien. Une option, encore à l'essai, recopie la liste dans l'app Rappels d'Apple.

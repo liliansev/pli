@@ -40,7 +40,7 @@ export function NewTask() {
     <div className="flex flex-col justify-between gap-8 rounded-[1.75rem] bg-mine p-5 text-mine-foreground sm:p-7">
       <div className="flex flex-1 flex-col justify-center gap-2.5">
         <Bubble>Je te laisse m&apos;envoyer la facture du solde&nbsp;?</Bubble>
-        <Image src={card} alt="La carte « À faire » de l'app : le titre « Envoyer la facture du solde » est déjà écrit, le jour choisi est lundi, avec deux boutons, « Enregistrer » et « Enregistrer et archiver »." sizes="(min-width: 1280px) 440px, (min-width: 1024px) 34vw, 90vw" className="h-auto w-full rounded-[4%/8%] shadow-xl shadow-[oklch(0.2_0_0/0.25)]" />
+        <Image src={card} alt="La carte « À faire » de l'app : le titre « Envoyer la facture du solde » est déjà écrit, le jour choisi est lundi, avec deux boutons, « Enregistrer » et « Enregistrer et archiver »." sizes="(min-width: 1280px) 440px, (min-width: 1024px) 34vw, 90vw" className="h-auto w-full rounded-[4.4%/8.7%] shadow-xl shadow-[oklch(0.2_0_0/0.25)]" />
       </div>
       <dl className="grid gap-5 sm:max-lg:grid-cols-2">
         {TASK.map(([name, text]) => <div key={name}><dt className="font-display text-2xl font-extrabold tracking-tight">{name}</dt><dd className="mt-1.5 max-w-[56ch] text-[1.0625rem] text-pretty">{glued(text)}</dd></div>)}

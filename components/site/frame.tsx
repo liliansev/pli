@@ -4,11 +4,13 @@ import { BUY_URL } from "@/lib/offer"
 import { PUBLISHER, REPO_URL, SITE_NAME } from "@/lib/site"
 import { cn } from "@/lib/utils"
 
+/** Le cachet de l'icône, à plat : une enveloppe, son rabat et le point qui la ferme. */
 export function Mark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 40 34" aria-hidden className={cn("h-7 w-auto", className)}>
-      <path d="M0 8a8 8 0 0 1 8-8h24a8 8 0 0 1 8 8v15a8 8 0 0 1-8 8H14l-9 7V31a8 8 0 0 1-5-8z" fill="currentColor" transform="scale(1 .88)" />
-      <path d="M5 7.500l12 9a5 5 0 0 0 6 0l12-9" fill="none" stroke="var(--mark-line)" strokeWidth="3.400" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 36 36" aria-hidden className={cn("size-8", className)}>
+      <rect width="36" height="36" rx="9" fill="currentColor" />
+      <path d="M0 8.5 14.5 19.500M36 8.5 21.5 19.500" fill="none" stroke="var(--mark-line)" strokeWidth="2.500" />
+      <circle cx="18" cy="20" r="5.750" fill="var(--mark-line)" />
     </svg>
   )
 }

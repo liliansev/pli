@@ -16,7 +16,7 @@ export default function Privacy() {
       <p>{SITE_NAME} lit aussi ton nom et ton adresse. Il n&apos;agit que sur une action de ta part, à une exception près : ouvrir une discussion marque ses messages comme lus.</p>
 
       <h2>Où passent tes messages</h2>
-      <p>L&apos;app Mac parle directement à Google : tes messages et ton accès ne passent par aucun serveur de {SITE_NAME}. Il n&apos;y a ni publicité, ni mesure d&apos;audience. Aucune intelligence artificielle ne lit tes e&#x2060;-&#x2060;mails.</p>
+      <p>L&apos;app Mac parle directement à Google : tes messages et ton accès ne passent par aucun serveur de {SITE_NAME}. Il n&apos;y a ni publicité, ni mesure d&apos;audience. Aucune intelligence artificielle ne lit tes e&#x2060;-&#x2060;mails, sauf si tu branches la tienne dans les réglages. C&apos;est éteint au départ, et ce qu&apos;elle lit part alors chez l&apos;entreprise qui la fait. Elle ne peut ni envoyer ni supprimer un message.</p>
       <p>«&nbsp;Copier pour mon IA&nbsp;» place une tâche et l&apos;échange d&apos;où elle vient dans le presse-papiers de ton Mac, sans les adresses de l&apos;en-tête ni les signatures. {SITE_NAME} n&apos;envoie rien : c&apos;est toi qui colles le texte où tu veux, et le service que tu choisis a ses propres règles.</p>
 
       <h2>Ce qui reste sur ton Mac</h2>
@@ -25,7 +25,7 @@ export default function Privacy() {
         <li>Une copie de tes messages, pour s&apos;ouvrir vite et rester lisible sans réseau. {SITE_NAME} télécharge d&apos;avance les trois derniers mois. Tu choisis cette durée dans les réglages. La copie n&apos;entre pas dans les sauvegardes Time Machine.</li>
         <li>Les réponses commencées, et les expéditeurs pour qui tu as fait un choix : personnes ou notifications, images affichées ou non.</li>
         <li>Tes choses à faire, avec leur date, et tes vues, c&apos;est-à-dire les filtres que tu gardes.</li>
-        <li>Tes chiffres, montrés sur l&apos;Accueil : combien d&apos;e&#x2060;-&#x2060;mails reçus, traités et envoyés, quand, et le temps passé à trier. Ni noms, ni sujets. Tu peux remettre la semaine à zéro, ou tout couper dans les réglages.</li>
+        <li>Tes chiffres, montrés sur le Dashboard : combien d&apos;e&#x2060;-&#x2060;mails reçus, traités et envoyés, quand, et le temps passé à trier. Ni noms, ni sujets. Tu peux remettre la semaine à zéro, ou tout couper dans les réglages.</li>
         <li>Les logos des entreprises qui t&apos;écrivent.</li>
         <li>Tes préférences d&apos;affichage, dont la photo de fond si tu en choisis une.</li>
         <li>Les pièces jointes que tu ouvres, dans le dossier temporaire de l&apos;app.</li>
