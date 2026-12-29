@@ -67,7 +67,7 @@ private func text(_ message: Message) -> MessageBody.Plain? {
 
     @Test func dateAnglaiseRediteEnFrancais() {
         let lettre = Reader.letter(message("Ok\n\nOn Mon, Dec 1, 2025 at 3:04 PM Lea <lea@x.fr> wrote:\n> Hello"))
-        #expect(lettre?.history.first?.when == "lundi 1 décembre 2025 à 15:04")
+        #expect(lettre?.history.first?.when == "lundi 1er décembre 2025 à 15:04")
         #expect(lettre?.history.first?.segments.first?.text == "Hello")
     }
 

@@ -485,6 +485,10 @@ private let lea = "p:lea.marchand@courriel.example"
         #expect(!contacts.contains { $0.email.contains("gazette") } && contacts.count >= 8)
         #expect(Mailbox.suggest(contacts, "mar", except: []).first?.name == "Léa Marchand")
         #expect(Mailbox.suggest(contacts, "kar", except: ["karim@studio-lumen.example"]).isEmpty)
+        // La fin des adresses est la même pour tout le monde : elle ne désigne personne.
+        #expect(Mailbox.suggest(contacts, "exam", except: []).isEmpty)
+        for word in ["lumen", "studio-lum", "studio-lumen.example"] { #expect(Mailbox.suggest(contacts, word, except: []).contains { $0.email == "karim@studio-lumen.example" }) }
+        #expect(Mailbox.suggest(contacts, "karim@studio-lumen.ex", except: []).map(\.email) == ["karim@studio-lumen.example"])
     }
 
     /// À la réouverture, la boîte s'affiche sans rien demander, puis ne relit que ce qui a changé.

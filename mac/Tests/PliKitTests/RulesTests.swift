@@ -192,6 +192,10 @@ let mine: Set = ["moi@x.fr"]
         let now = Date()
         #expect(Dates.list(now, now: now).contains(":"))
         #expect(Dates.list(now.addingTimeInterval(-86_400), now: now) == "hier")
+        let first = Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 9))!, before = Calendar.current.date(byAdding: .day, value: -10, to: first)!, after = Calendar.current.date(byAdding: .day, value: 10, to: first)!
+        #expect(Dates.moment(first, now: before) == "vendredi 1er janvier à 09:00" && Dates.brief(first, now: before) == "1er janv. 09:00")
+        #expect(Dates.list(first, now: after) == "1er janv." && Dates.dayLabel(first, now: after) == "vendredi 1er janvier" && Dates.today(first) == "Vendredi 1er janvier")
+        #expect(Dates.full(first) == "vendredi 1er janvier 2027 à 09:00")
         #expect(Dates.dayLabel(now, now: now) == "Aujourd’hui")
     }
 }
