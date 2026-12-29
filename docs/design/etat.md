@@ -2,16 +2,32 @@
 
 Phase : MVP, utilisable au quotidien, pas publié
 Plateforme : iOS 26 et plus, SwiftUI, dossier `ios/`, moteur `PliKit` partagé avec le Mac
-Dernière revue : 28/12/2026, quatre relectures de code corrigées, parcours principaux joués dans le simulateur avec la boîte de démonstration. Pas de revue exhaustive de tous les écrans.
+Dernière revue : 29/12/2026, audit du code et des écrans avec `swiftui-pro`, `swiftui-expert-skill`, `ios-hig-design` et Mobbin, corrections vérifiées dans le simulateur avec la boîte de démonstration. Tous les écrans n'ont pas été vus dans toutes les variantes : le détail est plus bas.
+
+## Audit du 29/12/2026
+
+Mesuré dans le simulateur, version optimisée, boîte de 616 échanges et discussion de 400 messages. Le chiffre est le plus long gel de l'écran, pas la durée totale. Les mesures varient avec la charge du Mac : une passe pendant une autre compilation a donné 369 ms à l'ouverture.
+
+| | Avant | Après |
+|---|---|---|
+| Ouvrir une discussion (150 messages) | 690 à 1 099 ms | 177 à 202 ms |
+| Charger les échanges plus anciens | 385 à 594 ms | 80 à 133 ms |
+| Ouvrir le clavier à 400 messages | environ 1,1 s | 547 ms la première fois, 48 ms ensuite |
+| Taper une lettre à 400 messages | 27 à 29 ms | 20 à 25 ms |
+
+- Rien de commencé ne se perd : tâche, règle, recherche et message suivi, même si Pli est arrêté ou qu'une notification emmène ailleurs.
+- Très grand texte : vu à la plus grande taille sur Inbox, Accueil, À faire, Contacts, Brouillons, discussion, réponse, tri et sa fin, réglages (première page), filtres, ménage, « Quand », fiche de tâche, nouveau message, « Lire en grand », newsletter et bienvenue.
+- VoiceOver : textes et gestes relus un à un par un relevé, pas à l'oreille.
+- Sombre, contraste augmenté et « Différencier sans couleur » : vus sur Inbox, une discussion, À faire et la courbe de l'Accueil.
+- Laissé tel quel : première visite d'un onglet (90 à 260 ms), couleurs et bouton jaune choisis par Lilian, police de l'app, boutons flottants, iPhone seul et en portrait.
 
 ## Corrections ouvertes
 
-- Pastille des non-lus un peu ovale en très grand texte.
+- Pastille des non-lus un peu ovale en très grand texte, et « e-mail » qui peut se couper à son trait d'union.
 - « Re: » encore affiché dans l'objet des brouillons.
 - Une discussion dont un envoi a échoué n'est pas marquée dans la liste.
 - Extrait d'un brouillon vide : la signature s'affiche à la place.
 - Un destinataire tapé sans adresse complète n'est pas gardé dans le brouillon.
-- Feuille « Quand » en très grand texte : l'heure des raccourcis passe sur deux lignes.
 
 ## Pas vérifié
 
@@ -19,6 +35,10 @@ Dernière revue : 28/12/2026, quatre relectures de code corrigées, parcours pri
 - Réveil en arrière-plan décidé par l'iPhone, et envoi repris à ce moment-là : impossible dans le simulateur.
 - Photo encore dans iCloud, retour haptique, défilement réel : sur le téléphone seulement.
 - Annulation de la page de connexion Google.
+- Écoute réelle de VoiceOver, et fluidité mesurée sur le téléphone lui-même.
+- Un message en échec et l'écran « Pli n'a pas pu s'ouvrir » en très grand texte : corrigés dans le code, pas vus.
+- Raccourcis de l'icône quand une feuille est ouverte, libellé ou signature commencés : même mécanique que la notification et la règle, qui sont vérifiées.
+- iPad et paysage : l'app est réglée pour l'iPhone en portrait.
 - Dossiers déplacés à la voix (« Monter », « Descendre » de VoiceOver), et un libellé refusé par Gmail en le déplaçant.
 
 - « Repartir à neuf » jusqu'au bout sur l'iPhone : la démo n'a pas de courrier assez vieux. Le compte et le cas vide sont vérifiés, le geste lui-même est couvert par les essais de `PliKit`.
@@ -57,12 +77,12 @@ Dernière revue : 28/12/2026, quatre relectures de code corrigées, parcours pri
 
 Aucune.
 
-Prochaine étape : avis de Lilian sur la liste jour par jour et les répétitions après usage sur son iPhone, puis essai d'une tâche répétée entre les deux vrais appareils après la prochaine version Mac.
+Prochaine étape : avis de Lilian après usage sur son iPhone (fluidité des longues discussions, liste À faire), puis essai d'une tâche répétée entre les deux vrais appareils après la prochaine version Mac.
 
 ## Reprise technique
 
 - `ios/scripts/build.sh` compile pour le simulateur, `build.sh device` pour un iPhone.
-- Options Debug : `-demo YES`, `-lectureSeule YES`, `-onglet`, `-dossier`, `-ouvre`, `-tri YES`, `-reglages YES`, `-dossiers YES`, `-releve 6`, `-rappels YES`, `-coupe YES`, `-base nom`, `-invitation YES` (les fichiers de la démo deviennent une invitation), `-panneau filtres|menage|neuf|infos`, `-vraisRappels YES` (la démo dans l'app Rappels du simulateur), `-refuse YES`, `-suivi YES` (la démo a déjà un message suivi, sans réponse), `-graine chemin.json` (échanges d'essai chargés en plus), `-taches YES` (liste remplie) ou `-taches fini` (tout coché) : ces deux dernières ouvrent À faire d'elles-mêmes, sans `-onglet`.
+- Options Debug : `-demo YES`, `-lectureSeule YES`, `-onglet`, `-dossier`, `-ouvre`, `-tri YES`, `-reglages YES`, `-dossiers YES`, `-releve 6`, `-rappels YES`, `-coupe YES`, `-base nom`, `-invitation YES` (les fichiers de la démo deviennent une invitation), `-panneau filtres|menage|neuf|infos`, `-mesure p:adresse` avec `-seulement discussion` ou `-seulement liste` (chronomètre l'écran, résultat dans `tmp/mesure.txt`), `-vraisRappels YES` (la démo dans l'app Rappels du simulateur), `-refuse YES`, `-suivi YES` (la démo a déjà un message suivi, sans réponse), `-graine chemin.json` (échanges d'essai chargés en plus), `-taches YES` (liste remplie) ou `-taches fini` (tout coché) : ces deux dernières ouvrent À faire d'elles-mêmes, sans `-onglet`.
 - Un sélecteur système (photos, fichiers) retire le clavier : la vue qui le présente ne doit pas dépendre du focus.
 - Une question posée par `app.ask` s'affiche dans la feuille du dessus : toute nouvelle feuille porte `Asks`.
 - Un menu d'appui long se met dans une vue à part, pas dans une méthode `@ViewBuilder`.
@@ -77,4 +97,6 @@ Prochaine étape : avis de Lilian sur la liste jour par jour et les répétition
 - Une feuille cache l'avis du bas de l'écran : toute nouvelle feuille porte `NoticeBar`.
 - Le choix « suivre » d'un brouillon n'existe pas chez Gmail : il est gardé sur l'appareil (`Preferences.followed`), pas partagé.
 - Un bouton teinté en verre se reflète sur le bord de ses voisins : le bouton fort d'une rangée est en couleur pleine.
+- Une ligne « nom + date » utilise `RowHead`, une pastille `.pill(…)`, un écran plein `Roomy` : ils tiennent en très grand texte. Derrière une action glissée : `Theme.swipe`, jamais `Theme.primary`, trop clair en sombre pour un dessin blanc.
+- Mesurer deux versions coup sur coup avant de conclure : la charge du Mac double les chiffres.
 - `EKEventEditViewController` ajoute un rendez-vous sans demander l'accès au calendrier.
