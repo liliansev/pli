@@ -87,6 +87,6 @@ public struct TodoPhrase: Equatable, Sendable {
         for mark in marks where mark.upperBound <= end && isEmpty(kept.lowerBound..<mark.lowerBound) { kept = mark.upperBound..<end }
         if kept.lowerBound > text.startIndex, words(text[kept]).first.map({ linking.contains($0) || $0.hasPrefix("d'") }) ?? true { kept = text.startIndex..<end }
         let left = kept == text.startIndex..<text.endIndex ? text.trimmed : text[kept].trimmingCharacters(in: gap)
-        return kept.lowerBound > text.startIndex ? left.prefix(1).uppercased() + left.dropFirst() : left
+        return kept.lowerBound > text.startIndex ? left.capitalizedFirst : left
     }
 }

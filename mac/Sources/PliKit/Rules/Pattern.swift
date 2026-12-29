@@ -30,6 +30,8 @@ struct Pattern: @unchecked Sendable {
 }
 
 extension String {
+    /// « lundi 4 janvier » devient « Lundi 4 janvier ».
+    public var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
     var trimmedStart: String { String(drop(while: \.isWhitespace)) }
     var trimmedEnd: String {

@@ -179,7 +179,7 @@ extension Mailbox {
         var unread: [String] = []
         /// Les messages reçus depuis que j'ai parlé pour la dernière fois, du plus récent au plus ancien. L'un d'eux demande-t-il quelque chose ?
         func item(_ row: Conversation) -> Home.Item? {
-            let all = (wholes[row.key] ?? row).threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }
+            let all = latestFirst(wholes[row.key] ?? row)
             // « C'est bon » vaut pour ce message et ce qui le précède, pas pour la suite.
             let run = all.prefix { !mine.wrote($0) && settled[$0.id] == nil }.prefix(Ask.reach)
             var light = true
@@ -213,9 +213,13 @@ extension Mailbox {
         if Quick.fits(message) { brisk.insert(message.id) } else { brisk.remove(message.id) }
         guessed.remove(message.id)
     }
+    /// Tout ce qui se lit dans cette discussion, du plus récent au plus ancien.
+    func latestFirst(_ conversation: Conversation) -> [MessageMeta] {
+        conversation.threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }
+    }
     /// On me demande quelque chose ici, et deux minutes suffisent. Un message pas encore lu ne permet pas de le dire.
     public func isQuick(_ conversation: Conversation) -> Bool {
-        let all = conversation.threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }
+        let all = latestFirst(conversation)
         for message in all.prefix(while: { !mine.wrote($0) }).prefix(Ask.reach) {
             guard brisk.contains(message.id) || bodies[message.id].map(Quick.fits) == true else { return false }
             if (asks[message.id] ?? bodies[message.id].map(asked))?.isEmpty == false { return true }

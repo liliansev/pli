@@ -1340,6 +1340,17 @@ public struct Notice: Identifiable, Sendable {
         rebuild()
     }
 
+    /// Chaque sujet doit répondre au filtre : la ligne ne montre, et on ne range, que ceux-là.
+    private func fits(_ thread: ThreadSummary, _ c: Criteria) -> Bool {
+        let messages = thread.messages.filter { isShown($0, in: "ALL") }
+        if c.unread, !messages.contains(where: { $0.has("UNREAD") }) { return false }
+        if c.starred, !messages.contains(where: { $0.has("STARRED") }) { return false }
+        if !c.labels.isEmpty, !messages.contains(where: { !c.labels.isDisjoint(with: $0.labelIds) }) { return false }
+        // « En attente » juge toute la discussion : ma réponse récente peut suivre une question ancienne.
+        if c.turn != .waiting, let period = c.period, !period.isOld, let last = messages.last, !period.holds(last.date) { return false }
+        return true
+    }
+
     /// Recalcule ce que l'écran montre. Tout passe par ici, après chaque changement.
     func rebuild() {
         let key = listKey
@@ -1362,16 +1373,6 @@ public struct Notice: Identifiable, Sendable {
             let whole = known[conversation.key] ?? conversation
             return judge(whole, c, isNews: c.turn != nil && shelf(of: conversation) != .people) && (trusts || isSure(whole, c))
         }
-        /// Chaque sujet doit répondre au filtre : la ligne ne montre, et on ne range, que ceux-là.
-        func fits(_ thread: ThreadSummary, _ c: Criteria) -> Bool {
-            let messages = thread.messages.filter { isShown($0, in: "ALL") }
-            if c.unread, !messages.contains(where: { $0.has("UNREAD") }) { return false }
-            if c.starred, !messages.contains(where: { $0.has("STARRED") }) { return false }
-            if !c.labels.isEmpty, !messages.contains(where: { !c.labels.isDisjoint(with: $0.labelIds) }) { return false }
-            // « En attente » juge toute la discussion : ma réponse récente peut suivre une question ancienne.
-            if c.turn != .waiting, let period = c.period, !period.isOld, let last = messages.last, !period.holds(last.date) { return false }
-            return true
-        }
         func arrange(_ key: ListKey, keeping held: Set<String> = []) -> [Conversation] {
             var ids = ((lists[key]?.ids ?? []) + held).unique
             // Afficher aussi les sujets de la relève des non lus, même au-delà de la
@@ -1392,7 +1393,7 @@ public struct Notice: Identifiable, Sendable {
                     guard belongs(thread, to: isTodos ? "ALL" : key.view, searching: !key.search.isEmpty) else { return false }
                     if hides, nap.contains(thread.id), !held.contains(thread.id) { return false }
                     if let target = key.criteria.kind?.shelf, !matches(thread, target) { return false }
-                    return held.contains(thread.id) || fits(thread, key.criteria)
+                    return held.contains(thread.id) || self.fits(thread, key.criteria)
                 },
                 mine: mine, grouping: preferences.grouping, view: key.view, knows: knows)
             // Un rappel revient à sa place : celle d'un message arrivé à l'heure dite.

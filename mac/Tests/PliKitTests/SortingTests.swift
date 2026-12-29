@@ -698,7 +698,7 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         await box.restore()
         #expect(!box.shown.isEmpty)
         box.startSorting()
-        let id = try #require(box.sorting?.id)
+        _ = try #require(box.sorting?.id)
         while box.sorting?.at != nil { box.passSorting() }
         while !box.shown.isEmpty, let row = box.shown.first { box.dismiss([row], .archive) }
         #expect(box.shown.isEmpty && !box.isReadThrough && !box.isSortingClear)

@@ -203,7 +203,7 @@ private func has(_ server: DemoServer, _ id: String, _ label: String) async -> B
         let (box, server) = try await three()
         var windows: [UUID] = []
         box.onReopen = { windows.append($0) }
-        let id = box.compose(to: [Address(email: "zoe@neuf.example")], forward: try #require(box.bodies["m0"]))
+        let id = box.compose(to: [Address(email: "zoe@neuf.example")], forward: box.bodies["m0"])
         let model = try #require(box.composers[id])
         #expect(model.answered?.id == "t0")
         model.text = "Pour toi"
