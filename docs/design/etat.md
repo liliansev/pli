@@ -25,7 +25,7 @@ Mesuré dans le simulateur, version optimisée, boîte de 616 échanges et discu
 
 Demande de Lilian : « une interface un peu plus léchée, moins grosse », puis « gros titre en haut, c'est pas top », et sur la barre du bas « les icônes sont grosses, le fond derrière chaque icône aussi, le texte n'est pas nécessaire ». Références : Linear, Notion Mail et Todoist.
 
-- Barre du bas faite à la main (`App/BottomBar.swift`) : 46 points, icônes de 17, rond de 36 sous l'onglet ouvert, aucun texte. Le bouton jaune et « Faire le tri » sont sur la même ligne. Celle du système ne se règle ni en hauteur ni en taille de fond. Retoucher l'onglet ouvert remonte en haut ; le nom des onglets reste dit par VoiceOver et par l'appui long en très grand texte.
+- Barre du bas : celle du système, avec « Faire le tri » et le bouton jaune en ronds au-dessus (`App/Footed.swift`). Une barre faite à la main, plus fine et sans texte, a été essayée puis refusée le jour même : « c'est pas bon, c'était mieux juste avant ». Ne pas la refaire. La barre du système sans les noms est possible (`Tab(value:) … label: { Image }`), à faire seulement si Lilian la choisit.
 - Titres d'onglet en 22, sur la ligne des boutons (`inlineLarge`) ; icônes du haut sans rond.
 - Texte : 15 pour le principal, 14 pour la suite, 13 et 12 pour les détails, 17 pour un titre de section. Bulles en 16.
 - Inbox : avatar 42 (52 avant), 78 points par ligne (92 avant), soit 8 discussions à l'écran au lieu de 6. Contacts : avatar 40, filtres passés en deux icônes en haut.
