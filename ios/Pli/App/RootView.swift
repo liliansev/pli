@@ -62,11 +62,11 @@ struct MainView: View {
     var body: some View {
         @Bindable var app = app
         TabView(selection: $app.place) {
-            Tab(value: Place.home) { Shelfed(place: .home, box: box) { HomeView(box: box) } }
-            Tab(value: Place.inbox) { Shelfed(place: .inbox, box: box) { InboxView(box: box) } }
-            Tab(value: Place.todos) { Shelfed(place: .todos, box: box) { TodosView(box: box) } }
-            Tab(value: Place.people) { Shelfed(place: .people, box: box) { PeopleView(box: box) } }
-            Tab(value: Place.search) { Shelfed(place: .search, box: box) { SearchView(box: box) } }
+            Tab("Accueil", systemImage: "house", value: Place.home) { Shelfed(place: .home, box: box) { HomeView(box: box) } }
+            Tab("Inbox", systemImage: "tray", value: Place.inbox) { Shelfed(place: .inbox, box: box) { InboxView(box: box) } }.badge(box.unread(Folder.inbox.rawValue))
+            Tab("À faire", systemImage: "checklist", value: Place.todos) { Shelfed(place: .todos, box: box) { TodosView(box: box) } }.badge(box.dueTodos.count)
+            Tab("Contacts", systemImage: "person.2", value: Place.people) { Shelfed(place: .people, box: box) { PeopleView(box: box) } }
+            Tab("Recherche", systemImage: "magnifyingglass", value: Place.search) { Shelfed(place: .search, box: box) { SearchView(box: box) } }
         }
         .modifier(Desk(box: box, level: .main))
         #if DEBUG

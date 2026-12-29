@@ -87,8 +87,6 @@ struct Question: Identifiable {
     var answering: String?
     /// Le clavier s'ouvre dans la recherche.
     var seeks = false
-    /// On tape une recherche : le clavier est là, la barre du bas lui laisse la place.
-    var isSeeking = false
     @ObservationIgnored private var leaving = UIBackgroundTaskIdentifier.invalid
 
     init() {

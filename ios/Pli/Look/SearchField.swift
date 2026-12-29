@@ -2,7 +2,6 @@ import SwiftUI
 
 /// Le champ de recherche, le même dans Contacts et dans Recherche. « Annuler » n'est là que pendant qu'on tape.
 struct SearchField: View {
-    @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
     var hint: String
     @Binding var text: String
@@ -18,6 +17,5 @@ struct SearchField: View {
             if isTyping.wrappedValue { Button("Annuler") { text = ""; isTyping.wrappedValue = false }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.primary).fixedSize().transition(.opacity) }
         }
         .padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 6).animation(still ? nil : .snappy(duration: 0.2), value: isTyping.wrappedValue)
-        .onChange(of: isTyping.wrappedValue) { _, now in app.isSeeking = now }.onDisappear { app.isSeeking = false }
     }
 }
