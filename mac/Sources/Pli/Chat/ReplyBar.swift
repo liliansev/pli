@@ -220,7 +220,7 @@ struct ReplyBar: View {
                 Button("Nouveau sujet", systemImage: "plus.bubble") { app.writeAnew(box) }
             } label: {
                 HStack(spacing: 6) {
-                    if let hue = now.flatMap({ box.hues[$0.id] }) { Circle().fill(Theme.name(hue)).frame(width: 8, height: 8) }
+                    if box.identity?.isService != true, let hue = now.flatMap({ box.hues[$0.id] }) { Circle().fill(Theme.name(hue)).frame(width: 8, height: 8) }
                     Text(name).font(.pli(12.5, 600)).lineLimit(1)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
                 }.padding(.horizontal, 8).frame(height: 28).contentShape(.rect).accessibilityElement(children: .combine)

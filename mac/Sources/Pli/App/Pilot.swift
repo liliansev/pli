@@ -300,6 +300,8 @@ import WebKit
                 self.seenMenu = "menu ouvert, \(menu?.items.count ?? 0) entrées"
                 // Assez longtemps pour une photo de la ligne : c'est là qu'un cadre du système se verrait.
                 let timer = Timer(timeInterval: delay, repeats: false) { _ in MainActor.assumeIsolated {
+                    // Un e-mail remplace le menu du navigateur au dernier moment : ses entrées se lisent une fois ouvert.
+                    self.seenMenu = "menu ouvert, \(menu?.items.count ?? 0) entrées : \((menu?.items ?? []).map(\.title).filter { !$0.isEmpty }.joined(separator: " | "))"
                     menu?.cancelTrackingWithoutAnimation()
                     if let menu, let choice { menu.performActionForItem(at: menu.indexOfItem(withTitle: choice)) }
                 } }
@@ -309,6 +311,8 @@ import WebKit
         open()
         // Celui d'un bouton de SwiftUI s'ouvre un peu après l'appui.
         for _ in 0..<20 where seenMenu == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        // Celui d'un e-mail ne retient pas le pilote : on attend qu'il se referme.
+        for _ in 0..<40 where seenMenu?.contains(" : ") == false { try? await Task.sleep(for: .milliseconds(50)) }
         NotificationCenter.default.removeObserver(watch)
         return seenMenu ?? "aucun menu"
     }

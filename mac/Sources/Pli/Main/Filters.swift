@@ -118,7 +118,8 @@ struct FormGroup<Content: View>: View {
 
 /// Tous les critères. Les mêmes pour filtrer la liste et pour composer une vue.
 struct CriteriaForm: View {
-    var labels: [MailLabel]
+    /// Dans l'ordre et l'arbre de la barre latérale, tout déplié.
+    var labels: [LabelRow]
     @Binding var criteria: Criteria
     var shelf: Shelf?
     /// Les critères rares attendent derrière un bouton, sauf s'ils servent déjà.
@@ -152,13 +153,26 @@ struct CriteriaForm: View {
         Group {
             oneOf("Date", Criteria.Period.allCases, \.period) { $0.title }
             if !labels.isEmpty {
-                FormGroup(title: "Libellés") { PillFlow { ForEach(labels) { label in
-                    let on = criteria.labels.contains(label.id)
-                    Pill(title: label.name, on: on, outlined: true) { if on { criteria.labels.remove(label.id) } else { criteria.labels.insert(label.id) } } mark: { LabelDot(label: label) }
+                FormGroup(title: "Libellés") { VStack(alignment: .leading, spacing: 6) { ForEach(shelves) { shelf in
+                    PillFlow { ForEach(shelf.rows) { pill($0) } }.padding(.leading, CGFloat(min(shelf.depth, 4)) * 16)
                 } } }
             }
             field("Sans les mots", "facture, bon de commande", $criteria.without)
         }
+    }
+
+    private struct LabelShelf: Identifiable { var depth: Int; var rows: [LabelRow]; var id: String { rows[0].id } }
+    /// Un libellé qui en contient d'autres a sa ligne, les siens suivent en retrait. Les autres restent côte à côte.
+    private var shelves: [LabelShelf] {
+        labels.reduce(into: []) { shelves, row in
+            if let last = shelves.last, last.depth == row.depth, !row.hasChildren, !last.rows[0].hasChildren { shelves[shelves.count - 1].rows.append(row) }
+            else { shelves.append(LabelShelf(depth: row.depth, rows: [row])) }
+        }
+    }
+    private func pill(_ row: LabelRow) -> some View {
+        let on = criteria.labels.contains(row.id)
+        return Pill(title: row.title, on: on, outlined: true) { if on { criteria.labels.remove(row.id) } else { criteria.labels.insert(row.id) } } mark: { LabelDot(label: row.label) }
+            .accessibilityLabel(row.label.name)
     }
 
     /// Des choix qui s'excluent : cliquer celui qui est pris le retire.
@@ -199,7 +213,7 @@ struct FilterPanel: View {
                 Spacer()
                 CloseButton { app.showsFilters = false }
             }.padding(.horizontal, 16).padding(.top, 12)
-            ScrollView { CriteriaForm(labels: box.labels.filter(\.isUser), criteria: $criteria, shelf: box.splits ? box.shelf : nil).padding(16) }.scrollBounceBehavior(.basedOnSize)
+            ScrollView { CriteriaForm(labels: box.labelRows(matching: ""), criteria: $criteria, shelf: box.splits ? box.shelf : nil).padding(16) }.scrollBounceBehavior(.basedOnSize)
             Theme.border.frame(height: 1)
             VStack(alignment: .leading, spacing: 10) {
                 Text(status).font(.pli(12.5)).foregroundStyle(Theme.muted)

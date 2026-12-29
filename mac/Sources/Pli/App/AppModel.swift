@@ -180,9 +180,11 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
 
     /// Les envois automatiques d'Inbox, ou tout ce qui y dort depuis longtemps.
     func clean(_ what: Cleaning) {
-        guard box != nil else { return }
+        guard let box else { return }
         uncover()
-        cleaning = what
+        guard what == .fresh, box.freshRecord == nil else { cleaning = what; return }
+        // Ce qu'on peut encore remettre se lit avant : arrivé après, il ferait grandir la carte.
+        Task { await box.recallFresh(); if self.box === box, !isCovered { cleaning = what } }
     }
     /// Rien ne part et rien ne s'ouvre avant d'avoir dit à qui et où. `done` : la personne a accepté.
     func askLeave(_ leave: Unsubscribe, _ name: String, from: String? = nil, done: @escaping @MainActor () -> Void = {}) {

@@ -194,21 +194,23 @@ struct ChatView: View {
 
     private func row(_ item: TimelineItem, room: CGFloat, isAlone: Bool, isFirst: Bool, isLast: Bool, height: CGFloat) -> some View {
         let parsed = item.message.map(Reader.body)
+        // Un e-mail seul dans son sujet, et qui l'affiche lui-même : son titre n'est pas redit au-dessus. Entre personnes, l'étiquette reste.
+        let isTitled = item.opens && item.closes && !item.resumes && (parsed == .rich || box.identity?.isService == true) && item.message.map(Reader.showsSubject) == true
         // Le jour, le sujet et l'heure se lisent avec le début de l'e-mail, sans défiler.
-        let above: CGFloat = (item.day == nil ? 0 : 42) + (item.id == box.firstUnread ? 42 : 0) + (item.opens ? TopicTag.height + (isFirst ? 0 : Self.gap) : 0) + 10
+        let above: CGFloat = (item.day == nil ? 0 : 42) + (item.id == box.firstUnread ? 42 : 0) + (item.opens ? (isTitled ? 0 : TopicTag.height) + (isFirst ? 0 : Self.gap) : 0) + 10
         return VStack(spacing: 0) {
             if item.opens {
                 if !isFirst { Color.clear.frame(height: Self.gap) }
                 marks(item)
             }
-            if item.opens { PlacedTopic(box: box, item: item, scroll: scroll, isAlone: isAlone, onReply: answer(item.thread)) } else { marks(item) }
-            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14, room: room, size: textSize, flash: flash) { message, all in
+            if isTitled {} else if item.opens { PlacedTopic(box: box, item: item, scroll: scroll, isAlone: isAlone, onReply: answer(item.thread)) } else { marks(item) }
+            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14, room: room, size: textSize, flash: flash, isTitled: isTitled) { message, all in
                 var reply = box.reply(conversationKey)
                 (reply.target, reply.toAll) = (message, all)
                 box.setReply(reply, conversationKey)
                 write()
             } jump: { id in scroll.show(id); Task { await blink(id) } } hold: { scroll.hold(item.id, folding: $0) } holdFoot: { scroll.holdFoot(item.id) }
-                .padding(.top, item.head || item.opens ? 10 : 2)
+                .padding(.top, isTitled && item.day != nil ? 0 : item.head || item.opens ? 10 : 2)
         }
         .modifier(ShowMessage(scroll: scroll, id: item.id, rich: parsed == .rich))
     }

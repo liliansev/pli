@@ -53,6 +53,8 @@ struct Bubble: View {
     var room: CGFloat
     var size: CGFloat
     var flash: Flash
+    /// Cet e-mail porte lui-même le titre de son sujet : aucune étiquette au-dessus.
+    var isTitled = false
     var reply: (Message, Bool) -> Void
     var jump: (String) -> Void
     /// La bulle va changer de hauteur ; vrai quand elle se replie.
@@ -281,7 +283,10 @@ struct Bubble: View {
         }
         if !fromMe, !trashed { second.append(Entry("Créer une règle…", "wand.and.stars") { app.rule(for: message.from) }) }
         second.append(Entry("Voir en grand", "arrow.up.left.and.arrow.down.right") { app.view(message) })
-        return [first, second, [
+        // Aucune étiquette au-dessus : ce qu'elle permettait de faire du sujet est ici.
+        if isTitled, box.isElsewhere { return [first, second] + TopicTag.entries(app, box, item.thread) }
+        let topic = isTitled ? Array(TopicTag.entries(app, box, item.thread).prefix(1)) : []
+        return [first, second] + topic + [[
             trashed ? Entry("Restaurer ce message", "arrow.uturn.backward") { box.trashMessage(id, restore: true) }
                 : Entry("Mettre à la corbeille", "trash", destructive: true) { box.trashMessage(id) },
         ]]

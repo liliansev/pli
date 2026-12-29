@@ -65,7 +65,7 @@ struct Sidebar: View {
     @ViewBuilder private func line(_ line: SideLine) -> some View {
         switch line {
         case .home:
-            row(Self.home, "Accueil", count: 0) { icon("house") }.modifier(moves(.line, line.rawValue, "Accueil"))
+            row(Self.home, "Dashboard", count: 0) { icon("house") }.modifier(moves(.line, line.rawValue, "Dashboard"))
                 // Déjà choisie, la ligne ne dit plus rien à la liste : un clic doit pourtant refermer la discussion.
                 .contentShape(.rect).onTapGesture { box.goHome() }
         case .inbox: row(Folder.inbox.rawValue, Folder.inbox.title, count: box.unread(Folder.inbox.rawValue), more: box.preferences.splitsInbox && box.waitsForMore, loud: true) { icon(Folder.inbox.symbol) }.modifier(moves(.line, line.rawValue, Folder.inbox.title))

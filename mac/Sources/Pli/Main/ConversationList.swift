@@ -156,7 +156,7 @@ struct ConversationList: View {
     private var folderEntries: [[Entry]] {
         [
             (box.view == Folder.inbox.rawValue && !box.shown.isEmpty ? [Entry("Faire le tri", "rectangle.stack") { app.sort() }] : [])
-                + (box.view == Folder.inbox.rawValue ? [Entry("Newsletters et notifications…", "newspaper") { app.clean(.clutter) }, Entry("Repartir à neuf…", "sparkles") { app.clean(.fresh) }] : []),
+                + (box.view == Folder.inbox.rawValue ? [Entry("Faire le ménage…", "sparkles") { app.clean(.clutter) }, Entry("Repartir à neuf…", "archivebox") { app.clean(.fresh) }] : []),
             box.isDirectory && box.hiddenContacts > 0 ? [Entry("Afficher tous les contacts", "person.2") { box.showAllContacts() }] : [],
             [Entry("Relever le courrier", "arrow.clockwise", shortcut: "⇧⌘N") { Task { await box.sync(); await box.refresh() } }]
                 + (box.isDraftList || !box.shown.contains { $0.unread > 0 } ? [] : [Entry("Tout marquer comme lu", "envelope.open") { box.markRead(box.shown.filter { $0.unread > 0 }.flatMap(box.scope)) }])

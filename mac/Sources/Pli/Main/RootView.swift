@@ -49,7 +49,7 @@ extension RootView {
                 if let request = app.planning { Modal(title: request.name, holds: true) { app.planning = nil } content: { TodoCard(box: box, request: request) { if app.planning?.id == request.id { app.planning = nil } } }.id(request.id) }
                 if let todo = app.deciding { Modal(title: "Tâche") { app.deciding = nil } content: { TodoChoice(box: box, todo: todo) { app.deciding = nil } }.id(todo.id) }
                 if let what = app.cleaning {
-                    Modal(title: what == .fresh ? "Repartir à neuf" : "Newsletters et notifications") { app.cleaning = nil } content: {
+                    Modal(title: what == .fresh ? "Repartir à neuf" : "Faire le ménage") { app.cleaning = nil } content: {
                         if what == .fresh { FreshCard(box: box) { if app.cleaning == what { app.cleaning = nil } } } else { ClutterCard(box: box) { if app.cleaning == what { app.cleaning = nil } } }
                     }.id(what)
                 }

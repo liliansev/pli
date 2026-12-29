@@ -76,7 +76,7 @@ struct ViewCard: View {
                         let scopes = SavedView.scopes + (SavedView.scopes.contains(view.scope) ? [] : [view.scope])
                         PliMenu("Rechercher dans", selection: $view.scope, scopes.map { (SavedView.title(of: $0, box.labels), $0) })
                     }
-                    CriteriaForm(labels: box.labels.filter(\.isUser), criteria: $view.criteria, folds: true)
+                    CriteriaForm(labels: box.labelRows(matching: ""), criteria: $view.criteria, folds: true)
                 }.padding(.horizontal, 20).padding(.vertical, 12)
             }.scrollBounceBehavior(.basedOnSize)
             Theme.border.frame(height: 1)

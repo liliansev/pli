@@ -49,7 +49,7 @@ struct PliCommands: Commands {
             Button("Retour") { app.goBack() }.keyboardShortcut("[").disabled(box == nil || !app.isFront)
             Button("Avancer") { app.goForward() }.keyboardShortcut("]").disabled(box == nil || !app.isFront)
             Divider()
-            Button("Accueil") { app.showMain(); box?.goHome() }.keyboardShortcut("h", modifiers: [.command, .shift]).disabled(isHeld)
+            Button("Dashboard") { app.showMain(); box?.goHome() }.keyboardShortcut("h", modifiers: [.command, .shift]).disabled(isHeld)
             ForEach(Folder.allCases, id: \.self) { folder in
                 // Le carnet et les tâches sont arrivés après : les autres gardent leur chiffre.
                 let digit = Folder.allCases.filter { ![.contacts, .todos].contains($0) }.firstIndex(of: folder).map { $0 + 1 } ?? 9
@@ -92,7 +92,7 @@ struct PliCommands: Commands {
             let canSort = !rows.isEmpty && box?.isElsewhere == false
             Button(box?.sorting == nil ? "Faire le tri" : "Quitter le tri") { if box?.sorting == nil { app.showMain(); app.sort() } else { box?.stopSorting() } }
                 .keyboardShortcut("t", modifiers: [.command, .shift]).disabled(isHeld)
-            Button("Newsletters et notifications…") { app.showMain(); app.clean(.clutter) }.disabled(isHeld)
+            Button("Faire le ménage…") { app.showMain(); app.clean(.clutter) }.disabled(isHeld)
             Button("Repartir à neuf…") { app.showMain(); app.clean(.fresh) }.disabled(isHeld)
             Divider()
             Button("Répondre") { app.focusReply += 1 }.keyboardShortcut("r").disabled(!canSort || rows.count > 1)
