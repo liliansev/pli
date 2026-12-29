@@ -10,7 +10,7 @@ struct Choice: View {
     var body: some View {
         Button(action: run) {
             HStack(spacing: 7) { if let label { LabelDot(label: label, size: 10) }; Text(title).font(.pli(16, 600)).lineLimit(1) }
-                .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).padding(.horizontal, 15).frame(minHeight: 40).background(isOn ? Theme.primary : Theme.accent, in: .capsule).contentShape(.capsule)
+                .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).padding(.horizontal, 15).frame(minHeight: 44).background(isOn ? Theme.primary : Theme.accent, in: .capsule).contentShape(.capsule)
         }.buttonStyle(.press).accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -104,7 +104,7 @@ struct FilterChips: View {
                     ForEach(parts) { part in
                         Button { box.filter(part.without) } label: {
                             HStack(spacing: 7) { Text(part.text).font(.pli(15, 600)); Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
-                                .foregroundStyle(Theme.foreground).padding(.horizontal, 14).frame(height: 36).background(Theme.selection, in: .capsule).frame(minHeight: 44).contentShape(.rect)
+                                .foregroundStyle(Theme.foreground).padding(.horizontal, 14).frame(minHeight: 36).background(Theme.selection, in: .capsule).frame(minHeight: 44).contentShape(.rect)
                         }.buttonStyle(.word).accessibilityLabel("Retirer le filtre \(part.text)")
                     }
                     if box.isChanged { Button("Rétablir") { box.restoreView() }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 6) }

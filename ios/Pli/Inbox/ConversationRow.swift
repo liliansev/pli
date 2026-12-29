@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Une discussion dans une liste : qui, de quoi on parle, le début du dernier message.
 struct ConversationRow: View {
+    @Environment(\.dynamicTypeSize) private var size
     var box: Mailbox
     var conversation: Conversation
     /// `nil` : on ne choisit rien.
@@ -47,21 +48,21 @@ struct ConversationRow: View {
     var body: some View {
         let unread = conversation.unread
         let todo = conversation.hit == nil ? box.todo(of: conversation) : nil, isBack = todo?.reminder?.landed == true
-        let labels = labels, label = labels.first
+        let labels = labels, label = labels.first, isBig = size.isAccessibilitySize
         let isLoud = unread > 0 || todo?.reminder?.isNew == true
         HStack(alignment: .top, spacing: 14) {
             Group { if let isPicked { PickMark(isOn: isPicked) } else { Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: 52) } }.padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(marked(conversation.title, words)).font(.pli(17, isLoud ? 700 : 600)).lineLimit(1)
-                    Spacer(minLength: 4)
+                RowHead { Text(marked(conversation.title, words)).font(.pli(17, isLoud ? 700 : 600)) } detail: {
                     // Revenu dans Inbox : ce n'est plus sa date qui compte, c'est ce qu'il y a à en faire.
-                    if isBack { Label("À faire", systemImage: "checklist").labelStyle(.titleAndIcon).font(.pli(14, 650)).foregroundStyle(Theme.primary).layoutPriority(1) }
-                    else { Text(Dates.list(last.date)).font(.pli(14, isLoud ? 600 : 400)).monospacedDigit().foregroundStyle(isLoud ? Theme.foreground : Theme.muted).layoutPriority(1) }
+                    if isBack { Label("À faire", systemImage: "checklist").labelStyle(.titleAndIcon).font(.pli(14, 650)).foregroundStyle(Theme.primary) }
+                    else { Text(Dates.list(last.date)).font(.pli(14, isLoud ? 600 : 400)).monospacedDigit().foregroundStyle(isLoud ? Theme.foreground : Theme.muted) }
                 }
-                Text(marked(subject, words)).font(.pli(16, isLoud ? 600 : 400)).lineLimit(1)
+                Text(marked(subject, words)).font(.pli(16, isLoud ? 600 : 400)).lineLimit(isBig ? 2 : 1)
+                // Même chose pour le début du message et ses signes.
+                if isBig { preview.font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(2) }
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    preview.font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    if !isBig { preview.font(.pli(15)).foregroundStyle(Theme.muted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading) }
                     if let label { LabelChip(label: label, more: labels.count - 1).layoutPriority(1) }
                     if box.hasFiles(conversation) { Image(systemName: "paperclip").font(.pli(14)).foregroundStyle(Theme.muted).accessibilityLabel("Pièce jointe") }
                     if conversation.starred { Image(systemName: "star.fill").font(.pli(13)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }

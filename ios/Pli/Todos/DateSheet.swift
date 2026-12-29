@@ -63,12 +63,12 @@ struct DateSheet: View {
     }
     private var week: some View {
         HStack(spacing: 0) { ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { Text($1).font(.pli(14, 600)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity) } }
-            .padding(.horizontal, 12).frame(height: 34).background(Theme.background).overlay(alignment: .bottom) { Theme.border.frame(height: 1) }.accessibilityHidden(true)
+            .padding(.horizontal, 12).frame(minHeight: 34).background(Theme.background).overlay(alignment: .bottom) { Theme.border.frame(height: 1) }.accessibilityHidden(true)
     }
     /// Toujours à l'écran : le jour choisi dans la liste, son heure ici.
     private func hour(_ isPast: Bool, _ busy: [String: Int]) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: "clock").font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 28)
+            Image(systemName: "clock").font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Heure").font(.pli(17, 600))
                 if let picked {
@@ -94,8 +94,8 @@ struct DateSheet: View {
             if picked == nil { picked = next?.first(now: now) }
         }
         return HStack(spacing: 14) {
-            Image(systemName: "repeat").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 28)
-            Text("Répéter").font(.pli(17, 600))
+            Image(systemName: "repeat").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 28).accessibilityHidden(true)
+            Text("Répéter").font(.pli(17, 600)).accessibilityHidden(true)
             Spacer(minLength: 8)
             Menu {
                 Picker("Répéter", selection: picking) {
@@ -106,7 +106,7 @@ struct DateSheet: View {
                 }.pickerStyle(.inline).labelsHidden()
             } label: {
                 HStack(spacing: 6) { Text(turns.map { Self.upper($0.name) } ?? "Jamais").font(.pli(16, turns == nil ? 400 : 600)).multilineTextAlignment(.trailing); Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold)) }
-                    .foregroundStyle(turns == nil ? Theme.muted : Theme.vivid).frame(minHeight: 44).contentShape(.rect)
+                    .foregroundStyle(turns == nil ? Theme.muted : Theme.link).frame(minHeight: 44).contentShape(.rect)
             }.menuOrder(.fixed).accessibilityLabel("Répéter").accessibilityValue(turns?.name ?? "jamais")
         }
         .padding(.horizontal, 20).padding(.bottom, 6)
@@ -162,10 +162,8 @@ struct DateSheet: View {
     private func line(_ title: String, _ symbol: String, _ ink: Color, detail: String?, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: 14) {
-                Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(ink).frame(width: 28)
-                Text(title).font(.pli(17, 600)).foregroundStyle(Theme.foreground)
-                Spacer(minLength: 8)
-                if let detail { Text(detail).font(.pli(16)).monospacedDigit().foregroundStyle(Theme.muted) }
+                Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(ink).frame(width: 28).accessibilityHidden(true)
+                RowHead(lines: 2) { Text(title).font(.pli(17, 600)).foregroundStyle(Theme.foreground) } detail: { if let detail { Text(detail).font(.pli(16)).monospacedDigit().foregroundStyle(Theme.muted) } }.frame(maxWidth: .infinity, alignment: .leading)
             }.frame(minHeight: 48).contentShape(.rect)
         }.buttonStyle(.press)
     }
@@ -207,7 +205,7 @@ private struct MonthGrid: View {
         let isOn = picked.map { Self.calendar.isDate($0, inSameDayAs: day) } == true, isToday = day == today, isPast = day < today, count = busy[Self.key(day)] ?? 0
         return Button { run(day) } label: {
             Text("\(Self.calendar.component(.day, from: day))").font(.pli(17, isOn || isToday ? 700 : 500)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                .foregroundStyle(isOn ? Theme.onPrimary : isToday ? Theme.vivid : Theme.foreground).frame(width: side, height: side)
+                .foregroundStyle(isOn ? Theme.onPrimary : isToday ? Theme.link : Theme.foreground).frame(width: min(side, 50), height: min(side, 50))
                 .overlay(alignment: .bottom) { if count > 0, !isPast { Circle().fill(isOn ? Theme.onPrimary : Theme.muted).frame(width: 4, height: 4).padding(.bottom, 4) } }
                 .background { if isOn { Circle().fill(Theme.primary) } }.frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
         }

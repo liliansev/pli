@@ -75,16 +75,16 @@ struct ConversationList<Header: View>: View {
 
     @ViewBuilder private func trailing(_ conversation: Conversation) -> some View {
         if box.isElsewhere {
-            Button(box.view == "SPAM" ? "Pas un spam" : "Restaurer", systemImage: "arrow.uturn.backward") { box.view == "SPAM" ? box.notSpam(box.scope(conversation)) : box.untrash(box.scope(conversation)) }.tint(Theme.primary)
+            Button(box.view == "SPAM" ? "Pas un spam" : "Restaurer", systemImage: "arrow.uturn.backward") { box.view == "SPAM" ? box.notSpam(box.scope(conversation)) : box.untrash(box.scope(conversation)) }.tint(Theme.swipe)
         } else {
-            if conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.tint(Theme.primary) }
-            Button("Corbeille", systemImage: "trash") { box.dismiss([conversation], .trash) }.tint(Theme.destructive)
+            if conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.tint(Theme.swipe) }
+            Button("Corbeille", systemImage: "trash") { box.dismiss([conversation], .trash) }.tint(Theme.swipeDanger)
         }
     }
     @ViewBuilder private func leading(_ conversation: Conversation) -> some View {
         if !box.isElsewhere {
-            Button("À faire", systemImage: "checklist") { app.plan(conversation) }.tint(Theme.primary)
-            Button(conversation.unread > 0 ? "Lu" : "Non lu", systemImage: conversation.unread > 0 ? "envelope.open" : "envelope.badge") { box.toggleRead([conversation]) }.tint(Theme.muted)
+            Button("À faire", systemImage: "checklist") { app.plan(conversation) }.tint(Theme.swipe)
+            Button(conversation.unread > 0 ? "Lu" : "Non lu", systemImage: conversation.unread > 0 ? "envelope.open" : "envelope.badge") { box.toggleRead([conversation]) }.tint(Theme.swipeQuiet)
         }
     }
 }

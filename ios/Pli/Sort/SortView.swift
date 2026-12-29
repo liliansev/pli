@@ -17,6 +17,17 @@ struct SortView: View {
         }
         .animation(still ? nil : .easeOut(duration: 0.2), value: box.sorting?.at == nil)
         .onChange(of: box.sorting == nil) { _, isOver in if isOver { app.isSorting = false } }
+        // La discussion change sans que rien d'autre ne le dise à qui écoute. Après l'avis de ce qu'on vient de faire, sans le couper.
+        .onChange(of: box.sorting?.at) { _, key in
+            guard let key else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard box.sorting?.at == key, let name = box.identity?.title else { return }
+                var text = AttributedString("\(name). \(box.sortingRest.count == 1 ? "La dernière" : "Encore \(box.sortingRest.count)")")
+                text.accessibilitySpeechAnnouncementPriority = .low
+                AccessibilityNotification.Announcement(text).post()
+            }
+        }
     }
 }
 
@@ -189,7 +200,7 @@ private struct SortStep: View {
         Button(action: run) { tile(title) { Image(systemName: symbol).font(.system(size: 20, weight: .medium)) }.foregroundStyle(leads ? Theme.onPrimary : Theme.foreground) }.modifier(Tile(leads: leads))
     }
     private func tile(_ title: String, _ icon: () -> some View) -> some View {
-        VStack(spacing: 6) { icon().frame(height: 24); Text(title).font(.pli(13, 650)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }.padding(.horizontal, 5).frame(maxWidth: .infinity, minHeight: 68).contentShape(.rect)
+        VStack(spacing: 6) { icon().frame(height: 24); Text(title).font(.pli(13, 650)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }.padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 68).contentShape(.rect)
     }
     private struct Solid<S: Shape>: ButtonStyle {
         var shape: S
@@ -202,7 +213,7 @@ private struct SortStep: View {
         private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         func body(content: Content) -> some View {
             // En couleur pleine : teinté, le verre du bouton d'à côté le reflétait sur son bord.
-            Group { if leads { content.buttonStyle(Solid(shape: shape)) } else { content.buttonStyle(.plain).glassEffect(.regular.interactive(), in: shape) } }.dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            Group { if leads { content.buttonStyle(Solid(shape: shape)) } else { content.buttonStyle(.plain).glassEffect(.regular.interactive(), in: shape) } }.dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityShowsLargeContentViewer()
         }
     }
 }
@@ -285,12 +296,12 @@ private struct SortEnd: View {
     private var next: String? { sorting.end == .pause ? "Continuer" : sorting.end == .unsure && !box.isOffline ? "Chercher plus loin" : nil }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer()
+        Roomy { VStack(spacing: 0) {
+            Spacer(minLength: 24)
             Envelope(width: 128).padding(.bottom, 30)
             Text(title).font(.pliDisplay(30)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
             if !text.isEmpty { Text(text).font(.pli(17)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 8) }
-            Spacer()
+            Spacer(minLength: 24)
             NoticeBar(box: box).padding(.horizontal, -16).padding(.bottom, 12)
             if sorting.end == .looking { ProgressView().frame(height: 50) }
             else {
@@ -300,7 +311,7 @@ private struct SortEnd: View {
                 }
             }
         }
-        .padding(.horizontal, 28).padding(.bottom, 16).frame(maxWidth: 460)
+        .padding(.horizontal, 28).padding(.bottom, 16).frame(maxWidth: 460) }
         .sensoryFeedback(.success, trigger: sorting.end, condition: { _, now in now == .clear })
         .onChange(of: sorting.end, initial: true) { AccessibilityNotification.Announcement("\(title). \(text)").post() }
     }

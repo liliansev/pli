@@ -17,7 +17,7 @@ struct TodosView: View {
             }
             if !done.isEmpty {
                 Button { withAnimation(.snappy(duration: 0.2)) { showsDone.toggle() } } label: {
-                    HStack(spacing: 8) { title("Faites", "\(done.count)"); Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(showsDone ? 90 : 0)).padding(.top, 13); Spacer() }.contentShape(.rect)
+                    HStack(spacing: 8) { title("Faites", "\(done.count)"); Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(showsDone ? 90 : 0)).padding(.top, 13).accessibilityHidden(true); Spacer() }.contentShape(.rect)
                 }.buttonStyle(.plain).plainRow().accessibilityValue(showsDone ? "Affichées" : "Masquées")
                 if showsDone { ForEach(done) { row($0, nil, isLast: $0.id == done.last?.id) } }
             }
@@ -58,16 +58,16 @@ struct TodosView: View {
             title(day.title, day.detail)
             if !size.isAccessibilitySize { Spacer(minLength: 0) }
             // Un retard se rattrape rarement le jour même : tout repart d'un geste.
-            if day.when == .late { Button("Replanifier") { app.postpones = true }.buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.vivid).padding(.horizontal, 16).padding(.vertical, size.isAccessibilitySize ? 0 : -10) }
+            if day.when == .late { Button("Replanifier") { app.postpones = true }.buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.link).padding(.horizontal, 16).padding(.vertical, size.isAccessibilitySize ? 0 : -10) }
         }
     }
     private func row(_ todo: Todo, _ day: TodoDay?, isLast: Bool) -> some View {
         TodoRow(box: box, todo: todo, day: day) { box.check(todo, todo.done == nil) }
         .overlay(alignment: .bottom) { if !isLast { Theme.border.frame(height: 1).padding(.leading, 49).padding(.trailing, 16) } }.plainRow()
-        .swipeActions(edge: .leading) { Button(todo.done == nil ? "C’est fait" : "À refaire", systemImage: todo.done == nil ? "checkmark" : "arrow.uturn.backward") { box.check(todo, todo.done == nil) }.tint(Theme.primary) }
+        .swipeActions(edge: .leading) { Button(todo.done == nil ? "C’est fait" : "À refaire", systemImage: todo.done == nil ? "checkmark" : "arrow.uturn.backward") { box.check(todo, todo.done == nil) }.tint(Theme.swipe) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button("Supprimer", systemImage: "trash") { box.remove(todo) }.tint(Theme.destructive)
-            if todo.done == nil { Button(todo.isFree ? "Modifier" : "Autre jour", systemImage: todo.isFree ? "pencil" : "calendar") { app.decide(todo) }.tint(Theme.vivid) }
+            Button("Supprimer", systemImage: "trash") { box.remove(todo) }.tint(Theme.swipeDanger)
+            if todo.done == nil { Button(todo.isFree ? "Modifier" : "Autre jour", systemImage: todo.isFree ? "pencil" : "calendar") { app.decide(todo) }.tint(Theme.swipe) }
         }
         .contextMenu {
             Button(todo.done == nil ? "C’est fait" : "Remettre à faire", systemImage: todo.done == nil ? "checkmark.circle" : "arrow.uturn.backward") { box.check(todo, todo.done == nil) }

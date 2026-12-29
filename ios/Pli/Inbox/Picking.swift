@@ -34,7 +34,7 @@ struct PickMark: View {
     var isOn: Bool
     var size: CGFloat = 52
     var body: some View {
-        Circle().fill(isOn ? Theme.primary : .clear).overlay { if isOn { Image(systemName: "checkmark").font(.system(size: size * 0.36, weight: .bold)).foregroundStyle(Theme.onPrimary) } else { Circle().strokeBorder(Theme.muted.opacity(0.6), lineWidth: 2) } }
+        Circle().fill(isOn ? Theme.primary : .clear).overlay { if isOn { Image(systemName: "checkmark").font(.system(size: size * 0.36, weight: .bold)).foregroundStyle(Theme.onPrimary) } else { Circle().strokeBorder(Theme.muted.opacity(0.8), lineWidth: 2) } }
             .frame(width: size * 0.62, height: size * 0.62).frame(width: size, height: size).accessibilityHidden(true)
     }
 }

@@ -328,7 +328,7 @@ struct RuleForm: View {
     private func field(_ title: String, _ text: Binding<String>, _ hint: String, isAddress: Bool = false) -> some View {
         HStack(spacing: 12) {
             Text(title).frame(minWidth: 76, alignment: .leading).accessibilityHidden(true)
-            TextField(title, text: text, prompt: Text(hint).foregroundStyle(Theme.muted.opacity(0.7))).keyboardType(isAddress ? .emailAddress : .default).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
+            TextField(title, text: text, prompt: Text(hint).foregroundStyle(Theme.muted)).keyboardType(isAddress ? .emailAddress : .default).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
         }
     }
     private func run(_ action: @escaping @MainActor () async throws -> Void) {

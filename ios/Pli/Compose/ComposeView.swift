@@ -18,7 +18,7 @@ struct ComposeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if part != .cc && part != .bcc || found.isEmpty { people("À", $model.to, $model.typedTo, .to) { if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.muted).frame(height: 36) } } }
+                    if part != .cc && part != .bcc || found.isEmpty { people("À", $model.to, $model.typedTo, .to) { if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.muted).padding(.vertical, -4) } } }
                     if copies {
                         if part != .bcc || found.isEmpty, part != .to || found.isEmpty { people("Cc", $model.cc, $model.typedCc, .cc) {} }
                         if part == .bcc || found.isEmpty { people("Cci", $model.bcc, $model.typedBcc, .bcc) {} }
@@ -62,7 +62,7 @@ struct ComposeView: View {
                 ForEach(list.wrappedValue, id: \.email) { person in
                     Button { list.wrappedValue.removeAll { $0.email == person.email } } label: {
                         HStack(spacing: 6) { Text(displayName(person)).font(.pli(16, 550)).lineLimit(1); Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted) }
-                            .padding(.horizontal, 12).frame(minHeight: 36).background(Theme.accent, in: .capsule).contentShape(.capsule)
+                            .padding(.horizontal, 12).frame(minHeight: 36).background(Theme.accent, in: .capsule).contentShape(Rectangle().inset(by: -4))
                     }.buttonStyle(.press).accessibilityLabel("Retirer \(displayName(person))")
                 }
                 TextField("", text: typed).font(.pli(17)).focused($part, equals: line).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.next)
@@ -114,7 +114,7 @@ struct ComposeView: View {
                     Picker("Envoyer depuis", selection: $model.sender) { ForEach(box.me.aliases, id: \.self) { Text($0).tag($0) } }
                 } label: {
                     HStack(spacing: 6) { Text(model.sender).font(.pli(16)).lineLimit(1).truncationMode(.middle); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted) }
-                        .foregroundStyle(Theme.foreground).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(.rect)
+                        .foregroundStyle(Theme.foreground).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle().inset(by: -4))
                 }.accessibilityLabel("Envoyer depuis").accessibilityValue(model.sender)
             }
         }
@@ -128,7 +128,7 @@ struct ComposeView: View {
     }
     private func carried(_ below: ComposeModel.Below) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "arrowshape.turn.up.right").foregroundStyle(Theme.muted)
+            Image(systemName: "arrowshape.turn.up.right").foregroundStyle(Theme.muted).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(below.who.isEmpty ? "Message précédent" : "Message de \(below.who)").font(.pli(15, 600))
                 if !below.text.isEmpty { Text(below.text).font(.pli(14)).foregroundStyle(Theme.muted).lineLimit(2) }

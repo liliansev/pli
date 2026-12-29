@@ -7,14 +7,17 @@ struct PliButton: ButtonStyle {
     var kind = Kind.quiet
     var isWide = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.dynamicTypeSize) private var size
 
     func makeBody(configuration: Configuration) -> some View {
         let ink: Color = switch kind { case .call: Theme.onSignal; case .strong: Theme.onPrimary; case .quiet, .glass: Theme.foreground; case .danger, .glassDanger: Theme.destructive }
         let paper: Color = switch kind { case .call: Theme.signal; case .strong: Theme.primary; case .quiet, .danger: Theme.accent; case .glass, .glassDanger: .clear }
-        configuration.label.font(.pli(16, 650)).lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, 18).frame(maxWidth: isWide ? .infinity : nil, minHeight: 50)
-            .foregroundStyle(ink).background(paper, in: .capsule).contentShape(.capsule)
-            .glassEffect(kind == .glass || kind == .glassDanger ? .regular.interactive() : .identity, in: .capsule)
+        // En très grand texte, un bouton passe à la ligne plutôt que de couper ses mots.
+        let shape = RoundedRectangle(cornerRadius: 25, style: .continuous)
+        configuration.label.font(.pli(16, 650)).lineLimit(size.isAccessibilitySize ? 3 : 1).minimumScaleFactor(0.8).multilineTextAlignment(.center)
+            .padding(.horizontal, 18).padding(.vertical, size.isAccessibilitySize ? 8 : 0).frame(maxWidth: isWide ? .infinity : nil, minHeight: 50)
+            .foregroundStyle(ink).background(paper, in: shape).contentShape(shape)
+            .glassEffect(kind == .glass || kind == .glassDanger ? .regular.interactive() : .identity, in: shape)
             .opacity(enabled ? 1 : Theme.off).scaleEffect(configuration.isPressed ? 0.97 : 1).brightness(configuration.isPressed ? -0.04 : 0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
@@ -38,6 +41,39 @@ struct RowButton: ButtonStyle {
     }
 }
 extension ButtonStyle where Self == RowButton { static var row: RowButton { RowButton() } }
+
+/// Le haut d'une ligne : un nom, et quand. En très grand texte ils se posent l'un sous l'autre : la date ne mange plus le nom.
+struct RowHead<Name: View, Detail: View>: View {
+    @Environment(\.dynamicTypeSize) private var size
+    var lines = 1
+    @ViewBuilder var name: Name
+    @ViewBuilder var detail: Detail
+    var body: some View {
+        if size.isAccessibilitySize { VStack(alignment: .leading, spacing: 1) { name.lineLimit(lines + 1); detail.lineLimit(1) }.multilineTextAlignment(.leading) }
+        else { HStack(alignment: .firstTextBaseline, spacing: 8) { name.lineLimit(lines); Spacer(minLength: 4); detail.lineLimit(1).layoutPriority(1) } }
+    }
+}
+
+/// Un écran qui tient en entier, et qui défile seulement quand le texte est trop grand pour lui.
+struct Roomy<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        GeometryReader { space in ScrollView { content.frame(maxWidth: .infinity, minHeight: space.size.height) }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden) }
+    }
+}
+
+/// La hauteur de son contenu, sans dépasser la place qu'on lui laisse : au-delà, il défile.
+struct Capped<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View { Fit { ViewThatFits(in: .vertical) { content; ScrollView { content } } } }
+    private struct Fit: Layout {
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let ideal = subviews[0].sizeThatFits(.init(width: proposal.width, height: nil))
+            return CGSize(width: ideal.width, height: min(ideal.height, proposal.height ?? ideal.height))
+        }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) { subviews[0].place(at: bounds.origin, proposal: .init(bounds.size)) }
+    }
+}
 
 /// Combien d'e-mails attendent d'être lus. Au-delà de 99, le nombre exact n'apprend plus rien.
 struct UnreadBadge: View {
@@ -70,17 +106,20 @@ struct EmptyState: View {
 struct NoticeBar: View {
     var box: Mailbox
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.dynamicTypeSize) private var size
     @State private var pull: CGFloat = 0
 
     var body: some View {
         ZStack {
             if let notice = box.notice {
-                HStack(spacing: 14) {
+                // En très grand texte, le bouton passe dessous : à côté, il ne laissait aux mots qu'une lettre par ligne.
+                let isBig = size.isAccessibilitySize, layout = isBig ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 14))
+                layout {
                     if notice.isError { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.white.opacity(0.85)).accessibilityLabel("Erreur") }
-                    Text(notice.text).font(.pli(15, 500)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    Text(notice.text).font(.pli(15, 500)).lineLimit(isBig ? 6 : 3).fixedSize(horizontal: false, vertical: true)
                     if let action = notice.action { Button(action) { box.runNoticeAction() }.buttonStyle(.word).font(.pli(15, 700)).foregroundStyle(Theme.signal).fixedSize() }
                 }
-                .foregroundStyle(.white).padding(.leading, 18).padding(.trailing, 18).padding(.vertical, notice.action == nil ? 14 : 3)
+                .foregroundStyle(.white).padding(.leading, 18).padding(.trailing, 18).padding(.top, notice.action == nil || isBig ? 14 : 3).padding(.bottom, notice.action == nil ? 14 : 3)
                 .background(Theme.deep, in: .rect(cornerRadius: 24, style: .continuous)).shadow(color: .black.opacity(0.22), radius: 12, y: 4)
                 .offset(y: pull).opacity(1 - pull / 90)
                 // Lu, il s’écarte du doigt. Prioritaire : le bouton suit le doigt, et « Annuler » partirait en le relâchant.
@@ -91,10 +130,10 @@ struct NoticeBar: View {
                 .transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity)).id(notice.id)
                 .onAppear {
                     pull = 0
-                    AccessibilityNotification.Announcement(notice.text).post()
+                    AccessibilityNotification.Announcement(notice.text + (notice.action.map { ". Bouton « \($0) » en bas de l’écran." } ?? "")).post()
                 }
             }
         }
-        .padding(.horizontal, 16).animation(.snappy(duration: 0.22), value: box.notice?.id)
+        .padding(.horizontal, 16).dynamicTypeSize(...DynamicTypeSize.accessibility3).animation(.snappy(duration: 0.22), value: box.notice?.id)
     }
 }

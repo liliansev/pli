@@ -230,7 +230,7 @@ private struct ChatRow: View, Equatable {
     @ViewBuilder private var marks: some View {
         if let day = facts.item.day { Text(day.prefix(1).uppercased() + day.dropFirst()).font(.pli(13, 600)).foregroundStyle(Theme.muted).padding(.vertical, 12).accessibilityAddTraits(.isHeader) }
         if facts.isNew {
-            Text("Nouveaux messages").font(.pli(13, 700)).foregroundStyle(Theme.onSignal).padding(.horizontal, 13).padding(.vertical, 5).background(Theme.signal, in: .capsule).padding(.vertical, 10).accessibilityAddTraits(.isHeader)
+            Text("Nouveaux messages").font(.pli(13, 700)).foregroundStyle(Theme.onSignal).padding(.horizontal, 13).padding(.vertical, 5).multilineTextAlignment(.center).pill(Theme.signal).padding(.vertical, 10).accessibilityAddTraits(.isHeader)
         }
     }
 }

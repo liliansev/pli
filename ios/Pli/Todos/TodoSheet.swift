@@ -209,10 +209,8 @@ private struct TodoChoice: View {
     private func line(_ title: String, _ symbol: String, detail: String? = nil, ink: Color = Theme.foreground, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: 14) {
-                Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(width: 26).foregroundStyle(ink == Theme.foreground ? Theme.primary : ink)
-                Text(title).font(.pli(17, 600)).foregroundStyle(ink)
-                Spacer(minLength: 8)
-                if let detail { Text(detail).font(.pli(15)).foregroundStyle(Theme.muted) }
+                Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(width: 26).foregroundStyle(ink == Theme.foreground ? Theme.primary : ink).accessibilityHidden(true)
+                RowHead(lines: 2) { Text(title).font(.pli(17, 600)).foregroundStyle(ink) } detail: { if let detail { Text(detail).font(.pli(15)).foregroundStyle(Theme.muted) } }.frame(maxWidth: .infinity, alignment: .leading)
             }.frame(minHeight: 50).contentShape(.rect)
         }.buttonStyle(.press)
     }
@@ -246,6 +244,8 @@ private struct MomentChoice: View {
 struct TodoRow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var size
+    /// La hauteur d'une ligne du titre : le rond reste en face de la première.
+    @ScaledMetric(relativeTo: .subheadline) private var line: CGFloat = 19
     var box: Mailbox
     var todo: Todo
     /// Le groupe où elle se trouve : son titre dit peut-être déjà le jour.
@@ -255,7 +255,7 @@ struct TodoRow: View {
     var body: some View {
         // Les proportions de Todoist : un rond de 22, le texte à 49 points du bord, 61 points par tâche. Notre police est plus large que la sienne : 15 points ici valent 16 là-bas.
         HStack(alignment: .top, spacing: 0) {
-            TodoCheck(todo: todo, run: run)
+            TodoCheck(todo: todo, run: run).padding(.top, max(0, (line - 19) / 2))
             Button { app.show(todo) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(todo.title).font(.pli(15, 450)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3)
@@ -286,28 +286,30 @@ struct TodoCheck: View {
                 if on { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onPrimary) }
             }.frame(width: 22, height: 22).frame(width: 44, height: 44).contentShape(.rect)
         }
-        .buttonStyle(.plain).sensoryFeedback(.success, trigger: leaving) { _, now in now }.accessibilityLabel(todo.done == nil ? "C’est fait" : "Remettre à faire")
+        .buttonStyle(.plain).sensoryFeedback(.success, trigger: leaving) { _, now in now }.accessibilityLabel("\(todo.done == nil ? "Cocher" : "Remettre à faire") : \(todo.title)").accessibilityInputLabels(todo.done == nil ? ["Cocher", "Cocher \(todo.title)"] : ["Remettre à faire"])
     }
 }
 
 /// Au-dessus de la réponse : ce que cette discussion me demande encore. Cocher, quoi, pour quand.
 struct TodoStrip: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var size
     var box: Mailbox
     var list: [Todo]
 
     var body: some View {
         // Répondre suffit souvent : c'est celle-là qu'on propose de cocher.
-        let todo = box.sortingTodo ?? list.first(where: box.isAnswered) ?? list[0], asks = box.isAnswered(todo) && box.sorting == nil
+        let todo = box.sortingTodo ?? list.first(where: box.isAnswered) ?? list[0], asks = box.isAnswered(todo) && box.sorting == nil, isBig = size.isAccessibilitySize
+        let layout = isBig ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         HStack(spacing: 0) {
             TodoCheck(todo: todo) { box.finish(todo) }
-            Button { app.decide(todo) } label: {
+            layout { Button { app.decide(todo) } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(todo.title).font(.pli(16, 600)).foregroundStyle(Theme.foreground)
                     Group { if asks { Text("Tu as répondu, c’est fait ?") } else { todoWhen(box, todo) ?? Text("Choisir un jour") } }.font(.pli(14)).foregroundStyle(Theme.muted)
-                }.lineLimit(1).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+                }.lineLimit(isBig ? 2 : 1).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
             }.buttonStyle(.press)
-            if asks { Button("Pas encore") { box.keep(todo) }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 8).fixedSize() }
+            if asks { Button("Pas encore") { box.keep(todo) }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.primary).padding(.horizontal, isBig ? 0 : 8).fixedSize() } }
         }
         .id(todo.id).padding(.leading, 4).padding(.trailing, 8).padding(.vertical, 5).glassEffect(.regular, in: .rect(cornerRadius: 24, style: .continuous)).padding(.horizontal, 14).padding(.top, 10).frame(maxWidth: 760)
     }
@@ -316,7 +318,7 @@ struct TodoStrip: View {
 /// Quand s'y mettre, ou quand l'e-mail revient. `nil` : aucune date.
 /// `day` : le groupe où elle est montrée. Ce que dit son titre ne se redit pas.
 @MainActor func todoWhen(_ box: Mailbox, _ todo: Todo, _ day: TodoDay? = nil) -> Text? {
-    let now = box.now, mark = Image(systemName: "calendar"), isTold = day?.isSingle == true
+    let now = box.now, mark = Text(Image(systemName: "calendar")).accessibilityLabel(" "), isTold = day?.isSingle == true
     if let one = todo.reminder, !one.landed {
         let when = isTold ? Text(Dates.timeOf(one.due)) : Text("\(mark) \(Dates.brief(one.due, now: now))")
         return one.unlessAnswered ? Text("\(when), sauf réponse") : when

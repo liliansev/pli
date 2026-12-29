@@ -352,6 +352,8 @@ struct MailWeb: View {
     @Environment(AppModel.self) private var app
     @Environment(MailPages.self) private var pages
     @Environment(\.colorScheme) private var scheme
+    /// Lu pour que la page se recompose quand la taille du texte change.
+    @Environment(\.dynamicTypeSize) private var type
     var box: Mailbox
     var message: Message
     var isFull = false
@@ -391,9 +393,11 @@ struct MailWeb: View {
         for (place, file) in embedded { html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "\(Reader.blank)#pli-\(place)-", options: .caseInsensitive) }
         // Dans la discussion, l'appui long ouvre le menu de la bulle : le texte ne se sélectionne qu'en grand.
         let zoom = isFull ? "maximum-scale=5" : "maximum-scale=1"
+        // Le texte suit le réglage de l'iPhone. Au-delà, les colonnes d'une newsletter éclatent : la page s'agrandit à deux doigts.
+        let scale = type == .large ? 100 : Int(min(max(UIFontMetrics(forTextStyle: .body).scaledValue(for: 100), 90), 170))
         return """
             <!doctype html><html data-pli-mail><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, \(zoom), shrink-to-fit=no"><meta http-equiv="Content-Security-Policy" content="\(Reader.policy(images: images))"><meta name="referrer" content="no-referrer">
-            <style>html{\(isFull ? "" : "overflow:hidden;-webkit-user-select:none;")-webkit-text-size-adjust:100%}body{margin:0;background:#fff;color:#1a2036;font:16px/1.5 -apple-system,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head>\(html)</html>
+            <style>html{\(isFull ? "" : "overflow:hidden;-webkit-user-select:none;")-webkit-text-size-adjust:\(scale)%}body{margin:0;background:#fff;color:#1a2036;font:16px/1.5 -apple-system,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head>\(html)</html>
             """
     }
     private func readPictures() async {

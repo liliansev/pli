@@ -156,6 +156,7 @@ struct Bubble: View {
         .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: tail).fill(inked ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
         .contentShape(.contextMenuPreview, BubbleShape(fromMe: fromMe, tail: tail))
         .contextMenu { if let message = item.message { menu(message) } }
+        .accessibilityActions { if let message = item.message { deeds(message) } }
         .onChange(of: space, initial: true) { if let space { stays = space } }
         .accessibilityElement(children: .contain).accessibilityLabel("\(fromMe ? "Toi" : displayName(item.meta.from)), \(Dates.full(item.meta.date))")
     }
@@ -219,7 +220,7 @@ struct Bubble: View {
             if starred { Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
             Text(Dates.timeOf(item.meta.date)).font(.pli(12)).monospacedDigit()
             if fromMe { Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold)).accessibilityLabel("Envoyé") }
-        }.fixedSize()
+        }.fixedSize().accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var reactions: some View {
@@ -230,7 +231,7 @@ struct Bubble: View {
                         Text(reaction.emoji).font(.system(size: 15))
                         if reaction.names.count > 1 { Text(reaction.names.count, format: .number).font(.pli(13, 600)).foregroundStyle(Theme.foreground) }
                     }
-                    .padding(.horizontal, 8).frame(height: 28).background(Theme.bubble, in: .capsule).bubbleShadow().opacity(reaction.pending ? 0.6 : 1)
+                    .padding(.horizontal, 8).frame(minHeight: 28).background(Theme.bubble, in: .capsule).bubbleShadow().opacity(reaction.pending ? 0.6 : 1)
                     .accessibilityElement(children: .ignore).accessibilityLabel("\(reaction.emoji) de \(reaction.names.joined(separator: ", "))")
                 }
             }.offset(x: fromMe ? -10 : 10, y: 25)
@@ -240,10 +241,14 @@ struct Bubble: View {
     /* --- Actions --- */
 
     @ViewBuilder private func menu(_ message: Message) -> some View {
-        let id = message.id
         if Replying.canReact(message), !box.isElsewhere {
             ControlGroup { ForEach(reactionEmojis, id: \.self) { emoji in Button(emoji) { box.react(message, emoji) }.accessibilityLabel("Réagir avec \(emoji)") } }.controlGroupStyle(.palette)
         }
+        deeds(message)
+    }
+    /// Les mêmes gestes, dits par VoiceOver sans passer par l'appui long.
+    @ViewBuilder private func deeds(_ message: Message) -> some View {
+        let id = message.id
         Section {
             if !box.isElsewhere {
                 Button(isGroup ? "Répondre à tous" : "Répondre", systemImage: "arrowshape.turn.up.left") { reply(message, true) }
@@ -302,6 +307,7 @@ struct PendingBubble: View {
     /// La bulle va changer de hauteur ; vrai quand elle se replie.
     var hold: (Bool) -> Void
     var recall: () -> Void
+    @Environment(\.dynamicTypeSize) private var size
     @State private var isOpen = false
 
     var body: some View {
@@ -339,7 +345,9 @@ struct PendingBubble: View {
     }
 
     private var state: some View {
-        HStack(spacing: 16) {
+        // Une erreur en très grand texte ne laissait qu'une syllabe par ligne à côté de ses boutons.
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
             switch pending.status {
             case .failed(let message):
                 Text(message).foregroundStyle(Theme.destructive).padding(.vertical, 10)

@@ -14,7 +14,7 @@ struct DraftRows: View {
         if drafts.isEmpty { empty.plainRow() }
         ForEach(drafts) { draft in
             Button { open(draft) } label: { row(draft) }.buttonStyle(.row).plainRow()
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button("Supprimer", systemImage: "trash") { box.delete([draft]) }.tint(Theme.destructive) }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button("Supprimer", systemImage: "trash") { box.delete([draft]) }.tint(Theme.swipeDanger) }
                 .contextMenu { Button("Supprimer le brouillon", systemImage: "trash", role: .destructive) { box.delete([draft]) } }
         }
         if box.draftsNext != nil {
@@ -48,12 +48,10 @@ struct DraftRows: View {
         return HStack(alignment: .top, spacing: 14) {
             Avatar(kind: people.count > 1 ? .group : .person, people: people.isEmpty ? [Address(name: box.me.name, email: box.me.email)] : people, size: 52).padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(people.isEmpty ? "Sans destinataire" : people.map(displayName).joined(separator: ", ")).font(.pli(17, 600))
-                    Spacer(minLength: 4)
+                RowHead { Text(people.isEmpty ? "Sans destinataire" : people.map(displayName).joined(separator: ", ")).font(.pli(17, 600)) } detail: {
                     // Gmail met parfois une seconde à rendre le texte : la ligne touchée le dit.
                     if opening == draft.id { ProgressView().controlSize(.small) }
-                    else { Text(Dates.list(message.date)).font(.pli(14)).monospacedDigit().foregroundStyle(Theme.muted).layoutPriority(1) }
+                    else { Text(Dates.list(message.date)).font(.pli(14)).monospacedDigit().foregroundStyle(Theme.muted) }
                 }
                 Text(message.subject.isEmpty ? "Sans objet" : message.subject).font(.pli(16))
                 Text(message.snippet.isEmpty ? "Rien d’écrit" : message.snippet).font(.pli(15)).foregroundStyle(Theme.muted)

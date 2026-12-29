@@ -24,9 +24,13 @@ struct OKLCH: Sendable {
 }
 
 extension UIColor {
-    static func pair(_ light: OKLCH, _ dark: OKLCH) -> UIColor {
-        let (day, night) = (light.uiColor, dark.uiColor)
-        return UIColor { @Sendable in $0.userInterfaceStyle == .dark ? night : day }
+    /// `strong` : les mêmes, quand « Augmenter le contraste » est réglé sur l'iPhone.
+    static func pair(_ light: OKLCH, _ dark: OKLCH, strong: (OKLCH, OKLCH)? = nil) -> UIColor {
+        let (day, night) = (light.uiColor, dark.uiColor), (sharpDay, sharpNight) = (strong?.0.uiColor ?? day, strong?.1.uiColor ?? night)
+        return UIColor { @Sendable in
+            let isSharp = $0.accessibilityContrast == .high
+            return $0.userInterfaceStyle == .dark ? (isSharp ? sharpNight : night) : (isSharp ? sharpDay : day)
+        }
     }
     convenience init?(hex: String) {
         guard let value = Int(hex.drop { $0 == "#" }, radix: 16) else { return nil }
@@ -51,6 +55,10 @@ extension UIColor {
     static var link: Color { now.link }
     /// La couleur du thème, assez vive pour un dessin.
     static var vivid: Color { now.vivid }
+    /// Derrière une action qu'on découvre en glissant une ligne : son dessin y est toujours blanc.
+    static var swipe: Color { now.swipe }
+    static var swipeQuiet: Color { now.swipeQuiet }
+    static let swipeDanger = color(.init(0.53, 0.2, 25), .init(0.5, 0.18, 25))
 
     static var chat: Color { now.chat }
     static var bubble: Color { now.bubble }
@@ -67,9 +75,9 @@ extension UIColor {
     /// Ce qu'on ne peut pas encore faire : la même pâleur partout.
     static let off = 0.45
 
-    static func color(_ light: OKLCH, _ dark: OKLCH) -> Color { Color(uiColor: .pair(light, dark)) }
+    static func color(_ light: OKLCH, _ dark: OKLCH, strong: (OKLCH, OKLCH)? = nil) -> Color { Color(uiColor: .pair(light, dark, strong: strong)) }
     // Un danger ou une étoile se reconnaissent d'un thème à l'autre.
-    static let destructive = color(.init(0.53, 0.2, 25), .init(0.735, 0.165, 24))
+    static let destructive = color(.init(0.53, 0.2, 25), .init(0.735, 0.165, 24), strong: (.init(0.42, 0.17, 25), .init(0.82, 0.11, 24)))
     /// Ce qui arrive, dans un dessin. Il se distingue de `vivid` dans les trois thèmes, daltonisme compris.
     static let incoming = color(.init(0.65, 0.17, 47), .init(0.72, 0.17, 50))
     static let star = color(.init(0.55, 0.125, 65), .init(0.82, 0.15, 85))
@@ -80,34 +88,36 @@ extension UIColor {
     /// Le titre d'un sujet : en sombre, une encre teintée plutôt qu'un aplat clair.
     static func band(_ hue: Double) -> Color { color(.init(0.87, 0.075, hue), .init(0.37, 0.055, hue)) }
     static func onBand(_ hue: Double) -> Color { color(.init(0.36, 0.1, hue), .init(0.88, 0.08, hue)) }
-    static func name(_ hue: Double) -> Color { color(.init(0.46, 0.12, hue), .init(0.82, 0.09, hue)) }
+    static func name(_ hue: Double) -> Color { color(.init(0.46, 0.12, hue), .init(0.82, 0.09, hue), strong: (.init(0.36, 0.1, hue), .init(0.9, 0.06, hue))) }
 }
 
 /// Toutes les couleurs d'un thème, en clair et en sombre. Reprises telles quelles de l'app Mac.
 struct Palette {
-    let background, foreground, muted, fill, accent, selection, secondary, border, primary, onPrimary, link, vivid: Color
+    let background, foreground, muted, fill, accent, selection, secondary, border, primary, onPrimary, link, vivid, swipe, swipeQuiet: Color
     let chat, bubble, mine, onMine, mineMuted, signal, signalEdge, onSignal, shadow, deep: Color
 
     /// De nuit, le fond est un anthracite presque sans teinte (`n`), et mes messages gardent un papier clair écrit à l'encre foncée.
     init(hue h: Double, ink c: Double, side s: Double, night n: Double, mine: (OKLCH, OKLCH), signal: (OKLCH, OKLCH), warm: Double) {
-        func pair(_ light: OKLCH, _ dark: OKLCH) -> Color { Color(uiColor: .pair(light, dark)) }
+        func pair(_ light: OKLCH, _ dark: OKLCH, strong: (OKLCH, OKLCH)? = nil) -> Color { Color(uiColor: .pair(light, dark, strong: strong)) }
         foreground = pair(.init(0.24, 0.045, h), .init(0.95, n, h))
-        muted = pair(.init(0.49, 0.032, h), .init(0.735, n, h))
+        muted = pair(.init(0.49, 0.032, h), .init(0.735, n, h), strong: (.init(0.37, 0.035, h), .init(0.87, n, h)))
         onMine = Color(uiColor: OKLCH(0.26, 0.05, warm - 5).uiColor)
         link = pair(.init(0.42, c + 0.02, h - 2), .init(0.8, 0.09, h - 2))
-        vivid = pair(.init(0.55, 0.16, h), .init(0.73, 0.13, h))
+        vivid = pair(.init(0.55, 0.16, h), .init(0.73, 0.13, h), strong: (.init(0.44, 0.15, h), .init(0.83, 0.1, h)))
+        swipe = pair(.init(0.36, c, h), .init(0.46, c, h))
+        swipeQuiet = pair(.init(0.49, 0.032, h), .init(0.44, n, h))
         background = pair(.init(0.995, 0.002, h), .init(0.225, n, h))
         fill = pair(.init(0.96, 0.01, h), .init(0.275, n, h))
         accent = pair(.init(0.948, 0.017, h), .init(1, 0, 0, 0.1))
         selection = pair(.init(0.915, 0.035, h), .init(0.335, n, h))
         secondary = pair(.init(0.95, 0.014, h), .init(0.3, n, h))
-        border = pair(.init(0.905, 0.014, h), .init(0.31, n, h))
+        border = pair(.init(0.905, 0.014, h), .init(0.31, n, h), strong: (.init(0.62, 0.02, h), .init(0.6, n, h)))
         primary = pair(.init(0.36, c, h), .init(0.86, 0.035, h))
         onPrimary = pair(.init(0.99, 0.004, h), .init(0.22, 0.01, h))
         chat = pair(.init(0.935, 0.02, h - 4), .init(0.195, n, h))
         bubble = pair(.init(1, 0, 0), .init(0.3, n, h))
         self.mine = pair(mine.0, mine.1)
-        mineMuted = Color(uiColor: OKLCH(0.44, 0.06, warm).uiColor)
+        mineMuted = pair(.init(0.44, 0.06, warm), .init(0.44, 0.06, warm), strong: (.init(0.32, 0.05, warm), .init(0.32, 0.05, warm)))
         self.signal = pair(signal.0, signal.1)
         signalEdge = pair(.init(0.55, 0.11, signal.0.h - 12), .init(0, 0, 0, 0))
         onSignal = pair(.init(0.27, 0.07, h), .init(0.24, 0.03, h))
@@ -198,5 +208,7 @@ extension View {
     /// Mes messages sont écrits sur un papier clair, même de nuit : ce qu'ils contiennent prend les couleurs du jour.
     func onPaper(_ mine: Bool = true) -> some View { transformEnvironment(\.colorScheme) { if mine { $0 = .light } } }
     /// Une pastille d'information posée sur la discussion.
+    /// Le fond d'une pastille : ses bords sont ronds, et le restent quand son texte prend deux lignes.
+    func pill(_ fill: Color) -> some View { background(fill, in: .rect(cornerRadius: 22, style: .continuous)) }
     func chip() -> some View { padding(.horizontal, 12).padding(.vertical, 5).background(Theme.bubble, in: .capsule).bubbleShadow() }
 }

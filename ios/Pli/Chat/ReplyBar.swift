@@ -5,6 +5,7 @@ import SwiftUI
 struct ReplyBar: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.dynamicTypeSize) private var size
     var box: Mailbox
     var key: String
     var scroll: ChatScroll
@@ -37,7 +38,8 @@ struct ReplyBar: View {
                 if !reply.files.isEmpty {
                     FileChips(names: reply.files.map { ($0.id.uuidString, $0.name, $0.mime, $0.data.count) }, local: reply.files) { id in update { $0.files.removeAll { $0.id.uuidString == id } } }.padding(.top, 8)
                 }
-                tools(begun).padding(.top, 2)
+                // Les boutons d'envoi restent sous le pouce : la place va au texte.
+                tools(begun).padding(.top, 2).dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
         }
         .padding(writes ? 8 : 0).glassEffect(writes ? .overChat : .identity, in: card)
@@ -64,9 +66,9 @@ struct ReplyBar: View {
     private func field(_ reply: Reply, _ writes: Bool) -> some View {
         let text = Binding<String> { box.replyText(key) } set: { box.setReplyText($0, key) }
         let hint = isNew(reply) && reply.target == nil ? "Écrire ton message…" : "Répondre…"
-        let lines: ClosedRange<Int> = writes ? 2...9 : 1...1
+        let lines: ClosedRange<Int> = writes ? 2...(size.isAccessibilitySize ? 4 : 9) : 1...1
         return TextField("", text: text, prompt: Text(hint).foregroundStyle(Theme.muted), axis: .vertical)
-            .font(.pli(17)).lineLimit(lines).focused($part, equals: Part.text).accessibilityLabel("Écrire un message")
+            .font(.pli(17)).lineLimit(lines).focused($part, equals: Part.text).accessibilityLabel("Écrire un message").accessibilityInputLabels(["Répondre", "Écrire un message", "Message"])
             .padding(.horizontal, writes ? 10 : 17).padding(.vertical, writes ? 8 : 12).frame(minHeight: 48).contentShape(.rect).onTapGesture { part = .text }
     }
 
@@ -81,7 +83,7 @@ struct ReplyBar: View {
     }
     private func round(_ title: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.foreground).frame(width: 48, height: 48).contentShape(.circle) }
-            .buttonStyle(.plain).glassEffect(.overChat.interactive(), in: .circle).accessibilityLabel(title)
+            .buttonStyle(.plain).glassEffect(.overChat.interactive(), in: .circle).accessibilityLabel(title).accessibilityInputLabels(title.hasPrefix("Archiver") ? ["Archiver"] : [title])
     }
     /// Commencé ici ou dans Gmail, il attend sa suite.
     private var draft: DraftSummary? {
@@ -130,7 +132,7 @@ struct ReplyBar: View {
         return Button { send(archiving: true) } label: {
             Group { if isShort { Image(systemName: archives && !follows ? "archivebox.fill" : "paperplane.fill") } else { Text(title).fixedSize() } }.font(.pli(16, 700)).padding(.horizontal, 18).frame(minHeight: 44)
                 .foregroundStyle(ready ? Theme.onSignal : Theme.muted).background(ready ? Theme.signal : Theme.fill, in: .capsule).contentShape(.capsule)
-        }.buttonStyle(.press).disabled(!ready).accessibilityLabel(follows && archives ? "Envoyer, archiver et suivre" : title)
+        }.buttonStyle(.press).disabled(!ready).accessibilityLabel(follows && archives ? "Envoyer, archiver et suivre" : title).accessibilityInputLabels([title, "Envoyer"])
     }
     private func send(archiving: Bool) {
         guard box.canSend(key), !isSending, !isAttaching else { return }

@@ -56,11 +56,11 @@ struct InfoSheet: View {
     }
     private func line(_ text: String, _ symbol: String, value: String = "", isMenu: Bool = false) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 26)
+            Image(systemName: symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 26).accessibilityHidden(true)
             Text(text).font(.pli(17, 500))
             Spacer(minLength: 8)
             Text(value).font(.pli(16)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1)
-            Image(systemName: isMenu ? "chevron.up.chevron.down" : "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.muted.opacity(0.7)).frame(width: 14)
+            Image(systemName: isMenu ? "chevron.up.chevron.down" : "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.muted.opacity(0.7)).frame(width: 14).accessibilityHidden(true)
         }.padding(.horizontal, 20).padding(.vertical, 8).frame(minHeight: 54)
     }
     /// De quel côté d'Inbox arrivent ses messages.

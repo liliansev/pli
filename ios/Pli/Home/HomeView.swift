@@ -47,8 +47,8 @@ struct HomeView: View {
             title(name, items.count, more: isWhole ? "Réduire" : "Tout voir", items.count > Self.few) { all.formSymmetricDifference([name]) }.plainRow()
             ForEach(isWhole ? items : Array(items.prefix(Self.few))) { item in
                 Button { open(item) } label: { HomeRow(box: box, item: item) }.buttonStyle(.row).plainRow()
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button(item.todo == nil ? "C’est bon" : "C’est fait", systemImage: "checkmark") { box.settle(item) }.tint(Theme.primary) }
-                    .swipeActions(edge: .leading, allowsFullSwipe: true) { Button(item.todo == nil ? "À faire" : "Autre jour", systemImage: item.todo == nil ? "checklist" : "calendar") { plan(item) }.tint(Theme.primary) }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button(item.todo == nil ? "C’est bon" : "C’est fait", systemImage: "checkmark") { box.settle(item) }.tint(Theme.swipe) }
+                    .swipeActions(edge: .leading, allowsFullSwipe: true) { Button(item.todo == nil ? "À faire" : "Autre jour", systemImage: item.todo == nil ? "checklist" : "calendar") { plan(item) }.tint(Theme.swipe) }
                     .contextMenu {
                         Button(item.todo == nil ? "À faire…" : "Autre jour…", systemImage: item.todo == nil ? "checklist" : "calendar") { plan(item) }
                         Button(item.todo == nil ? "C’est bon, retirer d’ici" : "C’est fait, ne plus attendre", systemImage: "checkmark") { box.settle(item) }
@@ -65,10 +65,9 @@ struct HomeView: View {
 
     private func title(_ text: String, _ count: Int, more: String, _ hasMore: Bool, _ run: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            Text(text).font(.pli(20, 700)).accessibilityAddTraits(.isHeader)
-            Text("\(count)").font(.pli(17, 500)).monospacedDigit().foregroundStyle(Theme.muted)
+            HStack(spacing: 8) { Text(text).font(.pli(20, 700)); Text("\(count)").font(.pli(17, 500)).monospacedDigit().foregroundStyle(Theme.muted) }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            if hasMore { Button(more, action: run).buttonStyle(.word).font(.pli(16, 600)).foregroundStyle(Theme.primary) }
+            if hasMore { Button(more, action: run).buttonStyle(.word).font(.pli(16, 600)).foregroundStyle(Theme.primary).accessibilityLabel("\(more), \(text)") }
         }.frame(minHeight: 44).padding(.horizontal, 16).padding(.top, 14)
     }
 
@@ -88,6 +87,7 @@ struct HomeView: View {
 }
 
 private struct HomeRow: View {
+    @Environment(\.dynamicTypeSize) private var size
     var box: Mailbox
     var item: Home.Item
 
@@ -96,12 +96,10 @@ private struct HomeRow: View {
         HStack(alignment: .top, spacing: 14) {
             Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: 48).padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(conversation.title).font(.pli(17, 650)).lineLimit(1)
-                    Spacer(minLength: 0)
-                    Text(isChase ? "il y a \(Dates.span(item.message.date, now: box.now))" : Dates.list(item.message.date, now: box.now)).font(.pli(14)).monospacedDigit().foregroundStyle(Theme.muted).fixedSize()
+                RowHead { Text(conversation.title).font(.pli(17, 650)) } detail: {
+                    Text(isChase ? "il y a \(Dates.span(item.message.date, now: box.now))" : Dates.list(item.message.date, now: box.now)).font(.pli(14)).monospacedDigit().foregroundStyle(Theme.muted)
                 }
-                Text(conversation.kind == .group && !isChase ? "\(firstName(item.message.from)) : \(item.text)" : item.text).font(.pli(16)).foregroundStyle(Theme.foreground.opacity(0.86)).lineLimit(2).multilineTextAlignment(.leading)
+                Text(conversation.kind == .group && !isChase ? "\(firstName(item.message.from)) : \(item.text)" : item.text).font(.pli(16)).foregroundStyle(Theme.foreground.opacity(0.86)).lineLimit(size.isAccessibilitySize ? 3 : 2).multilineTextAlignment(.leading)
             }
         }.padding(.horizontal, 16).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }

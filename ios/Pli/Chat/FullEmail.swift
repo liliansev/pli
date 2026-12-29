@@ -24,7 +24,8 @@ struct FullEmail: View {
             Group {
                 if isPage {
                     VStack(spacing: 0) {
-                        head(titled: !Reader.showsSubject(message))
+                        // Vingt destinataires dépliés ne chassent pas l'e-mail de l'écran.
+                        Capped { head(titled: !Reader.showsSubject(message)) }
                         Theme.border.frame(height: 1)
                         MailWeb(box: box, message: message, isFull: true, isTall: .constant(false), sheet: .constant(nil))
                     }
@@ -79,14 +80,14 @@ struct FullEmail: View {
 
     /// Le titre, sauf si l'e-mail l'affiche lui-même juste dessous.
     private func head(titled: Bool = true) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             if titled { Text(message.subject.isEmpty ? "Sans objet" : message.subject).font(.pli(21, 700)).lineLimit(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).accessibilityAddTraits(.isHeader) }
             Button { withAnimation(.snappy(duration: 0.2)) { showsPeople.toggle() } } label: {
                 HStack(spacing: 6) {
                     Text(displayName(message.from)).font(.pli(15, 650)).foregroundStyle(box.mine.contains(message.from.email) ? Theme.foreground : Theme.name(Hue.of(message.from.email)))
                     Text(Dates.list(message.date)).font(.pli(15)).foregroundStyle(Theme.muted)
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(showsPeople ? 180 : 0))
-                }.lineLimit(1).frame(minHeight: 36).contentShape(.rect)
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(showsPeople ? 180 : 0)).accessibilityHidden(true)
+                }.lineLimit(1).frame(minHeight: 44).contentShape(.rect)
             }.buttonStyle(.plain).accessibilityHint(showsPeople ? "Cacher les adresses" : "Voir les adresses")
             if showsPeople {
                 VStack(alignment: .leading, spacing: 10) {

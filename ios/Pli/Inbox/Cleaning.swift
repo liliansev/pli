@@ -82,7 +82,7 @@ struct ClutterSheet: View {
                     }.lineLimit(1)
                     Spacer(minLength: 0)
                 }.padding(.leading, 14).padding(.vertical, 10).contentShape(.rect)
-            }.buttonStyle(.row).accessibilityLabel("\(row.title), \(plural(row.threads.count, "sujet"))").accessibilityValue(on ? "coché" : "décoché")
+            }.buttonStyle(.row).accessibilityLabel("\(row.title), \(notes[key] ?? row.subject)\(row.threads.count > 1 ? ", \(row.threads.count) sujets" : "")").accessibilityValue(on ? "coché" : "décoché")
             if asking == key { ProgressView().frame(width: 56, height: 52) }
             else if canLeave { Button { ask(key, row) } label: { Image(systemName: "bell.slash").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.muted).frame(width: 56, height: 52).contentShape(.rect) }.buttonStyle(.press).accessibilityLabel("Se désabonner de \(row.title)") }
         }

@@ -11,10 +11,10 @@ struct RootView: View {
             case .starting: Envelope(width: 84).transition(.opacity)
             case .welcome(let expired): WelcomeView(expired: expired).transition(.opacity)
             case .failed(let text):
-                VStack(spacing: 20) {
+                Roomy { VStack(spacing: 20) {
                     Envelope(width: 84)
                     EmptyState(title: "Pli n’a pas pu s’ouvrir", text: text, action: "Réessayer") { Task { await app.session.start() } }
-                }
+                } }
             case .ready(let box): MainView(box: box).id(ObjectIdentifier(box)).transition(.opacity)
             }
         }
@@ -31,7 +31,7 @@ struct WelcomeView: View {
 
     var body: some View {
         let session = app.session
-        VStack(spacing: 0) {
+        Roomy { VStack(spacing: 0) {
             Spacer(minLength: 24)
             Envelope(width: 132)
             Text("Pli").font(.pliDisplay(44)).padding(.top, 26)
@@ -48,13 +48,15 @@ struct WelcomeView: View {
             Text(session.canConnect ? "Pli parle directement à Gmail depuis cet iPhone. Rien ne passe par un autre serveur." : "La connexion à Gmail n’est pas branchée dans cette version.")
                 .font(.pli(13)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 16).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 28).padding(.bottom, 16).frame(maxWidth: 460)
+        .padding(.horizontal, 28).padding(.bottom, 16).frame(maxWidth: 460) }
         .onChange(of: session.error) { if let error = session.error { AccessibilityNotification.Announcement(error).post() } }
     }
 }
 
 struct MainView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityVoiceOverEnabled) private var listens
+    @Environment(\.accessibilitySwitchControlEnabled) private var switches
     var box: Mailbox
 
     var body: some View {
@@ -72,6 +74,8 @@ struct MainView: View {
         #endif
         .fullScreenCover(isPresented: $app.isSorting, onDismiss: { leaveSorting() }) { SortView(box: box).modifier(Desk(box: box, level: .sorting)).modifier(Dress()) }
         .onChange(of: box.openKey) { _, key in app.followed(key) }
+        // « Annuler » laisse le temps d'arriver jusqu'à lui.
+        .onChange(of: listens || switches, initial: true) { _, isSlow in box.noticePace = isSlow ? 5 : 1 }
         // Une action faite se sent sous le doigt, où qu'on soit ; une erreur autrement.
         .sensoryFeedback(trigger: box.notice?.id) { _, now in now == nil ? nil : box.notice?.isError == true ? .error : .impact(weight: .light) }
     }

@@ -8,9 +8,13 @@ struct Figure: View {
     var value: Int
     var name: String
     var color: Color
+    /// Le premier des deux : « Différencier sans couleur » le montre en creux, ici comme dans le dessin.
+    var isFirst = false
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var plain
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
-            RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(color).frame(width: 12, height: 12)
+            let square = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+            Group { if plain, isFirst { square.strokeBorder(color, lineWidth: 2.5) } else { square.fill(color) } }.frame(width: 12, height: 12)
             Text(spaced(value)).font(.pliDisplay(28)).tracking(-0.6).monospacedDigit().contentTransition(.numericText())
             Text(name).font(.pli(16)).foregroundStyle(Theme.muted)
         }.fixedSize()
@@ -91,7 +95,7 @@ struct FlowChart: View {
             }
             if let shown {
                 Figures {
-                    Figure(value: shown.received, name: shown.received > 1 ? "reçus" : "reçu", color: Self.received)
+                    Figure(value: shown.received, name: shown.received > 1 ? "reçus" : "reçu", color: Self.received, isFirst: true)
                     Figure(value: shown.treated, name: shown.treated > 1 ? "traités" : "traité", color: Self.treated)
                 }
             }
@@ -120,6 +124,7 @@ struct FlowChart: View {
 /// Les deux courbes, leur dégradé, et le repère de la période montrée.
 private struct FlowPlot: View {
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var plain
     var points: [Flow.Point]
     var isMonth: Bool
     @Binding var pointed: Date?
@@ -142,7 +147,7 @@ private struct FlowPlot: View {
                 }
                 Group {
                     if pointed != nil { Capsule().fill(Theme.muted.opacity(0.5)).frame(width: 1.5, height: size.height).offset(x: gap * CGFloat(here) - 0.75) }
-                    wave(received, FlowChart.received, 0.3, 2, above: treated)
+                    wave(received, FlowChart.received, 0.3, 2, above: treated, dash: plain ? [8, 6] : [])
                     wave(treated, FlowChart.treated, 0.68, 2.5)
                     dot(received.list[here], FlowChart.received).offset(x: gap * CGFloat(here))
                     dot(treated.list[here], FlowChart.treated).offset(x: gap * CGFloat(here))
@@ -158,16 +163,21 @@ private struct FlowPlot: View {
         .animation(still ? nil : .smooth(duration: 0.8), value: isUp).animation(still ? nil : .smooth(duration: 0.45), value: points)
         .onAppear { isUp = true }
         .accessibilityElement(children: .ignore).accessibilityLabel("Mails reçus et traités, \(isMonth ? "mois par mois" : "semaine par semaine")")
-        .accessibilityValue(points.map { "\(isMonth ? Dates.month($0.date) : Dates.week($0.date)) : \(plural($0.received, "reçu")), \(plural($0.treated, "traité"))" }.joined(separator: ". "))
+        .accessibilityValue(points.last { $0.date == pointed ?? points.last?.date }.map { "\(isMonth ? Dates.month($0.date) : Dates.week($0.date)) : \(plural($0.received, "reçu")), \(plural($0.treated, "traité"))" } ?? "")
+        // Une période à la fois, comme au doigt : douze à la suite ne se retiennent pas.
+        .accessibilityAdjustableAction { way in
+            let here = points.firstIndex { $0.date == pointed } ?? points.count - 1
+            pointed = points[min(max(here + (way == .increment ? 1 : -1), 0), points.count - 1)].date
+        }
     }
 
     /// Le dernier bout est en pointillé : la période n'est pas finie.
     /// `above` : son dégradé s'arrête à cette courbe, pour ne pas en ternir la couleur.
-    private func wave(_ levels: Levels, _ color: Color, _ strength: Double, _ width: CGFloat, above other: Levels? = nil) -> some View {
+    private func wave(_ levels: Levels, _ color: Color, _ strength: Double, _ width: CGFloat, above other: Levels? = nil, dash: [CGFloat] = []) -> some View {
         ZStack {
             Wave(levels: levels, part: .area).fill(LinearGradient(colors: [color.opacity(strength), color.opacity(strength * 0.4), color.opacity(0)], startPoint: .top, endPoint: .bottom))
                 .mask { ZStack { Rectangle(); if let other { Wave(levels: other, part: .area).blendMode(.destinationOut) } }.compositingGroup() }
-            Wave(levels: levels, part: .past).stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+            Wave(levels: levels, part: .past).stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round, dash: dash))
             Wave(levels: levels, part: .now).stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round, dash: [0.5, width * 2.4]))
         }
     }
@@ -240,6 +250,7 @@ struct Wave: Shape {
 
 /// Mes réponses et mes tris, jour par jour. Comparés à moi seul, et seulement quand c'est mieux.
 struct WeekChart: View {
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var plain
     var box: Mailbox
     /// Le jour touché : ses nombres remplacent ceux de la semaine.
     @State private var pointed: Date?
@@ -256,7 +267,7 @@ struct WeekChart: View {
             } else {
                 let (replies, treated) = (day?.replies ?? week.replies, day?.treated ?? week.treated)
                 Figures {
-                    Figure(value: replies, name: replies > 1 ? "réponses" : "réponse", color: Self.answered)
+                    Figure(value: replies, name: replies > 1 ? "réponses" : "réponse", color: Self.answered, isFirst: true)
                     Figure(value: treated, name: treated > 1 ? "réglées" : "réglée", color: Self.sorted)
                 }
             }
@@ -265,7 +276,7 @@ struct WeekChart: View {
         }
         .sensoryFeedback(.selection, trigger: pointed)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Ta semaine : \(plural(week.replies, "réponse")), \(plural(week.treated, "discussion réglée", "discussions réglées"))")
+        .accessibilityLabel("Ta semaine : \(plural(week.replies, "réponse")), \(plural(week.treated, "discussion réglée", "discussions réglées"))\(box.journal.gain(now).map { ". \($0.text)" } ?? "")")
         .accessibilityValue(days.filter { $0.replies + $0.treated > 0 }.map { "\(Dates.weekdayName($0.date).capitalized) : \(plural($0.replies, "réponse")), \(plural($0.treated, "discussion réglée", "discussions réglées"))" }.joined(separator: ". "))
     }
 
@@ -276,7 +287,7 @@ struct WeekChart: View {
             ForEach(days) { day in
                 let isToday = Calendar.current.isDate(day.date, inSameDayAs: now), isPointed = pointed == day.date && day.date <= now
                 VStack(spacing: 7) {
-                    HStack(alignment: .bottom, spacing: 4) { bar(day.replies, most, Self.answered); bar(day.treated, most, Self.sorted) }.frame(height: Self.tall, alignment: .bottom)
+                    HStack(alignment: .bottom, spacing: 4) { bar(day.replies, most, Self.answered, isFirst: true); bar(day.treated, most, Self.sorted) }.frame(height: Self.tall, alignment: .bottom)
                     Text(Dates.weekdayName(day.date).prefix(1).uppercased()).font(.pli(14, isToday ? 750 : 500)).foregroundStyle(isToday || isPointed ? Theme.foreground : Theme.muted).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 }
                 .padding(.vertical, 8).frame(maxWidth: .infinity)
@@ -290,8 +301,9 @@ struct WeekChart: View {
             } choose: { pointed = $0 } toggle: { pointed = pointed == $0 ? nil : $0 })
         } }
     }
-    private func bar(_ value: Int, _ most: Int, _ color: Color) -> some View {
-        RoundedRectangle(cornerRadius: 4.5, style: .continuous).fill(value > 0 ? color : Theme.accent)
+    private func bar(_ value: Int, _ most: Int, _ color: Color, isFirst: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+        return Group { if plain, isFirst, value > 0 { shape.strokeBorder(color, lineWidth: 2.5) } else { shape.fill(value > 0 ? color : Theme.accent) } }
             .frame(width: 15, height: value > 0 ? max(8, Self.tall * CGFloat(value) / CGFloat(most)) : 5)
     }
 }

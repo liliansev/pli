@@ -80,7 +80,7 @@ struct InboxView: View {
             Text(title).font(.pli(15, 600))
             if count > 0 { Text(count > 99 ? "99+" : "\(count)").font(.pli(14, 600)).monospacedDigit().foregroundStyle(Theme.muted) }
         }
-        .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).padding(.horizontal, 15).frame(height: 36).background(isOn ? Theme.primary : Theme.accent, in: .capsule).frame(minHeight: 44).contentShape(.rect)
+        .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).padding(.horizontal, 15).frame(minHeight: 36).pill(isOn ? Theme.primary : Theme.accent).frame(minHeight: 44).contentShape(.rect)
     }
 }
 

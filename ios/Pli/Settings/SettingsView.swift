@@ -51,7 +51,8 @@ struct SettingsView: View {
         NavigationLink(destination: content) {
             HStack(spacing: 14) {
                 Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.onBand(hue)).frame(width: 32, height: 32).background(Theme.band(hue), in: .rect(cornerRadius: 9, style: .continuous)).accessibilityHidden(true)
-                Text(title)
+                // Plus grand, « Notifications » se coupait au milieu.
+                Text(title).dynamicTypeSize(...DynamicTypeSize.accessibility3)
             }.padding(.vertical, 3)
         }
     }
