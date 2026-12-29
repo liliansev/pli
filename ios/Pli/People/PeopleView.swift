@@ -41,7 +41,7 @@ struct PeopleView: View {
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Toggle("Non lus seulement", isOn: Binding { box.asksUnread } set: { box.askUnread($0) })
-                Picker("Ranger par", selection: Binding { box.contactOrder } set: { box.contactOrder = $0 }) { ForEach(ContactOrder.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.inline)
+                Section("Ranger par") { ForEach(ContactOrder.allCases, id: \.self) { order in Toggle(order.title, isOn: Binding { box.contactOrder == order } set: { _ in box.contactOrder = order }) } }
             } label: { TopIcon("Filtrer et ranger", box.asksUnread ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") }.menuOrder(.fixed).accessibilityValue("\(box.asksUnread ? "Non lus, " : "")rangés par \(box.contactOrder.title.lowercased())")
         }
     }

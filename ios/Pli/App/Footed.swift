@@ -11,7 +11,8 @@ struct Footed: ViewModifier {
     @State private var hasRoom = true
 
     func body(content: Content) -> some View {
-        content
+        // Inbox pose le sien sous ses pastilles.
+        content.fadesUnderTop(place == .inbox ? .clear : Theme.background)
             .safeAreaBar(edge: .bottom, spacing: 0) {
                 VStack(spacing: 10) {
                     // L'avis se pose à côté du rond, pas au-dessus : deux étages cachaient la moitié de la liste.

@@ -168,7 +168,7 @@ struct DateSheet: View {
             HStack(spacing: 14) {
                 Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(ink).frame(width: 28).accessibilityHidden(true)
                 RowHead(lines: 2) { Text(title).font(.pli(15, 500)).foregroundStyle(Theme.foreground) } detail: { if let detail { Text(detail).font(.pli(14)).monospacedDigit().foregroundStyle(Theme.muted) } }.frame(maxWidth: .infinity, alignment: .leading)
-            }.padding(.horizontal, 14).frame(minHeight: 44).contentShape(.rect)
+            }.padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 44).contentShape(.rect)
         }.buttonStyle(.row)
     }
 }

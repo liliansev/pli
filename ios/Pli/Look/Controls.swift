@@ -44,6 +44,17 @@ struct RowButton: ButtonStyle {
 extension ButtonStyle where Self == RowButton { static var row: RowButton { RowButton() } }
 
 extension View {
+    /// Ce qui défile s'éteint avant l'heure et le titre : flouté seulement, il se lisait encore derrière eux.
+    /// - Parameter full: jusqu'où il reste plein, avant de s'effacer.
+    func fadesUnderTop(_ paper: Color, full: CGFloat = 0.5) -> some View {
+        overlay {
+            GeometryReader { room in
+                let height = room.safeAreaInsets.top
+                LinearGradient(stops: [.init(color: paper.opacity(0.88), location: 0), .init(color: paper.opacity(0.88), location: full), .init(color: paper.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: height).offset(y: -height)
+            }.allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
     /// Toute la ligne ouvre un menu, et reste en place : le système cache ce qui porte un menu tant qu'il est ouvert, il se pose donc derrière elle.
     /// - Parameter inset: à donner quand la ligne touche les bords de l'écran. Sur toute la largeur, le système cacherait la feuille entière.
     func opensMenu<Items: View>(_ title: String, value: String = "", inset: CGFloat = 0, @ViewBuilder items: () -> Items) -> some View {

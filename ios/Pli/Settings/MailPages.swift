@@ -63,7 +63,7 @@ struct FormPicker<Value: Hashable>: View {
             Text(title).foregroundStyle(Theme.foreground)
             if !size.isAccessibilitySize { Spacer(minLength: 0) }
             HStack(spacing: 6) { Text(now).multilineTextAlignment(.trailing).lineLimit(2); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)) }.foregroundStyle(Theme.primary)
-        }.font(.pli(15)).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        }.font(.pli(15)).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .opensMenu(title, value: now) { Picker(title, selection: $value) { ForEach(choices, id: \.value) { Text($0.title).tag($0.value) } }.pickerStyle(.inline).labelsHidden() }
             .listRowInsets(.vertical, 0)
     }
@@ -139,7 +139,7 @@ private struct Signatures: View {
             Text(drafts[first].id).foregroundStyle(Theme.foreground).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
             Image(systemName: "chevron.up.chevron.down").font(.pli(12)).foregroundStyle(Theme.muted)
-        }.frame(minHeight: 44).opensMenu("Adresse", value: drafts[first].id) { Picker("Adresse", selection: $first) { ForEach(drafts.indices, id: \.self) { Text(drafts[$0].id).tag($0) } }.pickerStyle(.inline).labelsHidden() }
+        }.padding(.vertical, 8).frame(minHeight: 44).opensMenu("Adresse", value: drafts[first].id) { Picker("Adresse", selection: $first) { ForEach(drafts.indices, id: \.self) { Text(drafts[$0].id).tag($0) } }.pickerStyle(.inline).labelsHidden() }
             .listRowInsets(.vertical, 0)
     }
     private func save() {

@@ -16,7 +16,7 @@ struct ChatScreen: View {
     private var showsField: Bool { canWrite && (kind != .channel || isWriting || box.hasReplyText(key) || !box.reply(key).files.isEmpty) }
 
     var body: some View {
-        ChatMessages(box: box, key: key, isOpen: box.openKey == key, scroll: scroll, canWrite: canWrite, write: write)
+        ChatMessages(box: box, key: key, isOpen: box.openKey == key, scroll: scroll, canWrite: canWrite, write: write).fadesUnderTop(Theme.chat)
             .safeAreaBar(edge: .bottom, spacing: 0) { bottom.chatFloor() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -37,6 +37,10 @@ struct ChatScreen: View {
             .onChange(of: app.focusReply) { write() }
             // « Répondre » touché sur une notification : le clavier s'ouvre quand la discussion est là.
             .onChange(of: app.answering == key && box.openKey == key, initial: true) { _, now in if now { app.answering = nil; write() } }
+            // « Un message n'est pas parti. Voir » : on y est, le message le dit déjà.
+            .onChange(of: box.openKey == key, initial: true) { _, isOpen in
+                if isOpen, box.notice?.action == "Voir", box.outbox.contains(where: { if case .failed = $0.status { $0.key == key } else { false } }) { box.hideNotice() }
+            }
             .onDisappear { app.closed(key) }
     }
 
