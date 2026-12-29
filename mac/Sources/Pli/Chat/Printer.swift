@@ -80,12 +80,13 @@ extension Entry {
 extension MailWeb {
     /// L'e-mail entier, sous ses en-têtes. Les images bloquées à l'écran le restent sur le papier.
     static func printed(_ message: Message, _ box: Mailbox) async -> String {
-        let images = !box.preferences.blockImages || box.preferences.imageSenders.contains(message.from.email)
+        let images = box.loadsImages(of: message)
         var html = message.html.isEmpty ? "<div style=\"white-space:pre-wrap\">\(escapeHtml(message.text))</div>" : Reader.page(message, images: images).html
-        for (_, file) in embedded(message) {
-            guard let data = await box.picture(file) else { continue }
-            html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "data:\(file.mime);base64,\(data.base64EncodedString())", options: .caseInsensitive)
+        var pictures: [(cid: String, address: String)] = []
+        for (_, file) in message.embedded {
+            if let cid = file.cid, let data = await box.picture(file) { pictures.append((cid, "data:\(file.mime);base64,\(data.base64EncodedString())")) }
         }
+        html = Reader.placing(pictures, in: html)
         func people(_ list: [Address]) -> String { list.map { $0.name.isEmpty ? $0.email : "\($0.name) <\($0.email)>" }.joined(separator: ", ") }
         let date = Dates.full(message.date), files = message.attachments.filter { !$0.inline }.map(\.title).joined(separator: ", ")
         let rows = [("De", people([message.from])), ("À", people(message.to)), ("Cc", people(message.cc)), ("Date", date.capitalizedFirst), ("Pièces jointes", files)].filter { !$0.1.isEmpty }
