@@ -37,7 +37,8 @@ private let sides = ["width", "height"].map { side in
 }
 private let distant = Pattern(#"\b(?:src|srcset|background|poster)\s*=\s*["']?\s*(?:https?:|//)|url\(\s*(?:["']|&quot;|&#39;)?\s*(?:https?:|//)|<(?:image|use)\b[^<>]*href"#, .caseInsensitive)
 /// Un champ de l'e-mail qui réclame le clavier dès l'ouverture.
-private let grabsKeys = Pattern(#"(?<=[\s"'/])autofocus(?=[\s=/>])"#, .caseInsensitive)
+private let grabsKeys = Pattern(#""[^"]*+"|'[^']*+'|(?<=[\s"'/])(autofocus)(?=[\s=/>])"#, .caseInsensitive)
+private let anyTag = Pattern(#"<[a-z](?:[^<>"']++|"[^"]*+"|'[^']*+')*+>"#, .caseInsensitive)
 
 extension Reader {
     /// Une image vide, à la place de celle qu'on ne charge pas.
@@ -62,6 +63,23 @@ extension Reader {
         return (width > 0 && height > 0) || !named.test(tag)
     }
 
+    /// Aucun champ ne prend le clavier. Le mot « autofocus » écrit dans le texte ou dans une adresse y reste.
+    private static func calm(_ html: String) -> String {
+        guard html.range(of: "autofocus", options: .caseInsensitive) != nil else { return html }
+        var out = "", at = html.startIndex
+        for tag in anyTag.matches(html) where tag[0].range(of: "autofocus", options: .caseInsensitive) != nil {
+            out += html[at..<tag.range.lowerBound]
+            var from = tag[0].startIndex
+            for word in grabsKeys.matches(tag[0]) where !word[1].isEmpty {
+                out += tag[0][from..<word.range.lowerBound] + "data-calme"
+                from = word.range.upperBound
+            }
+            out += tag[0][from...]
+            at = tag.range.upperBound
+        }
+        return out + html[at...]
+    }
+
     /// Ce que la page a le droit de charger. Les mots entre apostrophes droites sont du langage web : un signe de travers, et WebKit retire toute la mise en forme.
     public static func policy(images: Bool) -> String {
         "default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:\(images ? " https: http:" : ""); style-src 'unsafe-inline'\(images ? " https:" : ""); font-src data:\(images ? " https:" : "")"
@@ -80,7 +98,7 @@ extension Reader {
     public static func page(_ message: Message, images: Bool, own: Bool = false) -> Page {
         let key = "\(message.id)/\(message.html.utf8.count)/\(images)/\(own)" as NSString
         if let known = pages.object(forKey: key) { return known.page }
-        var html = grabsKeys.replace(withoutTrackers(own ? ownPage(message) ?? message.html : message.html), "data-calme")
+        var html = calm(withoutTrackers(own ? ownPage(message) ?? message.html : message.html))
         let hasRemote = distant.test(html)
         if !images { html = html.replacingOccurrences(of: "<link", with: "<x-link", options: .caseInsensitive) }
         let page = Page(html: html, hasRemote: hasRemote)

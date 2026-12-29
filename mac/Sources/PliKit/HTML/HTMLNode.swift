@@ -2,7 +2,7 @@ import Foundation
 import libxml2
 
 /// Balises privées d'Office (« <o:p> ») : libxml2 les prendrait pour de vrais paragraphes.
-private let office = Pattern(#"</?(?:o|v|w|m|st1):[^>]*>"#, .caseInsensitive)
+private let office = Pattern(#"</?(?:o|v|w|m|st1):[^<>]*>"#, .caseInsensitive)
 
 /// Arbre HTML modifiable, lu par la bibliothèque libxml2 fournie avec macOS. Rien n'est exécuté ni téléchargé.
 final class HTMLNode {
@@ -156,6 +156,7 @@ final class HTMLNode {
             removed += siblings[(at + 1)...]
             node = above
         }
+        HTMLNode.remove(removed)
         removed.forEach(cut.append)
         return cut
     }

@@ -15,6 +15,7 @@ private func letter(_ html: String, from: Address = Address(name: "Paul", email:
         "guillemets": String(repeating: #"<img src=""#, count: 20_000), "liste": "<ol>" + String(repeating: "<li>a", count: 20_000), "citations": String(repeating: "<blockquote type=cite>a</blockquote>", count: 20_000),
         "voisines": String(repeating: "<blockquote>a</blockquote>", count: 20_000), "annonce": "<p>Bonjour</p><div class=gmail_quote>&gt; On " + String(repeating: "1:11 ", count: 4000) + "</div>",
         "paragraphes": String(repeating: "<p>De: a</p>", count: 8000), "fonds": String(repeating: "url( ", count: 30_000), "pages": String(repeating: "<html><body>a</body></html>", count: 4000),
+        "office": String(repeating: "<o:p", count: 40_000), "outlook": "<p id=divRplyFwdMsg>a</p>" + String(repeating: "<p>a</p>", count: 20_000), "claviers": "autofocus" + String(repeating: "<a '\"", count: 20_000), "parenthèses": "https://x.fr/" + String(repeating: "(", count: 40_000) + ")",
         "tailles": String(repeating: #"<div style="font-size:0">"#, count: 8000) + #"<b style="font-size:9px">a</b>"#,
     ]
     @Test(arguments: heavy) func staysQuick(_ name: String, _ html: String) {
@@ -118,6 +119,12 @@ private func letter(_ html: String, from: Address = Address(name: "Paul", email:
         for labels in [["SENT"], ["SENT", "INBOX"], ["DRAFT"], []] { #expect(mine.wrote(letter("", from: me, labels: labels).meta), "\(labels)") }
     }
 
+    /// Aucun champ ne prend le clavier, et le mot reste dans une phrase ou une adresse.
+    @Test func keysStayWithPli() {
+        let html = #"<p>Le mot autofocus ici</p><a href="https://x.fr/?a= autofocus =1">a</a><input title="1 > 0" AutoFocus ><input autofocus=""><input class='b'autofocus/>"#
+        let page = Reader.page(letter(html), images: true).html
+        #expect(page == #"<p>Le mot autofocus ici</p><a href="https://x.fr/?a= autofocus =1">a</a><input title="1 > 0" data-calme ><input data-calme=""><input class='b'data-calme/>"#, "\(page)")
+    }
     @Test func programsDoNotOpen() {
         func file(_ name: String) -> PliKit.Attachment { PliKit.Attachment(id: "1", messageId: "m", name: name, mime: "", size: 1, cid: nil, inline: false) }
         #expect(file("a.command").isRisky && file("facture\u{202E}fdp.sh").isRisky && file("Lien.WEBLOC").isRisky && !file("facture.pdf").isRisky && !file("photo").isRisky)

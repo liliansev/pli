@@ -121,6 +121,8 @@ public struct Cadence: Codable, Hashable, Sendable {
     private static let monthly = Pattern("\\b(?:le \(number) (?:de )?)?(?:tous les mois|chaque mois)\\b(?: le \(number)\(lone))?|\\btous les \(number) du mois\\b")
     /// « le premier lundi de chaque mois », « le dernier jour du mois » : Pli ne sait pas les compter, et ne fait pas semblant.
     private static let ranked = Pattern("\\b(?:1er|premier|dernier|deuxieme|troisieme|quatrieme|[2-5]e|[2-5]eme) (?:jour|week-end|\(weekdays.joined(separator: "|")))\\b")
+    /// « tous les lundis et jeudis », « tous les jours sauf le dimanche » : une tâche n'a qu'un rythme.
+    private static let several = Pattern("\\b(?:tous les|chaque) \(names)s?(?: \(halves)s?)?(?: ?,| et| ou) (?:(?:le|les|tous les|chaque) )?\(names)s?\\b|\\b(?:tous les jours|chaque jour) (?:sauf|du \(names) au \(names))\\b")
     private static let yearly = Pattern(#"\b(?:tous les ans|chaque annee|toutes les annees)\b"#)
 
     /// `flat` : sans accents ni majuscules.
@@ -129,6 +131,7 @@ public struct Cadence: Codable, Hashable, Sendable {
         func number(_ said: String) -> Int? { ["1er", "premier"].contains(said) ? 1 : Int(said) }
         if ranked.test(flat) { return nil }
         if let found = atWork.first(flat) { return Words(unit: .workday, range: found.range) }
+        if several.test(flat) { return nil }
         if let found = onDay.first(flat) { return Words(unit: .week, day: weekday(found[1]), part: found[2], range: found.range) }
         if let found = onHalf.first(flat) { return Words(unit: .day, part: found[1], range: found.range) }
         if let found = daily.first(flat) { return Words(unit: .day, range: found.range) }

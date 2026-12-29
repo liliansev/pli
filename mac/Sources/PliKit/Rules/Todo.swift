@@ -188,10 +188,11 @@ public enum Due {
     /// « dans 4 jours », « d'ici deux semaines ». Des jours ouvrés ne se comptent pas ici.
     private static let ahead = Pattern(#"\b(?:dans|d'ici|sous) (\d{1,3}|une?|deux|trois|quatre|cinq|six|dix|quinze) (jour|semaine|mois)s?\b(?! ouvr)"#)
     private static let counts = ["un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "dix": 10, "quinze": 15]
-    private static let written = Pattern("\\b(1er|\\d{1,2}) (\(months.joined(separator: "|")))\\b")
+    private static let written = Pattern("\\b(?:(?:\(days.joined(separator: "|"))) )?(1er|\\d{1,2}) (\(months.joined(separator: "|")))\\b")
     /// Il faut l'annoncer : « 24/7 » et « 1/2 » ne sont pas des dates.
     private static let digits = Pattern("\\b(?:le|au|du|avant|pour|ici|\(days.joined(separator: "|"))) (\\d{1,2})/(\\d{1,2})(?:/(\\d{4}|\\d{2}))?(?![\\d/])")
-    private static let weekday = Pattern("\\b(\(days.joined(separator: "|")))\\b")
+    /// « lundi dernier » est passé. « lundi dernier délai » ne l'est pas.
+    private static let weekday = Pattern("\\b(\(days.joined(separator: "|")))\\b(?! derniers?\\b(?! (?:delai|carat)))")
     private static let week = Pattern(#"\b(fin de (la )?semaine|cette semaine)\b"#)
     private static let month = Pattern(#"\bfin du mois\b"#)
 
@@ -226,7 +227,7 @@ public enum Due {
         let this = year ?? calendar.component(.year, from: start)
         for one in year == nil ? [this, this + 1] : [this] {
             let parts = DateComponents(year: one, month: month, day: day)
-            guard let date = calendar.date(from: parts), calendar.component(.day, from: date) == day, calendar.component(.month, from: date) == month else { return nil }
+            guard let date = calendar.date(from: parts), calendar.component(.day, from: date) == day, calendar.component(.month, from: date) == month else { continue }
             if date >= start || year != nil { return date }
         }
         return nil

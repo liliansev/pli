@@ -29,6 +29,10 @@ private func at(_ text: String) -> Date { try! Date(text, strategy: .iso8601) }
     @Test(arguments: [("Romance Standard Time", "08"), ("\"Europe/Paris\"", "08"), ("/citadel.org/20210210_1/Europe/Paris", "08"), ("Eastern Standard Time", "14")]) func timeZones(_ zone: String, _ hour: String) {
         #expect(read("DTSTART;TZID=\(zone):20270714T100000\nDURATION:PT1H30M\nSUMMARY:X")?.start == at("2027-07-14T\(hour):00:00Z"))
     }
+    @Test func theZoneIsKept() {
+        #expect(read("DTSTART;TZID=Eastern Standard Time:20270714T100000")?.zone?.identifier == "America/New_York")
+        #expect(read("DTSTART:20270714T100000Z")?.zone == .gmt && read("DTSTART:20270714T100000")?.start != nil && read("DTSTART:20270714T100000")?.zone == nil && read("DTSTART;VALUE=DATE:20270714")?.zone == nil)
+    }
     @Test func aZoneWeDoNotKnowIsNotGuessed() { #expect(read("DTSTART;TZID=Chez moi:20270714T100000\nSUMMARY:X") == nil) }
 
     @Test func wholeDaysAndLengths() throws {
@@ -46,6 +50,8 @@ private func at(_ text: String) -> Date { try! Date(text, strategy: .iso8601) }
         #expect(read("DTSTART:20270114T130000Z\nRRULE:FREQ=MONTHLY;BYDAY=-1FR;COUNT=6")?.rhythm == Invitation.Rhythm(unit: .month, count: 6, days: [.init(weekday: 6, rank: -1)]))
         // Une règle qu'on ne sait pas dire à l'agenda : le fichier s'ouvre tel quel.
         #expect(read("DTSTART:20270114T130000Z\nRRULE:FREQ=MONTHLY;BYSETPOS=2;BYDAY=TU") == nil)
+        // Une séance sautée non plus : l'agenda la montrerait quand même.
+        #expect(read("DTSTART:20270114T130000Z\nRRULE:FREQ=WEEKLY\nEXDATE:20270121T130000Z") == nil)
     }
 
     @Test func cancelledRepliedOrBroken() {

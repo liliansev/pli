@@ -19,7 +19,7 @@ public struct Attachment: Codable, Hashable, Sendable, Identifiable {
     public var inline: Bool
 
     /// Une image que ce HTML affiche dans le texte.
-    func isShown(in html: String?) -> Bool { inline && cid.map { html?.contains("cid:\($0)") == true } == true }
+    func isShown(in html: String?) -> Bool { inline && cid.map { cid in html.map { calls($0, cid) } == true } == true }
     public var isPicture: Bool { mime.hasPrefix("image/") && !mime.contains("svg") }
     /// Un rendez-vous pour l'agenda : « invite.ics », jointe par Google Agenda ou Outlook.
     public var isInvitation: Bool { mime.hasPrefix("text/calendar") || mime == "application/ics" || name.lowercased().hasSuffix(".ics") }

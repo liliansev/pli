@@ -98,6 +98,12 @@ func reference(_ value: String) -> String? {
     return (id.removingPercentEncoding ?? id).lowercased()
 }
 
+private let anyReference = Pattern(#"\bcid:[^"'\s<>)]+"#, .caseInsensitive)
+/// Ce HTML montre cette image, même si son identifiant y est écrit autrement : « %40 » pour « @ », ou d'autres majuscules.
+func calls(_ html: String, _ cid: String) -> Bool {
+    html.contains("cid:\(cid)") || anyReference.matches(html).contains { reference($0[0]) == cid.lowercased() }
+}
+
 /// Les images que ce morceau d'e-mail montre, par leur identifiant.
 func images(in body: HTMLNode) -> [String: ShownImage] {
     var found: [(id: String, shown: ShownImage)] = []
