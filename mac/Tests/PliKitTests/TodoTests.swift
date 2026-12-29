@@ -36,6 +36,7 @@ private func at(_ day: Int, _ hour: Int = 10, month: Int = 12, year: Int = 2026)
         ("Appeler le plombier demain", "Appeler le plombier"), ("Payer le loyer aujourd’hui.", "Payer le loyer"), ("Voir Karim Lundi", "Voir Karim"), ("Courses après-demain", "Courses"), ("Appeler Ana demain matin", "Appeler Ana"),
         // Le jour fait partie de la phrase.
         ("Préparer la réunion de lundi", "Préparer la réunion de lundi"), ("Rendre le devis avant jeudi", "Rendre le devis avant jeudi"), ("Demain", "Demain"), ("Voir lundi ou mardi", "Voir lundi ou mardi"), ("Relire", "Relire"),
+        ("Appeler Ana lundi 4 janvier", "Appeler Ana"),
         ("Finir le rapport d’ici vendredi", "Finir le rapport d’ici vendredi"), ("Annuler la séance du prochain lundi", "Annuler la séance du prochain lundi"), ("Relire le contrat du 3 mai demain", "Relire le contrat du 3 mai demain"),
     ]) func theDayLeavesTheTitle(_ said: String, _ wanted: String) { #expect(TodoPhrase(said, now: at(21, 12), calendar).title == wanted) }
 
@@ -47,12 +48,19 @@ private func at(_ day: Int, _ hour: Int = 10, month: Int = 12, year: Int = 2026)
         ("Confirmer le RDV du 5 janvier à 9h30 avec Ana", 36, 9, 30, "Confirmer le RDV du 5 janvier à 9h30 avec Ana", ["5 janvier", "à 9h30"]), ("Préparer la réunion de lundi à 14h", 28, 14, 0, "Préparer la réunion de lundi à 14h", ["lundi", "à 14h"]),
         ("Préparer la réunion dans 4 jours", 25, 9, 0, "Préparer la réunion", ["dans 4 jours"]), ("Rappeler Ana dans une semaine à 14h", 28, 14, 0, "Rappeler Ana", ["dans une semaine", "à 14h"]), ("Renouveler l’assurance d’ici un mois", 52, 9, 0, "Renouveler l’assurance", ["d’ici un mois"]),
         ("Dîner demain soir à 8h", 22, 20, 0, "Dîner", ["demain soir", "à 8h"]), ("Appeler Ana ce soir à 8h30", 21, 20, 30, "Appeler Ana", ["ce soir", "à 8h30"]), ("Goûter jeudi après-midi à 4h", 24, 16, 0, "Goûter", ["jeudi après-midi", "à 4h"]),
+        ("Appeler Ana cet après-midi", 21, 14, 0, "Appeler Ana", ["cet après-midi"]), ("Goûter cet après-midi à 4h", 21, 16, 0, "Goûter", ["cet après-midi", "à 4h"]),
         ("Courir demain matin à 7h", 22, 7, 0, "Courir", ["demain matin", "à 7h"]), ("Louer un gîte à 2h de Paris demain", 22, 9, 0, "Louer un gîte à 2h de Paris", ["demain"]), ("Bloquer 3h demain", 22, 9, 0, "Bloquer 3h", ["demain"]), ("Lundi de Pentecôte à vérifier", 28, 9, 0, "Lundi de Pentecôte à vérifier", ["Lundi"]),
     ] as [(String, Int, Int, Int, String, [String])])
     func aPhraseSaysWhen(_ said: String, _ day: Int, _ hour: Int, _ minute: Int, _ title: String, _ marks: [String]) {
         let found = TodoPhrase(said, now: at(21, 12), calendar)
         let wanted = calendar.date(byAdding: .day, value: day - 1, to: at(1)).flatMap { calendar.date(bySettingHour: hour, minute: minute, second: 0, of: $0) }
         #expect(found.moment == wanted && found.title == title && found.marks.map { String(said[$0]) } == marks, "\(said) → \(found)")
+    }
+    /// Écrit tôt : « ce matin » et « ce midi » gardent leur heure. Trop tard, il reste la journée.
+    @Test func partsOfToday() {
+        #expect(TodoPhrase("Appeler Ana ce matin", now: at(21, 7), calendar).moment == at(21, 9))
+        #expect(TodoPhrase("Appeler Ana ce midi", now: at(21, 7), calendar).moment == at(21, 12))
+        #expect(TodoPhrase("Appeler Ana cet après-midi", now: at(21, 15), calendar).moment.map { $0 > at(21, 15) && calendar.isDate($0, inSameDayAs: at(21)) } == true)
     }
     @Test(arguments: ["Racheter du café", "Courir 2h", "Ouvert jusqu’à 18h", "Appeler à 25h", "Lire 24/7", "Répondre dans 2 jours ouvrés", "Venir dans le jour", "", "Aujourd’hui à 9h"])
     func aPhraseWithoutADate(_ said: String) { let found = TodoPhrase(said, now: at(21, 12), calendar); #expect(found.moment == nil && found.marks.isEmpty && found.title == said) }
@@ -67,14 +75,16 @@ private func at(_ day: Int, _ hour: Int = 10, month: Int = 12, year: Int = 2026)
     /// Le 21 décembre 2026 est un lundi.
     @Test(arguments: [
         ("Tu peux m'envoyer ça avant jeudi ?", 21, 24), ("Il me le faut pour demain", 21, 22), ("après-demain au plus tard", 21, 23), ("Réponds-moi ce soir", 21, 21),
-        ("On se voit lundi ?", 21, 28), ("d'ici la fin de semaine", 21, 25), ("d'ici la fin de la semaine", 26, 32), ("à rendre fin du mois", 21, 31), ("avant le 30/12 si possible", 21, 30), ("pour le 1er janvier", 21, 32),
+        ("On se voit lundi ?", 21, 28), ("d'ici la fin de semaine", 21, 25), ("d'ici la fin de la semaine", 26, 32), ("à rendre fin du mois", 21, 31), ("avant le 30/12 si possible", 21, 30), ("pour le 1er janvier", 21, 32), ("lundi dernier délai", 21, 28), ("Suite à lundi dernier, réponds avant jeudi", 21, 24),
     ])
     func readsTheDay(_ text: String, _ sent: Int, _ wanted: Int) {
         let found = Due.find(text, sent: at(sent), now: at(sent, 12), calendar)
         #expect(found == calendar.date(byAdding: .day, value: wanted - 1, to: calendar.startOfDay(for: at(1))), "\(text) → \(String(describing: found))")
     }
     @Test func refusesDatesThatAreNot() {
-        for text in ["Je suis joignable 24/7", "Il en manque 1/2", "Le 45/12 ou le 31/02", "Tous les lundis", "Voir la page 12", "Merci !"] { #expect(Due.find(text, sent: at(21), now: at(21), calendar) == nil, "\(text)") }
+        for text in ["Je suis joignable 24/7", "Il en manque 1/2", "Le 45/12 ou le 31/02", "Tous les lundis", "Voir la page 12", "Merci !", "Suite à notre appel de lundi dernier"] { #expect(Due.find(text, sent: at(21), now: at(21), calendar) == nil, "\(text)") }
+        // Le prochain 29 février est l'année d'après.
+        #expect(Due.find("le 29 février", sent: at(1, month: 6, year: 2027), now: at(1, month: 6, year: 2027), calendar) == calendar.startOfDay(for: at(29, month: 2, year: 2028)))
         // « Demain » d'il y a une semaine est passé.
         #expect(Due.find("pour demain", sent: at(14), now: at(21), calendar) == nil)
         #expect(Due.find("le 12 janvier", sent: at(21), now: at(21), calendar) == calendar.startOfDay(for: at(12, month: 1, year: 2027)))

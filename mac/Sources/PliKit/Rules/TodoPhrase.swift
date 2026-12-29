@@ -38,6 +38,10 @@ public struct TodoPhrase: Equatable, Sendable {
         if let found = day, let named = Self.part.first(String(flat[found.words.upperBound...])) {
             day?.words = found.words.lowerBound..<flat.index(found.words.upperBound, offsetBy: named[0].count)
             time = Self.parts[named[1]].map { ($0, 0, found.words) }
+        } else if let found = day, let said = flat[found.words].split(separator: " ").last, said != "soir", let hour = Self.parts[String(said)],
+                  let then = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: found.day), then > now {
+            // « ce midi », « cet après-midi » : déjà passé, il reste la journée.
+            time = (hour, 0, found.words)
         }
         // « tous les ans le 3 mars » : l'article part avec la date.
         if turning != nil, let words = day?.words, flat[..<words.lowerBound].hasSuffix(" le ") { day?.words = flat.index(words.lowerBound, offsetBy: -3)..<words.upperBound }

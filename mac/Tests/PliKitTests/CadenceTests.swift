@@ -61,7 +61,7 @@ private func soon(_ days: Int, _ hour: Int = 9) -> Date { Calendar.current.date(
         // Le Mac ne le demande pas encore : il ne doit pas croire à une répétition.
         #expect(TodoPhrase(said, now: at(21, 12), calendar).cadence == nil)
     }
-    @Test(arguments: ["Appeler Karim demain à 14h", "Relire tous les devis", "Trier chaque facture", "Racheter du café", "Demain", "Lire les 3 mois de comptes", "Réserver l’hôtel du lundi au vendredi", "Réunion le premier lundi de chaque mois", "Faire les comptes le dernier jour de chaque mois", "Payer le loyer le 45 de chaque mois"]) func otherPhrasesDoNotRepeat(_ said: String) {
+    @Test(arguments: ["Appeler Karim demain à 14h", "Relire tous les devis", "Trier chaque facture", "Racheter du café", "Demain", "Lire les 3 mois de comptes", "Réserver l’hôtel du lundi au vendredi", "Réunion le premier lundi de chaque mois", "Faire les comptes le dernier jour de chaque mois", "Payer le loyer le 45 de chaque mois", "Courir tous les lundis et jeudis", "Courir chaque lundi soir, mercredi et vendredi", "Arroser tous les jours sauf le dimanche", "Ouvrir tous les jours du lundi au jeudi"]) func otherPhrasesDoNotRepeat(_ said: String) {
         #expect(TodoPhrase(said, now: at(21, 12), calendar, repeats: true) == TodoPhrase(said, now: at(21, 12), calendar))
     }
 }

@@ -137,7 +137,7 @@ enum Parse {
         raw.payload.map(walk)
         let html = htmls.joined(separator: "\n")
         // Une image « inline » que le HTML n'appelle jamais est en fait une vraie pièce jointe.
-        for i in files.indices where files[i].inline { files[i].inline = html.contains("cid:\(files[i].cid ?? "")") }
+        for i in files.indices where files[i].inline { files[i].inline = calls(html, files[i].cid ?? "") }
         return Message(
             meta: meta(raw), bcc: addresses(raw.header("Bcc")), replyTo: addresses(raw.header("Reply-To")), rfcId: raw.header("Message-ID"),
             inReplyTo: raw.header("In-Reply-To"), references: raw.header("References"), text: texts.joined(separator: "\n").unixLines, html: html,

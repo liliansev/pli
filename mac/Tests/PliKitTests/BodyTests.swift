@@ -31,6 +31,18 @@ private func text(_ message: Message) -> MessageBody.Plain? {
         #expect(body?.plain == "Bien reçu." && body?.hasMore == true)
         #expect(text(message("Bonjour\n-- \nLéa Marchand"))?.plain == "Bonjour")
     }
+    /// Répondre sous ce qu'on cite, ou entre ses lignes : la bulle n'est pas vide pour autant.
+    @Test func reponseSousLaCitation() {
+        let head = "Le lun. 1 déc. 2025 à 10:00, Léa <lea@x.fr>\na écrit :\n"
+        let under = message(head + "> Tu viens ?\n>\n> Léa\n\nOui, à midi.\n\n-- \nPaul"), body = text(under)
+        #expect(body?.plain == "Oui, à midi." && body?.hasMore == true && Reader.signature(under).map(\.text).joined() == "Paul")
+        #expect(Reader.letter(under)?.history.flatMap(\.segments).map(\.text).joined().contains("midi") == false)
+        #expect(Reader.told(under, before: []) == "Oui, à midi.")
+        let mixed = message(head + "> Tu viens ?\nOui.\n> Avec qui ?\nAna.")
+        #expect(text(mixed)?.plain == "Oui.\nAna." && Reader.told(mixed, before: []).components(separatedBy: "Ana.").count == 2)
+        // Rien d'écrit, ou un transfert : rien n'est inventé.
+        #expect(text(message(head + "> Tu viens ?"))?.plain.isEmpty != false)
+    }
 
     @Test func historiqueOutlook() {
         let html = """
@@ -172,6 +184,7 @@ private func text(_ message: Message) -> MessageBody.Plain? {
     @Test func liensEtEmojis() {
         let body = text(message("Voir https://x.fr/a?b=1, ou www.y.fr."))
         #expect(body?.segments.compactMap(\.href) == ["https://x.fr/a?b=1", "https://www.y.fr"])
+        #expect(text(message("Vu (sur https://x.fr/Paris_(Texas)), et (https://y.fr)."))?.segments.compactMap(\.href) == ["https://x.fr/Paris_(Texas)", "https://y.fr"])
         #expect(text(message(html: "<a href=\"javascript:alert(1)\">clic</a>"))?.segments.first?.href == nil)
         #expect(text(message("🙌 ❤️"))?.emojiOnly == true)
         #expect(text(message("12"))?.emojiOnly == false)

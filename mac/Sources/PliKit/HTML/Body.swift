@@ -93,9 +93,10 @@ private func linkify(_ segment: Segment) -> [Segment] {
         out.append(next)
     }
     for match in urls.matches(segment.text) {
-        if match.range.lowerBound > at { piece(segment.text[at..<match.range.lowerBound]) }
-        piece(segment.text[match.range], match[0].hasPrefix("www.") ? "https://\(match[0])" : match[0])
-        at = match.range.upperBound
+        let range = wholeLink(match.range, in: segment.text), link = String(segment.text[range])
+        if range.lowerBound > at { piece(segment.text[at..<range.lowerBound]) }
+        piece(segment.text[range], link.hasPrefix("www.") ? "https://\(link)" : link)
+        at = range.upperBound
     }
     if at < segment.text.endIndex { piece(segment.text[at...]) }
     return out
@@ -223,8 +224,8 @@ private func takeHistory(_ body: HTMLNode, _ subject: String) -> (forwarded: Boo
     return (forwarded, history.joined(separator: "\n"))
 }
 
-/// `isGuessed` : rien ne marquait la signature, ses lignes l'ont trahie.
-private struct Source { var segments: [Segment]; var forwarded: Bool; var hasMore: Bool; var history: String; var signature: [Segment] = []; var isGuessed = false }
+/// `isGuessed` : rien ne marquait la signature, ses lignes l'ont trahie. `isMixed` : la réponse est écrite entre les lignes citées, que l'historique garde entières.
+private struct Source { var segments: [Segment]; var forwarded: Bool; var hasMore: Bool; var history: String; var signature: [Segment] = []; var isGuessed = false; var isMixed = false }
 
 /// Détache la signature : celle que le logiciel a marquée, sinon celle qui en a l'air. Un envoi en nombre garde son pied de page.
 private func takeSignature(_ body: HTMLNode, _ message: Message, guesses: Bool) -> (nodes: [HTMLNode], isGuessed: Bool, isBare: Bool) {
@@ -277,15 +278,25 @@ private func fromText(_ message: Message, guesses: Bool) -> Source {
     }
     var end = start ?? lines.count
     while end > 0, quotedOrEmpty.test(lines[end - 1]) || start != nil && forwardIntro.test(lines[end - 1]) { end -= 1 }
-    let history = lines[end...].joined(separator: "\n")
-    let marked = lines[..<end].firstIndex(of: "-- "), found = guesses && message.canGuess && marked == nil ? Signature.find(lines[..<end].map { .init(text: $0) }, from: message.from) : nil
+    let forwarded = forwardedMark.test(message.text) || (start.map { transfer.test(message.subject) && startsHeader(lines, $0) } ?? false)
+    // Un brouillon est relu tel qu'il est écrit.
+    let below = guesses && !forwarded && !transfer.test(message.subject) && lines[..<end].allSatisfy { $0.trimmed.isEmpty } ? start.flatMap { answerBelow(lines, $0) } : nil
+    let own = below?.lines ?? Array(lines[..<end]), history = lines[end..<(below?.cut ?? lines.count)].joined(separator: "\n")
+    let marked = own.firstIndex(of: "-- "), found = guesses && message.canGuess && marked == nil ? Signature.find(own.map { .init(text: $0) }, from: message.from) : nil
     let signature = marked ?? found?.start
-    let kept = lines[..<(signature ?? end)].joined(separator: "\n").trimmedEnd
+    let kept = own[..<(signature ?? own.count)].joined(separator: "\n").trimmedEnd
     return Source(
-        segments: [Segment(kept)],
-        forwarded: forwardedMark.test(message.text) || (start.map { transfer.test(message.subject) && startsHeader(lines, $0) } ?? false),
+        segments: [Segment(kept)], forwarded: forwarded,
         hasMore: !history.trimmed.isEmpty || signature != nil, history: history,
-        signature: signature == nil || found?.isBare == true ? [] : tight([Segment(lines[(signature! + (marked == nil ? 0 : 1))..<end].joined(separator: "\n"))]), isGuessed: found != nil)
+        signature: signature == nil || found?.isBare == true ? [] : tight([Segment(own[(signature! + (marked == nil ? 0 : 1))...].joined(separator: "\n"))]), isGuessed: found != nil, isMixed: below?.isMixed == true)
+}
+/// Rien au-dessus de la citation : la réponse est dessous, ou entre ses lignes. `cut` : là où la citation s'arrête.
+private func answerBelow(_ lines: [String], _ start: Int) -> (lines: [String], cut: Int, isMixed: Bool)? {
+    guard let quoted = lines[start...].firstIndex(where: { $0.hasPrefix(">") }) else { return nil }
+    let end = lines[quoted...].firstIndex { $0 == "-- " || $0 == "--" } ?? lines.count
+    guard let first = (quoted..<end).first(where: { !lines[$0].hasPrefix(">") && !lines[$0].trimmed.isEmpty }) else { return nil }
+    let isMixed = lines[first..<end].contains { $0.hasPrefix(">") }
+    return (lines[first..<end].filter { !$0.hasPrefix(">") } + lines[end...], isMixed ? lines.count : first, isMixed)
 }
 
 /* --- Les messages cités, un par un --- */
@@ -623,7 +634,7 @@ public enum Reader {
         let isForward = source.forwarded && (transfer.test(message.subject) || !answer.test(message.subject) || forwardedMark.test(first) && !first.hasPrefix(">"))
         if !isForward {
             let copy = copy ?? history
-            if let answers = answers(in: copy) { return [text, "[Réponses écrites dans le message recopié, dont les lignes commencent par « > »]\n" + answers].filter { !$0.isEmpty }.joined(separator: "\n\n") }
+            if let answers = answers(in: copy) { return [source.isMixed ? "" : text, "[Réponses écrites dans le message recopié, dont les lignes commencent par « > »]\n" + answers].filter { !$0.isEmpty }.joined(separator: "\n\n") }
             // Rien ne distingue la copie des réponses, et le message les annonce : sans elle, il ne resterait que « voir ci-dessous ».
             guard !history.isEmpty, !copy.lines.contains(where: { $0.hasPrefix(">") }), within.test(text.folded) else { return own(text, before: before, sure: true) }
         }

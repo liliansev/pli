@@ -131,7 +131,7 @@ public enum Markdown {
         var urls: [Int: Int] = [:]
         if line.contains("://") {
             for match in addresses.matches(line) {
-                let range = NSRange(match.range, in: line)
+                let range = NSRange(wholeLink(match.range, in: line), in: line)
                 urls[range.location] = range.upperBound
             }
         }

@@ -23,6 +23,8 @@ public struct Invitation: Hashable, Sendable {
     public var start: Date
     public var end: Date
     public var isAllDay: Bool
+    /// Le fuseau où l'heure de début est donnée : une série y garde son heure. `nil` pour un jour entier, ou une heure sans fuseau.
+    public var zone: TimeZone?
     public var rhythm: Rhythm?
     public var isCancelled: Bool
 
@@ -45,7 +47,7 @@ public struct Invitation: Hashable, Sendable {
         func line(_ name: String) -> Line? { event.first { $0.name == name } }
         func said(_ name: String) -> String? { line(name).map { Self.plain($0.value).trimmed }.flatMap { $0.isEmpty ? nil : $0 } }
         guard let from = line("DTSTART"), let begin = Self.moment(from) else { return nil }
-        (start, isAllDay) = begin
+        (start, isAllDay, zone) = begin
         if let last = line("DTEND") {
             guard let stop = Self.moment(last), stop.date >= start else { return nil }
             // Un jour entier finit, par convention, le lendemain à minuit.
@@ -55,7 +57,7 @@ public struct Invitation: Hashable, Sendable {
             end = start.addingTimeInterval(isAllDay ? max(0, seconds - 1) : seconds)
         } else { end = start }
         if let rule = line("RRULE") {
-            guard let rhythm = Self.rhythm(rule.value), line("RDATE") == nil else { return nil }
+            guard let rhythm = Self.rhythm(rule.value), line("RDATE") == nil, line("EXDATE") == nil else { return nil }
             self.rhythm = rhythm
         }
         (title, place, notes) = (said("SUMMARY") ?? "Rendez-vous", said("LOCATION"), said("DESCRIPTION"))
@@ -105,19 +107,21 @@ public struct Invitation: Hashable, Sendable {
         }
         return out
     }
-    private static func moment(_ line: Line) -> (date: Date, isDay: Bool)? {
+    private static func moment(_ line: Line) -> (date: Date, isDay: Bool, zone: TimeZone?)? {
         let text = line.value.trimmed, digits = text.filter(\.isNumber)
         func number(_ from: Int, _ count: Int) -> Int? { Int(digits.dropFirst(from).prefix(count)) }
         guard text.count >= 8, let year = number(0, 4), let month = number(4, 2), let day = number(6, 2) else { return nil }
         var parts = DateComponents(year: year, month: month, day: day), calendar = Calendar(identifier: .gregorian)
-        if digits.count == 8, line.options["VALUE"]?.uppercased() == "DATE" || text.count == 8 { return calendar.date(from: parts).map { ($0, true) } }
+        if digits.count == 8, line.options["VALUE"]?.uppercased() == "DATE" || text.count == 8 { return calendar.date(from: parts).map { ($0, true, nil) } }
         guard digits.count == 14, let hour = number(8, 2), let minute = number(10, 2), let second = number(12, 2) else { return nil }
         (parts.hour, parts.minute, parts.second) = (hour, minute, second)
-        if text.hasSuffix("Z") { calendar.timeZone = .gmt } else if let name = line.options["TZID"] {
-            guard let zone = zone(name) else { return nil }
-            calendar.timeZone = zone
+        var place: TimeZone?
+        if text.hasSuffix("Z") { place = .gmt } else if let name = line.options["TZID"] {
+            place = zone(name)
+            guard place != nil else { return nil }
         }
-        return calendar.date(from: parts).map { ($0, false) }
+        if let place { calendar.timeZone = place }
+        return calendar.date(from: parts).map { ($0, false, place) }
     }
     /// Outlook donne ses propres noms aux fuseaux.
     private static let outlook = [

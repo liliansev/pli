@@ -44,6 +44,15 @@ extension String {
     var unixLines: String { replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n") }
 }
 
+/// Une adresse ne finit par « ) » que si elle l'a ouverte : « …/Paris_(Texas) », mais pas « (voir https://x.fr) ».
+func wholeLink(_ range: Range<String.Index>, in text: String) -> Range<String.Index> {
+    var end = range.upperBound
+    guard end < text.endIndex, text[end] == ")" else { return range }
+    var open = text[range].reduce(0) { $0 + ($1 == "(" ? 1 : $1 == ")" ? -1 : 0) }
+    while open > 0, end < text.endIndex, text[end] == ")" { (end, open) = (text.index(after: end), open - 1) }
+    return range.lowerBound..<end
+}
+
 extension Array where Element: Hashable {
     var unique: [Element] {
         var seen = Set<Element>()

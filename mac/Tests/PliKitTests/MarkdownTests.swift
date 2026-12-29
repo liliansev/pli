@@ -63,6 +63,7 @@ private func active(_ marked: String) -> Set<Format> {
         #expect(html("**https://x.fr**") == "<a href=\"https://x.fr\"><b>https://x.fr</b></a>")
         #expect(html("[le **site**](x.fr/a) !") == "<a href=\"https://x.fr/a\">le <b>site</b></a> !")
         #expect(html("[Paris](https://fr.wikipedia.org/wiki/Paris_(Texas))") == "<a href=\"https://fr.wikipedia.org/wiki/Paris_(Texas)\">Paris</a>")
+        #expect(html("(https://x.fr/Paris_(Texas))") == "(<a href=\"https://x.fr/Paris_(Texas)\">https://x.fr/Paris_(Texas)</a>)")
         #expect(html("[moi](lea@x.fr)") == "<a href=\"mailto:lea@x.fr\">moi</a>")
         #expect(html("[piège](javascript:alert(1))") == "[piège](javascript:alert(1))")
         #expect(html("`https://x.fr`") == "<code>https://x.fr</code>")
@@ -129,6 +130,10 @@ private func active(_ marked: String) -> Set<Format> {
         #expect(rich.typed == "Texte\n\n-- \nLéa" && !rich.signed && rich.below == nil)
         var picture = Attachment(id: "1", messageId: "m", name: "a.png", mime: "image/png", size: 1, cid: "photo", inline: true)
         #expect(picture.isShown(in: "<img src=\"cid:photo\">") && !picture.isShown(in: "<p>rien</p>") && !picture.isShown(in: nil))
+        // Le même identifiant, écrit comme le font d'autres messageries.
+        picture.cid = "Photo@X.fr"
+        #expect(picture.isShown(in: "<img src='CID:photo%40x.fr'>") && !picture.isShown(in: "<img src='cid:photo%40x.fra'>"))
+        picture.cid = "photo"
         picture.inline = false
         #expect(!picture.isShown(in: "<img src=\"cid:photo\">"))
     }
