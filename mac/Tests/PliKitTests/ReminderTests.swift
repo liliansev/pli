@@ -642,7 +642,7 @@ private extension DemoServer {
     /// Ce qu'on ouvre depuis l'accueil s'y referme, et la touche suivante suit son ordre à lui.
     @Test func opensOverHome() async throws {
         let box = try await asked()
-        #expect(box.isHome && box.title == "Accueil" && box.openKey == nil)
+        #expect(box.isHome && box.title == "Dashboard" && box.openKey == nil)
         let order = box.home.keys
         #expect(order.count > 2 && order.contains(Z) && order.contains(A))
         box.step(1)

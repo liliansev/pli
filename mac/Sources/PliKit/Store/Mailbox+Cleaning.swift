@@ -2,7 +2,7 @@ import Foundation
 
 /// Vider Inbox sans tout lire : les envois automatiques par expéditeur, et ce qui dort depuis longtemps.
 extension Mailbox {
-    /* --- Newsletters et notifications --- */
+    /* --- Faire le ménage --- */
 
     /// Un écran les montre, ou ne les montre plus. Rien ne se compte tant que personne ne regarde.
     public func lookClutter(_ on: Bool) {

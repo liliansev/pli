@@ -483,7 +483,7 @@ public struct Notice: Identifiable, Sendable {
 
     /* --- Naviguer --- */
 
-    public var title: String { isHome ? "Accueil" : isSearching ? "Recherche" : saved?.name ?? (splits ? shelf.title : Folder.title(of: view, labels: labels)) }
+    public var title: String { isHome ? "Dashboard" : isSearching ? "Recherche" : saved?.name ?? (splits ? shelf.title : Folder.title(of: view, labels: labels)) }
     /// La liste affichée est une catégorie de la boîte.
     public var splits: Bool { preferences.splitsInbox && view == Folder.inbox.rawValue && !isSearching && !(preferences.gathersInbox && shelf == .people) }
     /// Inbox ne contient que les personnes : le reste a sa propre liste.
