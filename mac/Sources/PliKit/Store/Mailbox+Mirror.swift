@@ -30,31 +30,37 @@ extension Mailbox {
         while let task = mirrorTask { await task.value; if mirrorTask == task { break } }
     }
 
+    private func mirrorFailed(_ error: any Error) {
+        guard case MirrorError.noList = error else { mirrorTrouble = error as? MirrorError == .noAccess ? .noAccess : .unwritable; return }
+        // La liste a été effacée là-bas : la recréer irait contre ce geste.
+        preferences.copiesTodos = false
+        mirror = nil
+        mirrorTrouble = .noList
+        show("La liste « Pli » n’est plus dans Rappels : la copie est arrêtée, tes tâches restent ici.")
+    }
+    /// Une copie qui n'a pas encore sa tâche ici.
+    private typealias Stranger = (slip: Slip, id: UUID, trail: TodoTrail)
+    /// Les copies d'un autre appareil et les rappels écrits à la main, encore à faire, dont je n'ai pas la tâche.
+    private func strangers(_ slips: [Slip], in box: UInt32) -> [Stranger] {
+        let torn = preferences.tornCopies.map(Self.torn), (ids, mine) = (Set(torn.map(\.id)), Set(todos.map(\.id) + torn.compactMap(\.todo))), known = Set(todos.compactMap { $0.copy?.id })
+        return slips.compactMap { slip in
+            guard !slip.isDone, let id = slip.todo ?? (slip.isByHand ? slip.born : nil), !mine.contains(id), !ids.contains(slip.id), !known.contains(slip.id), !slip.title.trimmed.isEmpty,
+                  let trail = slip.isByHand ? TodoTrail(box: box, at: slip.time) : TodoLink.trail(slip.note), trail.box == box, trail.gone == nil else { return nil }
+            return (slip, id, trail)
+        }
+    }
+
     func matchTodos() async {
         guard let mirror, !isClosed else { return }
         let slips: [Slip]
         do { slips = try await mirror.slips(known: todos.compactMap { $0.copy?.id } + preferences.tornCopies.map(Self.torn).map(\.id)) } catch {
-            guard self.mirror === mirror, !isClosed, !Task.isCancelled else { return }
-            guard case MirrorError.noList = error else { mirrorTrouble = error as? MirrorError == .noAccess ? .noAccess : .unwritable; return }
-            // La liste a été effacée là-bas : la recréer irait contre ce geste.
-            preferences.copiesTodos = false
-            self.mirror = nil
-            mirrorTrouble = .noList
-            return show("La liste « Pli » n’est plus dans Rappels : la copie est arrêtée, tes tâches restent ici.")
+            if self.mirror === mirror, !isClosed, !Task.isCancelled { mirrorFailed(error) }
+            return
         }
         guard self.mirror === mirror, !isClosed, !Task.isCancelled else { return }
         let box = TodoTrail.box(me.email), now = clock()
-        /// Les copies d'un autre appareil et les rappels écrits à la main, encore à faire, dont je n'ai pas la tâche.
-        func strangers() -> [(slip: Slip, id: UUID, trail: TodoTrail)] {
-            let torn = preferences.tornCopies.map(Self.torn), (ids, mine) = (Set(torn.map(\.id)), Set(todos.map(\.id) + torn.compactMap(\.todo))), known = Set(todos.compactMap { $0.copy?.id })
-            return slips.compactMap { slip in
-                guard !slip.isDone, let id = slip.todo ?? (slip.isByHand ? slip.born : nil), !mine.contains(id), !ids.contains(slip.id), !known.contains(slip.id), !slip.title.trimmed.isEmpty,
-                      let trail = slip.isByHand ? TodoTrail(box: box, at: slip.time) : TodoLink.trail(slip.note), trail.box == box, trail.gone == nil else { return nil }
-                return (slip, id, trail)
-            }
-        }
         // Leur e-mail d'abord : sans lui, la tâche n'aurait ni discussion à ouvrir, ni annonce. Hors ligne, elle vient quand même.
-        let unknown = Set(strangers().flatMap(\.trail.threads)).filter { summaries[$0] == nil }.subtracting(askedThreads)
+        let unknown = Set(strangers(slips, in: box).flatMap(\.trail.threads)).filter { summaries[$0] == nil }.subtracting(askedThreads)
         if !unknown.isEmpty {
             let started = epoch
             meet(await library.take(ThreadSummary.self, from: .summaries, Array(unknown)).values)
@@ -76,7 +82,7 @@ extension Mailbox {
         }
         func erase(_ id: String) -> Bool { do { try mirror.erase(id); return true } catch { isRefused = true; return false } }
 
-        let arrived = strangers()
+        let arrived = strangers(slips, in: box)
         preferences.tornCopies = preferences.tornCopies.filter { text in
             let torn = Self.torn(text)
             guard var slip = named[torn.id] ?? torn.todo.flatMap({ linked[$0] }) else { return false }
@@ -155,7 +161,7 @@ extension Mailbox {
     }
 
     /// Ces copies deviennent des tâches. La même demande notée des deux côtés avant de se connaître n'en fait qu'une, sous le même nom partout.
-    private func adopt(_ arrived: [(slip: Slip, id: UUID, trail: TodoTrail)], _ erase: (String) -> Bool) -> [Todo] {
+    private func adopt(_ arrived: [Stranger], _ erase: (String) -> Bool) -> [Todo] {
         var new: [Todo] = []
         for (slip, id, trail) in arrived where !(todos + new).contains(where: { $0.id == id }) {
             let isFree = trail.threads.isEmpty, twin = isFree ? nil : todos.first { $0.message == trail.message && $0.done == nil }

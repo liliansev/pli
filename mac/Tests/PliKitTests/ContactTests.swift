@@ -314,7 +314,7 @@ import Testing
         try await quiet(first)
         #expect(!first.scan.hasStarted)
         // Le réseau tombe après la première page.
-        transport.meanwhile = { request in if request.query.contains(where: { $0.0 == "pageToken" && $0.1 != nil }) { transport.isCut = true } }
+        transport.meanwhile = { request in if request.query.contains(where: { $0.0 == "pageToken" }) { transport.isCut = true } }
         first.setView(Folder.contacts.rawValue)
         try await wait("coupée") { first.scan.hasFailed && !first.scan.isReading }
         await first.settle()

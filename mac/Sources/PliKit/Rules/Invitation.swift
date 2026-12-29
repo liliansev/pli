@@ -70,7 +70,7 @@ public struct Invitation: Hashable, Sendable {
         let calendar = Calendar.current, isShort = calendar.isDate(start, inSameDayAs: end)
         let text = isAllDay ? isShort ? "\(Dates.dueDay(start, now: now)), toute la journée" : "\(Dates.dueDay(start, now: now)) au \(Dates.dueDay(end, now: now))"
             : end == start ? Dates.brief(start, now: now) : "\(Dates.brief(start, now: now)) à \(isShort ? Dates.timeOf(end) : Dates.brief(end, now: now))"
-        return text.prefix(1).uppercased() + text.dropFirst()
+        return text.capitalizedFirst
     }
 
     /* --- Le format --- */

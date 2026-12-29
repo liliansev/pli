@@ -39,7 +39,7 @@ public enum Dates {
     private static func sameYear(_ a: Date, _ b: Date) -> Bool { Calendar.current.isDate(a, equalTo: b, toGranularity: .year) }
 
     /// « Dimanche 27 décembre ».
-    public static func today(_ now: Date = Date()) -> String { let name = say(day, now); return name.prefix(1).uppercased() + name.dropFirst() }
+    public static func today(_ now: Date = Date()) -> String { let name = say(day, now); return name.capitalizedFirst }
     public static func weekdayName(_ date: Date) -> String { weekday.string(from: date) }
     /// « 31 décembre », « 1er janvier ».
     public static func plainDay(_ date: Date) -> String { say(plainDay, date) }
@@ -66,7 +66,7 @@ public enum Dates {
     /// « Décembre », ou « Décembre 2025 » quand ce n'est plus cette année.
     public static func month(_ date: Date, now: Date = Date()) -> String {
         let name = (sameYear(date, now) ? monthName : monthYear).string(from: date)
-        return name.prefix(1).uppercased() + name.dropFirst()
+        return name.capitalizedFirst
     }
 
     /// Sous une courbe : « déc. », « 21 déc. ».

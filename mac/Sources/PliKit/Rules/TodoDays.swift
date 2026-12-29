@@ -40,7 +40,7 @@ public struct TodoDay: Identifiable, Hashable, Sendable {
         case .day(let day):
             if calendar.date(byAdding: .day, value: 1, to: today) == day { return ("Demain", Dates.fullDay(day)) }
             let name = Dates.weekdayName(day)
-            return (name.prefix(1).uppercased() + name.dropFirst(), Dates.plainDay(day))
+            return (name.capitalizedFirst, Dates.plainDay(day))
         }
     }
 }

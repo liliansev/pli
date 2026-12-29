@@ -125,7 +125,7 @@ extension Mailbox {
         return before.suffix(6).map(\.snippet)
     }
     private func wanted(in conversation: Conversation) -> MessageMeta {
-        let all = conversation.threads.flatMap(\.messages).filter { isShown($0, in: "ALL") }.sorted { $0.date > $1.date }
+        let all = latestFirst(conversation)
         let run = all.prefix { !mine.wrote($0) }.prefix(Ask.reach)
         return run.first { asks[$0.id].map { !$0.isEmpty } ?? bodies[$0.id].map { !asked(in: $0).isEmpty } ?? (Ask.find($0.snippet) != nil) } ?? run.first ?? conversation.last
     }
@@ -220,7 +220,7 @@ extension Mailbox {
             return archived ? "\(list.count) discussions archivées, \(what ?? "ajoutées à ta liste")" : what.map { "\(list.count) discussions \($0)" } ?? "\(list.count) tâches dans ta liste"
         }
         let what = one.map { "à faire \($0)" } ?? (news > 0 ? "ajouté à ta liste" : "tâche enregistrée")
-        return archived ? "Archivé, \(what)" : what.prefix(1).uppercased() + what.dropFirst()
+        return archived ? "Archivé, \(what)" : what.capitalizedFirst
     }
 
     /* --- Cocher, changer, retirer --- */

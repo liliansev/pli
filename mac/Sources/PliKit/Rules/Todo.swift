@@ -104,7 +104,6 @@ public enum TodoTitle {
     }
     private static let ending = Pattern(#"[\s.!?…,;:]+$"#)
     private static func bare(_ text: String) -> String { ending.replace(text) }
-    private static func upper(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
     /* --- Tourner la phrase --- */
 
@@ -143,7 +142,7 @@ public enum TodoTitle {
         }
         if let found = english.first(text), found[1].lowercased() != "let" {
             let rest = mirrored(found[2], who, ["your": "my", "yours": "mine", "my": "their", "me": "them"])
-            return addresses.test(rest) ? nil : upper("\(found[1]) \(rest)".trimmed)
+            return addresses.test(rest) ? nil : "\(found[1]) \(rest)".trimmed.capitalizedFirst
         }
         return nil
     }
@@ -152,7 +151,7 @@ public enum TodoTitle {
         let rest = mirrored(rest, who, ["ton": "mon", "ta": "ma", "tes": "mes", "vos": "mes", "te": "me", "toi": "moi", "mon": "son", "ma": "sa", "mes": "ses"])
         let name = verb.lowercased()
         let person = !toward ? "" : direct.contains(name) ? " \(who)" : indirect.contains(name) ? " à \(who)" : ""
-        return upper("\(object)\(verb)\(person) \(rest)".trimmed)
+        return "\(object)\(verb)\(person) \(rest)".trimmed.capitalizedFirst
     }
     private static let words = Pattern(#"\p{L}+"#)
     /// « ton » devient « mon », « chez moi » devient « chez Karim », d'un seul passage : rien ne se retourne deux fois.
