@@ -17,7 +17,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
 	<key>PliGoogleClientID</key><string>$(PLI_GOOGLE_CLIENT_ID)</string>
 	<key>UILaunchScreen</key>
-	<dict><key>UIColorName</key><string>Lancement</string><key>UIImageName</key><string>Enveloppe</string></dict>
+	<dict><key>UIColorName</key><string>Lancement</string><key>UIImageName</key><string>CachetLancement</string></dict>
 	<key>UIApplicationSceneManifest</key>
 	<dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 	<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>

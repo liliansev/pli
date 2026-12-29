@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// L'enveloppe de Pli, au trait de l'icône.
+/// L'enveloppe jaune des petites scènes : rien à faire, fin du tri. Le logo, c'est `Seal`.
 struct Envelope: View {
     var width: CGFloat = 120
     var body: some View {

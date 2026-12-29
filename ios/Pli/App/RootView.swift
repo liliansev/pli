@@ -8,11 +8,12 @@ struct RootView: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             switch app.session.phase {
-            case .starting: Envelope(width: 84).transition(.opacity)
+            // Au milieu de l'écran entier, comme l'image de lancement : elle ne bouge pas quand l'app prend le relais.
+            case .starting: Seal().frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea().transition(.opacity)
             case .welcome(let expired): WelcomeView(expired: expired).transition(.opacity)
             case .failed(let text):
                 Roomy { VStack(spacing: 20) {
-                    Envelope(width: 84)
+                    Seal()
                     EmptyState(title: "Pli n’a pas pu s’ouvrir", text: text, action: "Réessayer") { Task { await app.session.start() } }
                 } }
             case .ready(let box): MainView(box: box).id(ObjectIdentifier(box)).transition(.opacity)
@@ -33,7 +34,7 @@ struct WelcomeView: View {
         let session = app.session
         Roomy { VStack(spacing: 0) {
             Spacer(minLength: 24)
-            Envelope(width: 112)
+            Seal(width: 112)
             Text("Pli").font(.pliDisplay(34)).padding(.top, 20)
             Text(expired ? "Ta connexion Google a expiré. " + (session.leftBehind.map { "Reconnecte-toi au même compte : cet iPhone garde encore \($0) pour Gmail." } ?? "Reconnecte-toi pour retrouver tes discussions.") : "Tes e-mails Gmail, comme une messagerie. Tu ouvres une personne, pas un fil.")
                 .font(.pli(15)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 8).fixedSize(horizontal: false, vertical: true)

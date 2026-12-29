@@ -24,7 +24,7 @@ struct SideBar: View {
     /// À qui est cette boîte, et les réglages.
     private var top: some View {
         HStack(spacing: 12) {
-            Envelope(width: 30)
+            Seal(width: 38)
             VStack(alignment: .leading, spacing: 1) {
                 Text(box.me.name).font(.pli(15, 700))
                 Text(box.me.email).font(.pli(12)).foregroundStyle(Theme.muted).truncationMode(.middle)

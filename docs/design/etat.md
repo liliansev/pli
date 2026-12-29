@@ -52,7 +52,9 @@ Choisie par Lilian (« La 12 », puis « Dans l'iPhone aussi ») : rabat anthrac
 
 - `Resources/AppIcon.icon` reprend les quatre calques du Mac, sans verre ni ombre ajoutée. Seule différence : `"squares": "shared"`.
 - Vue sur l'écran d'accueil du simulateur en clair et en sombre, et rendue avec `ictool` dans les six styles d'iOS, teinté et transparent compris.
-- L'enveloppe jaune dessinée dans l'app (`Look/Envelope.swift`, écran de lancement, bienvenue, barre latérale, fin du tri) n'a pas changé, comme sur Mac.
+- Dans l'app, le cachet (`Look/Seal.swift`) est le logo : lancement, bienvenue, barre latérale, « Pli n'a pas pu s'ouvrir ». L'enveloppe jaune (`Look/Envelope.swift`) reste dans les petites scènes : rien à faire, fin du tri.
+- Écran de lancement : l'image `CachetLancement` est à la racine de `Resources`, pas dans le catalogue. Depuis le catalogue, le lancement s'ouvrait sur un écran vide (filmé au simulateur). Elle est au même endroit que `Seal()` au démarrage : rien ne bouge quand l'app prend le relais.
+- Si l'icône change : refaire `Cachet` (112 points) et `CachetLancement` (84 points), en 2x et 3x, avec `ictool --export-image --platform iOS --rendition Default`.
 
 ## Police d'Apple, 29/12/2026
 
