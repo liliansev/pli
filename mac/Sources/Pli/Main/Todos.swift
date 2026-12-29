@@ -528,7 +528,7 @@ struct TodoBar: View {
         }
         .id(todo.id)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 4).padding(.trailing, 12).frame(height: 38).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous)).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
+        .padding(.leading, 4).padding(.trailing, 12).frame(height: 38).sheer(.rect(cornerRadius: 14, style: .continuous), plain: Theme.fill).stopsClicks().padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
         .accessibilityElement(children: .contain)
     }
 

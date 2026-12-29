@@ -169,7 +169,7 @@ struct SortEnd: View {
             for _ in 0..<12 where !Task.isCancelled && !hasKeys { hasKeys = true; try? await Task.sleep(for: .milliseconds(30)) }
         }
         // La même barre que pendant le tri : les boutons de la fenêtre ne bougent pas.
-        .navigationTitle("").toolbar { ToolbarItem(placement: .navigation) { Button(action: finish) { Image(systemName: "xmark") }.tip("Terminer").accessibilityLabel("Terminer") } }
+        .navigationTitle("").toolbar { ToolbarItem(placement: .navigation) { Button(action: finish) { Image(systemName: "xmark") }.tip("Terminer").accessibilityLabel("Terminer").toolCapsule(isAlone: true) } }
         .onChange(of: sorting.end, initial: true) { AccessibilityNotification.Announcement("\(title). \(text)").post() }
     }
 

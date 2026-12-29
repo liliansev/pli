@@ -37,7 +37,7 @@ struct DraftPane: View {
         .toolbar {
             if #available(macOS 26, *) { ToolbarSpacer(.flexible, placement: .primaryAction) }
             ToolbarItem(placement: .primaryAction) {
-                Button("Ouvrir dans une fenêtre", systemImage: "macwindow") { Task { await app.resume(open.row) } }.tip("Ouvrir dans une fenêtre").disabled(app.isCovered || !isReady)
+                Button("Ouvrir dans une fenêtre", systemImage: "macwindow") { Task { await app.resume(open.row) } }.tip("Ouvrir dans une fenêtre").disabled(app.isCovered || !isReady).toolCapsule(isAlone: true)
             }
         }
         .onChange(of: app.focusReply) {
@@ -63,12 +63,18 @@ struct DraftPane: View {
 }
 
 extension View {
-    /// Ce qui se lit dans la bande du titre, à côté des boutons de la barre d'outils. Elle reste pleine : rien ne passe dessous.
-    func titleBand(@ViewBuilder _ content: @escaping () -> some View) -> some View {
+    /// Ce qui se lit dans la bande du titre, à côté des boutons de la barre d'outils. `sheer` : les messages passent dessous et s'y effacent peu à peu. Sinon elle est pleine.
+    func titleBand(sheer: Bool = false, @ViewBuilder _ content: @escaping () -> some View) -> some View {
         overlay(alignment: .top) {
             GeometryReader { area in
                 let band = area.safeAreaInsets.top
-                content().frame(width: area.size.width, height: band, alignment: .leading).background(Theme.background).offset(y: -band)
+                content().frame(width: area.size.width, height: band, alignment: .leading).background {
+                    if sheer {
+                        let color = Theme.chat
+                        LinearGradient(stops: [.init(color: color, location: 0), .init(color: color.opacity(0.85), location: 0.55), .init(color: color.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: band + 26).offset(y: 13).allowsHitTesting(false)
+                    } else { Theme.background }
+                }.offset(y: -band)
             }
         }
     }

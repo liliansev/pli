@@ -42,7 +42,8 @@ struct ReplyBar: View {
             ViewThatFits(in: .horizontal) { tools(reply, .full); tools(reply, .short); tools(reply, .tight); tools(reply, .icons) }.padding(.horizontal, 6).padding(.bottom, 6)
         }
         // Un clic n'importe où dans le cadre, et on écrit.
-        .background { shape.fill(Theme.fill).onTapGesture { field?.window?.makeFirstResponder(field) } }
+        .background { Color.clear.contentShape(shape).onTapGesture { field?.window?.makeFirstResponder(field) } }
+        .sheer(shape, plain: Theme.fill)
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12).frame(maxWidth: 1000)
         // Un sujet commence par son objet, tant qu'il est vide.
         .onChange(of: focus) { let reply = box.reply(key); if reply.target == nil, isNew(reply), reply.subject.isEmpty { isNaming = true } else { turn += 1 } }

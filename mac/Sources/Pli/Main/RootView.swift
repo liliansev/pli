@@ -155,7 +155,7 @@ struct MailboxView: View {
                 HomeView(box: box).navigationTitle(app.showsDrawer ? "" : box.title)
                     .toolbar {
                         if !app.hasSidebar { ToolbarItem(placement: .navigation) { sidebarButton } }
-                        ToolbarItem(placement: .primaryAction) { Button("Rechercher", systemImage: "magnifyingglass") { app.search() }.tip("Rechercher partout (/)").disabled(app.isCovered) }
+                        ToolbarItem(placement: .primaryAction) { Button("Rechercher", systemImage: "magnifyingglass") { app.search() }.tip("Rechercher partout (/)").disabled(app.isCovered).toolCapsule(isAlone: true) }
                     }
             } else { alone(leave: "Revenir à l’accueil (Échap)", "chevron.left") { box.close() } }
         }.slides(at: box.openKey == nil ? "accueil" : "discussion", place: box.openKey == nil ? 0 : 1)
@@ -176,7 +176,7 @@ struct MailboxView: View {
         } else { alone(leave: "Revenir à la liste", "chevron.left") { box.close() } }
     }
     private func exit(_ title: String, _ symbol: String, _ leave: @escaping @MainActor () -> Void) -> some View {
-        Button(action: leave) { Image(systemName: symbol) }.tip(title).accessibilityLabel(title).disabled(app.isCovered)
+        Button(action: leave) { Image(systemName: symbol) }.tip(title).accessibilityLabel(title).disabled(app.isCovered).toolCapsule(isAlone: true)
     }
 
     /// La discussion occupe toute la fenêtre, avec les touches de la liste et de quoi en sortir.

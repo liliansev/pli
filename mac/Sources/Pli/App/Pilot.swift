@@ -87,6 +87,7 @@ import WebKit
             return "\(app?.box?.openTodos.count ?? 0) tâches, \(app?.box?.pendingTodos.count ?? 0) à venir"
         case "reseau": (CutTransport.isCut, CutTransport.dropsSending) = (rest == "coupe", rest == "envoi"); return CutTransport.isCut ? "coupé" : "rétabli"
         case "contraste": Look.shared.isFirm = rest == "oui"; return "ok"
+        case "opaque": Look.shared.isOpaque = rest == "oui"; return "ok"
         case "tuepage":  // macOS arrête ce qui dessine un e-mail, comme quand la mémoire manque
             func pages(_ view: NSView) -> [WKWebView] { (view as? WKWebView).map { [$0] } ?? view.subviews.flatMap(pages) }
             var stopped: [String] = []

@@ -36,6 +36,8 @@ import SwiftUI
     var isFirm = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
         didSet { if isFirm != oldValue { palette = theme.palette(isFirm); paint() } }
     }
+    /// Il demande de réduire la transparence.
+    var isOpaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
 
     /// Relue au premier besoin : au lancement si elle sert, sinon à l'ouverture des réglages.
     func loadPhoto() { if photo == nil { photo = BackdropPhoto.load() } }
@@ -86,7 +88,7 @@ import SwiftUI
         density = Density(rawValue: defaults.string(forKey: "density") ?? "") ?? .comfort
         textSize = Self.sizes.map(\.value).min { abs($0 - size) < abs($1 - size) }.flatMap { size > 0 ? $0 : nil } ?? 14
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { Look.shared.isFirm = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
+            MainActor.assumeIsolated { (Look.shared.isFirm, Look.shared.isOpaque) = (NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast, NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency) }
         }
     }
 }
