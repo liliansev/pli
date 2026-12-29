@@ -52,6 +52,8 @@ struct Hint: View {
 /// Ce que Gmail garde lui-même se lit d'abord, et se redemande si Gmail se tait.
 private struct FromGmail<Content: View>: View {
     var box: Mailbox
+    /// Les règles se lisent à part : illisibles, elles ne ferment que leur page.
+    var needsRules = false
     @ViewBuilder var content: (MailSettings) -> Content
     @State private var settings: MailSettings?
     @State private var failure: String?
@@ -59,10 +61,10 @@ private struct FromGmail<Content: View>: View {
     var body: some View {
         Group {
             if let settings { content(settings) }
-            else if let failure { EmptyState(title: "Gmail ne répond pas", text: failure, action: "Réessayer") { attempt += 1 }.frame(maxHeight: .infinity) }
+            else if let failure { EmptyState(title: "Cette page ne s’ouvre pas", text: failure, action: "Réessayer") { attempt += 1 }.frame(maxHeight: .infinity) }
             else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
-        .background(Theme.chat).task(id: attempt) { failure = nil; do { settings = try await box.settings() } catch { if !Task.isCancelled { failure = explain(error) } } }
+        .background(Theme.chat).task(id: attempt) { failure = nil; do { let read = try await box.settings(); if needsRules, let error = read.rulesFailure { throw error }; settings = read } catch { if !Task.isCancelled { failure = explain(error) } } }
     }
 }
 
@@ -228,7 +230,7 @@ struct RulesPage: View {
     var box: Mailbox
     @State private var editing: Editing?
     var body: some View {
-        FromGmail(box: box) { settings in
+        FromGmail(box: box, needsRules: true) { settings in
             SettingsForm(title: "Règles") {
                 if box.rules.isEmpty { Text("Aucune règle pour l’instant.").foregroundStyle(Theme.muted) }
                 Section { ForEach(box.rules) { rule in
