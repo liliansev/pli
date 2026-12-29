@@ -147,9 +147,11 @@ struct MailboxView: View {
             Group { if box.isHome { Color.clear.navigationTitle(app.showsDrawer || box.openKey != nil ? "" : box.title) } else { ConversationList(box: box) } }
                 .background { ListFold(isFolded: box.isHome) }
                 .toolbar { if !app.hasSidebar, !box.isHome { ToolbarItem(placement: .navigation) { sidebarButton } } }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { app.listEnd = $0 }
                 .navigationSplitViewColumnWidth(min: 310, ideal: 340, max: 480)
         } detail: { Group { if box.isHome { home } else { chat } }.frame(minWidth: 320) }
             .overlay(alignment: .leading) { if app.hasSidebar { Seam(box: box) } }
+            .overlay(alignment: .leading) { if !box.isHome { Seam(box: box, afterList: true) } }
     }
 
     /// L'accueil occupe tout ce que la barre latérale laisse. Une discussion ouverte de là glisse par-dessus, et s'y referme.
@@ -220,12 +222,12 @@ struct MailboxView: View {
         GeometryReader { area in
             let panel = box.openKey == nil ? nil : app.panel
             // Fenêtre étroite : le volet passe par-dessus la discussion au lieu de l'écraser.
-            let beside = area.size.width >= 600, inset = panel != nil && beside ? SideView.width : 0
+            let beside = area.size.width >= 600, inset = panel != nil && beside ? SideView.column : 0
             // Il en laisse voir un morceau sous un voile, ou prend toute la colonne plutôt que d'y laisser une bande illisible.
             let wide = beside || area.size.width >= SideView.width + 180 ? SideView.width : area.size.width
             // Les messages prennent leur largeur d'un coup, une seule fois : l'ancienne image s'efface pendant que le volet entre.
             detail(inset).behind(panel != nil && !beside || filtering).padding(.trailing, inset).melts(at: app.panel == nil ? "seule" : "volet")
-                .background { if panel != nil, let key = box.openKey { if box.isHome { Backdrop.Shared(seed: key) } else { Backdrop(seed: key).ignoresSafeArea() } } }
+                .background { if panel != nil, let key = box.openKey { Backdrop.Shared(seed: key) } }
                 .onChange(of: area.size.width >= 680, initial: true) { app.fitsSide = $1 }
                 .overlay(alignment: .trailing) {
                     ZStack(alignment: .trailing) {
@@ -233,8 +235,9 @@ struct MailboxView: View {
                             Color.black.opacity(0.4).ignoresSafeArea().contentShape(.rect).onTapGesture { app.closePanel() }.accessibilityHidden(true).transition(.opacity)
                         }
                         if let panel {
-                            SideView(box: box, panel: panel, covers: !beside).frame(width: wide).overlay(alignment: .leading) { Theme.border.frame(width: 1).ignoresSafeArea() }
-                                .background { Theme.background.shadow(color: .black.opacity(beside ? 0 : 0.22), radius: 16).ignoresSafeArea() }
+                            SideView(box: box, panel: panel, covers: !beside).frame(width: wide).overlay(alignment: .leading) { if !beside { Theme.border.frame(width: 1).ignoresSafeArea() } }
+                                .afloat(beside, trailing: 8)
+                                .background { if !beside { Theme.background.shadow(color: .black.opacity(0.22), radius: 16).ignoresSafeArea() } }
                                 .transition(still ? .opacity : .move(edge: .trailing))
                         }
                     }.animation(.snappy(duration: still ? 0.12 : 0.26), value: app.panel == nil)
@@ -277,7 +280,7 @@ struct MailboxView: View {
             DraftPane(box: box, open: draft).id(draft.id)
         } else {
             ZStack {
-                Backdrop.Shared()
+                Backdrop.Shared(seed: box.ground)
                 if !hasNothing { Group {
                     if box.selection.count > 1 || box.pickedDrafts.count > 1 {
                         SelectionCard(box: box)
@@ -307,13 +310,14 @@ struct MailboxView: View {
     }
 }
 
-/// macOS trace un trait entre les colonnes : le fond passe par-dessus, et la barre latérale flotte vraiment.
+/// macOS trace un trait entre les colonnes : le fond passe par-dessus, et la barre latérale et la liste flottent vraiment.
 private struct Seam: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
+    var afterList = false
     var body: some View {
-        Backdrop.Shared(seed: box.isHome ? box.openKey ?? "pli" : "pli", isMisty: box.isHome && box.openKey == nil)
-            .frame(width: 1).offset(x: app.sideEnd).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+        Backdrop.Shared(seed: box.ground, isMisty: box.isHome && box.openKey == nil)
+            .frame(width: 1).offset(x: afterList ? app.listEnd : app.sideEnd).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 

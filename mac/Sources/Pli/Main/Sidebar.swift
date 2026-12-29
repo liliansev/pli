@@ -68,7 +68,7 @@ struct Sidebar: View {
             // Par-dessus la fenêtre assombrie, le même fond clair dessous lui garde sa couleur.
             .background { if isDrawer { shape.fill(Theme.chat).shadow(color: .black.opacity(0.35), radius: 18, x: 4) } }
             .padding(8)
-            .background { if !isDrawer { Backdrop.Shared(seed: box.isHome ? box.openKey ?? "pli" : "pli", isMisty: box.isHome && box.openKey == nil) } }
+            .background { if !isDrawer { Backdrop.Shared(seed: box.ground, isMisty: box.isHome && box.openKey == nil) } }
     }
 
     private var list: some View {

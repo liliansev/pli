@@ -21,6 +21,24 @@ private func emptiness(_ view: String) -> (title: String, text: String) {
     }
 }
 
+/// À côté de la barre latérale, macOS collerait le titre au coin de la carte : il s'aligne ici sur les avatars. La fenêtre garde son nom.
+private struct CardTitle: ViewModifier {
+    var text: String?
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.toolbar(removing: text == nil ? nil : .title).overlay(alignment: .top) {
+                if let text {
+                    GeometryReader { area in
+                        let band = area.safeAreaInsets.top
+                        Text(text).font(.pli(15, 700)).lineLimit(1).padding(.leading, 22).padding(.trailing, 16).frame(width: area.size.width, height: band, alignment: .leading)
+                            .offset(y: -band).allowsHitTesting(false).accessibilityAddTraits(.isHeader)
+                    }
+                }
+            }
+        } else { content }
+    }
+}
+
 struct ConversationList: View {
     @Environment(AppModel.self) private var app
     @Bindable var box: Mailbox
@@ -58,7 +76,8 @@ struct ConversationList: View {
             if callsToSort { foot { SortCall(box: box, isRow: false) } }
             else if callsToClean { foot { Button { app.clean(.clutter) } label: { Label("Faire le ménage…", systemImage: "sparkles").frame(maxWidth: .infinity) }.buttonStyle(.pli).tip("Tout archiver d’un coup, ou s’en désabonner") } }
         }
-        .background { Theme.background.ignoresSafeArea() }
+        .afloat(!app.isSingle, on: box.ground, leading: app.hasSidebar ? 0 : 8)
+        .modifier(CardTitle(text: app.hasSidebar ? box.title : nil))
         .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle((app.isNarrow ? app.showsDrawer : showsSidebar) ? "" : unread)
         .onChange(of: app.focusList) { focused = true }
         .onAppear {
@@ -103,7 +122,7 @@ struct ConversationList: View {
     private var callsToClean: Bool { box.splits && box.shelf != .people && !box.isSearching && box.selection.count < 2 && !box.shown.isEmpty }
     private func foot(@ViewBuilder _ content: () -> some View) -> some View {
         content().padding(.horizontal, RowHighlight.edge).padding(.vertical, 10)
-            .background { Theme.background.ignoresSafeArea() }.overlay(alignment: .top) { Theme.border.frame(height: 1) }
+            .overlay(alignment: .top) { Theme.border.frame(height: 1) }
     }
 
     private var header: some View {

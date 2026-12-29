@@ -27,17 +27,17 @@ struct DraftPane: View {
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background { Theme.background.ignoresSafeArea() }
         .titleBand {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(.pli(14, 700))
                 if let detail { Text(detail).font(.pli(11.5)).foregroundStyle(Theme.muted) }
             }.lineLimit(1).padding(.leading, app.isSingle ? 128 : 20).padding(.trailing, 64).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
         }
+        .afloat(!app.isSingle, on: box.ground, leading: 8, trailing: 8)
         .toolbar {
             if #available(macOS 26, *) { ToolbarSpacer(.flexible, placement: .primaryAction) }
             ToolbarItem(placement: .primaryAction) {
-                Button("Ouvrir dans une fenêtre", systemImage: "macwindow") { Task { await app.resume(open.row) } }.tip("Ouvrir dans une fenêtre").disabled(app.isCovered || !isReady).toolCapsule(isAlone: true)
+                Button("Ouvrir dans une fenêtre", systemImage: "macwindow") { Task { await app.resume(open.row) } }.tip("Ouvrir dans une fenêtre").disabled(app.isCovered || !isReady).toolCapsule(isAlone: true, isBare: !app.isSingle)
             }
         }
         .onChange(of: app.focusReply) {

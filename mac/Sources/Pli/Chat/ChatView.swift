@@ -62,7 +62,7 @@ struct ChatView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { app.footing = $0 }
                     .background { if !sheer { Theme.background.ignoresSafeArea() } }.overlay(alignment: .top) { if !sheer { Theme.border.frame(height: 1) } }
             }
-        .background { if box.isHome { Backdrop.Shared(seed: conversationKey) } else { Backdrop(seed: conversationKey).ignoresSafeArea() } }
+        .background { Backdrop.Shared(seed: conversationKey) }
         .overlay { if dropping, cover?.isBehind != true { DropVeil() } }
         .titleBand(sheer: sheer) {
             // Le texte du nom reste à sa place, avec ou sans sa capsule.
@@ -120,7 +120,7 @@ struct ChatView: View {
         if NSApp.isFullKeyboardAccessEnabled, !atRest, !(keys is NSTextView), !(keys is WKWebView) { return false }
         if let file = Files.pointed { if !event.isARepeat { file.show() }; return true }
         // Sans la souris, un champ vide garde son espace.
-        guard let id = scroll.pointed(besides: app.panel == nil ? 0 : SideView.width) ?? (atRest ? box.displayTimeline.last?.id : nil),
+        guard let id = scroll.pointed(besides: app.panel == nil ? 0 : SideView.column) ?? (atRest ? box.displayTimeline.last?.id : nil),
               let message = box.displayTimeline.first(where: { $0.id == id })?.message else { return false }
         if !event.isARepeat { app.view(message) }
         return true

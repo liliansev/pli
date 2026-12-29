@@ -34,7 +34,7 @@ struct ChatPane: View {
                 // Un seul bouton pour le volet : infos et pièces jointes y sont côte à côte.
                 Button(app.panel == nil ? "Afficher le volet" : "Masquer le volet", systemImage: "sidebar.right") { app.togglePanel() }
                     .tip(app.panel.map { "Masquer le volet (\($0.keys))" } ?? "Infos et pièces jointes (⌘I)").disabled(covered)
-            }.toolCapsule()
+            }.toolCapsule(isBare: app.panel != nil)
         }
     }
 }

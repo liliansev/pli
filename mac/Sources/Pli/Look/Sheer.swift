@@ -19,8 +19,10 @@ extension View {
     }
     /// Un clic entre deux boutons s'arrête là : il n'ouvre pas ce qui passe dessous.
     func stopsClicks() -> some View { background { Color.clear.contentShape(.rect).onTapGesture {} } }
-    /// Les boutons du haut, ensemble dans une même capsule. Seul, un bouton est rond.
-    func toolCapsule(isAlone: Bool = false) -> some View { buttonStyle(ToolButton()).padding(.horizontal, Sheer.isOn ? isAlone ? 1 : 3 : 0).frame(height: 36).sheer(.capsule) }
+    /// Les boutons du haut, ensemble dans une même capsule. Seul, un bouton est rond. `isBare` : posés sur une carte, dont ils toucheraient le coin, ils s'en passent.
+    func toolCapsule(isAlone: Bool = false, isBare: Bool = false) -> some View {
+        buttonStyle(ToolButton()).padding(.horizontal, Sheer.isOn ? isAlone ? 1 : 3 : 0).frame(height: 36).background { if !isBare { Color.clear.sheer(.capsule) } }
+    }
 }
 
 /// Un bouton de la barre du haut : l'icône seule, un rond sous la souris.
