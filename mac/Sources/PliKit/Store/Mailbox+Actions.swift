@@ -301,7 +301,8 @@ extension Mailbox {
 
     public func settings() async throws -> MailSettings {
         let settings = try await api.settings()
-        (rules, senders) = (settings.filters, settings.sendAs)
+        if settings.rulesFailure == nil { rules = settings.filters }
+        senders = settings.sendAs
         return settings
     }
     /// Relit les règles chez Gmail : elles ont pu changer sur le site ou sur un autre appareil.

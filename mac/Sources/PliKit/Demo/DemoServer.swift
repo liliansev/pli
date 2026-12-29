@@ -458,6 +458,14 @@ actor DemoServer: GmailTransport {
                 nextId += 1
                 return try json(filters.last)
             }
+            #if DEBUG
+            // Pour voir ce que disent les réglages quand Gmail rend une règle sans critère, ou autre chose qu'une règle.
+            switch UserDefaults.standard.string(forKey: "essaiRegles") {
+            case "vide": return Data(#"{"filter":[{"id":"ancienne","action":{"addLabelIds":["STARRED"]}},{"id":"seule"}]}"#.utf8)
+            case "illisible": return Data(#"{"filter":[{"criteria":7}]}"#.utf8)
+            default: break
+            }
+            #endif
             return try json(["filter": filters])
         default: throw Self.missing
         }

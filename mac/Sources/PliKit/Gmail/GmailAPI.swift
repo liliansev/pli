@@ -57,6 +57,8 @@ struct GmailAPI: Sendable {
         }
     }
 
+    /// Mes adresses et leurs signatures, sans rien demander d'autre.
+    func senders() async throws -> [SendAs] { try await paced(5) { try await sendAs() } }
     private func sendAs() async throws -> [SendAs] {
         struct List: Decodable { var sendAs: [SendAs] }
         return try await fetch(List.self, GmailRequest(.get, "settings", "sendAs")).sendAs
@@ -353,8 +355,8 @@ struct GmailAPI: Sendable {
         return try await paced(10) {
             async let away = fetch(Away.self, GmailRequest(.get, "settings", "vacation"))
             struct Forwards: Decodable { struct One: Decodable { var forwardingEmail: String; var verificationStatus: String? }; var forwardingAddresses: [One]? }
-            async let filters = fetch(Filters.self, GmailRequest(.get, "settings", "filters"))
-            // Un transfert indisponible ne doit pas empêcher d'ouvrir les réglages.
+            // Ni une règle illisible, ni un transfert indisponible ne doivent empêcher d'ouvrir les réglages.
+            async let rules = Result { () async throws -> [FilterRule] in try await fetch(Filters.self, GmailRequest(.get, "settings", "filters")).filter ?? [] }
             async let forwards = try? fetch(Forwards.self, GmailRequest(.get, "settings", "forwardingAddresses"))
             async let senders = sendAs()
             let raw = try await away
@@ -364,8 +366,9 @@ struct GmailAPI: Sendable {
             vacation.responseBodyPlainText = raw.responseBodyPlainText ?? Reader.plain(html: raw.responseBodyHtml ?? "")
             vacation.restrictToContacts = raw.restrictToContacts ?? false
             (vacation.startTime, vacation.endTime) = (raw.startTime, raw.endTime)
-            return MailSettings(vacation: vacation, sendAs: try await senders, filters: try await filters.filter ?? [],
-                forwards: await forwards?.forwardingAddresses?.filter { $0.verificationStatus == "accepted" }.map(\.forwardingEmail) ?? [])
+            var settings = MailSettings(vacation: vacation, sendAs: try await senders, filters: [], forwards: await forwards?.forwardingAddresses?.filter { $0.verificationStatus == "accepted" }.map(\.forwardingEmail) ?? [])
+            switch await rules { case .success(let list): settings.filters = list; case .failure(let error): settings.rulesFailure = error }
+            return settings
         }
     }
     private struct Filters: Decodable { var filter: [FilterRule]? }

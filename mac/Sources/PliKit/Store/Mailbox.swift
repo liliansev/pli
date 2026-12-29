@@ -3,6 +3,8 @@ import Observation
 
 /// Ce qu'on dit à la personne quand Gmail refuse.
 public func explain(_ error: any Error) -> String {
+    // L'endroit seulement, jamais ce qui s'y trouve : de quoi réparer depuis une capture.
+    if let error = error as? DecodingError { return "Gmail a répondu, mais Pli n’a pas su lire sa réponse (\(error.place))." }
     guard let error = error as? GmailError else { return (error as? LocalizedError)?.errorDescription ?? "Quelque chose n’a pas marché. Réessaie, ou rouvre Pli si ça continue." }
     if error.status == 0 || error == .signedOut { return error.message }
     return switch error.status {
@@ -15,6 +17,18 @@ public func explain(_ error: any Error) -> String {
     case 413: "Le message dépasse 25 Mo, la limite de Gmail. Retire un fichier, ou envoie un lien."
     case 429: "Trop de demandes à Gmail. Réessaie dans une minute."
     default: "Gmail ne répond pas. Réessaie dans un instant."
+    }
+}
+
+extension DecodingError {
+    var place: String {
+        let (path, missing): ([any CodingKey], (any CodingKey)?) = switch self {
+        case .keyNotFound(let key, let context): (context.codingPath, key)
+        case .typeMismatch(_, let context), .valueNotFound(_, let context), .dataCorrupted(let context): (context.codingPath, nil)
+        @unknown default: ([], nil)
+        }
+        let steps = (path + (missing.map { [$0] } ?? [])).map { $0.intValue.map(String.init) ?? $0.stringValue }
+        return steps.isEmpty ? "réponse entière" : steps.joined(separator: " > ")
     }
 }
 
