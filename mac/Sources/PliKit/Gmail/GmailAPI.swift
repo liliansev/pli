@@ -301,6 +301,18 @@ struct GmailAPI: Sendable {
         let raw = try await fetch(RawDraft.self, GmailRequest(.get, "drafts", id, query: [("format", "full")]))
         return Draft(id: raw.id, message: Parse.message(raw.message))
     }
+    /// Les numéros de tous les brouillons, sans en lire un seul : une demande en donne cinq cents.
+    func draftIds() async throws -> [String] {
+        struct List: Decodable { struct Ref: Decodable { var id: String }; var drafts: [Ref]?; var nextPageToken: String? }
+        var (found, next): ([String], String?) = ([], nil)
+        repeat {
+            let token = next
+            let list = try await paced(5) { try await fetch(List.self, GmailRequest(.get, "drafts", query: [("maxResults", "500"), ("pageToken", token)])) }
+            found += (list.drafts ?? []).map(\.id)
+            next = list.nextPageToken
+        } while next != nil
+        return found
+    }
     /// Une page de brouillons, texte compris : les lire en entier ne demande rien de plus à Gmail. `known` : les versions déjà lues, qu'on ne redemande pas.
     func drafts(page: String?, known: [String: Draft] = [:]) async throws -> (drafts: [Draft], next: String?) {
         struct Ref: Decodable, Sendable { struct Version: Decodable, Sendable { var id: String }; var id: String; var message: Version? }

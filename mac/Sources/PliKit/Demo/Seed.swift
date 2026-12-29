@@ -37,6 +37,11 @@ struct Seed: Decodable, Sendable {
         #if DEBUG
         // « -graine chemin » : des échanges fictifs de plus, pour essayer un cas que la démo n'a pas.
         if let path = UserDefaults.standard.string(forKey: "graine"), let more = try? JSONDecoder().decode([Thread].self, from: Data(contentsOf: URL(filePath: path))) { seed.threads += more }
+        // « -brouillons 200 » : autant de brouillons fictifs, pour essayer une longue liste.
+        let people = ["Karine Évrard", "David Leroy", "Inès Moreau", "Paul Garnier", "Nadia Belkacem", "Tom Riva"], about = ["Compte rendu de mardi", "Devis à relire", "Photos du chantier", "Une idée pour juin", "Planning de la semaine"]
+        for i in 0..<max(0, UserDefaults.standard.integer(forKey: "brouillons")) {
+            seed.drafts.insert(Draft(to: [Address(name: people[i % people.count], email: "b\(i)@brouillon.example")], subject: "\(about[i % about.count]) (\(i + 1))", text: "Bonjour, voici où j’en suis pour l’instant.", ago: 2000 + Double(i) * 700), at: 0)
+        }
         #endif
         return seed
     }

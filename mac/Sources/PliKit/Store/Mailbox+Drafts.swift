@@ -229,16 +229,32 @@ extension Mailbox {
 
     /* --- Supprimer --- */
 
+    /// Tous les brouillons, même ceux que la liste n'a pas encore lus. Pour tout choisir sans attendre leur texte.
+    public func everyDraft() async throws -> Set<String> {
+        let gmail = try await api.draftIds()
+        // En train de partir, d'une façon ou d'une autre : ils ne sont déjà plus dans la liste.
+        return Set(gmail).subtracting(discarding.keys).subtracting(outbox.compactMap(\.input.draftId)).union(shownDrafts.map(\.id))
+    }
+    /// Le nom d'aujourd'hui : un texte gardé ici en change quand Gmail le reçoit.
+    public func draftName(_ id: String) -> String { storedAs[id] ?? id }
+    /// Supprime ces brouillons, que la liste les ait lus ou non.
+    public func deleteDrafts(_ ids: Set<String>) {
+        let ids = Set(ids.map(draftName)), rows = shownDrafts.filter { ids.contains($0.id) }
+        // Ouvert dans sa fenêtre : il y reste.
+        delete(rows, unread: ids.subtracting(rows.map(\.id)).filter { !$0.hasPrefix(Unsaved.mark) && composer(of: $0) == nil })
+    }
     /// Supprime des brouillons d'un coup, avec de quoi changer d'avis.
-    public func delete(_ list: [DraftSummary]) {
-        let rows = list.filter { row in composer(of: row.id).map(\.isBesideList) != false }, isMany = rows.count > 1
-        guard !rows.isEmpty else { return say("Ce brouillon est ouvert. Ferme d’abord sa fenêtre.") }
+    public func delete(_ list: [DraftSummary]) { delete(list, unread: []) }
+    /// `unread` : ceux dont on ne connaît que le numéro.
+    private func delete(_ list: [DraftSummary], unread: Set<String>) {
+        let rows = list.filter { row in composer(of: row.id).map(\.isBesideList) != false }, isMany = rows.count + unread.count > 1
+        guard !rows.isEmpty || !unread.isEmpty else { return say("Ce brouillon est ouvert. Ferme d’abord sa fenêtre.") }
         // En route vers Gmail : on attend de savoir sous quel nom il y arrive.
         guard !rows.contains(where: { kept($0.id).map { storing.contains($0.id) } == true }) else {
             Task {
                 while !isClosed, rows.contains(where: { kept($0.id).map { storing.contains($0.id) } == true }) { try? await Task.sleep(for: .milliseconds(50)) }
                 let ids = Set(rows.map { storedAs[$0.id] ?? $0.id }), left = shownDrafts.filter { ids.contains($0.id) }
-                if !isClosed, !left.isEmpty { delete(left) }
+                if !isClosed, !left.isEmpty || !unread.isEmpty { delete(left, unread: unread) }
             }
             return
         }
@@ -249,26 +265,29 @@ extension Mailbox {
         if let open = openDraft, gone.contains(open.id) {
             openDraft = nil
             draftTask?.cancel()
-            if let model = open.model { model.discard(); return pickedDrafts = next.map { [$0] } ?? [] }
+            // Avec d'autres, il part comme eux. Ce qu'on y avait changé se garde ici, le temps d'annuler.
+            if isMany { open.model?.park() } else if let model = open.model { model.discard(); return pickedDrafts = next.map { [$0] } ?? [] }
         }
         let items = rows.compactMap { kept($0.id) }
         // Quitté pendant « Envoi… » : supprimé, il ne part plus.
         for row in rows { composer(of: row.id)?.halt() }
         for item in items { unshelve(item.id) }
         // Un texte gardé ici peut remplacer un brouillon que Gmail a encore. Les deux partent ensemble, sinon l'ancienne version reviendrait.
-        discardDrafts(gone.filter { !$0.hasPrefix(Unsaved.mark) }, count: rows.count) { [weak self] in for item in items { self?.shelve(item) } }
+        discardDrafts(gone.filter { !$0.hasPrefix(Unsaved.mark) }.union(unread), count: rows.count + unread.count, endsList: !unread.isEmpty) { [weak self] in for item in items { self?.shelve(item) } }
         if moves { pickedDrafts = next.map { [$0] } ?? [] }
     }
     func discardDraft(_ id: String, restore: @escaping () -> Void) { discardDrafts([id], count: 1, restore: restore) }
 
-    /// Les brouillons Gmail ne sont effacés qu'une fois le délai d'annulation passé.
-    private func discardDrafts(_ ids: Set<String>, count: Int, restore: @escaping () -> Void) {
-        let removed = drafts.enumerated().filter { ids.contains($0.element.id) }
+    /// Les brouillons Gmail ne sont effacés qu'une fois le délai d'annulation passé. `endsList` : la suite de la liste part avec eux.
+    private func discardDrafts(_ ids: Set<String>, count: Int, endsList: Bool = false, restore: @escaping () -> Void) {
+        let removed = drafts.enumerated().filter { ids.contains($0.element.id) }, following = draftsNext
         drafts.removeAll { ids.contains($0.id) }
+        if endsList { draftsNext = nil }
         show(count > 1 ? "\(count) brouillons supprimés" : "Brouillon supprimé", seconds: 8) { [weak self] in
             guard let self else { return }
             for id in ids { discarding[id]?.cancel(); discarding[id] = nil }
             for (at, row) in removed where !drafts.contains(where: { $0.id == row.id }) { drafts.insert(row, at: min(at, drafts.count)) }
+            if endsList, draftsNext == nil { draftsNext = following }
             restore()
         }
         guard !ids.isEmpty else { return }
@@ -278,7 +297,11 @@ extension Mailbox {
             try? await Task.sleep(for: discardDelay)
             guard !Task.isCancelled else { return }
             dropUndo(own)
-            for id in ids { await erase(id) }
+            // Un par un, deux cents brouillons prendraient une minute.
+            let list = ids.sorted(), hands = min(8, list.count)
+            await withTaskGroup(of: Void.self) { group in
+                for hand in 0..<hands { group.addTask { for i in stride(from: hand, to: list.count, by: hands) { await self.erase(list[i]) } } }
+            }
             guard !Task.isCancelled else { return }
             await loadLabels()
             for id in ids { discarding[id] = nil }

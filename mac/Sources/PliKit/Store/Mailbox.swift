@@ -1102,6 +1102,47 @@ public struct Notice: Identifiable, Sendable {
     /// La suite de la liste. `asked` : la personne l'a demandée, sinon le défilement suffit à attendre un peu.
     public func loadMore(asked: Bool = false) async { await load(listKey, more: true, asked ? .reading : .background) }
 
+    /// Lit la liste jusqu'au bout, pour choisir aussi ce qu'on n'a pas fait défiler. `each` reçoit à chaque page toutes les lignes, et les clés de celles qui viennent d'arriver ; faux, il arrête tout.
+    /// Un sujet tombé pendant ce temps-là n'y est pas : personne ne l'a choisi. Rend faux si la suite n'est pas venue, ou si la liste a changé.
+    public func readThrough(_ each: (_ rows: [Conversation], _ fresh: Set<String>) -> Bool) async -> Bool {
+        guard !isHome, !isDirectory, !isDraftList else { return false }
+        let (key, side, began) = (listKey, shelf, Date())
+        var (threads, known) = (Set(shown.flatMap { $0.threads.map(\.id) }), Set(shown.map(\.key)))
+        var (step, stalls) = (-1, 0)
+        while !isClosed, !Task.isCancelled, listKey == key, shelf == side, let listing = lists[key], stalls < 3 {
+            // Sans réseau depuis l'ouverture, la liste s'arrête à ce que cet appareil connaît : on ne dit pas que c'est tout.
+            guard listing.isOpen else { return listing.pages > 0 }
+            if listing.status == .loading || listing.loadingMore { try? await Task.sleep(for: .milliseconds(40)); continue }
+            // Arrêté au milieu d'une page, on la finit : elle est déjà payée, et la liste reprend sa lecture normale derrière elle.
+            await Task { await load(key, more: true) }.value
+            guard !isClosed, !Task.isCancelled, listKey == key, shelf == side, let now = lists[key], !now.moreFailed else { return false }
+            stalls = now.steps == step ? stalls + 1 : 0
+            step = now.steps
+            threads.formUnion(shown.flatMap(\.threads).filter { ($0.messages.map(\.date).max() ?? .distantPast) <= began }.map(\.id))
+            let rows = shown.compactMap { row in
+                var row = row
+                row.threads.removeAll { !threads.contains($0.id) }
+                return row.threads.isEmpty ? nil : row
+            }
+            let keys = Set(rows.map(\.key))
+            guard each(rows, keys.subtracting(known)) else { return false }
+            known.formUnion(keys)
+        }
+        return false
+    }
+    /// Toutes les lignes affichées sont choisies : les suivantes aussi, jusqu'au bout. Une ligne qu'on décoche entre-temps le reste.
+    public func selectThrough() async -> Bool {
+        let start = selection
+        return await readThrough { rows, fresh in
+            // Une seule ligne : on vient d'en ouvrir une, ou de tout fermer.
+            guard !selection.isEmpty, selection.count > 1 || selection == start else { return false }
+            // Une personne déjà choisie peut avoir un sujet plus ancien, qui vient seulement d'être lu.
+            for row in rows where selection.contains(row.key) || fresh.contains(row.key) { frozen[row.key] = ((frozen[row.key] ?? []) + row.threads.map(\.id)).unique }
+            selection.formUnion(fresh)
+            return true
+        }
+    }
+
     private func loadHistory(_ key: String, more: Bool = false) async {
         guard !isClosed, !Task.isCancelled, !isElsewhere, openKey == key else { return }
         var listing = histories[key] ?? Listing()
@@ -1222,15 +1263,21 @@ public struct Notice: Identifiable, Sendable {
         }
     }
 
+    /// Une liste relue a pu les perdre de vue : ils y reprennent leur place.
+    func enlist(_ threads: [ThreadSummary]) {
+        for (key, listing) in lists where key.search.isEmpty && listing.status == .ready && !key.criteria.needsGmail {
+            let known = Set(listing.ids), missing = threads.map(\.id).filter { id in !known.contains(id) }
+            guard !missing.isEmpty else { continue }
+            let lost = Set(threads.filter { belongs(summaries[$0.id] ?? $0, to: key.view) }.map(\.id)).intersection(missing)
+            if !lost.isEmpty { lists[key]?.ids = missing.filter(lost.contains) + listing.ids }
+        }
+    }
     /// Range des fils nouveaux ou modifiés dans toutes les listes où ils ont leur place.
     func place(_ threads: [ThreadSummary]) {
         let ids = threads.map(\.id)
-        for (key, listing) in lists where key.search.isEmpty && listing.status == .ready {
-            // Un filtre sur le contenu : seul Gmail sait si ce qui vient de changer en fait partie.
-            if key.criteria.needsGmail { lists[key]?.readAt = .distantPast; continue }
-            let missing = threads.filter { belongs(summaries[$0.id] ?? $0, to: key.view) && !listing.ids.contains($0.id) }.map(\.id)
-            if !missing.isEmpty { lists[key]?.ids = missing + listing.ids }
-        }
+        // Un filtre sur le contenu : seul Gmail sait si ce qui vient de changer en fait partie.
+        for (key, listing) in lists where key.search.isEmpty && listing.status == .ready && key.criteria.needsGmail { lists[key]?.readAt = .distantPast }
+        enlist(threads)
         for thread in threads {
             let key = Conversations.key(of: thread, mine: mine, grouping: preferences.grouping)
             if histories[key] != nil || key == openKey { histories[key, default: Listing()].ids = ((histories[key]?.ids ?? []) + [thread.id]).unique }
