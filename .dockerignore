@@ -1,0 +1,10 @@
+.git
+.github
+.next
+.env*
+.impeccable
+.vercel
+node_modules
+docs
+*.md
+*.tsbuildinfo
