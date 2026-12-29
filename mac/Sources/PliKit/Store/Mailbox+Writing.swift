@@ -88,6 +88,9 @@ extension Mailbox {
         return pending.id
     }
 
+    /// Le dernier message de cette discussion qui n'est pas parti.
+    public func unsent(_ key: String) -> Pending? { outbox.last { $0.key == key && $0.failure != nil && $0.input.reaction == nil } }
+
     /// Le sujet auquel répond ce message en route. `nil` : ce n'est pas une réponse, ou elle n'est pas partie.
     func answeredThread(_ pending: Pending) -> String? {
         if case .failed = pending.status { return nil }

@@ -17,11 +17,14 @@ struct ReadOnlyTransport: GmailTransport {
 /// La démo sans réseau, pour les essais : « reseau coupe » dans le pilote.
 public struct CutTransport: GmailTransport {
     nonisolated(unsafe) public static var isCut = false
+    /// Coupé en plein envoi : personne ne sait si Gmail l'a reçu.
+    nonisolated(unsafe) public static var dropsSending = false
     let inner: any GmailTransport
     public var isDemo: Bool { inner.isDemo }
     public var fallbackName: String { inner.fallbackName }
     func send(_ request: GmailRequest) async throws -> Data {
         if Self.isCut { throw GmailError.offline }
+        if Self.dropsSending, request.method == .post { throw GmailError.cut }
         return try await inner.send(request)
     }
 }
