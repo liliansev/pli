@@ -14,6 +14,8 @@ struct SettingsView: View {
     /// Rappels a refusé, ou ne répond pas.
     @State private var trouble: MirrorTrouble?
     @State private var isLinking = false
+    /// Le libellé qu'on déplace, dans la page Libellés.
+    @State private var drag = Drag()
 
     var body: some View {
         NavigationStack {
@@ -29,7 +31,7 @@ struct SettingsView: View {
                     page("Réponse d’absence", "beach.umbrella.fill", 60) { VacationPage(box: box) }
                 }
                 Section {
-                    page("Libellés", "tag.fill", 150) { LabelsPage(box: box) }
+                    page("Libellés", "tag.fill", 150) { LabelsPage(box: box, drag: drag) }
                     page("Règles", "arrow.triangle.branch", 175) { RulesPage(box: box) }
                 }
                 Section {
@@ -44,6 +46,7 @@ struct SettingsView: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Fermer", systemImage: "xmark") { dismiss() } } }
         }
         .overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }
+        .modifier(Holding(drag: drag))
     }
 
     /// Une rubrique : son carré de couleur, son nom, et sa page.

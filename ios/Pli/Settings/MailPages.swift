@@ -170,24 +170,48 @@ private struct Absence: View {
 
 /* --- Libellés --- */
 
+/// Toucher modifie ; appuyer longuement prend le libellé pour le ranger ailleurs, comme dans Dossiers.
+/// La carte est faite ici : un formulaire sait changer l'ordre de ses lignes, pas en ranger une dans une autre.
 struct LabelsPage: View {
     var box: Mailbox
+    /// Tenue par la feuille des réglages : le nom pris passe aussi par-dessus la barre du titre.
+    var drag: Drag
     @State private var editing: LabelDraft?
+    /// Du bord de l'écran à la carte, puis de la carte à ses lignes.
+    private static let edge: CGFloat = 16, inset: CGFloat = 20
 
     var body: some View {
         let rows = box.labelRows(matching: "")
-        SettingsForm(title: "Libellés") {
-            if rows.isEmpty { Text("Aucun libellé pour l’instant.").foregroundStyle(Theme.muted) }
-            else {
-                Section { ForEach(rows) { row in
-                    Button { editing = LabelDraft(row) } label: {
-                        HStack(spacing: 14) { LabelDot(label: row.label); Text(row.title).foregroundStyle(Theme.foreground); Spacer(minLength: 0); Chevron() }.padding(.leading, CGFloat(min(row.depth, 6)) * 22).contentShape(.rect)
-                    }
-                } } footer: { Hint("Pour changer l’ordre ou ranger un libellé dans un autre, ouvre Dossiers et appuie longuement dessus.") }
+        MovableList(box: box, drag: drag, margin: Self.edge + Self.inset) { box.labelRows(matching: "") } content: {
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(spacing: 0) {
+                    if rows.isEmpty { Text("Aucun libellé pour l’instant.").foregroundStyle(Theme.muted).padding(.horizontal, Self.inset).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
+                    ForEach(rows) { row in line(row, isLast: row.id == rows.last?.id) }
+                }
+                .background(Color(uiColor: .secondarySystemGroupedBackground)).clipShape(.rect(cornerRadius: 26, style: .continuous))
+                if !rows.isEmpty { Hint(rows.count > 1 ? "Appuie longuement sur un libellé pour le déplacer. Posé sur un autre, il se range dedans, dans Gmail aussi." : "Touche un libellé pour le modifier.").padding(.horizontal, Self.inset) }
             }
+            .padding(.horizontal, Self.edge).padding(.top, 10).padding(.bottom, 24)
         }
+        .font(.pli(15)).background(Theme.chat).navigationTitle("Libellés").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Nouveau libellé", systemImage: "plus") { editing = LabelDraft() } } }
         .sheet(item: $editing) { LabelEditor(box: box, draft: $0).modifier(Dress()) }
+    }
+
+    private func line(_ row: LabelRow, isLast: Bool) -> some View {
+        let item = SideItem(.label, row.id), indent = CGFloat(min(row.depth, 6)) * Drag.indent
+        return Button {
+            // Le doigt qui vient de poser un libellé ne l'ouvre pas.
+            if drag.isFree { editing = LabelDraft(row) }
+        } label: {
+            HStack(spacing: 14) { LabelDot(label: row.label); Text(row.title).foregroundStyle(Theme.foreground).multilineTextAlignment(.leading); Spacer(minLength: 0); Chevron() }
+                .padding(.vertical, 8).frame(minHeight: 44).padding(.leading, Self.inset + indent).padding(.trailing, Self.inset)
+        }
+        .buttonStyle(.row)
+        .accessibilityAction(named: "Monter") { box.nudge(item, down: false) }
+        .accessibilityAction(named: "Descendre") { box.nudge(item, down: true) }
+        .overlay(alignment: .bottom) { if !isLast { Divider().padding(.leading, Self.inset + indent + 26).padding(.trailing, Self.inset) } }
+        .modifier(Movable(drag: drag, item: item, title: row.title, margin: Self.inset))
     }
 }
 struct Chevron: View { var body: some View { Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.muted.opacity(0.7)).accessibilityHidden(true) } }
