@@ -2,6 +2,8 @@
 
 **Traite tes e-mails Gmail plus vite, et avec plaisir.** Pli est une app Mac. Tu ouvres une personne, pas un fil : tous les échanges avec quelqu'un s'enchaînent en bulles, et les objets des e-mails deviennent des repères dans la discussion. Son code est public.
 
+**[Voir la page de Pli](https://pli.liliancode.fr)**
+
 ![L'app Mac de Pli avec la boîte de démonstration : les dossiers, la liste des personnes et une discussion ouverte en bulles](public/mac/repondre.webp)
 
 *In English: Pli is an open source Mac app that turns Gmail into a chat app. Your mail goes from Gmail to your Mac, with no server in between and no tracking. There is no download yet. The interface is in French for now.*
@@ -53,6 +55,12 @@ pnpm dev
 ```
 
 Ouvre ensuite http://localhost:3000. L'ancienne version web est à l'adresse http://localhost:3000/app, avec la boîte d'une personne inventée : aucun e-mail n'est vraiment envoyé. Une fois le site construit pour être mis en ligne, cette adresse renvoie à l'accueil, sauf si tu as réglé une clé Google.
+
+Pour mettre le site en ligne, `Dockerfile` en fait une image. Aucune clé n'est nécessaire, seulement l'adresse publique :
+
+```bash
+docker build --build-arg SITE_URL=https://exemple.fr -t pli-site .
+```
 
 | Dossier | Contenu |
 | --- | --- |
