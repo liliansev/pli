@@ -106,13 +106,15 @@ struct EmptyState: View {
 /// Ce qui vient de se passer, et de quoi revenir en arrière.
 struct NoticeBar: View {
     var box: Mailbox
+    /// Un avis qu'on montre ailleurs.
+    var hides: Notice.ID?
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.dynamicTypeSize) private var size
     @State private var pull: CGFloat = 0
 
     var body: some View {
         ZStack {
-            if let notice = box.notice {
+            if let notice = box.notice, notice.id != hides {
                 // En très grand texte, le bouton passe dessous : à côté, il ne laissait aux mots qu'une lettre par ligne.
                 let isBig = size.isAccessibilitySize, layout = isBig ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 14))
                 layout {

@@ -1,20 +1,6 @@
 import PliKit
 import SwiftUI
 
-/// Un choix dans un formulaire : une pastille qu'on prend ou qu'on lâche.
-struct Choice: View {
-    var title: String
-    var isOn: Bool
-    var label: MailLabel?
-    var run: () -> Void
-    var body: some View {
-        Button(action: run) {
-            HStack(spacing: 7) { if let label { LabelDot(label: label, size: 10) }; Text(title).font(.pli(15, 600)).lineLimit(1) }
-                .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).padding(.horizontal, 13).padding(.vertical, 4).frame(minHeight: 34).background(isOn ? Theme.primary : Theme.accent, in: .capsule).padding(.vertical, 5).contentShape(.rect)
-        }.buttonStyle(.press).accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
 /// Ce qui filtre la liste, à retirer d'un toucher.
 struct FilterChips: View {
     var box: Mailbox

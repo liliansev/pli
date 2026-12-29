@@ -14,15 +14,15 @@ struct Footed: ViewModifier {
             .safeAreaBar(edge: .bottom, spacing: 0) {
                 VStack(spacing: 10) {
                     // Barre latérale ouverte, c'est elle qui le dit.
-                    if !app.showsSide { NoticeBar(box: box) }
+                    if !app.showsSide { NoticeBar(box: box).opacity(isUnderGlass ? 0 : 1) }
                     if let picked { PickBar(box: box, picked: picked) }
                     // Le clavier prend sa place le temps de chercher.
                     else if !app.isSeeking {
                         if sorts, box.toSort.count > 0 {
                             HStack { Spacer(); FloatingButton(title: "Faire le tri", symbol: "rectangle.stack") { app.sort() }.accessibilityValue(box.toSort.more ? "Plus de \(box.toSort.count)" : "\(box.toSort.count)") }.padding(.horizontal, 16)
                         }
-                        // Sous le verre des filtres, ses couleurs feraient des taches.
-                        Dock(box: box).opacity(app.panel == .filters ? 0 : 1).animation(.easeOut(duration: 0.2), value: app.panel)
+                        // Sous le verre d'une feuille, ses couleurs feraient des taches.
+                        Dock(box: box).opacity(isUnderGlass ? 0 : 1).animation(.easeOut(duration: 0.2), value: app.panel)
                     }
                 }.padding(.bottom, app.isSeeking ? 10 : hasRoom ? -8 : 8)
             }
@@ -35,6 +35,7 @@ struct Footed: ViewModifier {
                 ToolbarItem(placement: .topBarLeading) { TopTitle(title: title) }.sharedBackgroundVisibility(.hidden)
             }
     }
+    private var isUnderGlass: Bool { app.panel?.isGlass == true }
     private var title: String {
         guard place == .inbox else { return place.title }
         if let picked { let count = box.shown.count { picked[$0.key] != nil }; return count == 0 ? "Sélectionner" : plural(count, "choisie") }

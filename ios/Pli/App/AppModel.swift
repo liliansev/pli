@@ -14,6 +14,8 @@ enum Errand: Equatable { case see(String), answer(String), todo(UUID), sort, wri
 enum Panel: Identifiable, Hashable {
     case filters, clutter, fresh, info, labels([Conversation]), rule(Address)
     var id: Self { self }
+    /// Une feuille en verre : ce qui est derrière se voit.
+    var isGlass: Bool { [.filters, .clutter, .fresh].contains(self) }
 }
 
 /// Une question à poser avant d'agir.
