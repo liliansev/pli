@@ -12,7 +12,7 @@ struct Avatar: View {
     var kind: ConversationKind
     var people: [Address]
     var isService = false
-    var size: CGFloat = 52
+    var size: CGFloat = 42
     /// Le fond sur lequel les deux pastilles d'un groupe se découpent.
     var ring = Theme.background
 

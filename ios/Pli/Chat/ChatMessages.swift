@@ -130,7 +130,7 @@ struct ChatMessages: View {
             VStack(spacing: 0) {
                 if box.hasOlder, items.count == all.count {
                     Button(box.loadingOlder ? "Chargement…" : "Voir les échanges plus anciens") { scroll.holdPlace(); Task { await box.showOlder() } }
-                        .buttonStyle(.word).font(.pli(15, 600)).disabled(box.loadingOlder).padding(.horizontal, 16).background(Theme.bubble, in: .capsule).bubbleShadow().padding(.vertical, 8)
+                        .buttonStyle(.word).font(.pli(14, 600)).disabled(box.loadingOlder).padding(.horizontal, 16).background(Theme.bubble, in: .capsule).bubbleShadow().padding(.vertical, 8)
                 }
                 let last = box.timeline.last?.id, new = box.firstUnread
                 let openers = Array(all.reduce(into: [String]()) { $0.append($1.opens ? $1.id : $0.last ?? $1.id) }.suffix(items.count))
@@ -146,7 +146,7 @@ struct ChatMessages: View {
                 departing(leaving, after: items.last?.thread.id, room: room, space: space - 80)
                 if box.hasFailedBodies {
                     HStack(spacing: 12) { Text("Certains messages ne se chargent pas."); Button("Réessayer") { box.retryConversation() }.buttonStyle(.word).fontWeight(.bold) }
-                        .font(.pli(14)).padding(.horizontal, 16).background(Theme.bubble, in: .rect(cornerRadius: 18)).bubbleShadow().padding(.top, 12)
+                        .font(.pli(13)).padding(.horizontal, 16).background(Theme.bubble, in: .rect(cornerRadius: 18)).bubbleShadow().padding(.top, 12)
                 }
             }
         }
@@ -228,9 +228,9 @@ private struct ChatRow: View, Equatable {
 
     /// Le jour et le début des nouveautés. Ils passent devant le titre d'un sujet qui commence avec eux.
     @ViewBuilder private var marks: some View {
-        if let day = facts.item.day { Text(day.prefix(1).uppercased() + day.dropFirst()).font(.pli(13, 600)).foregroundStyle(Theme.muted).padding(.vertical, 12).accessibilityAddTraits(.isHeader) }
+        if let day = facts.item.day { Text(day.prefix(1).uppercased() + day.dropFirst()).font(.pli(12, 600)).foregroundStyle(Theme.muted).padding(.vertical, 12).accessibilityAddTraits(.isHeader) }
         if facts.isNew {
-            Text("Nouveaux messages").font(.pli(13, 700)).foregroundStyle(Theme.onSignal).padding(.horizontal, 13).padding(.vertical, 5).multilineTextAlignment(.center).pill(Theme.signal).padding(.vertical, 10).accessibilityAddTraits(.isHeader)
+            Text("Nouveaux messages").font(.pli(12, 700)).foregroundStyle(Theme.onSignal).padding(.horizontal, 13).padding(.vertical, 5).multilineTextAlignment(.center).pill(Theme.signal).padding(.vertical, 10).accessibilityAddTraits(.isHeader)
         }
     }
 }

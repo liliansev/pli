@@ -19,7 +19,7 @@ struct ConversationList<Header: View>: View {
                     Button { if app.picked == nil { app.open(conversation.key) } else { pick(conversation) } } label: { ConversationRow(box: box, conversation: conversation, isPicked: isPicked) }
                         .buttonStyle(.row).background(isPicked == true ? Theme.selection.opacity(0.6) : .clear)
                         // Toucher l'avatar commence une sélection : la suite se coche d'un doigt.
-                        .overlay(alignment: .topLeading) { Button { pick(conversation) } label: { Color.clear.frame(width: 74, height: 76).contentShape(.rect) }.buttonStyle(.plain).accessibilityHidden(true).allowsHitTesting(app.canPick) }
+                        .overlay(alignment: .topLeading) { Button { pick(conversation) } label: { Color.clear.frame(width: 62, height: 68).contentShape(.rect) }.buttonStyle(.plain).accessibilityHidden(true).allowsHitTesting(app.canPick) }
                         .accessibilityActions { if app.canPick { Button("Sélectionner") { pick(conversation) } } }.accessibilityAddTraits(isPicked == true ? .isSelected : [])
                         .plainRow()
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) { trailing(conversation) }

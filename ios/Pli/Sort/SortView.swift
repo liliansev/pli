@@ -92,7 +92,7 @@ private struct SortStep: View {
                 ToolbarItem(placement: .principal) { heading }
                 // En écrivant, la barre du bas laisse sa place à la réponse : le temps se lit ici.
                 if isWriting, let sprint = sorting.sprint {
-                    ToolbarItem(placement: .topBarTrailing) { SprintClock(box: box, sprint: sprint) { Text(Sorting.countdown($0)).font(.pli(15, 700)).monospacedDigit().foregroundStyle(Theme.primary).padding(.horizontal, 6).accessibilityLabel("Encore \(Sorting.brief($0))") }.dynamicTypeSize(...DynamicTypeSize.xLarge) }
+                    ToolbarItem(placement: .topBarTrailing) { SprintClock(box: box, sprint: sprint) { Text(Sorting.countdown($0)).font(.pli(14, 700)).monospacedDigit().foregroundStyle(Theme.primary).padding(.horizontal, 6).accessibilityLabel("Encore \(Sorting.brief($0))") }.dynamicTypeSize(...DynamicTypeSize.xLarge) }
                 }
                 ToolbarItem(placement: .topBarTrailing) { Menu("Autres actions", systemImage: "ellipsis") { menu } }
             }
@@ -141,10 +141,10 @@ private struct SortStep: View {
         let rest = box.sortingRest.count, total = max(1, sorting.queue.count)
         return VStack(spacing: 5) {
             HStack(spacing: 6) {
-                Text(box.identity?.title ?? "").font(.pli(16, 700)).lineLimit(1)
-                Text(rest == 1 && !box.isFilling ? "la dernière" : "encore \(rest)").font(.pli(14)).monospacedDigit().foregroundStyle(Theme.muted).fixedSize().contentTransition(.numericText(countsDown: true))
+                Text(box.identity?.title ?? "").font(.pli(15, 700)).lineLimit(1)
+                Text(rest == 1 && !box.isFilling ? "la dernière" : "encore \(rest)").font(.pli(13)).monospacedDigit().foregroundStyle(Theme.muted).fixedSize().contentTransition(.numericText(countsDown: true))
             }
-            Capsule().fill(Theme.foreground.opacity(0.12)).frame(width: 150, height: 4).overlay(alignment: .leading) { Capsule().fill(Theme.primary).frame(width: 150 * CGFloat(total - rest) / CGFloat(total)) }.accessibilityHidden(true)
+            Capsule().fill(Theme.foreground.opacity(0.12)).frame(width: 130, height: 3).overlay(alignment: .leading) { Capsule().fill(Theme.primary).frame(width: 130 * CGFloat(total - rest) / CGFloat(total)) }.accessibilityHidden(true)
         }.animation(.snappy(duration: 0.35), value: rest).dynamicTypeSize(...DynamicTypeSize.xxLarge).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
 
@@ -164,7 +164,7 @@ private struct SortStep: View {
                 let todos = box.todos(of: conversation)
                 if !todos.isEmpty { TodoStrip(box: box, list: todos) }
                 if isWriting { ReplyBar(box: box, key: key, scroll: page.scroll, focus: focus, onSent: { _ in writingIn = nil }, onRest: { writingIn = nil }).id(key) } else { actions(conversation, page) }
-            } else { Color.clear.frame(height: 84) }
+            } else { Color.clear.frame(height: 72) }
         }
     }
 
@@ -188,19 +188,19 @@ private struct SortStep: View {
             if isTimed { box.dropSprint(); timedIn = nil } else { timedIn = key }
         } label: {
             if let now = sorting.sprint, !now.isOver, !isTimed {
-                SprintClock(box: box, sprint: now) { left in tile(Sorting.countdown(left)) { SprintRing(part: left / Sorting.sprint, width: 3).frame(width: 22, height: 22) }.accessibilityLabel("Encore \(Sorting.brief(left)). Revenir au compteur") }
+                SprintClock(box: box, sprint: now) { left in tile(Sorting.countdown(left)) { SprintRing(part: left / Sorting.sprint, width: 3).frame(width: 20, height: 20) }.accessibilityLabel("Encore \(Sorting.brief(left)). Revenir au compteur") }
             } else {
                 let stops = sorting.sprint?.isOver == false
-                tile(stops ? "Arrêter" : sorting.sprint == nil ? "2 min" : "+ 2 min") { Image(systemName: stops ? "stop.fill" : "timer").font(.system(size: 20, weight: .semibold)).foregroundStyle(stops ? Theme.foreground : Theme.vivid) }
+                tile(stops ? "Arrêter" : sorting.sprint == nil ? "2 min" : "+ 2 min") { Image(systemName: stops ? "stop.fill" : "timer").font(.system(size: 18, weight: .semibold)).foregroundStyle(stops ? Theme.foreground : Theme.vivid) }
                     .accessibilityElement(children: .ignore).accessibilityLabel(stops ? "Arrêter le compteur" : sorting.sprint == nil ? "Se donner 2 minutes" : "Encore 2 minutes")
             }
         }.modifier(Tile(leads: false))
     }
     private func action(_ title: String, _ symbol: String, leads: Bool = false, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { tile(title) { Image(systemName: symbol).font(.system(size: 20, weight: .medium)) }.foregroundStyle(leads ? Theme.onPrimary : Theme.foreground) }.modifier(Tile(leads: leads))
+        Button(action: run) { tile(title) { Image(systemName: symbol).font(.system(size: 18, weight: .medium)) }.foregroundStyle(leads ? Theme.onPrimary : Theme.foreground) }.modifier(Tile(leads: leads))
     }
     private func tile(_ title: String, _ icon: () -> some View) -> some View {
-        VStack(spacing: 6) { icon().frame(height: 24); Text(title).font(.pli(13, 650)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }.padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 68).contentShape(.rect)
+        VStack(spacing: 4) { icon().frame(height: 21); Text(title).font(.pli(12, 600)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7) }.padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 56).contentShape(.rect)
     }
     private struct Solid<S: Shape>: ButtonStyle {
         var shape: S
@@ -210,7 +210,7 @@ private struct SortStep: View {
     }
     private struct Tile: ViewModifier {
         var leads: Bool
-        private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        private let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         func body(content: Content) -> some View {
             // En couleur pleine : teinté, le verre du bouton d'à côté le reflétait sur son bord.
             Group { if leads { content.buttonStyle(Solid(shape: shape)) } else { content.buttonStyle(.plain).glassEffect(.regular.interactive(), in: shape) } }.dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityShowsLargeContentViewer()
@@ -243,9 +243,9 @@ private struct SortHint: View {
         let shift = page.shift, archives = shift < 0, isReady = page.isArmed || page.isLeaving
         let near = min(1, abs(shift) / reach)
         VStack(spacing: 8) {
-            Image(systemName: archives ? "archivebox.fill" : "checklist").font(.system(size: 24, weight: .semibold)).foregroundStyle(isReady ? Theme.onPrimary : Theme.primary)
-                .frame(width: 62, height: 62).background(isReady ? Theme.primary : Theme.bubble, in: .circle)
-            Text(archives ? "Archiver" : "À faire").font(.pli(14, 650)).foregroundStyle(Theme.foreground)
+            Image(systemName: archives ? "archivebox.fill" : "checklist").font(.system(size: 21, weight: .semibold)).foregroundStyle(isReady ? Theme.onPrimary : Theme.primary)
+                .frame(width: 54, height: 54).background(isReady ? Theme.primary : Theme.bubble, in: .circle)
+            Text(archives ? "Archiver" : "À faire").font(.pli(13, 650)).foregroundStyle(Theme.foreground)
         }
         .scaleEffect(isReady ? 1.08 : 0.7 + 0.3 * near).opacity(abs(shift) < 12 ? 0 : near)
         .animation(.snappy(duration: 0.18), value: isReady)
@@ -298,12 +298,12 @@ private struct SortEnd: View {
     var body: some View {
         Roomy { VStack(spacing: 0) {
             Spacer(minLength: 24)
-            Envelope(width: 128).padding(.bottom, 30)
-            Text(title).font(.pliDisplay(30)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-            if !text.isEmpty { Text(text).font(.pli(17)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 8) }
+            Envelope(width: 104).padding(.bottom, 24)
+            Text(title).font(.pliDisplay(22)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+            if !text.isEmpty { Text(text).font(.pli(15)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 8) }
             Spacer(minLength: 24)
             NoticeBar(box: box).padding(.horizontal, -16).padding(.bottom, 12)
-            if sorting.end == .looking { ProgressView().frame(height: 50) }
+            if sorting.end == .looking { ProgressView().frame(height: 44) }
             else {
                 VStack(spacing: 10) {
                     if let next { Button(next) { box.continueSorting() }.buttonStyle(.pli(.strong, wide: true)) }

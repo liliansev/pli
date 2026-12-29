@@ -49,11 +49,11 @@ struct SettingsView: View {
     /// Une rubrique : son carré de couleur, son nom, et sa page.
     private func page(_ title: String, _ symbol: String, _ hue: Double, @ViewBuilder _ content: @escaping () -> some View) -> some View {
         NavigationLink(destination: content) {
-            HStack(spacing: 14) {
-                Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.onBand(hue)).frame(width: 32, height: 32).background(Theme.band(hue), in: .rect(cornerRadius: 9, style: .continuous)).accessibilityHidden(true)
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.onBand(hue)).frame(width: 28, height: 28).background(Theme.band(hue), in: .rect(cornerRadius: 8, style: .continuous)).accessibilityHidden(true)
                 // Plus grand, « Notifications » se coupait au milieu.
                 Text(title).dynamicTypeSize(...DynamicTypeSize.accessibility3)
-            }.padding(.vertical, 3)
+            }
         }
     }
 

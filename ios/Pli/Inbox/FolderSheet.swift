@@ -38,17 +38,17 @@ struct FolderSheet: View {
         let labels = box.labelRows
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(box.sideFolders, id: \.self) { folder in
-                line(SideItem(.folder, folder.rawValue), folder.title) { Image(systemName: folder.symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.primary) }
+                line(SideItem(.folder, folder.rawValue), folder.title) { Image(systemName: folder.symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.primary) }
             }
             if !box.views.isEmpty {
-                Text("Vues").font(.pli(18, 700)).padding(.horizontal, Self.margin).padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
-                ForEach(box.views) { view in line(SideItem(.view, view.id), view.name) { Image(systemName: view.symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.primary) } }
+                Text("Vues").font(.pli(14, 700)).foregroundStyle(Theme.muted).padding(.horizontal, Self.margin).padding(.top, 18).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+                ForEach(box.views) { view in line(SideItem(.view, view.id), view.name) { Image(systemName: view.symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.primary) } }
             }
             if !labels.isEmpty {
-                Text("Libellés").font(.pli(18, 700)).padding(.horizontal, Self.margin).padding(.top, 24).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+                Text("Libellés").font(.pli(14, 700)).foregroundStyle(Theme.muted).padding(.horizontal, Self.margin).padding(.top, 18).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
                 ForEach(labels) { row in line(SideItem(.label, row.id), row.title, row: row) { dot(row) } }
                 Text("Appuie longuement sur une ligne pour la déplacer. Un libellé posé sur un autre se range dedans, dans Gmail aussi.")
-                    .font(.pli(14)).foregroundStyle(Theme.muted).padding(.horizontal, Self.margin).padding(.top, 18)
+                    .font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, Self.margin).padding(.top, 18)
             }
         }
     }
@@ -69,20 +69,20 @@ struct FolderSheet: View {
                 box.setView(item.id)
                 dismiss()
             } label: {
-                HStack(spacing: 14) {
+                HStack(spacing: 12) {
                     icon().frame(width: 26).accessibilityHidden(true)
-                    Text(title).font(.pli(17, isOn ? 700 : 500)).lineLimit(2)
+                    Text(title).font(.pli(15, isOn ? 700 : 500)).lineLimit(2)
                     Spacer(minLength: 8)
-                    if count(item) > 0 { Text(count(item) > 999 ? "999+" : "\(count(item))").font(.pli(16, isOn ? 700 : 500)).monospacedDigit().foregroundStyle(isOn ? Theme.foreground : Theme.muted) }
-                }.padding(.leading, Self.margin + depth * Self.indent).padding(.trailing, row?.hasChildren == true ? 4 : Self.margin + 4).padding(.vertical, 9).frame(minHeight: 54)
-                    .background { if isOn { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.selection).padding(.horizontal, 8) } }
+                    if count(item) > 0 { Text(count(item) > 999 ? "999+" : "\(count(item))").font(.pli(14, isOn ? 700 : 500)).monospacedDigit().foregroundStyle(isOn ? Theme.foreground : Theme.muted) }
+                }.padding(.leading, Self.margin + depth * Self.indent).padding(.trailing, row?.hasChildren == true ? 4 : Self.margin + 4).padding(.vertical, 6).frame(minHeight: 46)
+                    .background { if isOn { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.selection).padding(.horizontal, 8) } }
             }
             .buttonStyle(.row).accessibilityAddTraits(isOn ? .isSelected : [])
             .accessibilityAction(named: "Monter") { box.nudge(item, down: false) }
             .accessibilityAction(named: "Descendre") { box.nudge(item, down: true) }
             if let row, row.hasChildren {
                 Button { withAnimation(still ? nil : .snappy(duration: 0.2)) { box.toggleLabel(row.id) } } label: {
-                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(row.folded ? -90 : 0)).frame(width: 52, height: 50).contentShape(.rect)
+                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(row.folded ? -90 : 0)).frame(width: 48, height: 46).contentShape(.rect)
                 }.buttonStyle(.plain).accessibilityLabel(row.folded ? "Déplier \(title)" : "Replier \(title)")
             }
         }
@@ -202,7 +202,7 @@ private struct Held: View {
     var body: some View {
         if drag.item != nil {
             let finger = drag.finger
-            Text(drag.title).font(.pli(16, 650)).lineLimit(1).foregroundStyle(Theme.onPrimary).padding(.horizontal, 18).frame(height: 44).background(Theme.primary, in: .capsule).shadow(color: .black.opacity(0.25), radius: 12, y: 5)
+            Text(drag.title).font(.pli(15, 650)).lineLimit(1).foregroundStyle(Theme.onPrimary).padding(.horizontal, 18).frame(height: 44).background(Theme.primary, in: .capsule).shadow(color: .black.opacity(0.25), radius: 12, y: 5)
                 .frame(maxWidth: 280).fixedSize().visualEffect { [wide = drag.width, under = drag.listTop - drag.sheetTop] tag, size in tag.offset(x: min(max(finger.x - size.size.width / 2, 12), max(12, wide - size.size.width - 12)), y: max(finger.y + under - size.size.height - 22, 6)) }
                 .allowsHitTesting(false).accessibilityHidden(true).transition(.opacity)
         }

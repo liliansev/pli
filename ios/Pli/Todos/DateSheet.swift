@@ -62,26 +62,26 @@ struct DateSheet: View {
         .presentationDetents([.fraction(0.8), .large]).presentationDragIndicator(.visible).presentationBackground(Theme.background)
     }
     private var week: some View {
-        HStack(spacing: 0) { ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { Text($1).font(.pli(14, 600)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity) } }
+        HStack(spacing: 0) { ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { Text($1).font(.pli(13, 600)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity) } }
             .padding(.horizontal, 12).frame(minHeight: 34).background(Theme.background).overlay(alignment: .bottom) { Theme.border.frame(height: 1) }.accessibilityHidden(true)
     }
     /// Toujours à l'écran : le jour choisi dans la liste, son heure ici.
     private func hour(_ isPast: Bool, _ busy: [String: Int]) -> some View {
         HStack(spacing: 14) {
-            Image(systemName: "clock").font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 28).accessibilityHidden(true)
+            Image(systemName: "clock").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Heure").font(.pli(17, 600))
+                Text("Heure").font(.pli(15, 600))
                 if let picked {
                     let count = busy[MonthGrid.key(picked)] ?? 0
-                    if isPast { Text("Cette heure est passée").font(.pli(14)).foregroundStyle(Theme.destructive) }
-                    else if count > 0 { Text(count == 1 ? "Déjà une tâche ce jour-là" : "Déjà \(count) tâches ce jour-là").font(.pli(14)).foregroundStyle(Theme.muted) }
+                    if isPast { Text("Cette heure est passée").font(.pli(13)).foregroundStyle(Theme.destructive) }
+                    else if count > 0 { Text(count == 1 ? "Déjà une tâche ce jour-là" : "Déjà \(count) tâches ce jour-là").font(.pli(13)).foregroundStyle(Theme.muted) }
                 }
             }
             Spacer(minLength: 8)
             if let picked { DatePicker("Heure", selection: Binding { picked } set: { self.picked = $0; turns = turns?.at($0) }, displayedComponents: .hourAndMinute).labelsHidden().tint(Theme.primary).environment(\.locale, Locale(identifier: "fr_FR")) }
-            else { Text("Choisis un jour").font(.pli(16)).foregroundStyle(Theme.muted) }
+            else { Text("Choisis un jour").font(.pli(15)).foregroundStyle(Theme.muted) }
         }
-        .padding(.horizontal, 20).frame(minHeight: 64)
+        .padding(.horizontal, 20).frame(minHeight: 54)
     }
     /// Les cadences qui vont avec le jour choisi : « tous les jeudis », « le 31 de chaque mois ».
     private func again(_ now: Date) -> some View {
@@ -94,8 +94,8 @@ struct DateSheet: View {
             if picked == nil { picked = next?.first(now: now) }
         }
         return HStack(spacing: 14) {
-            Image(systemName: "repeat").font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 28).accessibilityHidden(true)
-            Text("Répéter").font(.pli(17, 600)).accessibilityHidden(true)
+            Image(systemName: "repeat").font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 28).accessibilityHidden(true)
+            Text("Répéter").font(.pli(15, 600)).accessibilityHidden(true)
             Spacer(minLength: 8)
             Menu {
                 Picker("Répéter", selection: picking) {
@@ -105,7 +105,7 @@ struct DateSheet: View {
                     if let turns, !choices.contains(turns) { Text(Self.upper(turns.name)).tag(Cadence?.some(turns)) }
                 }.pickerStyle(.inline).labelsHidden()
             } label: {
-                HStack(spacing: 6) { Text(turns.map { Self.upper($0.name) } ?? "Jamais").font(.pli(16, turns == nil ? 400 : 600)).multilineTextAlignment(.trailing); Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold)) }
+                HStack(spacing: 6) { Text(turns.map { Self.upper($0.name) } ?? "Jamais").font(.pli(15, turns == nil ? 400 : 600)).multilineTextAlignment(.trailing); Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold)) }
                     .foregroundStyle(turns == nil ? Theme.muted : Theme.link).frame(minHeight: 44).contentShape(.rect)
             }.menuOrder(.fixed).accessibilityLabel("Répéter").accessibilityValue(turns?.name ?? "jamais")
         }
@@ -162,9 +162,9 @@ struct DateSheet: View {
     private func line(_ title: String, _ symbol: String, _ ink: Color, detail: String?, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: 14) {
-                Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(ink).frame(width: 28).accessibilityHidden(true)
-                RowHead(lines: 2) { Text(title).font(.pli(17, 600)).foregroundStyle(Theme.foreground) } detail: { if let detail { Text(detail).font(.pli(16)).monospacedDigit().foregroundStyle(Theme.muted) } }.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(minHeight: 48).contentShape(.rect)
+                Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(ink).frame(width: 28).accessibilityHidden(true)
+                RowHead(lines: 2) { Text(title).font(.pli(15, 500)).foregroundStyle(Theme.foreground) } detail: { if let detail { Text(detail).font(.pli(14)).monospacedDigit().foregroundStyle(Theme.muted) } }.frame(maxWidth: .infinity, alignment: .leading)
+            }.frame(minHeight: 44).contentShape(.rect)
         }.buttonStyle(.press)
     }
 }
@@ -176,7 +176,7 @@ private struct MonthGrid: View {
     var picked: Date?
     var busy: [String: Int]
     var run: (Date) -> Void
-    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 40
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 36
 
     /// La semaine commence le lundi, quel que soit le réglage de l'iPhone.
     private static let calendar = { var one = Calendar.current; one.firstWeekday = 2; return one }()
@@ -189,7 +189,7 @@ private struct MonthGrid: View {
             let first = max(start, month.start), skip = (calendar.component(.weekday, from: first) + 5) % 7
             let days = (calendar.component(.day, from: first)...count).compactMap { calendar.date(byAdding: .day, value: $0 - 1, to: month.start) }
             VStack(alignment: .leading, spacing: 0) {
-                Text(title(month.start)).font(.pli(16, 700)).padding(.leading, 10).padding(.top, offset == 0 ? 14 : 22).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+                Text(title(month.start)).font(.pli(15, 700)).padding(.leading, 10).padding(.top, offset == 0 ? 14 : 22).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
                     ForEach(0..<skip, id: \.self) { _ in Color.clear.frame(height: 1) }
                     ForEach(days, id: \.self) { cell($0, today) }
@@ -204,7 +204,7 @@ private struct MonthGrid: View {
     private func cell(_ day: Date, _ today: Date) -> some View {
         let isOn = picked.map { Self.calendar.isDate($0, inSameDayAs: day) } == true, isToday = day == today, isPast = day < today, count = busy[Self.key(day)] ?? 0
         return Button { run(day) } label: {
-            Text("\(Self.calendar.component(.day, from: day))").font(.pli(17, isOn || isToday ? 700 : 500)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            Text("\(Self.calendar.component(.day, from: day))").font(.pli(15, isOn || isToday ? 700 : 400)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(isOn ? Theme.onPrimary : isToday ? Theme.link : Theme.foreground).frame(width: min(side, 50), height: min(side, 50))
                 .overlay(alignment: .bottom) { if count > 0, !isPast { Circle().fill(isOn ? Theme.onPrimary : Theme.muted).frame(width: 4, height: 4).padding(.bottom, 4) } }
                 .background { if isOn { Circle().fill(Theme.primary) } }.frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)

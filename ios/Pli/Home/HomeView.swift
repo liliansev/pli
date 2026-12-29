@@ -14,7 +14,8 @@ struct HomeView: View {
         // Une relance arrivée est déjà comptée parmi ceux qui n'ont pas répondu.
         let home = box.home, todos = box.urgentTodos, count = box.openTodos.count { todo in !home.chases.contains { $0.todo?.id == todo.id } }
         List {
-            Text(summary(home)).font(.pli(17)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.bottom, 6).plainRow()
+            // Tout contre le titre : les deux se lisent ensemble.
+            Text(summary(home)).font(.pli(13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.top, -7).padding(.bottom, 2).plainRow()
             people("À répondre", home.answers)
             people("À relancer", home.chases)
             if !todos.isEmpty {
@@ -32,11 +33,10 @@ struct HomeView: View {
         .animation(moves ? .snappy(duration: 0.25) : nil, value: home).animation(moves ? .snappy(duration: 0.25) : nil, value: todos.map(\.id))
         .task(id: home.isReady) { if home.isReady { try? await Task.sleep(for: .milliseconds(400)); moves = true } }
         .refreshable { await box.refresh() }
-        .safeAreaInset(edge: .bottom, spacing: 0) { FloatingActions(box: box) }
         .navigationTitle(hello)
         .toolbar {
             if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } }
-            ToolbarItem(placement: .topBarTrailing) { Button("Réglages", systemImage: "gearshape") { app.showsSettings = true } }
+            ToolbarItem(placement: .topBarTrailing) { Button { app.showsSettings = true } label: { TopIcon("Réglages", "gearshape") } }.sharedBackgroundVisibility(.hidden)
         }
         .onAppear { box.lookHome(true) }.onDisappear { box.lookHome(false) }
     }
@@ -65,10 +65,10 @@ struct HomeView: View {
 
     private func title(_ text: String, _ count: Int, more: String, _ hasMore: Bool, _ run: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            HStack(spacing: 8) { Text(text).font(.pli(20, 700)); Text("\(count)").font(.pli(17, 500)).monospacedDigit().foregroundStyle(Theme.muted) }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) { Text(text).font(.pli(17, 700)); Text("\(count)").font(.pli(14, 500)).monospacedDigit().foregroundStyle(Theme.muted) }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            if hasMore { Button(more, action: run).buttonStyle(.word).font(.pli(16, 600)).foregroundStyle(Theme.primary).accessibilityLabel("\(more), \(text)") }
-        }.frame(minHeight: 44).padding(.horizontal, 16).padding(.top, 14)
+            if hasMore { Button(more, action: run).buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.primary).accessibilityLabel("\(more), \(text)") }
+        }.frame(minHeight: 44).padding(.horizontal, 16).padding(.top, 8)
     }
 
     private var hello: String {
@@ -93,14 +93,14 @@ private struct HomeRow: View {
 
     var body: some View {
         let conversation = item.conversation, isChase = box.mine.wrote(item.message)
-        HStack(alignment: .top, spacing: 14) {
-            Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: 48).padding(.top, 2)
-            VStack(alignment: .leading, spacing: 3) {
-                RowHead { Text(conversation.title).font(.pli(17, 650)) } detail: {
-                    Text(isChase ? "il y a \(Dates.span(item.message.date, now: box.now))" : Dates.list(item.message.date, now: box.now)).font(.pli(14)).monospacedDigit().foregroundStyle(Theme.muted)
+        HStack(alignment: .top, spacing: 12) {
+            Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: 40).padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
+                RowHead { Text(conversation.title).font(.pli(15, 650)) } detail: {
+                    Text(isChase ? "il y a \(Dates.span(item.message.date, now: box.now))" : Dates.list(item.message.date, now: box.now)).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted)
                 }
-                Text(conversation.kind == .group && !isChase ? "\(firstName(item.message.from)) : \(item.text)" : item.text).font(.pli(16)).foregroundStyle(Theme.foreground.opacity(0.86)).lineLimit(size.isAccessibilitySize ? 3 : 2).multilineTextAlignment(.leading)
+                Text(conversation.kind == .group && !isChase ? "\(firstName(item.message.from)) : \(item.text)" : item.text).font(.pli(14)).foregroundStyle(Theme.foreground.opacity(0.86)).lineLimit(size.isAccessibilitySize ? 3 : 2).multilineTextAlignment(.leading)
             }
-        }.padding(.horizontal, 16).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+        }.padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }
 }

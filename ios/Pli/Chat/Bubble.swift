@@ -135,11 +135,11 @@ struct Bubble: View {
         let tail = item.tail && pieces.isEmpty && !isRich
         let ends = plain.map { !$0.plain.isEmpty && !$0.forwarded } == true && bare == nil && !isCut && sign.isEmpty && !isPrivate
         BubbleLayout(most: most) {
-            if isGroup, !fromMe, item.head { Text(displayName(item.meta.from)).font(.pli(14, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 9) }
-            if box.mine.usurped(item.meta) { Label("Porte ton adresse, mais ne vient pas de ton compte", systemImage: "exclamationmark.shield").font(.pli(14, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 12).padding(.top, 10) }
+            if isGroup, !fromMe, item.head { Text(displayName(item.meta.from)).font(.pli(13, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 9) }
+            if box.mine.usurped(item.meta) { Label("Porte ton adresse, mais ne vient pas de ton compte", systemImage: "exclamationmark.shield").font(.pli(13, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 12).padding(.top, 10) }
             if let quoted = item.quoted { quote(quoted) }
             if let message = item.message, let parsed { content(message, parsed, bare, isCut && !isOpen ? crop.kept : nil, ends ? StampSize.width(Dates.timeOf(item.meta.date), checked: fromMe, starred: starred) : 0, crop, most, pieces) }
-            else { Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet).font(.pli(17)).lineLimit(3).padding(.horizontal, 12).padding(.top, 10) }
+            else { Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet).font(.pli(16)).lineLimit(3).padding(.horizontal, 12).padding(.top, 10) }
             if isOpen, !sign.isEmpty { SignatureText(id: item.id, segments: sign).padding(.horizontal, 12).padding(.top, 12) }
             if isRich, let message = item.message, isTall || waits { foot { wide in
                 if isTall { Button("Lire en entier") { app.reading = message } }
@@ -164,8 +164,8 @@ struct Bubble: View {
     private func quote(_ quoted: MessageMeta) -> some View {
         Button { jump(quoted.id) } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(displayName(quoted.from)).font(.pli(14, 600))
-                Text(quoted.snippet).font(.pli(14)).opacity(0.8).lineLimit(2).multilineTextAlignment(.leading)
+                Text(displayName(quoted.from)).font(.pli(13, 600))
+                Text(quoted.snippet).font(.pli(13)).opacity(0.8).lineLimit(2).multilineTextAlignment(.leading)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 8).background(.primary.opacity(0.08), in: .rect(cornerRadius: 14, style: .continuous)).contentShape(.rect)
         }.buttonStyle(.plain).frame(minWidth: 190).padding([.horizontal, .top], 6).fillsBubble().accessibilityLabel("Répond à \(displayName(quoted.from)) : \(quoted.snippet)")
     }
@@ -184,10 +184,10 @@ struct Bubble: View {
                     .frame(height: kept, alignment: .top).clipped()
                     .overlay(alignment: .bottom) { if kept != nil { Veil(color: inked ? Theme.mine : Theme.bubble).environment(\.colorScheme, scheme).allowsHitTesting(false) } }
                     .padding(.horizontal, 12).padding(.top, isGroup && !fromMe && item.head && item.quoted == nil ? 3 : 8).padding(.bottom, tail > 0 ? 8 : 0)
-            } else if pieces.isEmpty, !text.forwarded { Text(box.blank(message)).font(.pli(17)).italic().opacity(0.75).padding(.horizontal, 12).padding(.top, 10) }
+            } else if pieces.isEmpty, !text.forwarded { Text(box.blank(message)).font(.pli(16)).italic().opacity(0.75).padding(.horizontal, 12).padding(.top, 10) }
             if text.forwarded {
                 Button { app.reading = message } label: {
-                    Label("Lire le message transféré", systemImage: "arrowshape.turn.up.right").font(.pli(15, 600)).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).background(.primary.opacity(0.08), in: .rect(cornerRadius: 14, style: .continuous)).contentShape(.rect)
+                    Label("Lire le message transféré", systemImage: "arrowshape.turn.up.right").font(.pli(14, 600)).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).background(.primary.opacity(0.08), in: .rect(cornerRadius: 14, style: .continuous)).contentShape(.rect)
                 }.buttonStyle(.plain).frame(minWidth: 250).padding([.horizontal, .top], 6).fillsBubble()
             }
         }
@@ -206,7 +206,7 @@ struct Bubble: View {
     private func foot(@ViewBuilder _ actions: @escaping (_ wide: Bool) -> some View) -> some View {
         func line(_ wide: Bool) -> some View {
             HStack(alignment: .center, spacing: 18) {
-                HStack(spacing: 18) { actions(wide) }.buttonStyle(.word).font(.pli(15, 650)).foregroundStyle(inked ? Theme.onMine : Theme.primary).fixedSize()
+                HStack(spacing: 18) { actions(wide) }.buttonStyle(.word).font(.pli(14, 650)).foregroundStyle(inked ? Theme.onMine : Theme.primary).fixedSize()
                 Spacer(minLength: 0)
                 stamp.foregroundStyle(inked ? Theme.mineMuted : Theme.muted).fixedSize()
             }.padding(.horizontal, parsed == .rich ? MailWeb.inset : 12)
@@ -229,7 +229,7 @@ struct Bubble: View {
                 ForEach(item.reactions, id: \.emoji) { reaction in
                     HStack(spacing: 4) {
                         Text(reaction.emoji).font(.system(size: 15))
-                        if reaction.names.count > 1 { Text(reaction.names.count, format: .number).font(.pli(13, 600)).foregroundStyle(Theme.foreground) }
+                        if reaction.names.count > 1 { Text(reaction.names.count, format: .number).font(.pli(12, 600)).foregroundStyle(Theme.foreground) }
                     }
                     .padding(.horizontal, 8).frame(minHeight: 28).background(Theme.bubble, in: .capsule).bubbleShadow().opacity(reaction.pending ? 0.6 : 1)
                     .accessibilityElement(children: .ignore).accessibilityLabel("\(reaction.emoji) de \(reaction.names.joined(separator: ", "))")
@@ -325,7 +325,7 @@ struct PendingBubble: View {
                             .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, isCut ? 0 : 8)
                     }
                     if isCut {
-                        HStack { Button(isOpen ? "Voir moins" : "Voir plus") { hold(isOpen); isOpen.toggle() }.buttonStyle(.word).font(.pli(15, 650)); Spacer(minLength: 14); stamp }.padding(.horizontal, 12).fillsBubble()
+                        HStack { Button(isOpen ? "Voir moins" : "Voir plus") { hold(isOpen); isOpen.toggle() }.buttonStyle(.word).font(.pli(14, 650)); Spacer(minLength: 14); stamp }.padding(.horizontal, 12).fillsBubble()
                     } else if text.isEmpty { stamp.padding(.horizontal, 12).padding(.top, 3).padding(.bottom, 9).trailingInBubble() }
                 }
                 .fixedSize(horizontal: false, vertical: true).overlay(alignment: .bottomTrailing) { if !isCut, !text.isEmpty { stamp.fixedSize().padding(.trailing, 12).padding(.bottom, 6) } }.foregroundStyle(Theme.onMine).onPaper()
@@ -340,7 +340,7 @@ struct PendingBubble: View {
                         VStack(alignment: .leading, spacing: 0) { bell(day).padding(.top, 10); state }
                     }
                 } else { state }
-            }.buttonStyle(.word).font(.pli(15, 500)).padding(.horizontal, 12).background(Theme.bubble, in: .rect(cornerRadius: 22, style: .continuous)).bubbleShadow()
+            }.buttonStyle(.word).font(.pli(14, 500)).padding(.horizontal, 12).background(Theme.bubble, in: .rect(cornerRadius: 22, style: .continuous)).bubbleShadow()
         }.frame(maxWidth: .infinity, alignment: .trailing)
     }
 

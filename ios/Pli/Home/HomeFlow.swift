@@ -15,8 +15,8 @@ struct Figure: View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             let square = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
             Group { if plain, isFirst { square.strokeBorder(color, lineWidth: 2.5) } else { square.fill(color) } }.frame(width: 12, height: 12)
-            Text(spaced(value)).font(.pliDisplay(28)).tracking(-0.6).monospacedDigit().contentTransition(.numericText())
-            Text(name).font(.pli(16)).foregroundStyle(Theme.muted)
+            Text(spaced(value)).font(.pliDisplay(23)).tracking(-0.6).monospacedDigit().contentTransition(.numericText())
+            Text(name).font(.pli(15)).foregroundStyle(Theme.muted)
         }.fixedSize()
     }
 }
@@ -34,7 +34,7 @@ private func spaced(_ value: Int) -> String { value.formatted(.number.locale(Loc
 /// Le titre d'un dessin : la période montrée.
 private struct FlowTitle: View {
     var text: String
-    var body: some View { Text(text).font(.pli(20, 700)).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader) }
+    var body: some View { Text(text).font(.pli(17, 700)).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader) }
 }
 
 /// Toucher montre une période, glisser de côté passe de l'une à l'autre. Vers le haut ou le bas, la page défile.
@@ -71,6 +71,7 @@ private struct Pointing: ViewModifier {
 /// Les mails reçus et ceux que j'ai traités, en deux courbes. L'écart entre les deux, c'est ce qui attend encore.
 struct FlowChart: View {
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.dynamicTypeSize) private var size
     var box: Mailbox
     @AppStorage("flowStep") private var step = Flow.Step.months
     /// La période touchée : ses nombres remplacent ceux de la période en cours.
@@ -83,14 +84,15 @@ struct FlowChart: View {
     var body: some View {
         let now = box.now, points = box.flow.points(step, now), shown = points.first { $0.date == pointed } ?? points.last
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                FlowTitle(text: title(shown, now))
-                Spacer(minLength: 4)
+            // En très grand texte, la période passe sous le titre au lieu de le couper.
+            let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                FlowTitle(text: title(shown, now)).frame(maxWidth: .infinity, alignment: .leading)
                 Menu {
                     Picker("Période", selection: $step) { Text("Par mois").tag(Flow.Step.months); Text("Par semaine").tag(Flow.Step.weeks) }
                 } label: {
                     HStack(spacing: 5) { Text(step == .months ? "Par mois" : "Par semaine"); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .bold)) }
-                        .font(.pli(16, 600)).foregroundStyle(Theme.primary).frame(minHeight: 44).contentShape(.rect)
+                        .font(.pli(15, 600)).foregroundStyle(Theme.primary).frame(minHeight: 44).contentShape(.rect)
                 }.fixedSize()
             }
             if let shown {
@@ -101,7 +103,7 @@ struct FlowChart: View {
             }
             Group {
                 if points.count > 1 { FlowPlot(points: points, isMonth: step == .months, pointed: $pointed).dynamicTypeSize(...DynamicTypeSize.xxLarge) }
-                else { Text(waiting(points)).font(.pli(16)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).opacity(late || !points.isEmpty ? 1 : 0).frame(maxWidth: .infinity, maxHeight: .infinity) }
+                else { Text(waiting(points)).font(.pli(15)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).opacity(late || !points.isEmpty ? 1 : 0).frame(maxWidth: .infinity, maxHeight: .infinity) }
             }.frame(height: shown == nil ? 226 : 180).padding(.top, 8)
         }
         .animation(still ? nil : .snappy(duration: 0.2), value: shown)
@@ -189,7 +191,7 @@ private struct FlowPlot: View {
         let every = max(1, Int(((isMonth ? 44 : 62) / gap).rounded(.up)))
         return ForEach(Array(points.enumerated()), id: \.element.id) { index, point in
             if (points.count - 1 - index) % every == 0 {
-                Text(Dates.tick(point.date, isMonth: isMonth)).font(.pli(13, index == here ? 700 : 500)).foregroundStyle(index == here ? Theme.foreground : Theme.muted)
+                Text(Dates.tick(point.date, isMonth: isMonth)).font(.pli(12, index == here ? 700 : 500)).foregroundStyle(index == here ? Theme.foreground : Theme.muted)
                     .lineLimit(1).fixedSize().frame(width: 0, height: 16).offset(x: gap * CGFloat(index))
             }
         }
@@ -263,7 +265,7 @@ struct WeekChart: View {
         VStack(alignment: .leading, spacing: 6) {
             FlowTitle(text: day.map { Calendar.current.isDate($0.date, inSameDayAs: now) ? "Aujourd’hui" : Dates.weekdayName($0.date).capitalized } ?? "Ta semaine").frame(minHeight: 44)
             if week.isEmpty {
-                Text(box.journal.isEmpty ? "Tes réponses et tes tris sur cet iPhone se compteront ici." : "Une nouvelle semaine commence.").font(.pli(16)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(box.journal.isEmpty ? "Tes réponses et tes tris sur cet iPhone se compteront ici." : "Une nouvelle semaine commence.").font(.pli(15)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             } else {
                 let (replies, treated) = (day?.replies ?? week.replies, day?.treated ?? week.treated)
                 Figures {
@@ -272,7 +274,7 @@ struct WeekChart: View {
                 }
             }
             bars(days, now).padding(.top, 10)
-            if let gain = box.journal.gain(now) { Text(gain.text).font(.pli(16, 600)).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true).padding(.top, 6) }
+            if let gain = box.journal.gain(now) { Text(gain.text).font(.pli(15, 600)).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true).padding(.top, 6) }
         }
         .sensoryFeedback(.selection, trigger: pointed)
         .accessibilityElement(children: .ignore)
@@ -288,7 +290,7 @@ struct WeekChart: View {
                 let isToday = Calendar.current.isDate(day.date, inSameDayAs: now), isPointed = pointed == day.date && day.date <= now
                 VStack(spacing: 7) {
                     HStack(alignment: .bottom, spacing: 4) { bar(day.replies, most, Self.answered, isFirst: true); bar(day.treated, most, Self.sorted) }.frame(height: Self.tall, alignment: .bottom)
-                    Text(Dates.weekdayName(day.date).prefix(1).uppercased()).font(.pli(14, isToday ? 750 : 500)).foregroundStyle(isToday || isPointed ? Theme.foreground : Theme.muted).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    Text(Dates.weekdayName(day.date).prefix(1).uppercased()).font(.pli(13, isToday ? 750 : 500)).foregroundStyle(isToday || isPointed ? Theme.foreground : Theme.muted).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 }
                 .padding(.vertical, 8).frame(maxWidth: .infinity)
                 .background { if isPointed { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.fill).padding(.horizontal, 2) } }

@@ -8,8 +8,8 @@ private final class AddressCard: UIHostingController<AddressCard.Card> {
         var url: URL
         var body: some View {
             VStack(alignment: .leading, spacing: 4) {
-                if let host = url.host() { Text(host).font(.pli(17, 650)).foregroundStyle(Theme.foreground) }
-                Text(url.absoluteString).font(.pli(14)).foregroundStyle(Theme.muted).lineLimit(4)
+                if let host = url.host() { Text(host).font(.pli(15, 650)).foregroundStyle(Theme.foreground) }
+                Text(url.absoluteString).font(.pli(13)).foregroundStyle(Theme.muted).lineLimit(4)
             }.padding(18).frame(width: 320, alignment: .leading).background(Theme.background)
         }
     }
@@ -460,7 +460,7 @@ struct MailWeb: View {
             Spacer(minLength: 0)
             ShowImages(box: box, message: message, name: "Afficher").frame(minHeight: 44)
         }
-        .font(.pli(14, 600)).lineLimit(1).padding(.horizontal, 14).foregroundStyle(Theme.primary).overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
+        .font(.pli(13, 600)).lineLimit(1).padding(.horizontal, 14).foregroundStyle(Theme.primary).overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
     }
 }
 

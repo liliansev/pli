@@ -12,8 +12,7 @@ struct PeopleView: View {
     var body: some View {
         let contacts = box.shownContacts
         List {
-            field.plainRow()
-            filters.plainRow()
+            SearchField(hint: "Nom ou adresse", text: $box.contactText, isTyping: $isTyping).plainRow()
             if box.asksUnread, box.hasUnreadArchives, !isSearching { Button("Marquer les archivés comme lus") { app.askReadArchives() }.buttonStyle(.pli()).frame(maxWidth: .infinity).padding(.vertical, 10).plainRow() }
             if contacts.isEmpty { empty.plainRow() }
             ForEach(contacts) { contact in
@@ -27,8 +26,7 @@ struct PeopleView: View {
         }
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .scrollDismissesKeyboard(.immediately)
-        .safeAreaInset(edge: .bottom, spacing: 0) { NoticeBar(box: box).padding(.bottom, box.notice == nil ? 0 : 10) }
-        .navigationTitle("Contacts")
+        .navigationTitle("Contacts").toolbar { tools }
     }
 
     /* --- Tous nos échanges --- */
@@ -37,39 +35,29 @@ struct PeopleView: View {
         Button("Archiver tout", systemImage: "archivebox") { Task { await box.archiveAll(contact) } }.tint(Theme.swipe)
     }
 
-    /// Le champ du système ramenait le titre en petit au centre, au contraire des autres onglets.
-    private var field: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
-            TextField("Nom ou adresse", text: $box.contactText, prompt: Text("Nom ou adresse").foregroundStyle(Theme.muted)).font(.pli(17)).textContentType(.name).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search).focused($isTyping)
-            if !box.contactText.isEmpty { Button { box.contactText = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(Theme.muted).frame(width: 44, height: 44) }.buttonStyle(.press).accessibilityLabel("Effacer").padding(.trailing, -12) }
-        }.padding(.horizontal, 16).frame(minHeight: 48).background(Theme.accent, in: .capsule).contentShape(.capsule).onTapGesture { isTyping = true }.padding(.horizontal, 16).padding(.vertical, 6)
-    }
-
-    private var filters: some View {
-        Wrap(spacing: 8, stretches: false) {
-            Button { box.askUnread(!box.asksUnread) } label: { pill("Non lus", box.asksUnread) }.buttonStyle(.press).accessibilityAddTraits(box.asksUnread ? .isSelected : [])
+    /// Ce qu'on montre, et dans quel ordre : deux icônes en haut, plutôt qu'une ligne de boutons.
+    @ToolbarContentBuilder private var tools: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { box.askUnread(!box.asksUnread) } label: { TopIcon("Non lus", box.asksUnread ? "envelope.badge.fill" : "envelope.badge") }.accessibilityAddTraits(box.asksUnread ? .isSelected : [])
+        }.sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Picker("Ranger par", selection: Binding { box.contactOrder } set: { box.contactOrder = $0 }) { ForEach(ContactOrder.allCases, id: \.self) { Text($0.title).tag($0) } }
-            } label: { pill(box.contactOrder.title, false, symbol: "chevron.up.chevron.down") }.accessibilityLabel("Ranger par \(box.contactOrder.title)")
-        }.padding(.horizontal, 16).padding(.vertical, 6)
-    }
-    private func pill(_ title: String, _ isOn: Bool, symbol: String? = nil) -> some View {
-        HStack(spacing: 6) { Text(title).font(.pli(15, 600)); if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .bold)) } }
-            .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).padding(.horizontal, 15).frame(minHeight: 36).pill(isOn ? Theme.primary : Theme.accent).frame(minHeight: 44).contentShape(.rect)
+            } label: { TopIcon("Ranger par", "arrow.up.arrow.down") }.accessibilityValue(box.contactOrder.title)
+        }.sharedBackgroundVisibility(.hidden)
     }
 
     private func row(_ contact: Contact) -> some View {
         let waits = contact.unread > 0, words = isSearching ? Excerpt.words(box.contactText) : []
-        return HStack(spacing: 14) {
-            Avatar(kind: .person, people: [contact.address], size: 46)
+        return HStack(spacing: 12) {
+            Avatar(kind: .person, people: [contact.address], size: 40)
             VStack(alignment: .leading, spacing: 2) {
-                RowHead { Text(marked(contact.name, words)).font(.pli(17, waits ? 700 : 600)) } detail: {
-                    Text(box.contactOrder == .mails ? plural(contact.mails, "e-mail") : Dates.list(contact.last)).font(.pli(14)).monospacedDigit().foregroundStyle(Theme.muted)
+                RowHead { Text(marked(contact.name, words)).font(.pli(15, waits ? 700 : 600)) } detail: {
+                    Text(box.contactOrder == .mails ? plural(contact.mails, "e-mail") : Dates.list(contact.last)).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted)
                 }
-                HStack(spacing: 8) { Text(marked(contact.address.email, words)).font(.pli(15)).foregroundStyle(Theme.muted).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading); if waits { UnreadBadge(count: contact.unread) } }
+                HStack(spacing: 8) { Text(marked(contact.address.email, words)).font(.pli(13)).foregroundStyle(Theme.muted).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading); if waits { UnreadBadge(count: contact.unread) } }
             }.lineLimit(1)
-        }.padding(.horizontal, 16).padding(.vertical, 10).accessibilityElement(children: .combine)
+        }.padding(.horizontal, 16).padding(.vertical, 8).accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var more: some View {

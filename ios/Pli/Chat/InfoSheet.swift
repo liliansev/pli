@@ -42,9 +42,9 @@ struct InfoSheet: View {
 
     private func head(_ kind: ConversationKind, _ title: String, _ people: [Address], _ isService: Bool) -> some View {
         VStack(spacing: 6) {
-            Avatar(kind: kind, people: people, isService: isService, size: 88)
-            Text(title).font(.pliDisplay(24)).multilineTextAlignment(.center).padding(.top, 10).accessibilityAddTraits(.isHeader)
-            if kind != .group, let email = people.first?.email { Text(email).font(.pli(16)).foregroundStyle(Theme.muted).textSelection(.enabled).multilineTextAlignment(.center) }
+            Avatar(kind: kind, people: people, isService: isService, size: 68)
+            Text(title).font(.pliDisplay(20)).multilineTextAlignment(.center).padding(.top, 10).accessibilityAddTraits(.isHeader)
+            if kind != .group, let email = people.first?.email { Text(email).font(.pli(15)).foregroundStyle(Theme.muted).textSelection(.enabled).multilineTextAlignment(.center) }
             if !people.isEmpty {
                 let actions = Group {
                     Button("Écrire", systemImage: "square.and.pencil") { dismiss(); app.after { app.write(to: people) } }
@@ -57,11 +57,11 @@ struct InfoSheet: View {
     private func line(_ text: String, _ symbol: String, value: String = "", isMenu: Bool = false) -> some View {
         HStack(spacing: 14) {
             Image(systemName: symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 26).accessibilityHidden(true)
-            Text(text).font(.pli(17, 500))
+            Text(text).font(.pli(15, 500))
             Spacer(minLength: 8)
-            Text(value).font(.pli(16)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1)
+            Text(value).font(.pli(15)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1)
             Image(systemName: isMenu ? "chevron.up.chevron.down" : "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.muted.opacity(0.7)).frame(width: 14).accessibilityHidden(true)
-        }.padding(.horizontal, 20).padding(.vertical, 8).frame(minHeight: 54)
+        }.padding(.horizontal, 20).padding(.vertical, 8).frame(minHeight: 46)
     }
     /// De quel côté d'Inbox arrivent ses messages.
     private func shelf(_ conversation: Conversation) -> some View {
@@ -71,7 +71,7 @@ struct InfoSheet: View {
         } label: { line("Ranger dans", "tray", value: box.shelf(of: conversation).title, isMenu: true) }.buttonStyle(.row)
     }
 
-    private func title(_ text: String) -> some View { Text(text).font(.pli(20, 700)).padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 6).accessibilityAddTraits(.isHeader) }
+    private func title(_ text: String) -> some View { Text(text).font(.pli(17, 700)).padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 6).accessibilityAddTraits(.isHeader) }
     private func member(_ person: Address) -> some View {
         Menu {
             Button("Écrire", systemImage: "square.and.pencil") { dismiss(); app.after { app.write(to: [person]) } }
@@ -79,8 +79,8 @@ struct InfoSheet: View {
             Button("Copier l’adresse", systemImage: "doc.on.doc") { UIPasteboard.general.string = person.email; box.say("Adresse copiée") }
         } label: {
             HStack(spacing: 14) {
-                Avatar(kind: .person, people: [person], size: 44)
-                VStack(alignment: .leading, spacing: 1) { Text(displayName(person)).font(.pli(17, 600)); Text(person.email).font(.pli(15)).foregroundStyle(Theme.muted) }.lineLimit(1)
+                Avatar(kind: .person, people: [person], size: 38)
+                VStack(alignment: .leading, spacing: 1) { Text(displayName(person)).font(.pli(15, 600)); Text(person.email).font(.pli(14)).foregroundStyle(Theme.muted) }.lineLimit(1)
                 Spacer(minLength: 0)
             }.padding(.horizontal, 20).padding(.vertical, 8)
         }.buttonStyle(.row)
@@ -90,8 +90,8 @@ struct InfoSheet: View {
             HStack(alignment: .firstTextBaseline, spacing: 14) {
                 Circle().fill(box.hues[thread.id].map(Theme.name) ?? Theme.muted).frame(width: 11, height: 11).frame(width: 26).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(subjectOf(thread)).font(.pli(17, 550)).lineLimit(2).multilineTextAlignment(.leading)
-                    Text([plural(thread.messages.count, "message"), thread.messages.last.map { Dates.list($0.date) }, thread.inInbox || box.isElsewhere ? nil : "archivé"].compactMap { $0 }.joined(separator: " · ")).font(.pli(15)).foregroundStyle(Theme.muted)
+                    Text(subjectOf(thread)).font(.pli(15, 550)).lineLimit(2).multilineTextAlignment(.leading)
+                    Text([plural(thread.messages.count, "message"), thread.messages.last.map { Dates.list($0.date) }, thread.inInbox || box.isElsewhere ? nil : "archivé"].compactMap { $0 }.joined(separator: " · ")).font(.pli(14)).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 0)
             }.padding(.horizontal, 20).padding(.vertical, 9)
@@ -116,7 +116,7 @@ struct FilesList: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(months) { month in
-                    Text(month.id).font(.pli(17, 700)).padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 10).accessibilityAddTraits(.isHeader)
+                    Text(month.id).font(.pli(15, 700)).padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 10).accessibilityAddTraits(.isHeader)
                     if !month.photos.isEmpty { grid(month.photos).padding(.horizontal, 20).padding(.bottom, month.files.isEmpty ? 0 : 8) }
                     ForEach(month.files, content: row)
                 }
@@ -153,8 +153,8 @@ struct FilesList: View {
             HStack(spacing: 14) {
                 FileBadge(name: piece.file.title, mime: piece.file.mime, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(piece.file.title).font(.pli(17, 550)).truncationMode(.middle)
-                    Text([box.mine.contains(piece.from.email) ? "Toi" : box.identity?.kind == .group ? firstName(piece.from) : nil, box.subject(of: piece.thread), Dates.list(piece.date)].compactMap { $0 }.joined(separator: " · ")).font(.pli(15)).foregroundStyle(Theme.muted)
+                    Text(piece.file.title).font(.pli(15, 550)).truncationMode(.middle)
+                    Text([box.mine.contains(piece.from.email) ? "Toi" : box.identity?.kind == .group ? firstName(piece.from) : nil, box.subject(of: piece.thread), Dates.list(piece.date)].compactMap { $0 }.joined(separator: " · ")).font(.pli(14)).foregroundStyle(Theme.muted)
                 }.lineLimit(1)
                 Spacer(minLength: 0)
                 if opening == piece.file.stableKey { ProgressView().accessibilityLabel("Ouverture") }
@@ -197,7 +197,7 @@ struct FilesList: View {
         let hidden = box.pieces.aside
         if !hidden.isEmpty, text.isEmpty {
             Button { withAnimation(.snappy(duration: 0.2)) { showsAside.toggle() } } label: {
-                HStack(spacing: 8) { Text("Invitations et signatures").font(.pli(16, 600)); Text("\(hidden.count)").font(.pli(16)).monospacedDigit(); Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).rotationEffect(.degrees(showsAside ? 90 : 0)); Spacer() }.foregroundStyle(Theme.muted).padding(.horizontal, 20).frame(minHeight: 48).contentShape(.rect)
+                HStack(spacing: 8) { Text("Invitations et signatures").font(.pli(15, 600)); Text("\(hidden.count)").font(.pli(15)).monospacedDigit(); Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).rotationEffect(.degrees(showsAside ? 90 : 0)); Spacer() }.foregroundStyle(Theme.muted).padding(.horizontal, 20).frame(minHeight: 48).contentShape(.rect)
             }.buttonStyle(.press).padding(.top, 20).accessibilityValue(showsAside ? "Affichées" : "Masquées")
             if showsAside {
                 let logos = hidden.filter(\.file.isPicture)
@@ -227,13 +227,13 @@ struct LabelPicker: View {
                     Button { toggle(label, threads, !on) } label: {
                         HStack(spacing: 14) {
                             LabelDot(label: label).frame(width: 26)
-                            Text(label.name).font(.pli(17, on ? 650 : 500)).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(label.name).font(.pli(15, on ? 650 : 500)).lineLimit(2).multilineTextAlignment(.leading)
                             Spacer(minLength: 8)
                             if on || state.some && changed[label.id] == nil { Image(systemName: on ? "checkmark" : "minus").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.primary) }
-                        }.padding(.horizontal, 20).frame(minHeight: 52)
+                        }.padding(.horizontal, 20).frame(minHeight: 46)
                     }.buttonStyle(.row).accessibilityValue(on ? "ajouté" : state.some ? "ajouté à certains sujets" : "non ajouté")
                 }
-                Button { name = ""; isNaming = true } label: { HStack(spacing: 14) { Image(systemName: "plus").font(.system(size: 17, weight: .semibold)).frame(width: 26); Text("Nouveau libellé").font(.pli(17, 600)); Spacer() }.foregroundStyle(Theme.primary).padding(.horizontal, 20).frame(minHeight: 52) }.buttonStyle(.row).disabled(busy)
+                Button { name = ""; isNaming = true } label: { HStack(spacing: 14) { Image(systemName: "plus").font(.system(size: 17, weight: .semibold)).frame(width: 26); Text("Nouveau libellé").font(.pli(15, 600)); Spacer() }.foregroundStyle(Theme.primary).padding(.horizontal, 20).frame(minHeight: 46) }.buttonStyle(.row).disabled(busy)
             }.padding(.vertical, 6)
         }
         .background(Theme.background).navigationTitle("Libellés").navigationBarTitleDisplayMode(.inline).sensoryFeedback(.selection, trigger: changed)

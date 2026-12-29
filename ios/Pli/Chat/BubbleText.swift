@@ -8,12 +8,12 @@ struct BubbleText: View {
     /// Le même texte se relit à chaque défilement : il n'est découpé qu'une fois.
     var id: String
     var segments: [Segment]
-    var size: CGFloat = 17
+    var size: CGFloat = 16
     var ink = Theme.foreground
     var link = Theme.link
     /// La place que l'heure prend au bout de la dernière ligne. Sans elle, l'heure se poserait sur le texte.
     var tail: CGFloat = 0
-    /// Des lignes serrées comme dans une messagerie : 22 points pour un texte de 17.
+    /// Des lignes serrées comme dans une messagerie : 21 points pour un texte de 16.
     static let leading: CGFloat = 0.05
 
     var body: some View {
@@ -133,7 +133,7 @@ struct Crop: Hashable {
     @MainActor private static var known: [Key: CGFloat] = [:]
     /// Ce texte dépasse-t-il ? Mesuré à part, une seule fois : la bulle prend sa taille du premier coup.
     @MainActor func isExceeded(by text: String, _ id: String, width: CGFloat) -> Bool {
-        let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17)
+        let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: 16)
         let turns = text.utf8.reduce(1) { $1 == 10 ? $0 + 1 : $0 }
         guard width > 20, (CGFloat(turns) + CGFloat(text.utf16.count) * size * 0.6 / width) * size * 1.6 > most else { return false }
         let key = Key(id: id, width: width, size: size)

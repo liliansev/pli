@@ -8,17 +8,17 @@ struct SearchView: View {
     @FocusState private var isTyping: Bool
 
     var body: some View {
-        Group {
-            if box.isSearching { ConversationList(box: box) { EmptyView() }.safeAreaInset(edge: .bottom, spacing: 0) { NoticeBar(box: box).padding(.bottom, 10) } }
-            else { VStack { EmptyState(title: "Chercher un e-mail", text: "Un nom, un mot du message ou une adresse.").padding(.top, 120); Spacer() }.background(Theme.background) }
+        VStack(spacing: 0) {
+            SearchField(hint: "Un nom, un mot, une adresse", text: $box.searchText, isTyping: $isTyping)
+            if box.isSearching { ConversationList(box: box) { EmptyView() } }
+            else { EmptyState(title: "Chercher un e-mail", text: "Dans toute ta boîte Gmail, archives comprises.").padding(.top, 90); Spacer(minLength: 0) }
         }
-        .searchable(text: $box.searchText, prompt: "Chercher").searchFocused($isTyping)
-        .onChange(of: app.seeks, initial: true) { _, now in
-            guard now else { return }
-            app.seeks = false
-            // Le champ n'est là qu'une fois l'onglet posé.
-            Task { try? await Task.sleep(for: .milliseconds(350)); isTyping = true }
-        }
+        .background(Theme.background).scrollDismissesKeyboard(.immediately)
+        .onChange(of: app.seeks, initial: true) { _, now in if now { app.seeks = false; type() } }
+        // On vient ici pour taper. Une recherche déjà faite se relit d'abord.
+        .onAppear { if box.searchText.isEmpty, app.opened == nil { type() } }
         .navigationTitle("Recherche")
     }
+    /// Le champ n'est là qu'une fois l'onglet posé.
+    private func type() { Task { try? await Task.sleep(for: .milliseconds(120)); isTyping = true } }
 }

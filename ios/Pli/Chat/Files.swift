@@ -97,7 +97,7 @@ struct AttachButton: View {
             Button("Photo ou vidéo", systemImage: "photo.on.rectangle") { isPicking.wrappedValue = true; picksPhotos = true }
             Button("Fichier", systemImage: "folder") { isPicking.wrappedValue = true; picksFiles = true }
         } label: {
-            Group { if busy { ProgressView() } else { Image(systemName: "paperclip").font(.system(size: 20, weight: .medium)) } }.foregroundStyle(Theme.foreground).frame(width: 44, height: 44).contentShape(.rect)
+            Group { if busy { ProgressView() } else { Image(systemName: "paperclip").font(.system(size: 18, weight: .medium)) } }.foregroundStyle(Theme.foreground).frame(width: 44, height: 44).contentShape(.rect)
         }
         .disabled(busy).accessibilityLabel("Joindre un fichier")
         .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: 20, preferredItemEncoding: .compatible)
@@ -141,7 +141,7 @@ struct FileChips: View {
                     } else { HStack(spacing: 8) {
                         Image(systemName: Files.symbol(file.mime, file.name)).foregroundStyle(Theme.muted)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(file.name).font(.pli(14, 600)).truncationMode(.middle)
+                            Text(file.name).font(.pli(13, 600)).truncationMode(.middle)
                             Text(formatSize(file.size)).font(.pli(12)).foregroundStyle(Theme.muted)
                         }.lineLimit(1).frame(maxWidth: 160, alignment: .leading).fixedSize(horizontal: true, vertical: false)
                         Button { remove(file.id) } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 18)).foregroundStyle(Theme.muted).frame(width: 40, height: 44).contentShape(.rect) }.buttonStyle(.plain).padding(.trailing, -8).accessibilityLabel("Retirer \(file.name)")

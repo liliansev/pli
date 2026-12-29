@@ -39,9 +39,9 @@ struct ChatScreen: View {
 
     private var heading: some View {
         HStack(spacing: 9) {
-            Avatar(kind: kind, people: box.identity?.people ?? [], isService: box.identity?.isService ?? false, size: 36)
+            Avatar(kind: kind, people: box.identity?.people ?? [], isService: box.identity?.isService ?? false, size: 34)
             VStack(alignment: .leading, spacing: 0) {
-                Text(box.identity?.title ?? "").font(.pli(16, 700))
+                Text(box.identity?.title ?? "").font(.pli(15, 700))
                 if kind == .group { Text("\((box.identity?.people.count ?? 0) + 1) participants").font(.pli(12)).foregroundStyle(Theme.muted) }
             }.lineLimit(1)
         }.padding(.leading, 4).padding(.trailing, 16).frame(height: 44).glassEffect(.overChat.interactive(), in: .capsule).dynamicTypeSize(...DynamicTypeSize.xxLarge).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
@@ -69,7 +69,7 @@ struct ChatScreen: View {
 
     /// Écrire reste possible : ce qu'on envoie attend sur l'iPhone.
     private var offline: some View {
-        Label("Hors connexion. Ta réponse partira dès que Pli retrouvera le réseau.", systemImage: "wifi.slash").font(.pli(14)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 10)
+        Label("Hors connexion. Ta réponse partira dès que Pli retrouvera le réseau.", systemImage: "wifi.slash").font(.pli(13)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 10)
     }
 
     /// Les gestes utiles, à la place du clavier.
@@ -80,7 +80,7 @@ struct ChatScreen: View {
             Menu {
                 Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }
                 if let found = unsubscribe, let leave = found.unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { app.askLeave(leave, box.identity?.title ?? "ce canal", from: box.sender(of: found.meta)) } }
-            } label: { Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 50, height: 50).contentShape(.circle) }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Plus")
+            } label: { Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 44, height: 44).contentShape(.circle) }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Plus")
         }.padding(.horizontal, 16).padding(.vertical, 10).dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
     private var unsubscribe: Message? {

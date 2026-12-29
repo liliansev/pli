@@ -31,7 +31,7 @@ struct ReplyBar: View {
             if let target = reply.target { quoted(target, all: reply.toAll) } else if isNew(reply) { heading }
             detour
             HStack(alignment: .bottom, spacing: 8) {
-                field(reply, writes).glassEffect(writes ? .identity : .overChat.interactive(), in: .rect(cornerRadius: 24, style: .continuous))
+                field(reply, writes).glassEffect(writes ? .identity : .overChat.interactive(), in: .rect(cornerRadius: 22, style: .continuous))
                 if !writes { resting }
             }
             if writes {
@@ -68,8 +68,8 @@ struct ReplyBar: View {
         let hint = isNew(reply) && reply.target == nil ? "Écrire ton message…" : "Répondre…"
         let lines: ClosedRange<Int> = writes ? 2...(size.isAccessibilitySize ? 4 : 9) : 1...1
         return TextField("", text: text, prompt: Text(hint).foregroundStyle(Theme.muted), axis: .vertical)
-            .font(.pli(17)).lineLimit(lines).focused($part, equals: Part.text).accessibilityLabel("Écrire un message").accessibilityInputLabels(["Répondre", "Écrire un message", "Message"])
-            .padding(.horizontal, writes ? 10 : 17).padding(.vertical, writes ? 8 : 12).frame(minHeight: 48).contentShape(.rect).onTapGesture { part = .text }
+            .font(.pli(16)).lineLimit(lines).focused($part, equals: Part.text).accessibilityLabel("Écrire un message").accessibilityInputLabels(["Répondre", "Écrire un message", "Message"])
+            .padding(.horizontal, writes ? 10 : 17).padding(.vertical, writes ? 8 : 11).frame(minHeight: 44).contentShape(.rect).onTapGesture { part = .text }
     }
 
     /* --- Au repos --- */
@@ -82,7 +82,7 @@ struct ReplyBar: View {
         }
     }
     private func round(_ title: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.foreground).frame(width: 48, height: 48).contentShape(.circle) }
+        Button(action: run) { Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.foreground).frame(width: 44, height: 44).contentShape(.circle) }
             .buttonStyle(.plain).glassEffect(.overChat.interactive(), in: .circle).accessibilityLabel(title).accessibilityInputLabels(title.hasPrefix("Archiver") ? ["Archiver"] : [title])
     }
     /// Commencé ici ou dans Gmail, il attend sa suite.
@@ -124,14 +124,14 @@ struct ReplyBar: View {
         }
     }
     private func plain(_ ready: Bool, isShort: Bool) -> some View {
-        Button { send(archiving: false) } label: { Group { if isShort { Image(systemName: "paperplane") } else { Text("Envoyer").fixedSize() } }.font(.pli(16, 600)).padding(.horizontal, 14).frame(minHeight: 44).contentShape(.rect) }
+        Button { send(archiving: false) } label: { Group { if isShort { Image(systemName: "paperplane") } else { Text("Envoyer").fixedSize() } }.font(.pli(15, 600)).padding(.horizontal, 14).frame(minHeight: 44).contentShape(.rect) }
             .buttonStyle(.press).foregroundStyle(ready ? Theme.foreground : Theme.muted).disabled(!ready).accessibilityLabel("Envoyer, la discussion reste dans Inbox")
     }
     private func send(_ archives: Bool, _ follows: Bool, _ ready: Bool, isShort: Bool) -> some View {
         let title = follows ? "Envoyer et suivre" : archives ? "Envoyer et archiver" : "Envoyer"
         return Button { send(archiving: true) } label: {
-            Group { if isShort { Image(systemName: archives && !follows ? "archivebox.fill" : "paperplane.fill") } else { Text(title).fixedSize() } }.font(.pli(16, 700)).padding(.horizontal, 18).frame(minHeight: 44)
-                .foregroundStyle(ready ? Theme.onSignal : Theme.muted).background(ready ? Theme.signal : Theme.fill, in: .capsule).contentShape(.capsule)
+            Group { if isShort { Image(systemName: archives && !follows ? "archivebox.fill" : "paperplane.fill") } else { Text(title).fixedSize() } }.font(.pli(15, 700)).padding(.horizontal, 16).frame(minHeight: 38)
+                .foregroundStyle(ready ? Theme.onSignal : Theme.muted).background(ready ? Theme.signal : Theme.fill, in: .capsule).frame(minHeight: 44).contentShape(.rect)
         }.buttonStyle(.press).disabled(!ready).accessibilityLabel(follows && archives ? "Envoyer, archiver et suivre" : title).accessibilityInputLabels([title, "Envoyer"])
     }
     private func send(archiving: Bool) {
@@ -159,7 +159,7 @@ struct ReplyBar: View {
         let list = box.detour(key).map(\.email)
         if !list.isEmpty {
             Text("La réponse ira à \(Text(list.joined(separator: ", ")).fontWeight(.semibold).foregroundStyle(Theme.foreground)), pas à l’adresse de l’expéditeur.")
-                .font(.pli(14)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6).padding(.bottom, 8)
+                .font(.pli(13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6).padding(.bottom, 8)
         }
     }
     private func quoted(_ message: Message, all: Bool) -> some View {
@@ -167,8 +167,8 @@ struct ReplyBar: View {
         return HStack(spacing: 12) {
             Capsule().fill(Theme.primary).frame(width: 3)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Réponse à \(box.mine.wrote(message.meta) ? "ton message" : displayName(message.from))\(all ? "" : ", en privé")\(readers.isEmpty ? "" : ", avec \(readers.joined(separator: ", "))")").font(.pli(14, 600))
-                Text(message.snippet).font(.pli(14)).foregroundStyle(Theme.muted)
+                Text("Réponse à \(box.mine.wrote(message.meta) ? "ton message" : displayName(message.from))\(all ? "" : ", en privé")\(readers.isEmpty ? "" : ", avec \(readers.joined(separator: ", "))")").font(.pli(13, 600))
+                Text(message.snippet).font(.pli(13)).foregroundStyle(Theme.muted)
             }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             cross("Annuler la réponse") { update { $0.target = nil } }
         }.fixedSize(horizontal: false, vertical: true).padding(.leading, 6).padding(.bottom, 6)
@@ -176,7 +176,7 @@ struct ReplyBar: View {
     private var heading: some View {
         HStack(spacing: 6) {
             TextField("Objet du nouveau sujet", text: Binding { box.reply(key).subject } set: { subject in update { $0.subject = subject } })
-                .font(.pli(17, 650)).focused($part, equals: .subject).submitLabel(.next).onSubmit { part = .text }.frame(minHeight: 44)
+                .font(.pli(15, 650)).focused($part, equals: .subject).submitLabel(.next).onSubmit { part = .text }.frame(minHeight: 44)
             if !threads.isEmpty { cross("Revenir au sujet en cours") { update { $0.topic = .latest }; part = .text } }
         }.padding(.leading, 10)
     }
@@ -203,7 +203,7 @@ struct ReplyBar: View {
         } label: {
             HStack(spacing: 6) {
                 if let hue = now.flatMap({ box.hues[$0.id] }) { Circle().fill(Theme.name(hue)).frame(width: 9, height: 9) }
-                Text(name).font(.pli(14, 600)).lineLimit(1).frame(maxWidth: 90)
+                Text(name).font(.pli(13, 600)).lineLimit(1).frame(maxWidth: 90)
             }.fixedSize().foregroundStyle(Theme.foreground).frame(minHeight: 44).contentShape(.rect)
         }.accessibilityLabel("Sujet de la réponse").accessibilityValue(name)
     }

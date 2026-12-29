@@ -54,10 +54,10 @@ private struct NewTodo: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             TextField("Ce qu’il y a à faire", text: Binding { title } set: { next in if next != title { (title, isTouched) = (next.replacingOccurrences(of: "\n", with: " "), true) } }, axis: .vertical)
-                .font(.pli(20, 650)).lineLimit(1...4).focused($writing).submitLabel(.done).accessibilityLabel("Ce qu’il y a à faire")
+                .font(.pli(17, 650)).lineLimit(1...4).focused($writing).submitLabel(.done).accessibilityLabel("Ce qu’il y a à faire")
             MomentChoice(box: box, moment: $moment, waits: draft.waits) { isTouched = true; writing = false }
-            Text(outcome).font(.pli(15)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            if draft.waits, moment != nil { Toggle("Seulement si personne ne répond", isOn: $onlySilence).font(.pli(16)).tint(Theme.primary) }
+            Text(outcome).font(.pli(14)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            if draft.waits, moment != nil { Toggle("Seulement si personne ne répond", isOn: $onlySilence).font(.pli(15)).tint(Theme.primary) }
             VStack(spacing: 10) {
                 if isHere {
                     Button("Enregistrer et archiver") { save(archives: true) }.buttonStyle(.pli(.strong, wide: true))
@@ -117,16 +117,16 @@ private struct OwnTodo: View {
     private var canSave: Bool { !title.allSatisfy(\.isWhitespace) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             TodoField(text: Binding { title } set: { write($0) }, marks: marks, isWriting: $writing, onReturn: save)
-                .background(alignment: .topLeading) { if title.isEmpty { Text(added == 0 ? "Ce qu’il y a à faire" : "C’est noté. Autre chose ?").font(.pli(20, 600)).foregroundStyle(Theme.muted).accessibilityHidden(true) } }
+                .background(alignment: .topLeading) { if title.isEmpty { Text(added == 0 ? "Ce qu’il y a à faire" : "C’est noté. Autre chose ?").font(.pli(17, 600)).foregroundStyle(Theme.muted).accessibilityHidden(true) } }
             HStack(spacing: 10) {
                 Button { writing = false; showsDate = true } label: { day }.buttonStyle(.press).accessibilityLabel(moment.map { "\(Dates.moment($0, now: box.now))\(cadence.map { ", \($0.name)" } ?? ""). Changer" } ?? "Choisir un jour")
                 if let todo { Button { dismiss(); box.remove(todo) } label: { round("trash", ink: Theme.destructive, paper: Theme.accent) }.buttonStyle(.press).accessibilityLabel("Supprimer la tâche") }
                 Spacer(minLength: 0)
                 Button(action: save) { round(todo == nil ? "arrow.up" : "checkmark", ink: Theme.onSignal, paper: Theme.signal) }.buttonStyle(.press).disabled(!canSave).opacity(canSave ? 1 : Theme.off).accessibilityLabel(todo == nil ? "Ajouter la tâche" : "Enregistrer")
             }
-            if isSilent, moment != nil { Text("Les notifications de Pli sont coupées sur cet iPhone : rien ne sonnera.").font(.pli(15)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
+            if isSilent, moment != nil { Text("Les notifications de Pli sont coupées sur cet iPhone : rien ne sonnera.").font(.pli(14)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
         }
         .sensoryFeedback(.success, trigger: added)
         .sheet(isPresented: $showsDate, onDismiss: { writing = true }) { DateSheet(box: box, moment: moment, todo: todo, cadence: $cadence, onPick: pick).modifier(Dress()) }
@@ -140,12 +140,12 @@ private struct OwnTodo: View {
     @ViewBuilder private var day: some View {
         if let moment {
             let isPast = moment <= box.now, name = isPast ? Dates.dueDay(moment, now: box.now) : Dates.brief(moment, now: box.now)
-            HStack(spacing: 7) { Image(systemName: cadence == nil ? "calendar" : "repeat").font(.system(size: 16, weight: .semibold)); Text(name.prefix(1).uppercased() + name.dropFirst()).font(.pli(16, 600)).monospacedDigit().lineLimit(1) }
-                .foregroundStyle(isPast ? Theme.destructive : Theme.primary).padding(.horizontal, 15).frame(minHeight: 44).background(Theme.accent, in: .capsule).contentShape(.capsule)
+            HStack(spacing: 7) { Image(systemName: cadence == nil ? "calendar" : "repeat").font(.system(size: 14, weight: .semibold)); Text(name.prefix(1).uppercased() + name.dropFirst()).font(.pli(15, 600)).monospacedDigit().lineLimit(1) }
+                .foregroundStyle(isPast ? Theme.destructive : Theme.primary).padding(.horizontal, 14).frame(minHeight: 40).background(Theme.accent, in: .capsule).frame(minHeight: 44).contentShape(.rect)
         } else { round("calendar", ink: Theme.foreground, paper: Theme.accent) }
     }
     private func round(_ symbol: String, ink: Color, paper: Color) -> some View {
-        Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(ink).frame(width: 44, height: 44).background(paper, in: .circle).contentShape(.circle)
+        Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(ink).frame(width: 40, height: 40).background(paper, in: .circle).frame(width: 44, height: 44).contentShape(.circle)
     }
     /// Choisi du doigt : « tous les lundis », encore dans la phrase, dirait autre chose. « Sans date » : « demain » n'en était pas une, la phrase reste entière.
     private func pick(_ date: Date?) {
@@ -189,8 +189,8 @@ private struct TodoChoice: View {
         let draft = box.savedTodo(todo), waits = draft?.waits == true, archives = !box.leaving(with: todo).isEmpty
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(todo.title).font(.pli(20, 700)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                todoDetail(box, todo)?.font(.pli(15)).foregroundStyle(Theme.muted)
+                Text(todo.title).font(.pli(17, 700)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                todoDetail(box, todo)?.font(.pli(14)).foregroundStyle(Theme.muted)
             }
             VStack(spacing: 0) {
                 ForEach(ReminderTime.choices(now: box.clock(), waits: waits).filter { $0.date != todo.moment }) { one in
@@ -209,9 +209,9 @@ private struct TodoChoice: View {
     private func line(_ title: String, _ symbol: String, detail: String? = nil, ink: Color = Theme.foreground, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: 14) {
-                Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(width: 26).foregroundStyle(ink == Theme.foreground ? Theme.primary : ink).accessibilityHidden(true)
-                RowHead(lines: 2) { Text(title).font(.pli(17, 600)).foregroundStyle(ink) } detail: { if let detail { Text(detail).font(.pli(15)).foregroundStyle(Theme.muted) } }.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(minHeight: 50).contentShape(.rect)
+                Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(width: 24).foregroundStyle(ink == Theme.foreground ? Theme.primary : ink).accessibilityHidden(true)
+                RowHead(lines: 2) { Text(title).font(.pli(15, 500)).foregroundStyle(ink) } detail: { if let detail { Text(detail).font(.pli(14)).foregroundStyle(Theme.muted) } }.frame(maxWidth: .infinity, alignment: .leading)
+            }.frame(minHeight: 44).contentShape(.rect)
         }.buttonStyle(.press)
     }
 }
@@ -227,7 +227,7 @@ private struct MomentChoice: View {
     var body: some View {
         let choices = ReminderTime.choices(now: box.clock(), waits: waits)
         let own = moment.flatMap { moment in choices.contains { $0.date == moment } ? nil : moment }
-        Wrap(spacing: 8, stretches: false) {
+        Wrap(spacing: 7, lines: 0, stretches: false) {
             pill("Sans date", moment == nil) { pick(nil) }
             ForEach(choices) { choice in pill(choice.title, moment == choice.date) { pick(choice.date) } }
             pill(own.map { let name = Dates.brief($0, now: box.now); return name.prefix(1).uppercased() + name.dropFirst() } ?? "Autre jour", own != nil) { picking = true }
@@ -236,7 +236,7 @@ private struct MomentChoice: View {
     }
     private func pick(_ date: Date?) { moment = date; onPick() }
     private func pill(_ title: String, _ isOn: Bool, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Text(title).font(.pli(16, 600)).padding(.horizontal, 16).frame(minHeight: 44).foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).background(isOn ? Theme.primary : Theme.accent, in: .capsule) }.buttonStyle(.press).accessibilityAddTraits(isOn ? .isSelected : [])
+        Button(action: run) { Text(title).font(.pli(14, 600)).padding(.horizontal, 13).padding(.vertical, 4).frame(minHeight: 34).foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).background(isOn ? Theme.primary : Theme.accent, in: .capsule).padding(.vertical, 5).contentShape(.rect) }.buttonStyle(.press).accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
@@ -305,11 +305,11 @@ struct TodoStrip: View {
             TodoCheck(todo: todo) { box.finish(todo) }
             layout { Button { app.decide(todo) } label: {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(todo.title).font(.pli(16, 600)).foregroundStyle(Theme.foreground)
-                    Group { if asks { Text("Tu as répondu, c’est fait ?") } else { todoWhen(box, todo) ?? Text("Choisir un jour") } }.font(.pli(14)).foregroundStyle(Theme.muted)
+                    Text(todo.title).font(.pli(15, 600)).foregroundStyle(Theme.foreground)
+                    Group { if asks { Text("Tu as répondu, c’est fait ?") } else { todoWhen(box, todo) ?? Text("Choisir un jour") } }.font(.pli(13)).foregroundStyle(Theme.muted)
                 }.lineLimit(isBig ? 2 : 1).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
             }.buttonStyle(.press)
-            if asks { Button("Pas encore") { box.keep(todo) }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.primary).padding(.horizontal, isBig ? 0 : 8).fixedSize() } }
+            if asks { Button("Pas encore") { box.keep(todo) }.buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.primary).padding(.horizontal, isBig ? 0 : 8).fixedSize() } }
         }
         .id(todo.id).padding(.leading, 4).padding(.trailing, 8).padding(.vertical, 5).glassEffect(.regular, in: .rect(cornerRadius: 24, style: .continuous)).padding(.horizontal, 14).padding(.top, 10).frame(maxWidth: 760)
     }

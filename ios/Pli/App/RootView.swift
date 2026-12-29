@@ -19,7 +19,7 @@ struct RootView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: stage)
-        .preferredColorScheme(Look.shared.appearance.scheme).tint(Theme.primary).foregroundStyle(Theme.foreground).font(.pli(17))
+        .preferredColorScheme(Look.shared.appearance.scheme).tint(Theme.primary).foregroundStyle(Theme.foreground).font(.pli(15))
     }
     private var stage: Int { switch app.session.phase { case .starting: 0; case .welcome: 1; case .failed: 2; case .ready: 3 } }
 }
@@ -33,12 +33,12 @@ struct WelcomeView: View {
         let session = app.session
         Roomy { VStack(spacing: 0) {
             Spacer(minLength: 24)
-            Envelope(width: 132)
-            Text("Pli").font(.pliDisplay(44)).padding(.top, 26)
+            Envelope(width: 112)
+            Text("Pli").font(.pliDisplay(34)).padding(.top, 20)
             Text(expired ? "Ta connexion Google a expiré. " + (session.leftBehind.map { "Reconnecte-toi au même compte : cet iPhone garde encore \($0) pour Gmail." } ?? "Reconnecte-toi pour retrouver tes discussions.") : "Tes e-mails Gmail, comme une messagerie. Tu ouvres une personne, pas un fil.")
-                .font(.pli(17)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 8).fixedSize(horizontal: false, vertical: true)
+                .font(.pli(15)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 8).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 24)
-            if let error = session.error { Text(error).font(.pli(15, 500)).foregroundStyle(Theme.destructive).multilineTextAlignment(.center).padding(.bottom, 16).fixedSize(horizontal: false, vertical: true) }
+            if let error = session.error { Text(error).font(.pli(14, 500)).foregroundStyle(Theme.destructive).multilineTextAlignment(.center).padding(.bottom, 16).fixedSize(horizontal: false, vertical: true) }
             VStack(spacing: 12) {
                 if session.canConnect {
                     Button(session.isConnecting ? "Connexion…" : "Connecter Gmail") { Task { await app.connect() } }.buttonStyle(.pli(.call, wide: true)).disabled(session.isConnecting)
@@ -46,7 +46,7 @@ struct WelcomeView: View {
                 Button("Essayer la démo") { opensDemo = true; Task { await session.startDemo(); opensDemo = false } }.buttonStyle(.pli(session.canConnect ? .quiet : .call, wide: true)).disabled(opensDemo || session.isConnecting)
             }
             Text(session.canConnect ? "Pli parle directement à Gmail depuis cet iPhone. Rien ne passe par un autre serveur." : "La connexion à Gmail n’est pas branchée dans cette version.")
-                .font(.pli(13)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 16).fixedSize(horizontal: false, vertical: true)
+                .font(.pli(12)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 16).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 28).padding(.bottom, 16).frame(maxWidth: 460) }
         .onChange(of: session.error) { if let error = session.error { AccessibilityNotification.Announcement(error).post() } }
@@ -62,11 +62,11 @@ struct MainView: View {
     var body: some View {
         @Bindable var app = app
         TabView(selection: $app.place) {
-            Tab("Accueil", systemImage: "house", value: Place.home) { Shelfed(place: .home, box: box) { HomeView(box: box) } }
-            Tab("Inbox", systemImage: "tray", value: Place.inbox) { Shelfed(place: .inbox, box: box) { InboxView(box: box) } }.badge(box.unread(Folder.inbox.rawValue))
-            Tab("À faire", systemImage: "checklist", value: Place.todos) { Shelfed(place: .todos, box: box) { TodosView(box: box) } }.badge(box.dueTodos.count)
-            Tab("Contacts", systemImage: "person.2", value: Place.people) { Shelfed(place: .people, box: box) { PeopleView(box: box) } }
-            Tab("Recherche", systemImage: "magnifyingglass", value: Place.search, role: .search) { Shelfed(place: .search, box: box) { SearchView(box: box) } }
+            Tab(value: Place.home) { Shelfed(place: .home, box: box) { HomeView(box: box) } }
+            Tab(value: Place.inbox) { Shelfed(place: .inbox, box: box) { InboxView(box: box) } }
+            Tab(value: Place.todos) { Shelfed(place: .todos, box: box) { TodosView(box: box) } }
+            Tab(value: Place.people) { Shelfed(place: .people, box: box) { PeopleView(box: box) } }
+            Tab(value: Place.search) { Shelfed(place: .search, box: box) { SearchView(box: box) } }
         }
         .modifier(Desk(box: box, level: .main))
         #if DEBUG
@@ -98,7 +98,7 @@ private struct Shelfed<Content: View>: View {
 
     var body: some View {
         NavigationStack {
-            content.navigationDestination(item: Binding { app.place == place ? app.opened.map(Key.init) : nil } set: { app.opened = $0?.id }) { key in
+            content.modifier(Footed(box: box, place: place)).navigationDestination(item: Binding { app.place == place ? app.opened.map(Key.init) : nil } set: { app.opened = $0?.id }) { key in
                 ChatScreen(box: box, key: key.id).id(key.id).toolbarVisibility(.hidden, for: .tabBar)
             }
         }
@@ -134,7 +134,7 @@ struct CloseItem: ToolbarContent {
 /// Une feuille ou une couverture ne reprend pas tout l'habillage de l'écran d'en dessous.
 struct Dress: ViewModifier {
     func body(content: Content) -> some View {
-        content.preferredColorScheme(Look.shared.appearance.scheme).tint(Theme.primary).foregroundStyle(Theme.foreground).font(.pli(17))
+        content.preferredColorScheme(Look.shared.appearance.scheme).tint(Theme.primary).foregroundStyle(Theme.foreground).font(.pli(15))
     }
 }
 

@@ -19,12 +19,12 @@ struct PickBar: View {
                 action("Libellé", "tag", ends: false) { app.panel = .labels(chosen) }
                 action("Corbeille", "trash", isDanger: true) { box.dismiss(chosen, .trash) }
             }
-        }.disabled(chosen.isEmpty).opacity(chosen.isEmpty ? Theme.off : 1).padding(.horizontal, 6).glassEffect(.regular.tint(Theme.background.opacity(0.6)), in: .capsule).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 6).frame(maxWidth: 560)
+        }.disabled(chosen.isEmpty).opacity(chosen.isEmpty ? Theme.off : 1).padding(.horizontal, 6).glassEffect(.regular.tint(Theme.background.opacity(0.6)), in: .capsule).padding(.horizontal, 16).frame(maxWidth: 560)
     }
     private func action(_ title: String, _ symbol: String, isDanger: Bool = false, ends: Bool = true, _ run: @escaping () -> Void) -> some View {
         Button { run(); if ends { app.picked = nil } } label: {
-            VStack(spacing: 5) { Image(systemName: symbol).font(.system(size: 19, weight: .medium)).frame(height: 23); Text(title).font(.pli(14, 650)).lineLimit(1).minimumScaleFactor(0.7) }
-                .frame(maxWidth: .infinity, minHeight: 62).foregroundStyle(isDanger ? Theme.destructive : Theme.foreground).contentShape(.rect)
+            VStack(spacing: 3) { Image(systemName: symbol).font(.system(size: 17, weight: .medium)).frame(height: 20); Text(title).font(.pli(12, 600)).lineLimit(1).minimumScaleFactor(0.7) }
+                .frame(maxWidth: .infinity, minHeight: 52).foregroundStyle(isDanger ? Theme.destructive : Theme.foreground).contentShape(.rect)
         }.buttonStyle(.press).dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
@@ -32,7 +32,7 @@ struct PickBar: View {
 /// Le rond coché, à la place de l'avatar.
 struct PickMark: View {
     var isOn: Bool
-    var size: CGFloat = 52
+    var size: CGFloat = 42
     var body: some View {
         Circle().fill(isOn ? Theme.primary : .clear).overlay { if isOn { Image(systemName: "checkmark").font(.system(size: size * 0.36, weight: .bold)).foregroundStyle(Theme.onPrimary) } else { Circle().strokeBorder(Theme.muted.opacity(0.8), lineWidth: 2) } }
             .frame(width: size * 0.62, height: size * 0.62).frame(width: size, height: size).accessibilityHidden(true)

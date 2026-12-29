@@ -50,7 +50,7 @@ struct TodoField: UIViewRepresentable {
             let now = (text: text, marks: marks, size: field.traitCollection.preferredContentSizeCategory, look: field.traitCollection.userInterfaceStyle)
             if let dressed, dressed == now { return }
             dressed = now
-            let base: [NSAttributedString.Key: Any] = [.font: UIFont.pliText(20), .foregroundColor: UIColor(Theme.foreground)]
+            let base: [NSAttributedString.Key: Any] = [.font: UIFont.pliText(17), .foregroundColor: UIColor(Theme.foreground)]
             field.textStorage.beginEditing()
             field.textStorage.setAttributes(base, range: NSRange(location: 0, length: field.textStorage.length))
             for mark in marks where NSMaxRange(mark) <= field.textStorage.length { field.textStorage.addAttributes([.backgroundColor: UIColor(Theme.selection), .foregroundColor: UIColor(Theme.primary)], range: mark) }
@@ -85,6 +85,6 @@ struct TodoField: UIViewRepresentable {
 private extension UIFont {
     static func pliText(_ size: CGFloat) -> UIFont {
         let bold = UIFontDescriptor(fontAttributes: [.family: "Wix Madefor Text", .traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.semibold]])
-        return UIFontMetrics(forTextStyle: .title3).scaledFont(for: UIFont(descriptor: bold, size: size))
+        return UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(descriptor: bold, size: size))
     }
 }

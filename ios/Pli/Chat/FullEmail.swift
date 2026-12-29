@@ -34,7 +34,7 @@ struct FullEmail: View {
                         VStack(alignment: .leading, spacing: 0) {
                             head()
                             Theme.border.frame(height: 1)
-                            if let letter { reading(letter) } else { Text(message.text).font(.pli(18)).lineSpacing(3).textSelection(.enabled).padding(20) }
+                            if let letter { reading(letter) } else { Text(message.text).font(.pli(16)).lineSpacing(3).textSelection(.enabled).padding(20) }
                             if !pieces.isEmpty { EnclosureCard(box: box, pieces: pieces, most: 340) { EmptyView() }.padding(.horizontal, 16).padding(.bottom, 24) }
                         }
                     }
@@ -48,7 +48,7 @@ struct FullEmail: View {
                 ToolbarItem(placement: .topBarTrailing) { Menu("Autres actions", systemImage: "ellipsis") { menu } }
                 if !box.isElsewhere {
                     ToolbarSpacer(.flexible, placement: .bottomBar)
-                    ToolbarItem(placement: .bottomBar) { Button("Répondre", systemImage: "arrowshape.turn.up.left", action: reply).labelStyle(.titleAndIcon).font(.pli(16, 650)) }
+                    ToolbarItem(placement: .bottomBar) { Button("Répondre", systemImage: "arrowshape.turn.up.left", action: reply).labelStyle(.titleAndIcon).font(.pli(15, 650)) }
                 }
             }
         }
@@ -81,11 +81,11 @@ struct FullEmail: View {
     /// Le titre, sauf si l'e-mail l'affiche lui-même juste dessous.
     private func head(titled: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            if titled { Text(message.subject.isEmpty ? "Sans objet" : message.subject).font(.pli(21, 700)).lineLimit(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).accessibilityAddTraits(.isHeader) }
+            if titled { Text(message.subject.isEmpty ? "Sans objet" : message.subject).font(.pli(18, 700)).lineLimit(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).accessibilityAddTraits(.isHeader) }
             Button { withAnimation(.snappy(duration: 0.2)) { showsPeople.toggle() } } label: {
                 HStack(spacing: 6) {
-                    Text(displayName(message.from)).font(.pli(15, 650)).foregroundStyle(box.mine.contains(message.from.email) ? Theme.foreground : Theme.name(Hue.of(message.from.email)))
-                    Text(Dates.list(message.date)).font(.pli(15)).foregroundStyle(Theme.muted)
+                    Text(displayName(message.from)).font(.pli(14, 650)).foregroundStyle(box.mine.contains(message.from.email) ? Theme.foreground : Theme.name(Hue.of(message.from.email)))
+                    Text(Dates.list(message.date)).font(.pli(14)).foregroundStyle(Theme.muted)
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(showsPeople ? 180 : 0)).accessibilityHidden(true)
                 }.lineLimit(1).frame(minHeight: 44).contentShape(.rect)
             }.buttonStyle(.plain).accessibilityHint(showsPeople ? "Cacher les adresses" : "Voir les adresses")
@@ -93,12 +93,12 @@ struct FullEmail: View {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(rows, id: \.0) { name, list in
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(name).font(.pli(13)).foregroundStyle(Theme.muted)
-                            Text(list.prefix(20).map { $0.name.isEmpty ? $0.email : "\($0.name) <\($0.email)>" }.joined(separator: ", ") + (list.count > 20 ? " et \(list.count - 20) autres" : "")).font(.pli(15)).textSelection(.enabled)
+                            Text(name).font(.pli(12)).foregroundStyle(Theme.muted)
+                            Text(list.prefix(20).map { $0.name.isEmpty ? $0.email : "\($0.name) <\($0.email)>" }.joined(separator: ", ") + (list.count > 20 ? " et \(list.count - 20) autres" : "")).font(.pli(14)).textSelection(.enabled)
                         }
                     }
                     let date = Dates.full(message.date)
-                    Text(date.prefix(1).uppercased() + date.dropFirst()).font(.pli(13)).foregroundStyle(Theme.muted)
+                    Text(date.prefix(1).uppercased() + date.dropFirst()).font(.pli(12)).foregroundStyle(Theme.muted)
                 }.fixedSize(horizontal: false, vertical: true)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)
@@ -126,8 +126,8 @@ struct FullEmail: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if !quoted.who.isEmpty || !quoted.when.isEmpty {
                         VStack(alignment: .leading, spacing: 1) {
-                            if !quoted.who.isEmpty { Text(fromMe ? "Toi" : displayName(author)).font(.pli(14, 700)).foregroundStyle(fromMe ? Theme.onMine : Theme.name(Hue.of(author.email))) }
-                            if !quoted.when.isEmpty { Text(quoted.when.prefix(1).uppercased() + quoted.when.dropFirst()).font(.pli(13)).foregroundStyle(fromMe ? Theme.mineMuted : Theme.muted) }
+                            if !quoted.who.isEmpty { Text(fromMe ? "Toi" : displayName(author)).font(.pli(13, 700)).foregroundStyle(fromMe ? Theme.onMine : Theme.name(Hue.of(author.email))) }
+                            if !quoted.when.isEmpty { Text(quoted.when.prefix(1).uppercased() + quoted.when.dropFirst()).font(.pli(12)).foregroundStyle(fromMe ? Theme.mineMuted : Theme.muted) }
                         }
                     }
                     BubbleText(id: "\(message.id)/cité \(i)", segments: quoted.segments, size: 16, ink: fromMe ? Theme.onMine : Theme.foreground, link: fromMe ? Theme.onMine : Theme.link)

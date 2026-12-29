@@ -31,8 +31,8 @@ struct FileFace: View {
         HStack(spacing: 12) {
             FileBadge(name: name, mime: mime).opacity(busy ? 0.35 : 1).overlay { if busy { ProgressView() } }
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.pli(15, 600)).foregroundStyle(Theme.foreground).truncationMode(.middle)
-                Text(formatSize(size)).font(.pli(13)).foregroundStyle(Theme.muted)
+                Text(name).font(.pli(14, 600)).foregroundStyle(Theme.foreground).truncationMode(.middle)
+                Text(formatSize(size)).font(.pli(12)).foregroundStyle(Theme.muted)
             }.lineLimit(1)
             Spacer(minLength: 0)
         }.padding(9)
@@ -92,8 +92,8 @@ private struct InvitationRow: View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.onPrimary).frame(width: 42, height: 42).background(Theme.primary, in: .rect(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(invitation.title).font(.pli(15, 600)).foregroundStyle(Theme.foreground)
-                Text(when).font(.pli(13)).foregroundStyle(Theme.muted)
+                Text(invitation.title).font(.pli(14, 600)).foregroundStyle(Theme.foreground)
+                Text(when).font(.pli(12)).foregroundStyle(Theme.muted)
             }.lineLimit(1)
             Spacer(minLength: 0)
         }.padding(9)
@@ -145,7 +145,7 @@ struct Picture: View {
                     Group { if thumb.isClear || thumb.isStretched { image.scaledToFit().padding(thumb.isClear ? side * 0.06 : 0) } else { image.scaledToFill() } }
                         .frame(maxWidth: .infinity, maxHeight: .infinity).background(thumb.isClear ? Color(white: 0.97) : .clear)
                 } else if failed {
-                    VStack(spacing: 4) { Image(systemName: "photo.badge.exclamationmark"); Text("Réessayer").fontWeight(.semibold) }.font(.pli(14)).lineLimit(1).minimumScaleFactor(0.7)
+                    VStack(spacing: 4) { Image(systemName: "photo.badge.exclamationmark"); Text("Réessayer").fontWeight(.semibold) }.font(.pli(13)).lineLimit(1).minimumScaleFactor(0.7)
                 } else { ProgressView() }
             }.foregroundStyle(Theme.muted).clipped().contentShape(.rect)
         }
@@ -274,7 +274,7 @@ struct EnclosureCard<Foot: View>: View {
         let width = Self.width(most)
         let photosOnly = pieces.files.isEmpty && author == nil
         VStack(alignment: .leading, spacing: 0) {
-            if let author { Text(displayName(author)).font(.pli(14, 600)).foregroundStyle(Theme.name(Hue.of(author.email))).padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4) }
+            if let author { Text(displayName(author)).font(.pli(13, 600)).foregroundStyle(Theme.name(Hue.of(author.email))).padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4) }
             if !pieces.photos.isEmpty {
                 Pictures(box: box, files: pieces.photos, width: photosOnly ? width : width - 8, radius: photosOnly ? 18 : 14)
                     .padding(photosOnly ? 0 : 4).overlay(alignment: .bottomTrailing) { if photosOnly { foot.modifier(OnPicture()) } }
@@ -283,7 +283,7 @@ struct EnclosureCard<Foot: View>: View {
                 let folds = pieces.files.count > Self.few && !unfolded
                 VStack(spacing: 0) {
                     ForEach(folds ? Array(pieces.files.prefix(Self.few - 1)) : pieces.files, id: \.stableKey) { if $0.showsInvitation { InvitationRow(box: box, file: $0) } else { FileRow(box: box, file: $0) } }
-                    if folds { Button("Voir les \(pieces.files.count - Self.few + 1) autres fichiers") { unfolded = true }.buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.primary).frame(maxWidth: .infinity) }
+                    if folds { Button("Voir les \(pieces.files.count - Self.few + 1) autres fichiers") { unfolded = true }.buttonStyle(.word).font(.pli(13, 600)).foregroundStyle(Theme.primary).frame(maxWidth: .infinity) }
                 }.padding(4)
             }
             if !photosOnly { foot.frame(maxWidth: .infinity, alignment: .trailing) }

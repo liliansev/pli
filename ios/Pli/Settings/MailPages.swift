@@ -6,7 +6,7 @@ struct SettingsForm<Content: View>: View {
     var title: String
     @ViewBuilder var content: Content
     var body: some View {
-        Form { content }.font(.pli(17)).scrollContentBackground(.hidden).background(Theme.chat).tint(Theme.primary).scrollDismissesKeyboard(.interactively)
+        Form { content.listRowInsets(.vertical, 8) }.font(.pli(15)).environment(\.defaultMinListRowHeight, 44).listSectionSpacing(18).contentMargins(.top, 10, for: .scrollContent).scrollContentBackground(.hidden).background(Theme.chat).tint(Theme.primary).scrollDismissesKeyboard(.interactively)
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -30,7 +30,7 @@ struct SaveItem: ToolbarContent {
     var isOff: Bool
     var run: () -> Void
     var body: some ToolbarContent {
-        ToolbarItem(placement: .confirmationAction) { Button(action: run) { Text(title).font(.pli(16, 700)).foregroundStyle(isOff ? Theme.muted.opacity(0.6) : Theme.primary) }.disabled(isOff) }
+        ToolbarItem(placement: .confirmationAction) { Button(action: run) { Text(title).font(.pli(15, 700)).foregroundStyle(isOff ? Theme.muted.opacity(0.6) : Theme.primary) }.disabled(isOff) }
     }
 }
 
@@ -46,7 +46,7 @@ struct FormAction: View {
 struct Hint: View {
     var text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.pli(14)).foregroundStyle(Theme.muted) }
+    var body: some View { Text(text).font(.pli(13)).foregroundStyle(Theme.muted) }
 }
 
 /// Ce que Gmail garde lui-même se lit d'abord, et se redemande si Gmail se tait.
@@ -92,7 +92,7 @@ private struct Signatures: View {
                     if draft.canEdit { TextField("Signature", text: $drafts[first].text, prompt: Text("Écris ta signature").foregroundStyle(Theme.muted), axis: .vertical).lineLimit(4...12).id(draft.id) }
                     else { Text(draft.text.isEmpty ? "Aucune signature" : draft.text).foregroundStyle(draft.text.isEmpty ? Theme.muted : Theme.foreground); Link("Ouvrir dans Gmail", destination: URL(string: "https://mail.google.com/mail/#settings/general")!) }
                 } footer: {
-                    if let error { Text(error).font(.pli(14)).foregroundStyle(Theme.destructive) }
+                    if let error { Text(error).font(.pli(13)).foregroundStyle(Theme.destructive) }
                     else if !draft.canEdit { Hint("Gmail ne laisse changer la signature de cette adresse que sur son site.") }
                     else if draft.formatted { Hint("Ta signature Gmail est mise en forme. Si tu la changes ici, elle sera enregistrée en texte simple.") }
                 }
@@ -138,7 +138,7 @@ private struct Absence: View {
             Section {
                 TextField("Objet", text: $draft.reply.responseSubject, prompt: Text("Objet").foregroundStyle(Theme.muted))
                 TextField("Message", text: $draft.reply.responseBodyPlainText, prompt: Text("Indique quand tu seras de retour").foregroundStyle(Theme.muted), axis: .vertical).lineLimit(4...12)
-            } footer: { if let problem = error ?? draft.problem { Text(problem).font(.pli(14)).foregroundStyle(Theme.destructive) } }
+            } footer: { if let problem = error ?? draft.problem { Text(problem).font(.pli(13)).foregroundStyle(Theme.destructive) } }
             Section { Toggle("Seulement à mes contacts", isOn: $draft.reply.restrictToContacts) }
         }
         .disabled(busy).animation(.snappy(duration: 0.2), value: [draft.hasStart, draft.hasEnd])
@@ -196,7 +196,7 @@ private struct LabelEditor: View {
         if let own = draft.original?.shownColor, !colors.contains(where: { $0.1 == own }) { colors.append(("Couleur actuelle", own)) }
         return NavigationStack {
             SettingsForm(title: draft.original == nil ? "Nouveau libellé" : "Libellé") {
-                Section { TextField("Nom", text: $draft.name, prompt: Text("Factures").foregroundStyle(Theme.muted)).autocorrectionDisabled().submitLabel(.done) } header: { Text("Nom") } footer: { if let text = error ?? problem { Text(text).font(.pli(14)).foregroundStyle(Theme.destructive) } }
+                Section { TextField("Nom", text: $draft.name, prompt: Text("Factures").foregroundStyle(Theme.muted)).autocorrectionDisabled().submitLabel(.done) } header: { Text("Nom") } footer: { if let text = error ?? problem { Text(text).font(.pli(13)).foregroundStyle(Theme.destructive) } }
                 Section("Couleur") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 4), spacing: 6) {
                         ForEach(colors, id: \.0) { name, color in
@@ -237,7 +237,7 @@ struct RulesPage: View {
                     let words = rule.words(box.labels)
                     Button { editing = Editing(draft: RuleDraft(rule), rule: rule) } label: {
                         HStack(spacing: 14) {
-                            VStack(alignment: .leading, spacing: 3) { Text(words.when.prefix(1).uppercased() + words.when.dropFirst()).font(.pli(17, 550)).foregroundStyle(Theme.foreground); Text(words.then.prefix(1).uppercased() + words.then.dropFirst()).font(.pli(15)).foregroundStyle(Theme.muted) }.multilineTextAlignment(.leading)
+                            VStack(alignment: .leading, spacing: 3) { Text(words.when.prefix(1).uppercased() + words.when.dropFirst()).font(.pli(15, 550)).foregroundStyle(Theme.foreground); Text(words.then.prefix(1).uppercased() + words.then.dropFirst()).font(.pli(14)).foregroundStyle(Theme.muted) }.multilineTextAlignment(.leading)
                             Spacer(minLength: 0); Chevron()
                         }.contentShape(.rect)
                     }
@@ -287,7 +287,7 @@ struct RuleForm: View {
                     Toggle("Avec pièce jointe", isOn: $draft.hasFile)
                     if draft.isSized { LabeledContent("Taille", value: "\(draft.isLarger ? "plus" : "moins") de \(draft.size) \(draft.unit.title)") }
                 }
-            } header: { Text("Quand un message arrive") } footer: { if let failure, found == nil, draft.hasCriteria { VStack(alignment: .leading, spacing: 4) { Hint("Impossible de compter les e-mails concernés. \(failure)"); Button("Réessayer") { attempt += 1 }.buttonStyle(.word).font(.pli(15, 650)).foregroundStyle(Theme.primary) } } else { Hint(status) } }
+            } header: { Text("Quand un message arrive") } footer: { if let failure, found == nil, draft.hasCriteria { VStack(alignment: .leading, spacing: 4) { Hint("Impossible de compter les e-mails concernés. \(failure)"); Button("Réessayer") { attempt += 1 }.buttonStyle(.word).font(.pli(14, 650)).foregroundStyle(Theme.primary) } } else { Hint(status) } }
             Section("Pli demande à Gmail de") {
                 Toggle("L’archiver", isOn: $draft.archives)
                 Toggle("Le marquer comme lu", isOn: $draft.reads)
@@ -303,7 +303,7 @@ struct RuleForm: View {
                 }
             }
             if !hasMore { Section { FormAction("Plus d’options") { withAnimation(.snappy(duration: 0.2)) { showsMore = true } } } }
-            Section { Toggle("Aussi pour les e-mails déjà reçus", isOn: $everywhere).disabled(!canApply) } footer: { if let error { Text(error).font(.pli(14)).foregroundStyle(Theme.destructive) } }
+            Section { Toggle("Aussi pour les e-mails déjà reçus", isOn: $everywhere).disabled(!canApply) } footer: { if let error { Text(error).font(.pli(13)).foregroundStyle(Theme.destructive) } }
             if rule != nil { Section { FormAction("Supprimer la règle…", isDanger: true) { isDeleting = true } } }
         }
         .disabled(busy).modifier(Holds(isOn: busy || isTouched)).onChange(of: draft) { isTouched = true }

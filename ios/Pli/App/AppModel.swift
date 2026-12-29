@@ -4,7 +4,7 @@ import PliKit
 import SwiftUI
 import UIKit
 
-/// Les onglets du bas. La recherche a sa propre place, à part, comme dans les apps du système.
+/// Les onglets du bas.
 enum Place: Hashable { case home, inbox, todos, people, search }
 
 /// Ce qu'on demande à Pli depuis l'extérieur : un avis touché, un raccourci de l'icône.
@@ -87,6 +87,8 @@ struct Question: Identifiable {
     var answering: String?
     /// Le clavier s'ouvre dans la recherche.
     var seeks = false
+    /// On tape une recherche : le clavier est là, la barre du bas lui laisse la place.
+    var isSeeking = false
     @ObservationIgnored private var leaving = UIBackgroundTaskIdentifier.invalid
 
     init() {

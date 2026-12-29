@@ -23,12 +23,12 @@ struct FollowButton: View {
                     Button("Ne pas suivre", systemImage: "bell.slash") { date = nil }
                 } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: "bell.fill").font(.system(size: 18, weight: .medium))
-                        Text(Dates.dueDay(day, now: now)).font(.pli(15, 650)).lineLimit(1)
+                        Image(systemName: "bell.fill").font(.system(size: 16, weight: .medium))
+                        Text(Dates.dueDay(day, now: now)).font(.pli(14, 650)).lineLimit(1)
                     }.fixedSize().foregroundStyle(Theme.primary).padding(.horizontal, 8).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
                 }.menuOrder(.fixed).accessibilityLabel("Message suivi").accessibilityValue("Il revient \(Dates.moment(day, now: now)) si personne ne répond")
             } else {
-                Button { date = ReminderTime.usual(now: now, waits: true) } label: { Image(systemName: "bell").font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.foreground).frame(width: 44, height: 44).contentShape(.rect) }
+                Button { date = ReminderTime.usual(now: now, waits: true) } label: { Image(systemName: "bell").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.foreground).frame(width: 44, height: 44).contentShape(.rect) }
                     .buttonStyle(.press).accessibilityLabel("Suivre ce message").accessibilityHint("Il revient dans trois jours si personne ne répond")
             }
         }

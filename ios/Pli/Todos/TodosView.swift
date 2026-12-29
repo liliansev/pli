@@ -24,12 +24,6 @@ struct TodosView: View {
         }
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .animation(.snappy(duration: 0.25), value: box.todos)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 10) {
-                NoticeBar(box: box)
-                FloatingButton(title: "Nouvelle tâche", symbol: "plus", isMain: true) { app.note() }.frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 16)
-            }.padding(.bottom, 10)
-        }
         .navigationTitle("À faire")
         .sheet(isPresented: Bindable(app).postpones) {
             DateSheet(box: box, moment: nil, title: "Replanifier", allowsNone: false) { if let date = $0 { box.replan(box.openTodos.filter(box.isLate), date) } }.modifier(Dress())

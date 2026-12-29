@@ -9,8 +9,8 @@ struct Choice: View {
     var run: () -> Void
     var body: some View {
         Button(action: run) {
-            HStack(spacing: 7) { if let label { LabelDot(label: label, size: 10) }; Text(title).font(.pli(16, 600)).lineLimit(1) }
-                .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).padding(.horizontal, 15).frame(minHeight: 44).background(isOn ? Theme.primary : Theme.accent, in: .capsule).contentShape(.capsule)
+            HStack(spacing: 7) { if let label { LabelDot(label: label, size: 10) }; Text(title).font(.pli(15, 600)).lineLimit(1) }
+                .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).padding(.horizontal, 13).padding(.vertical, 4).frame(minHeight: 34).background(isOn ? Theme.primary : Theme.accent, in: .capsule).padding(.vertical, 5).contentShape(.rect)
         }.buttonStyle(.press).accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -34,7 +34,7 @@ struct FilterSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 18) {
                     group("État") {
                         Choice(title: "Non lus", isOn: criteria.unread) { criteria.unread.toggle() }
                         Choice(title: "Favoris", isOn: criteria.starred) { criteria.starred.toggle() }
@@ -83,12 +83,12 @@ struct FilterSheet: View {
     private var suggestion: String { criteria.parts(box.labels).prefix(2).map(\.text).joined(separator: ", ") }
 
     private func group(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) { Text(title).font(.pli(16, 700)).accessibilityAddTraits(.isHeader); Wrap(spacing: 8, stretches: false) { content() } }
+        VStack(alignment: .leading, spacing: 3) { Text(title).font(.pli(14, 700)).accessibilityAddTraits(.isHeader); Wrap(spacing: 7, lines: 0, stretches: false) { content() } }
     }
     private func field(_ title: String, _ hint: String, _ text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.pli(16, 700)).accessibilityHidden(true)
-            TextField(title, text: text, prompt: Text(hint).foregroundStyle(Theme.muted)).font(.pli(17)).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.done).padding(.horizontal, 16).frame(minHeight: 48).background(Theme.accent, in: .rect(cornerRadius: 16, style: .continuous))
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.pli(14, 700)).accessibilityHidden(true)
+            TextField(title, text: text, prompt: Text(hint).foregroundStyle(Theme.muted)).font(.pli(15)).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.done).padding(.horizontal, 14).frame(minHeight: 44).background(Theme.accent, in: .rect(cornerRadius: 14, style: .continuous))
         }
     }
 }
@@ -103,11 +103,11 @@ struct FilterChips: View {
                 HStack(spacing: 8) {
                     ForEach(parts) { part in
                         Button { box.filter(part.without) } label: {
-                            HStack(spacing: 7) { Text(part.text).font(.pli(15, 600)); Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
-                                .foregroundStyle(Theme.foreground).padding(.horizontal, 14).frame(minHeight: 36).background(Theme.selection, in: .capsule).frame(minHeight: 44).contentShape(.rect)
+                            HStack(spacing: 7) { Text(part.text).font(.pli(14, 600)); Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
+                                .foregroundStyle(Theme.foreground).padding(.horizontal, 12).frame(minHeight: 32).background(Theme.selection, in: .capsule).frame(minHeight: 44).contentShape(.rect)
                         }.buttonStyle(.word).accessibilityLabel("Retirer le filtre \(part.text)")
                     }
-                    if box.isChanged { Button("Rétablir") { box.restoreView() }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 6) }
+                    if box.isChanged { Button("Rétablir") { box.restoreView() }.buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 6) }
                 }.padding(.bottom, 4)
             }.scrollIndicators(.hidden).contentMargins(.horizontal, 16, for: .scrollContent)
         }

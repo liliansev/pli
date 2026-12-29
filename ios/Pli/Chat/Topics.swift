@@ -21,8 +21,8 @@ struct TopicTag: View {
             HStack(spacing: 8) {
                 // Un objet qui commence par un emoji a déjà son image.
                 if resumes || !name.startsWithEmoji { Image(systemName: resumes ? "arrow.turn.down.right" : "envelope.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(isPlain ? Theme.muted : Theme.onBand(hue)) }
-                Text(name).font(.pli(15, 700)).layoutPriority(1)
-                if !others.isEmpty { Text("avec \(others.map(firstName).joined(separator: ", "))").font(.pli(13, 500)).opacity(0.85) }
+                Text(name).font(.pli(14, 700)).layoutPriority(1)
+                if !others.isEmpty { Text("avec \(others.map(firstName).joined(separator: ", "))").font(.pli(12, 500)).opacity(0.85) }
             }
             .lineLimit(1).padding(.horizontal, 14).frame(minHeight: Self.height).foregroundStyle(isPlain ? Theme.foreground : Theme.onBand(hue)).background(isPlain ? Theme.bubble : Theme.band(hue), in: .rect(cornerRadius: 14, style: .continuous)).contentShape(Rectangle().inset(by: -5))
             .accessibilityElement(children: .combine)
@@ -74,7 +74,7 @@ struct NewTopicTag: View {
         let bare = stripSubjectPrefix(name)
         HStack(spacing: 8) {
             Image(systemName: "envelope.fill").font(.system(size: 12, weight: .semibold))
-            Text(bare.isEmpty ? "Sans objet" : bare).font(.pli(15, 700)).lineLimit(1)
+            Text(bare.isEmpty ? "Sans objet" : bare).font(.pli(14, 700)).lineLimit(1)
         }
         .padding(.horizontal, 14).frame(minHeight: TopicTag.height).foregroundStyle(Theme.muted).background(Theme.bubble, in: .rect(cornerRadius: 14, style: .continuous)).bubbleShadow().padding(.horizontal, 32)
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)

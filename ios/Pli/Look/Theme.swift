@@ -161,19 +161,11 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
         dress()
     }
     func reset() { (theme, appearance, darkensMail) = (.postal, .system, true) }
-    /// Ce que le système dessine lui-même : les titres du haut, et le nombre de non lus sur l'onglet.
+    /// Ce que le système dessine lui-même : les titres du haut.
     private func dress() {
         let bar = UINavigationBar.appearance(), ink = UIColor(palette.foreground)
-        if let large = UIFont.pliDisplay(32) { bar.largeTitleTextAttributes = [.font: large, .foregroundColor: ink] }
-        if let small = UIFont.pliDisplay(17) { bar.titleTextAttributes = [.font: small, .foregroundColor: ink] }
-        let tabs = UITabBarAppearance()
-        for layout in [tabs.stackedLayoutAppearance, tabs.inlineLayoutAppearance, tabs.compactInlineLayoutAppearance] {
-            for state in [layout.normal, layout.selected] {
-                state.badgeBackgroundColor = UIColor(palette.signal)
-                state.badgeTextAttributes = [.foregroundColor: UIColor(palette.onSignal)]
-            }
-        }
-        UITabBar.appearance().standardAppearance = tabs
+        if let large = UIFont.pliDisplay(22) { bar.largeTitleTextAttributes = [.font: large, .foregroundColor: ink] }
+        if let small = UIFont.pliDisplay(16) { bar.titleTextAttributes = [.font: small, .foregroundColor: ink] }
     }
 }
 
@@ -181,7 +173,7 @@ extension UIFont {
     /// La police des titres, en gras, à la taille réglée sur l'iPhone.
     static func pliDisplay(_ size: CGFloat) -> UIFont? {
         let bold = UIFontDescriptor(fontAttributes: [.family: "Wix Madefor Display", .traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.bold]])
-        return UIFontMetrics(forTextStyle: size > 20 ? .largeTitle : .headline).scaledFont(for: UIFont(descriptor: bold, size: size), maximumPointSize: size > 20 ? 48 : 21)
+        return UIFontMetrics(forTextStyle: size > 20 ? .largeTitle : .headline).scaledFont(for: UIFont(descriptor: bold, size: size), maximumPointSize: size > 20 ? 34 : 21)
     }
 }
 
@@ -196,7 +188,7 @@ extension Font {
     static func pliDisplay(_ size: CGFloat, _ weight: Int = 800) -> Font { .custom("WixMadeforDisplay-Regular", size: size, relativeTo: style(size)).weight(value(weight)) }
 
     private static func style(_ size: CGFloat) -> TextStyle {
-        switch size { case 28...: .title; case 20..<28: .title3; case 17..<20: .body; case 15..<17: .subheadline; case 13..<15: .footnote; default: .caption }
+        switch size { case 28...: .title; case 20..<28: .title3; case 16..<20: .body; case 15..<16: .subheadline; case 13..<15: .footnote; default: .caption }
     }
     private static func value(_ weight: Int) -> Weight {
         switch weight { case ..<450: .regular; case ..<550: .medium; case ..<650: .semibold; case ..<750: .bold; default: .heavy }

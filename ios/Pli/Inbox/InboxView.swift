@@ -9,24 +9,22 @@ struct InboxView: View {
 
     var body: some View {
         ConversationList(box: box) { VStack(alignment: .leading, spacing: 0) { shelves; FilterChips(box: box) } }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if let picked = app.picked { PickBar(box: box, picked: picked) } else { FloatingActions(box: box, sorts: isInbox && box.shelf == .people) } }
-            .toolbarVisibility(app.picked == nil ? .automatic : .hidden, for: .tabBar)
             .navigationTitle(title)
             .onChange(of: "\(box.view) \(box.shelf)") { app.picked = nil }.onChange(of: box.criteria) { app.picked = nil }
             // Un nouveau message en tête : ses fichiers se demandent avec lui.
             .task(id: "\(box.shown.first?.last.id ?? "") \(box.isConfirmed) \(box.preferences.ignoresInvitations)") { if isInbox { await box.lookFiles() } }
             .toolbar { if let picked = app.picked {
-                ToolbarItem(placement: .topBarLeading) { let isAll = box.shown.allSatisfy { picked[$0.key] != nil }; Button(isAll ? "Aucune" : "Toutes") { app.picked = isAll ? [:] : Dictionary(box.shown.map { ($0.key, picked[$0.key] ?? $0) }) { old, _ in old } }.font(.pli(16, 600)) }
-                ToolbarItem(placement: .topBarTrailing) { Button("OK") { app.picked = nil }.font(.pli(16, 700)) }
+                ToolbarItem(placement: .topBarLeading) { let isAll = box.shown.allSatisfy { picked[$0.key] != nil }; Button(isAll ? "Aucune" : "Toutes") { app.picked = isAll ? [:] : Dictionary(box.shown.map { ($0.key, picked[$0.key] ?? $0) }) { old, _ in old } }.font(.pli(15, 600)) }
+                ToolbarItem(placement: .topBarTrailing) { Button("OK") { app.picked = nil }.font(.pli(15, 700)) }
             } else {
-                ToolbarItem(placement: .topBarLeading) { Button("Dossiers et libellés", systemImage: "folder") { app.showsFolders = true } }
+                ToolbarItem(placement: .topBarTrailing) { Button { app.showsFolders = true } label: { TopIcon("Dossiers et libellés", "folder") } }.sharedBackgroundVisibility(.hidden)
                 if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } }
-                else if box.isElsewhere, !box.shown.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("Vider", action: empty).font(.pli(16, 600)) } }
+                else if box.isElsewhere, !box.shown.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("Vider", action: empty).font(.pli(15, 600)) } }
                 if box.canFilter {
                     let isOn = box.saved == nil ? !box.criteria.isEmpty : box.isChanged
-                    ToolbarItem(placement: .topBarTrailing) { Button("Filtrer", systemImage: isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") { app.panel = .filters }.accessibilityValue(isOn ? "Un filtre est en place" : "") }
+                    ToolbarItem(placement: .topBarTrailing) { Button { app.panel = .filters } label: { TopIcon("Filtrer", isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") }.accessibilityValue(isOn ? "Un filtre est en place" : "") }.sharedBackgroundVisibility(.hidden)
                 }
-                if !box.isDraftList { ToolbarItem(placement: .topBarTrailing) { Menu("Autres actions", systemImage: "ellipsis") { more } } }
+                if !box.isDraftList { ToolbarItem(placement: .topBarTrailing) { Menu { more } label: { TopIcon("Autres actions", "ellipsis") } }.sharedBackgroundVisibility(.hidden) }
             } }
             .alert("Renommer la vue", isPresented: $isNaming) {
                 TextField("Nom", text: $name)
@@ -69,7 +67,7 @@ struct InboxView: View {
                         choice(side == .people ? "Tous les mails" : side.title, count: box.unread(Folder.inbox.rawValue, side), isOn: isInbox && box.shelf == side) { box.setView(Folder.inbox.rawValue, side) }
                     }
                 } else { choice("Tous les mails", count: box.unread(Folder.inbox.rawValue), isOn: isInbox) { box.setView(Folder.inbox.rawValue) } }
-            }.padding(.vertical, 6)
+            }.padding(.bottom, 2)
         }.scrollIndicators(.hidden).contentMargins(.horizontal, 16, for: .scrollContent)
     }
     private func choice(_ title: String, count: Int, isOn: Bool, _ run: @escaping () -> Void) -> some View {
@@ -77,10 +75,10 @@ struct InboxView: View {
     }
     private func pill(_ title: String, count: Int, isOn: Bool) -> some View {
         HStack(spacing: 6) {
-            Text(title).font(.pli(15, 600))
-            if count > 0 { Text(count > 99 ? "99+" : "\(count)").font(.pli(14, 600)).monospacedDigit().foregroundStyle(Theme.muted) }
+            Text(title).font(.pli(14, 600))
+            if count > 0 { Text(count > 99 ? "99+" : "\(count)").font(.pli(13, 600)).monospacedDigit().foregroundStyle(Theme.muted) }
         }
-        .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).padding(.horizontal, 15).frame(minHeight: 36).pill(isOn ? Theme.primary : Theme.accent).frame(minHeight: 44).contentShape(.rect)
+        .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).padding(.horizontal, 13).padding(.vertical, 4).frame(minHeight: 32).pill(isOn ? Theme.primary : Theme.accent).frame(minHeight: 44).contentShape(.rect)
     }
 }
 
@@ -94,40 +92,5 @@ extension Folder {
 }
 
 struct OfflineMark: View {
-    var body: some View { Label("Hors connexion", systemImage: "wifi.slash").labelStyle(.titleAndIcon).font(.pli(13, 600)).foregroundStyle(Theme.muted).padding(.horizontal, 6) }
-}
-
-/// Sous le pouce : trier, et écrire. L'avis de la dernière action se pose juste au-dessus.
-struct FloatingActions: View {
-    @Environment(AppModel.self) private var app
-    var box: Mailbox
-    var sorts = true
-
-    var body: some View {
-        VStack(spacing: 10) {
-            NoticeBar(box: box)
-            // Deux verres côte à côte : le même reflet pour les deux.
-            GlassEffectContainer(spacing: 12) { HStack(spacing: 12) {
-                Spacer(minLength: 0)
-                if sorts, box.toSort.count > 0 {
-                    FloatingButton(title: "Faire le tri", symbol: "rectangle.stack") { app.sort() }.accessibilityValue(box.toSort.more ? "Plus de \(box.toSort.count)" : "\(box.toSort.count)")
-                }
-                FloatingButton(title: "Nouveau message", symbol: "square.and.pencil", isMain: true) { app.write() }
-            } }.padding(.horizontal, 16)
-        }.padding(.bottom, 10)
-    }
-}
-
-/// Un rond sous le pouce, sans texte. Le jaune va à celui qui écrit, un seul par écran.
-struct FloatingButton: View {
-    var title: String
-    var symbol: String
-    var isMain = false
-    var run: () -> Void
-
-    var body: some View {
-        Button(action: run) { Image(systemName: symbol).font(.system(size: 21, weight: isMain ? .semibold : .medium)).foregroundStyle(isMain ? Theme.onSignal : Theme.foreground).frame(width: 56, height: 56).contentShape(.circle) }
-            .buttonStyle(.plain).glassEffect(isMain ? .regular.tint(Theme.signal).interactive() : .regular.interactive(), in: .circle)
-            .accessibilityLabel(title).accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
-    }
+    var body: some View { Label("Hors connexion", systemImage: "wifi.slash").labelStyle(.titleAndIcon).font(.pli(12, 600)).foregroundStyle(Theme.muted).padding(.horizontal, 6) }
 }
