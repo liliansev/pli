@@ -192,7 +192,9 @@ private struct FlowPlot: View {
         return ForEach(Array(points.enumerated()), id: \.element.id) { index, point in
             if (points.count - 1 - index) % every == 0 {
                 Text(Dates.tick(point.date, isMonth: isMonth)).font(.pli(12, index == here ? 700 : 500)).foregroundStyle(index == here ? Theme.foreground : Theme.muted)
-                    .lineLimit(1).fixedSize().frame(width: 0, height: 16).offset(x: gap * CGFloat(index))
+                    .lineLimit(1).fixedSize()
+                    // La dernière s'arrête à la marge, comme tout le reste.
+                    .frame(width: 0, height: 16, alignment: index == points.count - 1 ? .trailing : .center).offset(x: gap * CGFloat(index) + (index == points.count - 1 ? Self.right : 0))
             }
         }
     }
