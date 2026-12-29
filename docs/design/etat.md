@@ -42,7 +42,7 @@ Demande de Lilian : « une interface un peu plus léchée, moins grosse », puis
 
 ## Pas vérifié
 
-- La page Signature sur la vraie boîte de Lilian : la panne (« Quelque chose n'a pas marché ») venait d'une réponse de Gmail que Pli ne savait pas lire, très probablement une règle sans critère ou sans action. Cas rejoué dans les essais de `PliKit`, pas sur le vrai compte. Si la page refuse encore, elle écrit maintenant l'endroit exact, sans rien de privé.
+- La page Signature sur la vraie boîte de Lilian : la panne (« Quelque chose n'a pas marché ») venait d'une réponse de Gmail que Pli ne savait pas lire, très probablement une règle sans critère ou sans action. Cas rejoué dans les essais de `PliKit` et vu au simulateur (`-essaiRegles vide` ou `illisible`) : Signature et Absence s'ouvrent, Règles dit ce qui bloque. Pas sur le vrai compte. Si la page refuse encore, elle écrit maintenant l'endroit exact, sans rien de privé.
 - La nouvelle barre du bas sur un écran de 375 points de large : calculé (44 points par icône), pas vu.
 
 - La notification d'une relance à l'heure dite, une relance partagée entre un vrai iPhone et un vrai Mac, et « Envoyer et suivre » dans un vrai Gmail : joués sur la démo seulement.

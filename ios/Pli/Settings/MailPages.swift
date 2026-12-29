@@ -87,7 +87,7 @@ private struct Signatures: View {
         SettingsForm(title: "Signature") {
             if drafts.indices.contains(first) {
                 let draft = drafts[first]
-                if drafts.count > 1 { Section { Picker("Adresse", selection: $first) { ForEach(drafts.indices, id: \.self) { Text(drafts[$0].id).tag($0) } }.labelsHidden() } header: { Text("Adresse") } }
+                if drafts.count > 1 { Section { address } header: { Text("Adresse") } }
                 Section {
                     if draft.canEdit { TextField("Signature", text: $drafts[first].text, prompt: Text("Écris ta signature").foregroundStyle(Theme.muted), axis: .vertical).lineLimit(4...12).id(draft.id) }
                     else { Text(draft.text.isEmpty ? "Aucune signature" : draft.text).foregroundStyle(draft.text.isEmpty ? Theme.muted : Theme.foreground); Link("Ouvrir dans Gmail", destination: URL(string: "https://mail.google.com/mail/#settings/general")!) }
@@ -106,6 +106,16 @@ private struct Signatures: View {
             if drafts[first].formatted { asksReplace = true } else { save() }
         } cancel: { for index in drafts.indices { drafts[index].reset() }; error = nil })
         .alert("Remplacer la signature mise en forme ?", isPresented: $asksReplace) { Button("Remplacer", role: .destructive, action: save); Button("Annuler", role: .cancel) {} } message: { Text("Les images, les liens et la mise en forme de ta signature actuelle seront perdus.") }
+    }
+    /// Un menu à nous : celui du système décale l'adresse par rapport au reste de la page.
+    private var address: some View {
+        Menu { Picker("Adresse", selection: $first) { ForEach(drafts.indices, id: \.self) { Text(drafts[$0].id).tag($0) } } } label: {
+            HStack(spacing: 8) {
+                Text(drafts[first].id).foregroundStyle(Theme.foreground).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down").font(.pli(12)).foregroundStyle(Theme.muted)
+            }.contentShape(.rect)
+        }.accessibilityLabel("Adresse").accessibilityValue(drafts[first].id)
     }
     private func save() {
         let index = first, draft = drafts[index]
