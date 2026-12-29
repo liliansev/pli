@@ -4,7 +4,6 @@ import SwiftUI
 /// Tout ce qu'il y a dans Pli : les écrans, puis le reste de Gmail. Toucher ouvre ; appuyer longuement prend un dossier, une vue ou un libellé pour le ranger ailleurs.
 struct SideBar: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
     @State private var drag = Drag()
     private static let margin: CGFloat = 20
@@ -100,7 +99,7 @@ struct SideBar: View {
                 .accessibilityAction(named: "Monter") { box.nudge(item, down: false) }
                 .accessibilityAction(named: "Descendre") { box.nudge(item, down: true) }
             if let row, row.hasChildren {
-                Button { withAnimation(still ? nil : .snappy(duration: 0.2)) { box.toggleLabel(row.id) } } label: {
+                Button { withMotion { box.toggleLabel(row.id) } } label: {
                     Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(row.folded ? -90 : 0)).frame(width: 48, height: 44).contentShape(.rect)
                 }.buttonStyle(.plain).accessibilityLabel(row.folded ? "Déplier \(title)" : "Replier \(title)")
             }

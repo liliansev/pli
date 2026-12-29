@@ -7,6 +7,7 @@ import UserNotifications
 /// Ce que Pli annonce quand il n'est pas à l'écran : les messages de personnes, et les tâches à leur heure.
 /// Il n'y a aucun serveur derrière. Les tâches datées sont confiées à l'iPhone, qui les annonce à la minute ; pour les messages, c'est lui qui décide quand laisser Pli relever le courrier.
 @MainActor final class Alerts: NSObject, UNUserNotificationCenterDelegate {
+    private static let sending = "envoi:"
     static let task = (Bundle.main.bundleIdentifier ?? "app.pli.ios") + ".releve"
     private unowned let app: AppModel
     private let center = UNUserNotificationCenter.current()
@@ -46,9 +47,10 @@ import UserNotifications
             Task { try? await Task.sleep(for: .seconds(seconds)); await refresh(); UIApplication.shared.endBackgroundTask(hold) }
         }
         #endif
-        guard app.session.preferences.notifications, app.box?.me.demo == false else { return }
-        ask()
+        if app.box?.me.demo == false, wakes { ask() }
     }
+    /// L'iPhone doit réveiller Pli de temps en temps : pour les nouveaux messages, ou pour une tâche notée sur un autre appareil.
+    private var wakes: Bool { app.session.preferences.notifications || app.session.preferences.copiesTodos }
     /// Demandé avant d'envoyer : si l'iPhone nous coupe au milieu, il nous réveillera quand même.
     func leaving(_ box: Mailbox) { if !box.me.demo, box.hasUnsent { ask() } }
     /// Ce qui n'a pas pu partir en quittant Pli : l'iPhone le réveillera pour ça aussi, et un envoi raté se dit.
@@ -58,7 +60,7 @@ import UserNotifications
         for mail in box.outbox { if case .failed = mail.status { failed(mail) } }
     }
     private func failed(_ mail: Pending) {
-        let id = "envoi:\(mail.id.uuidString)"
+        let id = Self.sending + mail.id.uuidString
         guard !told.contains(id) else { return }
         told.append(id)
         let content = UNMutableNotificationContent()
@@ -68,7 +70,11 @@ import UserNotifications
         if mail.key != "none" { content.userInfo = ["key": mail.key] }
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { @Sendable _ in }
     }
-    func came() { center.removeAllDeliveredNotifications() }
+    func came() {
+        center.removeAllDeliveredNotifications()
+        // Renvoyé, puis raté encore : c'est à redire.
+        told.removeAll { $0.hasPrefix(Self.sending) }
+    }
 
     func announce(_ message: MessageMeta, _ key: String) {
         guard let box = app.box, app.session.preferences.notifications, UIApplication.shared.applicationState != .active,
@@ -92,24 +98,30 @@ import UserNotifications
         // Refusé si l'actualisation en arrière-plan est coupée dans Réglages : les réglages de Pli le disent.
         try? BGTaskScheduler.shared.submit(request)
     }
-    /// L'iPhone vient de réveiller Pli, souvent sans l'avoir gardé en mémoire.
+    /// L'iPhone vient de réveiller Pli. Il reprend la main quand il veut : lui faire attendre la fin d'une lecture lente, ce serait se faire arrêter.
     func refresh() async {
-        if app.session.preferences.notifications { ask() }
+        let (isOver, over) = AsyncStream<Void>.makeStream()
+        Task { await catchUp(); over.finish() }
+        for await _ in isOver {}
+    }
+    /// Souvent, Pli n'était plus en mémoire.
+    private func catchUp() async {
+        if wakes { ask() }
         // Tant que Google n'a pas confirmé le compte, un relevé rend la main sans rien lire : le lancement passe d'abord.
         await app.start()
         await app.box?.sync()
         guard let box = app.box else { return }
+        // Pli vient de se relancer : ce qui est arrivé entre-temps est déjà dans sa liste, il ne le voit pas « arriver ». C'est dit d'abord : la suite attend parfois longtemps le réseau.
+        for conversation in box.conversations {
+            for message in conversation.threads.flatMap(\.messages) where message.has("INBOX") && message.has("UNREAD") { announce(message, conversation.key) }
+        }
         // L'iPhone peut nous rendormir juste après : ce qui attendait le réseau part maintenant.
         await box.flush()
         // Une tâche notée sur le Mac s'annonce ici à son heure, même si Pli n'a pas été rouvert.
         await box.matchNow()
+        await schedule()
         stayed(box)
         await sweep()
-        guard app.session.preferences.notifications else { return }
-        // Pli vient de se relancer : ce qui est arrivé entre-temps est déjà dans sa liste, il ne le voit pas « arriver ».
-        for conversation in box.conversations {
-            for message in conversation.threads.flatMap(\.messages) where message.has("INBOX") && message.has("UNREAD") { announce(message, conversation.key) }
-        }
         try? await center.setBadgeCount(badge)
     }
     /// Lu, archivé ou coché sur le Mac ou dans Gmail : l'annonce restée sur l'iPhone s'en va aussi.
@@ -153,35 +165,34 @@ import UserNotifications
     private func promised() async -> Set<String> {
         await withCheckedContinuation { next in center.getPendingNotificationRequests { @Sendable in next.resume(returning: Set($0.map(\.identifier).filter { $0.hasPrefix("rappel:") })) } }
     }
-    private func schedule() async {
+    func schedule() async {
         let known = await promised()
         // L'état du moment, pas celui de la demande : deux gestes rapprochés ne se défont pas l'un l'autre.
         guard let box = app.box else { return }
         let list = announces(box) ? box.pendingTodos.compactMap { todo in todo.reminder.map { (todo, $0.due) } } : []
-        // « 2 » : la forme de l'annonce. Celles qu'une version d'avant a confiées à l'iPhone sont refaites, avec leurs boutons.
-        let wanted = Dictionary(list.map { ("rappel:2:\($0.id.uuidString):\(Int($1.timeIntervalSince1970)):\($0.title)", ($0, $1)) }, uniquingKeysWith: { a, _ in a })
+        // « 3 » : la forme de l'annonce. Celles qu'une version d'avant a confiées à l'iPhone sont refaites. Venue d'un autre appareil, une tâche s'annonce même si son e-mail n'est pas encore ici ; elle se refait quand il arrive.
+        let wanted = Dictionary(list.map { ("rappel:3:\($0.id.uuidString):\(Int($1.timeIntervalSince1970)):\(box.subject(of: $0)?.key ?? ""):\($0.title)", ($0, $1)) }, uniquingKeysWith: { a, _ in a })
         center.removePendingNotificationRequests(withIdentifiers: known.filter { wanted[$0] == nil })
         for (id, (todo, due)) in wanted where !known.contains(id) && due > Date() { program(todo, due, id) }
     }
     private func program(_ todo: Todo, _ due: Date, _ id: String) {
-        let conversation = app.box?.subject(of: todo)
-        guard conversation != nil || todo.isFree else { return }
+        let conversation = app.box?.subject(of: todo), who = conversation?.title ?? todo.who
         let content = UNMutableNotificationContent()
         content.title = todo.title
         content.sound = .default
         content.categoryIdentifier = AlertAction.task
-        if let conversation {
+        content.body = if who.isEmpty { "C’est le moment que tu avais choisi." }
+            else if todo.reminder?.unlessAnswered == true { "Regarde si \(who) t’a répondu depuis." }
             // Une tâche qui a gardé l'objet de son e-mail pour titre ne le redit pas.
-            content.body = todo.reminder?.unlessAnswered == true ? "Regarde si \(conversation.title) t’a répondu depuis."
-                : todo.title.localizedCaseInsensitiveContains(conversation.subject) ? conversation.title : "\(conversation.title) · \(conversation.subject)"
+            else if let conversation, !todo.title.localizedCaseInsensitiveContains(conversation.subject) { "\(who) · \(conversation.subject)" }
+            else { who }
+        content.userInfo = ["todo": todo.id.uuidString]
+        if let conversation {
             content.threadIdentifier = conversation.key
-            content.userInfo = ["key": conversation.key, "todo": todo.id.uuidString]
-        } else {
-            content.body = "C’est le moment que tu avais choisi."
-            content.userInfo = ["todo": todo.id.uuidString]
+            content.userInfo["key"] = conversation.key
         }
-        // À la seconde : annoncée un peu avant l'heure, elle ne se laisserait pas encore cocher.
-        let date = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: due)
+        // À la seconde : annoncée un peu avant l'heure, elle ne se laisserait pas encore cocher. Avec son fuseau : en voyage, l'iPhone la donnerait sinon à la même heure de là-bas.
+        let date = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second, .timeZone], from: due)
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: date, repeats: false))) { @Sendable _ in }
     }
 
@@ -258,6 +269,8 @@ import UserNotifications
         await schedule()
         await start.value
         let now = app.box ?? box
+        // Coupé au milieu d'un envoi, Pli sera réveillé pour le finir.
+        leaving(now)
         async let shared: Void = now.matchNow()
         await now.flush()
         await shared

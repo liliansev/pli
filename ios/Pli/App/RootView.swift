@@ -111,7 +111,6 @@ private struct Shelfed<Content: View>: View {
 }
 
 private struct PanelView: View {
-    @Environment(\.dismiss) private var dismiss
     var box: Mailbox
     var panel: Panel
     /// L'avis d'avant l'ouverture : il attend derrière, au lieu de couvrir la feuille.
@@ -128,7 +127,7 @@ private struct PanelView: View {
         case .fresh: FreshSheet(box: box)
         case .info: InfoSheet(box: box)
         case .labels(let list): NavigationStack { LabelPicker(box: box, list: list, isGlass: true).toolbar { CloseItem() } }.presentationDetents([.medium, .large])
-        case .rule(let sender): NavigationStack { RuleForm(box: box, draft: RuleDraft(from: sender.email)).toolbar { CancelItem { dismiss() } } }
+        case .rule(let sender): NavigationStack { RuleForm(box: box, draft: RuleDraft(from: sender.email)) }
         }
     }
 }
@@ -173,7 +172,7 @@ struct Desk: ViewModifier {
             .background { Color.clear.sheet(item: Binding { isTurn ? app.reading : nil } set: { app.reading = $0 }) { FullEmail(box: box, message: $0).modifier(Asks(isTurn: true)).modifier(Dress()) } }
             .background { Color.clear.sheet(isPresented: Binding { isTurn && app.showsSettings } set: { app.showsSettings = $0 }) { SettingsView(box: box).modifier(Asks(isTurn: true)).modifier(Dress()) } }
             .background { Color.clear.sheet(item: Binding { isTurn ? app.panel : nil } set: { app.panel = $0 }) { PanelView(box: box, panel: $0).modifier(Asks(isTurn: true)).modifier(Dress()) } }
-            .modifier(Asks(isTurn: isTurn && app.panel == nil && app.reading == nil && !app.showsSettings && app.composing == nil && app.planning == nil))
+            .modifier(Asks(isTurn: isTurn && app.panel == nil && app.reading == nil && !app.showsSettings && app.composing.flatMap { box.composers[$0] } == nil && app.planning == nil))
     }
 }
 

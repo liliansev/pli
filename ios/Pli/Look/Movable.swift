@@ -3,7 +3,6 @@ import SwiftUI
 
 /// Une liste dont un appui long prend les lignes pour les poser ailleurs : la barre latérale, et la page Libellés des réglages.
 struct MovableList<Content: View>: View {
-    @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
     var drag: Drag
     /// Du bord de l'écran au premier niveau.
@@ -50,7 +49,7 @@ struct MovableList<Content: View>: View {
             Task {
                 // Le repère s'efface d'abord, puis la ligne va à sa place.
                 try? await Task.sleep(for: .milliseconds(30))
-                if let place { withAnimation(still ? nil : .snappy(duration: 0.25)) { box.move(item, to: place) } }
+                if let place { withMotion(.snappy(duration: 0.25)) { box.move(item, to: place) } }
                 try? await Task.sleep(for: .milliseconds(150))
                 drag.isSettling = false
             }

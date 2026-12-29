@@ -3,7 +3,6 @@ import SwiftUI
 /// Le champ de recherche, le même dans Contacts et dans Recherche. « Annuler » n'est là que pendant qu'on tape.
 struct SearchField: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var still
     var hint: String
     /// Sa marge : 16 points du bord de l'écran, dans une liste comme en dehors.
     var edge: CGFloat = 16
@@ -20,7 +19,7 @@ struct SearchField: View {
             if isTyping.wrappedValue { Button("Annuler") { text = ""; isTyping.wrappedValue = false }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.primary).fixedSize().transition(.opacity) }
         }
         // « Annuler » est plus haut que le champ : la place est prise d'avance, rien ne bouge dessous.
-        .frame(minHeight: 44).padding(.horizontal, edge).padding(.bottom, 4).dynamicTypeSize(...DynamicTypeSize.accessibility1).animation(still ? nil : .snappy(duration: 0.2), value: isTyping.wrappedValue)
+        .frame(minHeight: 44).padding(.horizontal, edge).padding(.bottom, 4).dynamicTypeSize(...DynamicTypeSize.accessibility1).motion(.snappy(duration: 0.2), value: isTyping.wrappedValue)
         .onChange(of: isTyping.wrappedValue) { _, now in app.isSeeking = now }.onDisappear { app.isSeeking = false }
     }
 }

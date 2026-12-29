@@ -13,7 +13,6 @@ extension Place {
 /// Contacts et le reste de Gmail sont dans la barre latérale.
 struct Dock: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
     /// Chaque onglet a son dock, au même endroit : il part de l'onglet quitté, et le choix glisse jusqu'au nouveau.
     @State private var shown: Place?
@@ -42,7 +41,7 @@ struct Dock: View {
     }
     /// Un dossier de Gmail n'est plus Inbox : toucher Inbox y ramène.
     private var current: Place? { app.place == .inbox && box.view != Folder.inbox.rawValue ? nil : app.place }
-    private func settle() { withAnimation(still ? nil : .snappy(duration: 0.28)) { shown = current } }
+    private func settle() { withMotion(.snappy(duration: 0.28)) { shown = current } }
 
     /// Toucher l'onglet où l'on est déjà remonte tout en haut, comme partout sur l'iPhone.
     private func go(_ place: Place) {

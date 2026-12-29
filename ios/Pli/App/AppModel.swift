@@ -61,7 +61,9 @@ struct Question: Identifiable {
     func forgetSearches() { searches = [] }
     /// Ce qu'on avait changé à la tâche d'un e-mail avant de refermer la feuille.
     @ObservationIgnored var plans: [String: Plan] = [:]
-    struct Plan { var title: String; var moment: Date? }
+    struct Plan { var title: String; var moment: Date?; var onlySilence: Bool }
+    /// Le jour choisi du doigt pour la tâche commencée. Sans lui, c'est la phrase qui le dit.
+    @ObservationIgnored var jottedDay: (moment: Date?, cadence: Cadence?)?
     /// Le jour où repartent toutes les tâches en retard.
     var postpones = false
     /// L'e-mail lu en grand.
@@ -82,6 +84,9 @@ struct Question: Identifiable {
     enum Reach { case reading, failed, whole }
     private(set) var reach: Reach?
     @ObservationIgnored private var reaching: Task<Void, Never>?
+    /// Quand la lecture jusqu'au bout a commencé, et les lignes qu'elle a déjà proposées : « Réessayer » la reprend.
+    @ObservationIgnored private var reachBegan = Date.distantPast
+    @ObservationIgnored private var offered: Set<String> = []
     /// Seule Inbox porte la barre qui agit sur une sélection.
     var canPick: Bool { place == .inbox }
     /// Le sujet, ou le message, que la discussion ouverte doit montrer.
@@ -103,6 +108,8 @@ struct Question: Identifiable {
     @ObservationIgnored private(set) lazy var alerts = Alerts(self)
     /// Pli est à l'écran.
     @ObservationIgnored private(set) var isFront = false
+    /// Il l'a été depuis son dernier passage en arrière-plan. L'iPhone le lance parfois sans le montrer, pour relever le courrier.
+    @ObservationIgnored private var wasSeen = false
     /// Demandé de l'extérieur avant que la boîte soit ouverte.
     @ObservationIgnored private var waiting: Errand?
     /// La discussion où le clavier doit s'ouvrir dès qu'elle est là.
@@ -110,6 +117,9 @@ struct Question: Identifiable {
     /// Le clavier s'ouvre dans la recherche.
     var seeks = false
     @ObservationIgnored private var leaving = UIBackgroundTaskIdentifier.invalid
+    @ObservationIgnored private var isSigningOut = false
+    /// Le compte de la dernière boîte ouverte. Ce qu'on avait commencé pour lui ne passe pas au suivant.
+    @ObservationIgnored private var account: String? { get { UserDefaults.standard.string(forKey: "dernierCompte") } set { UserDefaults.standard.set(newValue, forKey: "dernierCompte") } }
 
     init() {
         var readsOnly = false
@@ -122,7 +132,7 @@ struct Question: Identifiable {
         // Tous les mails d'abord : un message mal classé ne se perd pas.
         session.preferences.gatherInbox(with: [.promotions, .newsletters])
         session.onOpen = { [weak self] in self?.adopt($0) }
-        session.onClose = { [weak self] in self?.forget() }
+        session.onClose = { [weak self] in self?.shut() }
     }
 
     var box: Mailbox? { session.mailbox }
@@ -146,6 +156,11 @@ struct Question: Identifiable {
         #if DEBUG
         Self.mark("boîte")
         #endif
+        if let account, account != box.me.email { forget() }
+        account = box.me.email
+        // Google vient de changer les adresses d'envoi : la même boîte revient, neuve. Le message en cours attend dans ses brouillons.
+        (composing, isSorting) = (nil, false)
+        stopPicking()
         box.onReopen = { [weak self] in self?.composing = $0 }
         box.onGo = { [weak self, weak box] _, _ in self?.followed(box?.openKey) }
         box.onIncoming = { [weak self] in self?.alerts.announce($0, $1) }
@@ -156,16 +171,27 @@ struct Question: Identifiable {
         if box.me.demo { alerts.forget() }
         // La boîte s'affiche juste après cet appel : jusque-là, seul son nom la désigne.
         turn(box)
+        if let opened { box.open(opened) }
         Task { if let waiting { run(waiting) } }
     }
-    private func forget() {
-        (opened, composing, planning, reading, isSorting, showsSettings, showsSide, panel) = (nil, nil, nil, nil, false, false, false, nil)
+    /// La boîte se ferme, et ses écrans avec elle. Si c'est la connexion Google qui a expiré, on revient au même endroit : la note commencée, les recherches et les tâches à annoncer restent.
+    private func shut() {
+        (opened, composing, planning, reading, isSorting, showsSettings, showsSide, panel, question) = (nil, nil, nil, nil, false, false, false, nil, nil)
         stopPicking()
-        (plainMails, shownImages, waiting, answering, postpones) = ([], [], nil, nil, false)
-        // Quitter l'onglet Recherche y range la recherche en cours : on l'oublie après, pas avant.
+        (waiting, answering, postpones, holds) = (nil, nil, false, [])
         place = .inbox
-        (jotting, plans, sought, holds, searches) = ("", [:], "", [], [])
+        if isSigningOut { forget() }
+    }
+    /// Plus rien de ce compte ne reste sur l'iPhone.
+    private func forget() {
+        (jotting, jottedDay, plans, sought, searches, plainMails, shownImages, account) = ("", nil, [:], "", [], [], [], nil)
         alerts.forget()
+    }
+    /// Faux : un message vient d'être gardé, qui serait perdu.
+    func signOut(losing: Set<UUID>) async -> Bool {
+        isSigningOut = true
+        defer { isSigningOut = false }
+        return await session.signOut(losing: losing)
     }
 
     /// Le moteur tient une seule liste à la fois : elle suit l'onglet.
@@ -209,6 +235,9 @@ struct Question: Identifiable {
     func reachAll() {
         guard let box, isPicking else { return }
         reaching?.cancel()
+        // Une ligne lue entre les deux essais se coche aussi, sauf un message tombé depuis : personne ne l'a choisi.
+        if reach == .failed { for row in box.shown where !offered.contains(row.key) && row.last.date <= reachBegan { picked?[row.key] = row } } else { reachBegan = Date() }
+        offered = Set(box.shown.map(\.key))
         reach = .reading
         reaching = Task {
             var isWhole = false
@@ -222,6 +251,7 @@ struct Question: Identifiable {
                     // Une personne déjà cochée peut avoir un sujet plus ancien, qui vient seulement d'être lu.
                     for row in rows where next[row.key] != nil || fresh.contains(row.key) { next[row.key] = row }
                     picked = next
+                    offered.formUnion(fresh)
                     return true
                 }
             }
@@ -253,6 +283,12 @@ struct Question: Identifiable {
         // « Voir » se touche aussi dans la barre latérale : l'écran passe devant.
         (opened, showsSide) = (key, false)
     }
+    /// Gmail vient de rendre un brouillon. Partie faire autre chose entre-temps, la personne ne le voit pas surgir : il se referme.
+    func resume(_ id: UUID, ifHere isHere: Bool) {
+        guard composing != id else { return }
+        if isHere, !hasSheet { composing = id } else { Task { await box?.composers[id]?.close() } }
+    }
+    private var hasSheet: Bool { composing != nil || planning != nil || reading != nil || showsSettings || panel != nil || postpones }
     /// Une notification touchée : sa discussion passe devant tout. Un message en cours d'écriture se range en brouillon.
     func run(_ errand: Errand) {
         guard let box else { return waiting = errand }
@@ -260,10 +296,10 @@ struct Question: Identifiable {
         if errand == .sort, isSorting { return waiting = nil }
         // Un formulaire commencé ne se jette pas : ce qu'on demande vient juste après.
         guard holds.isEmpty else { waiting = errand; return box.say(Self.first) }
-        let isCovered = composing != nil || planning != nil || reading != nil || showsSettings || isSorting || panel != nil || postpones
+        let isCovered = hasSheet || isSorting
         // Une feuille n'en ouvre pas une autre tant qu'elle n'est pas partie.
         func next(_ run: @escaping @MainActor () -> Void) { if isCovered { after(run) } else { run() } }
-        postpones = false
+        (postpones, answering) = (false, nil)
         (waiting, composing, planning, reading, question, showsSettings, showsSide, isSorting, panel) = (nil, nil, nil, nil, nil, false, false, false, nil)
         stopPicking()
         box.stopSorting()
@@ -319,6 +355,7 @@ struct Question: Identifiable {
     }
     /// L'écran de la discussion a fini de partir : elle se ferme derrière lui.
     func closed(_ key: String) {
+        if answering == key, opened != key { answering = nil }
         guard opened == nil, !isSorting, box?.openKey == key else { return }
         box?.close()
     }
@@ -348,7 +385,8 @@ struct Question: Identifiable {
     func writeAnew() {
         guard let box, let key = box.openKey else { return }
         var reply = box.reply(key)
-        (reply.topic, reply.target) = (.new, nil)
+        reply.topic = .new
+        reply.aimAtAll()
         box.setReply(reply, key)
         focusReply += 1
     }
@@ -518,8 +556,8 @@ struct Question: Identifiable {
         box?.isActive = isFront
         // Ce que le Mac a noté ou coché entre-temps.
         if phase == .active, let box, session.preferences.copiesTodos { reminders.refresh(); box.matchSoon() }
-        if phase == .active { alerts.came(); if let box, box.isConfirmed, box.notice == nil { box.tellDoubts() } }
-        if phase == .background { alerts.left(); leave() }
+        if phase == .active { wasSeen = true; alerts.came(); if let box, box.isConfirmed, box.notice == nil { box.tellDoubts() } }
+        if phase == .background { if wasSeen { alerts.left() }; wasSeen = false; leave() }
     }
     /// L'iPhone peut arrêter l'app à tout moment : ce qui attend part tout de suite, le reste est gardé sur le disque.
     private func leave() {
@@ -532,6 +570,7 @@ struct Question: Identifiable {
             async let shared: Void = box.matchNow()
             await box.flush()
             await shared
+            await alerts.schedule()
             alerts.stayed(box)
             rest()
         }
