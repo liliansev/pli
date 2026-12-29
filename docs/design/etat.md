@@ -2,7 +2,7 @@
 
 Phase : MVP, utilisable au quotidien, pas publié
 Plateforme : iOS 26 et plus, SwiftUI, dossier `ios/`, moteur `PliKit` partagé avec le Mac
-Dernière revue : 29/12/2026, audit du code et des écrans avec `swiftui-pro`, `swiftui-expert-skill`, `ios-hig-design` et Mobbin, corrections vérifiées dans le simulateur avec la boîte de démonstration. Tous les écrans n'ont pas été vus dans toutes les variantes : le détail est plus bas.
+Dernière revue : 29/12/2026, tour de tous les écrans au simulateur, une capture après chaque clic (voir « Tour des écrans »). Avant, le même jour : audit du code et des écrans avec `swiftui-pro`, `swiftui-expert-skill`, `ios-hig-design` et Mobbin, corrections vérifiées dans le simulateur avec la boîte de démonstration. Tous les écrans n'ont pas été vus dans toutes les variantes : le détail est plus bas.
 
 ## Audit du 29/12/2026
 
@@ -20,6 +20,19 @@ Mesuré dans le simulateur, version optimisée, boîte de 616 échanges et discu
 - VoiceOver : textes et gestes relus un à un par un relevé, pas à l'oreille. Allumé dans le simulateur, il ne fige pas davantage les longues discussions (319 ms à l'ouverture sur une passe, 29 ms au pire en défilant).
 - Sombre, contraste augmenté et « Différencier sans couleur » : vus sur Inbox, une discussion, À faire et la courbe de l'Accueil.
 - Laissé tel quel : première visite d'un onglet (90 à 260 ms), couleurs et bouton jaune choisis par Lilian, police de l'app, boutons flottants, iPhone seul et en portrait.
+
+## Tour des écrans, 29/12/2026
+
+Demande de Lilian : « regarde tous les écrans en cliquant partout, améliore tout ». Fait sur la boîte de démonstration : iPhone 17 Pro en clair partout, en sombre et en très grand texte sur une partie des écrans, dix écrans sur iPhone SE. Corrigé et revu à l'écran :
+
+- La fiche d'une personne disparaissait en entier quand on touchait « Ranger dans » ou un membre d'un groupe.
+- Le contenu qui défile se lisait à travers l'heure et le titre : il s'éteint avant (`fadesUnderTop`).
+- Croix à gauche pour annuler, coche à droite pour enregistrer, dans toutes les feuilles qui se remplissent (`CancelItem`, `SaveItem`). La coche est pâle tant qu'il n'y a rien à enregistrer.
+- Un message pas parti se voit dans la liste : « Non envoyé », ou « À vérifier » quand l'envoi a été coupé en route et qu'il est peut-être arrivé (`Pending.isDoubtful`).
+- Recherche : les dernières recherches sont proposées, et oubliées à la déconnexion. Dans un résultat, pas d'étiquette : elle coupait le mot trouvé.
+- « Mettre à la corbeille » en rouge dans tous les menus. Un seul « … » par discussion, newsletters comprises.
+- « 1er janvier » partout. Les adresses proposées en écrivant ne se ressemblent plus par leur seul « .com ».
+- Apparence, « Quand » et la fiche d'une tâche refaites dans le même style que les autres feuilles.
 
 ## Échelle, 29/12/2026
 
@@ -47,8 +60,7 @@ Demande de Lilian, capture de Proton Mail à l'appui : Inbox en premier à gauch
 ## Corrections ouvertes
 
 - « e-mail » peut se couper à son trait d'union en très grand texte.
-- « Re: » encore affiché dans l'objet des brouillons.
-- Une discussion dont un envoi a échoué n'est pas marquée dans la liste.
+- « Faire le tri », rond posé au-dessus du dock, couvre l'heure d'une ligne tant qu'on ne défile pas.
 - Extrait d'un brouillon vide : la signature s'affiche à la place.
 - Un destinataire tapé sans adresse complète n'est pas gardé dans le brouillon.
 
@@ -109,6 +121,12 @@ Aucune.
 Prochaine étape : avis de Lilian sur le dock, la barre latérale et les trois feuilles en verre après usage sur son iPhone, puis essai d'une tâche répétée entre les deux vrais appareils après la prochaine version Mac.
 
 ## Reprise technique
+
+- iOS cache la vue qui porte un `Menu` tant qu'il est ouvert ; si elle touche les deux bords de l'écran, il cache toute la feuille. Une ligne qui ouvre un menu passe par `opensMenu` (`Look/Controls.swift`), avec `inset: 10` quand elle est pleine largeur.
+- `Section("…") { Picker }` dans un menu n'affiche pas son titre : mettre des `Toggle` dans la section.
+- `Color.clear.frame(height: 0).background(…, ignoresSafeAreaEdges: .top)` ne s'étend pas dans un `overlay` : lire `safeAreaInsets.top` avec un `GeometryReader`.
+- Un bouton `.confirmationAction` éteint devient un gros rond gris foncé : `SaveItem` montre une icône pâle à la place.
+- Rejouer un envoi coupé : `-latence 3`, envoyer, attendre « Envoi… », tuer l'app, relancer la même `-base`.
 
 - `ios/scripts/build.sh` compile pour le simulateur, `build.sh device` pour un iPhone.
 - Options Debug : `-demo YES`, `-lectureSeule YES`, `-onglet`, `-dossier`, `-ouvre`, `-tri YES`, `-reglages YES`, `-dossiers YES`, `-releve 6`, `-rappels YES`, `-coupe YES`, `-base nom`, `-invitation YES` (les fichiers de la démo deviennent une invitation), `-panneau filtres|menage|neuf|infos`, `-mesure p:adresse` avec `-seulement discussion` ou `-seulement liste` (chronomètre l'écran, résultat dans `tmp/mesure.txt`), `-vraisRappels YES` (la démo dans l'app Rappels du simulateur), `-refuse YES`, `-suivi YES` (la démo a déjà un message suivi, sans réponse), `-graine chemin.json` (échanges d'essai chargés en plus), `-taches YES` (liste remplie) ou `-taches fini` (tout coché) : ces deux dernières ouvrent À faire d'elles-mêmes, sans `-onglet`.
