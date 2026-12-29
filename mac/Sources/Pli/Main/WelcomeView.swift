@@ -14,7 +14,7 @@ struct WelcomeView: View {
             Lining(motif: .of("pli"), color: Theme.Side.of(scheme).lining)
             VStack(spacing: 0) {
                 OpenEnvelope(width: 150)
-                Text("Pli").font(.pliDisplay(34)).tracking(-1).padding(.top, 22)
+                Text("Pli").font(.pli(34, 750)).padding(.top, 22)
                 Text(expired ? "Ta connexion Google a expiré. " + (session.leftBehind.map { "Reconnecte-toi au même compte : ce Mac garde encore \($0) pour Gmail." } ?? "Reconnecte-toi pour retrouver tes discussions.") : "Tes e-mails Gmail, comme une messagerie. Tu ouvres une personne, pas un fil.")
                     .font(.pli(14)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: 280).padding(.top, 6)
                     .fixedSize(horizontal: false, vertical: true)

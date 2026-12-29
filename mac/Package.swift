@@ -20,7 +20,7 @@ let package = Package(
             resources: [.copy("Demo/files")],
             linkerSettings: [.linkedLibrary("xml2"), .linkedLibrary("sqlite3")]
         ),
-        .executableTarget(name: "Pli", dependencies: ["PliKit", .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS]))], resources: [.copy("Resources/Fonts")]),
+        .executableTarget(name: "Pli", dependencies: ["PliKit", .product(name: "Sparkle", package: "Sparkle", condition: .when(platforms: [.macOS]))]),
         .testTarget(name: "PliKitTests", dependencies: ["PliKit"]),
     ]
 )

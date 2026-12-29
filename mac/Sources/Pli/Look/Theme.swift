@@ -107,37 +107,23 @@ extension NSColor {
     static func name(_ hue: Double) -> Color { kept(4, hue) { color(.init(0.46, 0.12, hue), .init(0.82, 0.09, hue)) } }
 }
 
-/// Wix Madefor, livrée avec l'app sous licence libre OFL.
+/// La police de macOS, dans toute l'app.
 enum Typeface {
-    static let bundle = Bundle.main.url(forResource: "Pli_Pli", withExtension: "bundle").flatMap(Bundle.init(url:)) ?? .module
-
-    static func register() {
-        let folder = bundle.url(forResource: "Fonts", withExtension: nil)!
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        for file in files where file.pathExtension == "ttf" { CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil) }
-    }
-
-    private static let weightAxis = 0x7767_6874 // « wght »
-    private struct Cut: Hashable { var size, weight: CGFloat; var display, italic: Bool }
+    private struct Cut: Hashable { var size, weight: CGFloat; var italic: Bool }
     /// Fabriquer une graisse coûte cher, et chaque texte de l'écran en demande une.
     private static let cuts = OSAllocatedUnfairLock(uncheckedState: [Cut: NSFont]())
-    static func font(_ size: CGFloat, _ weight: CGFloat = 400, display: Bool = false, italic: Bool = false) -> NSFont {
-        let cut = Cut(size: size, weight: weight, display: display, italic: italic)
+    static func font(_ size: CGFloat, _ weight: CGFloat = 400, italic: Bool = false) -> NSFont {
+        let cut = Cut(size: size, weight: weight, italic: italic)
         if let known = cuts.withLockUnchecked({ $0[cut] }) { return known }
-        let made = make(size, weight, display: display, italic: italic)
+        let upright = NSFont.systemFont(ofSize: size, weight: weight >= 750 ? .bold : weight >= 600 ? .semibold : weight >= 500 ? .medium : .regular)
+        let made = italic ? NSFont(descriptor: upright.fontDescriptor.withSymbolicTraits(.italic), size: size) ?? upright : upright
         cuts.withLockUnchecked { $0[cut] = made }
         return made
-    }
-    private static func make(_ size: CGFloat, _ weight: CGFloat, display: Bool, italic: Bool) -> NSFont {
-        let name = display ? "WixMadeforDisplay-Regular" : italic ? "WixMadeforText-Italic" : "WixMadeforText-Regular"
-        let descriptor = NSFontDescriptor(fontAttributes: [.name: name, .variation: [weightAxis: weight]])
-        return NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size)
     }
 }
 
 extension Font {
     static func pli(_ size: CGFloat, _ weight: CGFloat = 400) -> Font { Font(Typeface.font(size, weight)) }
-    static func pliDisplay(_ size: CGFloat, _ weight: CGFloat = 800) -> Font { Font(Typeface.font(size, weight, display: true)) }
 }
 
 extension View {

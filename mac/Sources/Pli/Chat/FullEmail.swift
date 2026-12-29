@@ -72,7 +72,7 @@ struct FullEmail: View {
 
     private var head: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(message.subject.isEmpty ? "Sans objet" : message.subject).font(.pli(18, 700)).tracking(-0.2).accessibilityAddTraits(.isHeader)
+            Text(message.subject.isEmpty ? "Sans objet" : message.subject).font(.pli(18, 700)).accessibilityAddTraits(.isHeader)
             let date = Dates.full(message.date)
             Text(date.prefix(1).uppercased() + date.dropFirst()).font(.pli(12.5)).foregroundStyle(Theme.muted)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {

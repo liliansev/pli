@@ -8,7 +8,7 @@ import SwiftUI
     static func font(_ size: CGFloat, bold: Bool = false, italic: Bool = false, code: Bool = false, title: Int = 0) -> NSFont {
         let size = title > 0 ? titleSize(size, title) : size
         if code { return .monospacedSystemFont(ofSize: (size * 0.93).rounded(.down), weight: bold ? .bold : .regular) }
-        return Typeface.font(size, bold || title > 0 ? 700 : 400, italic: italic)
+        return Typeface.font(size, bold || title > 0 ? 750 : 400, italic: italic)
     }
 
     private static func paragraph(indent: CGFloat = 0) -> NSParagraphStyle {

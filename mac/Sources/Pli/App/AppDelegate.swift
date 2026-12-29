@@ -12,7 +12,6 @@ import UserNotifications
     private var door: AIDoor?
 
     override init() {
-        Typeface.register()
         let defaults = UserDefaults.standard
         // Quitter fenêtre fermée ne doit pas rouvrir Pli sans fenêtre. Sa taille et sa place sont gardées à part.
         defaults.register(defaults: ["NSQuitAlwaysKeepsWindows": false])

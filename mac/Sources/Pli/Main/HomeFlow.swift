@@ -12,7 +12,7 @@ struct Figure: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             RoundedRectangle(cornerRadius: needsShape && isRound ? 5 : 3, style: .continuous).fill(needsShape && isRound ? .clear : color).strokeBorder(color, lineWidth: 2.5).frame(width: 10, height: 10)
-            Text(spaced(value)).font(.pliDisplay(24)).tracking(-0.6).monospacedDigit().contentTransition(.numericText())
+            Text(spaced(value)).font(.pli(22, 500)).monospacedDigit().contentTransition(.numericText())
             Text(name).font(.pli(13)).foregroundStyle(Theme.muted)
         }.fixedSize()
     }
