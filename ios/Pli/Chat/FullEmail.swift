@@ -111,7 +111,7 @@ struct FullEmail: View {
             else { Text(box.blank(message)).italic().foregroundStyle(Theme.muted) }
             if !letter.signature.isEmpty { SignatureText(id: "\(message.id)/grand", segments: letter.signature).textSelection(.enabled) }
             if !letter.history.isEmpty {
-                Button(unfolded ? "Cacher ce qui précède" : letter.history.count > 1 ? "Voir les \(letter.history.count) messages précédents" : "Voir le message précédent") { unfolded.toggle() }.buttonStyle(.pli())
+                Button(unfolded ? "Cacher ce qui précède" : letter.history.count > 1 ? "Voir les \(letter.history.count) messages précédents" : "Voir le message précédent") { unfolded.toggle() }.buttonStyle(.pli(.soft))
                 if unfolded { history(letter.history) }
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(20)

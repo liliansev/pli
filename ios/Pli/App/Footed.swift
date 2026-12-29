@@ -12,7 +12,7 @@ struct Footed: ViewModifier {
 
     func body(content: Content) -> some View {
         // Inbox pose le sien sous ses pastilles.
-        content.fadesUnderTop(place == .inbox ? .clear : Theme.background)
+        content.fadesUnderTop(place == .inbox ? .clear : Theme.chat)
             .safeAreaBar(edge: .bottom, spacing: 0) {
                 VStack(spacing: 10) {
                     // L'avis se pose à côté du rond, pas au-dessus : deux étages cachaient la moitié de la liste.

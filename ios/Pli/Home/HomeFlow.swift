@@ -13,8 +13,7 @@ struct Figure: View {
     @Environment(\.accessibilityDifferentiateWithoutColor) private var plain
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
-            let square = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-            Group { if plain, isFirst { square.strokeBorder(color, lineWidth: 2.5) } else { square.fill(color) } }.frame(width: 12, height: 12)
+            Group { if plain, isFirst { Circle().strokeBorder(color, lineWidth: 2.5) } else { Circle().fill(color) } }.frame(width: 11, height: 11)
             Text(spaced(value)).font(.pli(22, 500)).monospacedDigit().contentTransition(.numericText())
             Text(name).font(.pli(15)).foregroundStyle(Theme.muted)
         }.fixedSize()
@@ -184,7 +183,7 @@ private struct FlowPlot: View {
         }
     }
     private func dot(_ level: Double, _ color: Color) -> some View {
-        GeometryReader { area in Circle().fill(Theme.background).overlay { Circle().strokeBorder(color, lineWidth: 2.5) }.frame(width: 11, height: 11).position(x: 0, y: area.size.height * (1 - level)) }
+        GeometryReader { area in Circle().fill(Theme.raised).overlay { Circle().strokeBorder(color, lineWidth: 2.5) }.frame(width: 11, height: 11).position(x: 0, y: area.size.height * (1 - level)) }
     }
     /// Autant de dates que la largeur en tient, celle d'aujourd'hui toujours.
     private func dates(_ gap: CGFloat, _ here: Int) -> some View {

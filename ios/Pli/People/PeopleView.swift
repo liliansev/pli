@@ -11,21 +11,22 @@ struct PeopleView: View {
 
     var body: some View {
         let contacts = box.shownContacts
-        List {
-            SearchField(hint: "Nom ou adresse", text: $box.contactText, isTyping: $isTyping).plainRow()
-            if box.asksUnread { FilterChip(title: "Non lus") { box.askUnread(false) }.padding(.horizontal, 16).plainRow() }
-            if box.asksUnread, box.hasUnreadArchives, !isSearching { Button("Marquer les archivés comme lus") { app.askReadArchives() }.buttonStyle(.pli()).frame(maxWidth: .infinity).padding(.vertical, 10).plainRow() }
-            if contacts.isEmpty { empty.plainRow() }
-            ForEach(contacts) { contact in
-                Button { app.open(contact.id) } label: { row(contact) }.buttonStyle(.row).plainRow()
+        FloatingList {
+            Section {
+                SearchField(hint: "Nom ou adresse", edge: 8, text: $box.contactText, isTyping: $isTyping).plainRow()
+                if box.asksUnread { FilterChip(title: "Non lus") { box.askUnread(false) }.padding(.horizontal, 8).plainRow() }
+                if box.asksUnread, box.hasUnreadArchives, !isSearching { Button("Marquer les archivés comme lus") { app.askReadArchives() }.buttonStyle(.pli()).frame(maxWidth: .infinity).padding(.vertical, 10).plainRow() }
+                if contacts.isEmpty { empty.plainRow() }
+            }
+            Section { ForEach(contacts) { contact in
+                Button { app.open(contact.id) } label: { row(contact) }.buttonStyle(.row).cardRow(isFirst: contact.id == contacts.first?.id, isLast: contact.id == contacts.last?.id)
                     .swipeActions(edge: .leading, allowsFullSwipe: true) { Button("Écrire", systemImage: "square.and.pencil") { app.write(to: [contact.address]) }.tint(Theme.swipe) }
                     // Le geste porte sur toute l'histoire avec cette personne : il se confirme d'un appui.
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) { archive(contact) }
                     .contextMenu { ContactMenu(box: box, contact: contact) }
-            }
-            if !contacts.isEmpty { more.plainRow() }
+            } }
+            if !contacts.isEmpty { Section { more.plainRow() } }
         }
-        .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .scrollDismissesKeyboard(.immediately)
         .toolbar { tools }
     }
@@ -56,7 +57,7 @@ struct PeopleView: View {
                 }
                 HStack(spacing: 8) { Text(marked(contact.address.email, words)).font(.pli(13)).foregroundStyle(Theme.muted).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading); if waits { UnreadBadge(count: contact.unread) } }
             }.lineLimit(1)
-        }.padding(.horizontal, 16).padding(.vertical, 8).accessibilityElement(children: .combine)
+        }.padding(.horizontal, 14).padding(.vertical, 8).accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var more: some View {

@@ -46,6 +46,19 @@ Demande de Lilian : pouvoir sélectionner plusieurs brouillons sur l'iPhone, et,
 - Pas essayé sur la vraie boîte. Pour des discussions que l'iPhone n'a jamais lues, Gmail limite la lecture à environ 130 par minute (calcul d'après son quota, pas une mesure).
 - Essai : `-brouillons 200` remplit la démo de brouillons.
 
+## Listes flottantes, logos officiels et ronds partout, 29/12/2026
+
+Demandes de Lilian : « l'esprit un peu flottant » dans Inbox, le même avatar que Gmail, et « rond partout, pas carré arrondi ».
+
+- Les lignes tiennent dans une carte claire posée sur le fond de la page (`Look/Floating.swift`), comme sur Mac depuis la version 195 : Inbox, dossiers, brouillons, Dashboard, À faire, Contacts. La carte s'arrête avec la dernière ligne. Le fond blanc a disparu de l'ouverture, de la bienvenue et de derrière le clavier.
+- Un bouton discret est blanc sur le fond d'une page (`.quiet`), grisé sur une feuille blanche (`.soft`).
+- Tout ce qui sert d'icône est rond : avatars, logos, fichiers joints, invitations, rubriques des réglages, légendes du Dashboard et cachet dans l'app. L'icône de l'écran d'accueil garde la forme d'iOS, qui l'impose.
+- Le rond ne coupe pas un logo posé sur son propre fond : `Portrait` le réduit pour qu'il tienne dans le cercle. Une image pleine jusqu'aux bords est coupée comme dans Gmail.
+- Logos : Pli lit d'abord le logo officiel que la marque annonce (BIMI, une ligne dans l'annuaire de son nom de domaine), celui que Gmail montre. Comparé à Gmail pour trois grandes marques : identique. Sinon, l'icône du site, comme avant. Les logos déjà gardés sont redemandés une fois.
+- Ce que Pli ne peut pas montrer : la photo qu'un expéditeur a mise sur son compte Google. Google ne la donne aux autres apps que pour les personnes des contacts, avec deux autorisations de plus et une reconnexion. À Lilian de choisir.
+- Vu au simulateur en clair, en sombre et en très grand texte : Inbox, choix multiple, balayage, brouillons, corbeille, spam, recherche, filtres, ménage, Dashboard, À faire, Contacts, réglages, barre latérale, chargement, ouverture filmée. Le thème Sapin n'a été vu que sur Inbox.
+- Le simulateur garde l'ancienne couleur de lancement jusqu'à son redémarrage. Un iPhone peut faire pareil.
+
 ## Icône « Le cachet », 29/12/2026
 
 Choisie par Lilian (« La 12 », puis « Dans l'iPhone aussi ») : rabat anthracite et cachet jaune, la même que sur Mac (version 196), en clair comme en sombre.
@@ -54,7 +67,7 @@ Choisie par Lilian (« La 12 », puis « Dans l'iPhone aussi ») : rabat anthrac
 - Vue sur l'écran d'accueil du simulateur en clair et en sombre, et rendue avec `ictool` dans les six styles d'iOS, teinté et transparent compris.
 - Dans l'app, le cachet (`Look/Seal.swift`) est le logo : lancement, bienvenue, barre latérale, « Pli n'a pas pu s'ouvrir ». L'enveloppe jaune (`Look/Envelope.swift`) reste dans les petites scènes : rien à faire, fin du tri.
 - Écran de lancement : l'image `CachetLancement` est à la racine de `Resources`, pas dans le catalogue. Depuis le catalogue, le lancement s'ouvrait sur un écran vide (filmé au simulateur). Elle est au même endroit que `Seal()` au démarrage : rien ne bouge quand l'app prend le relais.
-- Si l'icône change : refaire `Cachet` (112 points) et `CachetLancement` (84 points), en 2x et 3x, avec `ictool --export-image --platform iOS --rendition Default`.
+- Si l'icône change : refaire `Cachet` (112 points) et `CachetLancement` (84 points), en 2x et 3x, avec `ictool --export-image --platform iOS --rendition Default`. Convertir en sRGB, rogner 3 % de chaque bord, puis découper en rond.
 
 ## Police d'Apple, 29/12/2026
 

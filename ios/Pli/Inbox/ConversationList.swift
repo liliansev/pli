@@ -9,28 +9,27 @@ struct ConversationList: View {
     @State private var settled = ""
 
     var body: some View {
-        List {
-            if box.isDraftList { DraftRows(box: box) } else if box.shown.isEmpty { empty.plainRow() } else {
-                if box.isElsewhere { Text("Gmail efface ces e-mails au bout de 30 jours.").font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8).plainRow() }
-                ForEach(box.shown) { conversation in
+        FloatingList {
+            if box.isDraftList { DraftRows(box: box) } else if box.shown.isEmpty { if box.status == .loading { Section { RowSkeletons().cardRow() } } else { empty.plainRow() } } else {
+                if box.isElsewhere { Section { Text("Gmail efface ces e-mails au bout de 30 jours.").font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, 14).plainRow() } }
+                Section { ForEach(box.shown) { conversation in
                     let isPicked = app.picked.map { $0[conversation.key] != nil }
                     Button { if app.picked == nil { app.open(conversation.key) } else { pick(conversation) } } label: { ConversationRow(box: box, conversation: conversation, isPicked: isPicked) }
                         .buttonStyle(.row).background { if isPicked == true { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.selection.opacity(0.6)).padding(.horizontal, 6).padding(.vertical, 1.5) } }
                         // Toucher l'avatar commence une sélection : la suite se coche d'un doigt.
                         .overlay(alignment: .topLeading) { Button { pick(conversation) } label: { Color.clear.frame(width: 62, height: 68).contentShape(.rect) }.buttonStyle(.plain).accessibilityHidden(true).allowsHitTesting(app.canPick) }
                         .accessibilityActions { if app.canPick { Button("Sélectionner") { pick(conversation) } } }.accessibilityAddTraits(isPicked == true ? .isSelected : [])
-                        .plainRow()
+                        .cardRow(isFirst: conversation.key == box.shown.first?.key, isLast: conversation.key == box.shown.last?.key)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) { trailing(conversation) }
                         .swipeActions(edge: .leading, allowsFullSwipe: true) { leading(conversation) }
                         .contextMenu { ConversationMenu(box: box, conversation: conversation) }
                         .task { await box.prepare(conversation) }
-                }
-                if box.hasMore { more.plainRow() }
+                } }
+                if box.hasMore { Section { more.plainRow() } }
             }
         }
         // La suite qui se coche toute seule ne fait pas vibrer l'iPhone à chaque page.
         .sensoryFeedback(trigger: app.pickedDrafts?.count ?? app.picked?.count) { _, _ in app.reach == .reading ? nil : .selection }
-        .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .animation(settled == showing ? .snappy(duration: 0.25) : nil, value: box.isDraftList ? box.shownDrafts.map(\.id) : box.shown.map(\.key))
         // Un brouillon gardé sur l'iPhone faute de réseau change de nom quand Gmail le reçoit : il reste coché.
         .onChange(of: box.isDraftList ? box.shownDrafts.map(\.id) : []) { if let picked = app.pickedDrafts { app.pickedDrafts = Set(picked.map(box.draftName)) } }
@@ -47,7 +46,7 @@ struct ConversationList: View {
 
     @ViewBuilder private var empty: some View {
         switch box.status {
-        case .loading: RowSkeletons()
+        case .loading: EmptyView()
         case .failed(let text): EmptyState(title: "La liste ne se charge pas", text: text, action: "Réessayer") { Task { await box.refresh() } }.padding(.top, 90)
         case .ready:
             let words = emptiness
@@ -90,11 +89,6 @@ struct ConversationList: View {
             Button(conversation.unread > 0 ? "Lu" : "Non lu", systemImage: conversation.unread > 0 ? "envelope.open" : "envelope.badge") { box.toggleRead([conversation]) }.tint(Theme.swipeQuiet)
         }
     }
-}
-
-extension View {
-    /// Une ligne de liste sans marge, ni trait, ni fond du système.
-    func plainRow() -> some View { listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear) }
 }
 
 /// Les actions d'une discussion, au même endroit partout : appui long dans une liste, menu en haut de la discussion.

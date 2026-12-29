@@ -1,17 +1,17 @@
 import PliKit
 import SwiftUI
 
-/// Les boutons de Pli. `call` : celui qu'on attend, un seul par écran. `strong` : la couleur du thème. `quiet` : les autres. `glass` : ceux qui flottent au-dessus du contenu, `chat` : au-dessus d'une discussion.
+/// Les boutons de Pli. `call` : celui qu'on attend, un seul par écran. `strong` : la couleur du thème. `quiet` : les autres, posés sur le fond des pages. `soft` : les mêmes, sur une feuille blanche. `glass` : ceux qui flottent au-dessus du contenu, `chat` : au-dessus d'une discussion.
 struct PliButton: ButtonStyle {
-    enum Kind { case call, strong, quiet, danger, glass, chat, chatDanger }
+    enum Kind { case call, strong, quiet, soft, danger, glass, chat, chatDanger }
     var kind = Kind.quiet
     var isWide = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.dynamicTypeSize) private var size
 
     func makeBody(configuration: Configuration) -> some View {
-        let ink: Color = switch kind { case .call: Theme.onSignal; case .strong: Theme.onPrimary; case .quiet, .glass, .chat: Theme.foreground; case .danger, .chatDanger: Theme.destructive }
-        let paper: Color = switch kind { case .call: Theme.signal; case .strong: Theme.primary; case .quiet, .danger: Theme.accent; case .glass, .chat, .chatDanger: .clear }
+        let ink: Color = switch kind { case .call: Theme.onSignal; case .strong: Theme.onPrimary; case .quiet, .soft, .glass, .chat: Theme.foreground; case .danger, .chatDanger: Theme.destructive }
+        let paper: Color = switch kind { case .call: Theme.signal; case .strong: Theme.primary; case .quiet: Theme.raised; case .soft, .danger: Theme.accent; case .glass, .chat, .chatDanger: .clear }
         let glass: Glass = switch kind { case .glass: .regular.interactive(); case .chat, .chatDanger: .overChat.interactive(); default: .identity }
         // En très grand texte, un bouton passe à la ligne plutôt que de couper ses mots.
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -113,13 +113,15 @@ struct EmptyState: View {
     /// Rien à faire ici, et c'est une bonne nouvelle.
     var isDone = false
     var action: String?
+    /// Sur une feuille blanche, et non sur le fond des pages.
+    var isOnSheet = false
     var run: () -> Void = {}
     var body: some View {
         VStack(spacing: 6) {
             if isDone { Envelope(width: 80).padding(.bottom, 18) }
             Text(title).font(.pli(17, 700)).multilineTextAlignment(.center)
             if !text.isEmpty { Text(text).font(.pli(14)).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
-            if let action { Button(action, action: run).buttonStyle(.pli()).padding(.top, 12) }
+            if let action { Button(action, action: run).buttonStyle(.pli(isOnSheet ? .soft : .quiet)).padding(.top, 12) }
         }.padding(.horizontal, 36).frame(maxWidth: .infinity)
     }
 }

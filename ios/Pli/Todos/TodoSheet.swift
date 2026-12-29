@@ -270,7 +270,7 @@ struct TodoRow: View {
                     todoDetail(box, todo, day)?.font(.pli(13)).foregroundStyle(Theme.muted).lineLimit(size.isAccessibilitySize ? 3 : 1)
                 }.multilineTextAlignment(.leading).padding(.top, 12.5).padding(.bottom, 11).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }.buttonStyle(.press).allowsHitTesting(!todo.isFree || todo.done == nil)
-        }.padding(.leading, 5).padding(.trailing, 16)
+        }.padding(.leading, 3).padding(.trailing, 14)
     }
 }
 

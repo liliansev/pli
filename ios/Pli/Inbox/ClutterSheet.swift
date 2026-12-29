@@ -58,7 +58,7 @@ struct ClutterSheet: View {
             HStack(spacing: 10) {
                 HStack(spacing: -5) {
                     ForEach(faces.prefix(most), id: \.key) { row in
-                        Avatar(kind: row.kind, people: row.people, isService: row.isService, size: 31).background { RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Theme.background).padding(-2) }
+                        Avatar(kind: row.kind, people: row.people, isService: row.isService, size: 31).background { Circle().fill(Theme.background).padding(-2) }
                     }
                 }.opacity(picked.isEmpty ? Theme.off : 1)
                 Spacer(minLength: 4)

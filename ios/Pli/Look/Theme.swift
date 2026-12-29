@@ -43,6 +43,8 @@ extension UIColor {
     private static var now: Palette { Look.shared.palette }
 
     static var background: Color { now.background }
+    /// Une carte qui flotte sur `chat` : blanche de jour, un ton au-dessus de nuit.
+    static var raised: Color { now.raised }
     /// Une carte posée sur le verre d'une feuille : un givre plus clair, jamais un aplat.
     static let frost = Color(uiColor: UIColor { UIColor(white: 1, alpha: $0.userInterfaceStyle == .dark ? 0.07 : 0.5) })
     static let card: CGFloat = 22
@@ -96,7 +98,7 @@ extension UIColor {
 
 /// Toutes les couleurs d'un thème, en clair et en sombre. Reprises telles quelles de l'app Mac.
 struct Palette {
-    let background, foreground, muted, fill, accent, selection, secondary, border, primary, onPrimary, link, vivid, swipe, swipeQuiet: Color
+    let background, raised, foreground, muted, fill, accent, selection, secondary, border, primary, onPrimary, link, vivid, swipe, swipeQuiet: Color
     let chat, bubble, mine, onMine, mineMuted, signal, signalEdge, onSignal, shadow, deep: Color
 
     /// De nuit, le fond est un anthracite presque sans teinte (`n`), et mes messages gardent un papier clair écrit à l'encre foncée.
@@ -110,6 +112,7 @@ struct Palette {
         swipe = pair(.init(0.36, c, h), .init(0.46, c, h))
         swipeQuiet = pair(.init(0.49, 0.032, h), .init(0.44, n, h))
         background = pair(.init(0.995, 0.002, h), .init(0.225, n, h))
+        raised = pair(.init(0.995, 0.002, h), .init(0.262, n, h))
         fill = pair(.init(0.96, 0.01, h), .init(0.275, n, h))
         accent = pair(.init(0.948, 0.017, h), .init(1, 0, 0, 0.1))
         selection = pair(.init(0.915, 0.035, h), .init(0.335, n, h))

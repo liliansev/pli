@@ -66,7 +66,7 @@ private struct Over: ViewModifier, Animatable {
         content
             .overlay { if isMoved { Theme.chat.opacity(0.5 * part).ignoresSafeArea().contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true) } }
             .mask { RoundedRectangle(cornerRadius: isMoved ? Self.corner : 0, style: .continuous).ignoresSafeArea() }
-            .background { if isMoved { RoundedRectangle(cornerRadius: Self.corner, style: .continuous).fill(Theme.background).shadow(color: .black.opacity(0.16 * part), radius: 22, x: -4).ignoresSafeArea() } }
+            .background { if isMoved { RoundedRectangle(cornerRadius: Self.corner, style: .continuous).fill(Theme.chat).shadow(color: .black.opacity(0.16 * part), radius: 22, x: -4).ignoresSafeArea() } }
             .offset(x: shift)
     }
 }

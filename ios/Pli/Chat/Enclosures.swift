@@ -16,7 +16,7 @@ struct FileBadge: View {
                 Text(ext).font(.system(size: size * (ext.count > 3 ? 0.27 : 0.31), weight: .bold))
             } else { Image(systemName: Files.symbol(mime, name)).font(.system(size: size * 0.44)) }
         }
-        .foregroundStyle(Theme.onPrimary).frame(width: size, height: size).background(Theme.primary, in: .rect(cornerRadius: size * 0.24, style: .continuous)).accessibilityHidden(true)
+        .foregroundStyle(Theme.onPrimary).frame(width: size, height: size).background(Theme.primary, in: .circle).accessibilityHidden(true)
     }
 }
 
@@ -90,7 +90,7 @@ private struct InvitationRow: View {
     }
     private func face(_ invitation: Invitation, _ symbol: String, _ when: String) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.onPrimary).frame(width: 42, height: 42).background(Theme.primary, in: .rect(cornerRadius: 10, style: .continuous))
+            Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(Theme.onPrimary).frame(width: 42, height: 42).background(Theme.primary, in: .circle)
             VStack(alignment: .leading, spacing: 2) {
                 Text(invitation.title).font(.pli(14, 600)).foregroundStyle(Theme.foreground)
                 Text(when).font(.pli(12)).foregroundStyle(Theme.muted)

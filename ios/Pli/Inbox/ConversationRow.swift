@@ -61,7 +61,7 @@ struct ConversationRow: View {
         let labels = labels, label = labels.first, isBig = size.isAccessibilitySize
         let isLoud = unread > 0 || todo?.reminder?.isNew == true
         HStack(alignment: .top, spacing: 12) {
-            Group { if let isPicked { PickMark(isOn: isPicked) } else { Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: 42) } }.padding(.top, 2)
+            Group { if let isPicked { PickMark(isOn: isPicked) } else { Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: 42, ring: Theme.raised) } }.padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
                 RowHead { Text(marked(conversation.title, words)).font(.pli(15, isLoud ? 700 : 600)) } detail: {
                     // Revenu dans Inbox : ce n'est plus sa date qui compte, c'est ce qu'il y a à en faire.
@@ -73,7 +73,7 @@ struct ConversationRow: View {
                 if isBig { preview.font(.pli(14)).foregroundStyle(Theme.muted).lineLimit(2) }
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     if !isBig { preview.font(.pli(14)).foregroundStyle(Theme.muted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading) }
-                    if let label { LabelChip(label: label, more: labels.count - 1, paper: isPicked == true ? Theme.background.opacity(0.6) : Theme.accent).layoutPriority(1) }
+                    if let label { LabelChip(label: label, more: labels.count - 1, paper: isPicked == true ? Theme.raised.opacity(0.6) : Theme.accent).layoutPriority(1) }
                     if box.hasFiles(conversation) { Image(systemName: "paperclip").font(.pli(13)).foregroundStyle(Theme.muted).accessibilityLabel("Pièce jointe") }
                     if conversation.starred { Image(systemName: "star.fill").font(.pli(12)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
                     if todo != nil, !isBack { Image(systemName: "checklist").font(.pli(13)).foregroundStyle(Theme.muted).accessibilityLabel("Dans À faire") }
@@ -81,7 +81,7 @@ struct ConversationRow: View {
                 }
             }
         }
-        .padding(.vertical, 9).padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 9).padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
@@ -118,7 +118,7 @@ struct RowSkeletons: View {
                         Capsule().frame(width: 190 + CGFloat(i * 53 % 80), height: 10)
                     }
                     Spacer()
-                }.frame(height: 76).padding(.horizontal, 16)
+                }.frame(height: 76).padding(.horizontal, 14)
             }
             Spacer(minLength: 0)
         }.foregroundStyle(Theme.accent).accessibilityElement(children: .ignore).accessibilityLabel("Chargement des discussions")

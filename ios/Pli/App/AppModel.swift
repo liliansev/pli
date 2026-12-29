@@ -136,6 +136,7 @@ struct Question: Identifiable {
     private func begin() async {
         #if DEBUG
         // « -demo YES » : la boîte de démonstration, sans passer par l'accueil.
+        Logo.admitsExamples = UserDefaults.standard.string(forKey: "logos") != nil
         if UserDefaults.standard.bool(forKey: "demo") { await session.startDemo(); return pose() }
         #endif
         await session.start()
@@ -585,6 +586,12 @@ struct Question: Identifiable {
         box.addTodo(draft, title: draft.title, due: Date().addingTimeInterval(seconds + 6), archives: false)
         box.hideNotice()
     }
+    /// « -logos marque.fr,autre.com » : de vrais logos publics à la place de ceux des services de la démo, dans l'ordre de la liste.
+    private func poseLogos(_ box: Mailbox, _ sites: String) async {
+        for _ in 0..<80 where box.conversations.count < 4 { try? await Task.sleep(for: .milliseconds(50)) }
+        let firms = box.conversations.compactMap { row in row.people.first.flatMap { Faces.shared.firm($0, isService: row.isService) } }
+        for (site, firm) in zip(sites.split(separator: ",").map(String.init), firms) { NSLog("Pli : logo %@ : %@", site, await Faces.shared.borrow(site, for: firm)) }
+    }
     /// « -onglet inbox », « -ouvre p:adresse », « -dossier TRASH », « -tri YES » : poser l'écran voulu pour une capture.
     private func pose() {
         let defaults = UserDefaults.standard
@@ -600,6 +607,7 @@ struct Question: Identifiable {
         // « -suivi YES » : un message suivi dont le jour arrive aussitôt, sans réponse.
         if defaults.bool(forKey: "suivi"), let box { Task { await poseFollowed(box) } }
         if defaults.string(forKey: "taches") != nil, let box { Task { await poseTodos(box) } }
+        if let sites = defaults.string(forKey: "logos"), let box { Task { await poseLogos(box, sites) } }
         if let seconds = defaults.string(forKey: "annonce").flatMap(Double.init), let box { Task { await poseAlerts(box, in: seconds) } }
         // « -lache YES » : le réseau coupe en plein envoi, personne ne sait si Gmail a reçu le message.
         CutTransport.dropsSending = defaults.bool(forKey: "lache")

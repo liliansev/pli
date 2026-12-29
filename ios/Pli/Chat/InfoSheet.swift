@@ -50,7 +50,7 @@ struct InfoSheet: View {
                     Button("Écrire", systemImage: "square.and.pencil") { dismiss(); app.after { app.write(to: people) } }
                     if kind != .group, let one = people.first { Button("Rechercher", systemImage: "magnifyingglass") { app.look(for: one) } }
                 }
-                ViewThatFits(in: .horizontal) { HStack(spacing: 10) { actions }.fixedSize(); VStack(spacing: 10) { actions } }.buttonStyle(.pli()).padding(.top, 14)
+                ViewThatFits(in: .horizontal) { HStack(spacing: 10) { actions }.fixedSize(); VStack(spacing: 10) { actions } }.buttonStyle(.pli(.soft)).padding(.top, 14)
             }
         }.frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 22)
     }
@@ -181,12 +181,12 @@ struct FilesList: View {
 
     @ViewBuilder private func tail(isEmpty: Bool, hasAny: Bool) -> some View {
         let list = box.pieces
-        if let failure = list.failure, !list.isReading { EmptyState(title: "Tout n’a pas pu être lu", text: failure, action: "Réessayer") { Task { await box.readPieces() } }.padding(.top, isEmpty ? 90 : 24) }
+        if let failure = list.failure, !list.isReading { EmptyState(title: "Tout n’a pas pu être lu", text: failure, action: "Réessayer", isOnSheet: true) { Task { await box.readPieces() } }.padding(.top, isEmpty ? 90 : 24) }
         else if box.isOffline { if isEmpty { EmptyState(title: hasAny ? "Rien à ce nom" : "Hors connexion", text: "Pli ne montre ici que ce que cet iPhone a déjà reçu.").padding(.top, 90) } }
         else if list.isReading || !list.isKnown { ProgressView().frame(maxWidth: .infinity).padding(.top, isEmpty ? 120 : 24).accessibilityLabel("Recherche des pièces jointes") }
         else if list.hasMore {
             // Une recherche ne lit pas des années de courrier sans qu'on le demande.
-            if !text.isEmpty || list.barren >= 4 { Button("Chercher plus loin") { more() }.buttonStyle(.pli()).frame(maxWidth: .infinity).padding(.top, 24) } else { Color.clear.frame(height: 24).onAppear(perform: more) }
+            if !text.isEmpty || list.barren >= 4 { Button("Chercher plus loin") { more() }.buttonStyle(.pli(.soft)).frame(maxWidth: .infinity).padding(.top, 24) } else { Color.clear.frame(height: 24).onAppear(perform: more) }
         } else if isEmpty { EmptyState(title: hasAny ? "Rien à ce nom" : "Aucune pièce jointe", text: hasAny ? "Essaie un autre mot." : "Les fichiers et les photos que vous échangez se rangeront ici.").padding(.top, 90) }
     }
     /// Sans attendre la vue : elle disparaît dès que la lecture commence.

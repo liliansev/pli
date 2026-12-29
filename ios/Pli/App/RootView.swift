@@ -6,7 +6,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            Theme.background.ignoresSafeArea()
+            Theme.chat.ignoresSafeArea()
             switch app.session.phase {
             // Au milieu de l'écran entier, comme l'image de lancement : elle ne bouge pas quand l'app prend le relais.
             case .starting: Seal().frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea().transition(.opacity)

@@ -9,20 +9,19 @@ struct TodosView: View {
 
     var body: some View {
         let days = box.todoDays, done = box.doneTodos
-        List {
+        FloatingList {
             if days.isEmpty { empty(done).plainRow() }
-            ForEach(days) { day in
-                head(day).plainRow()
+            Section { ForEach(days) { day in
+                head(day).cardRow()
                 ForEach(day.todos) { row($0, day, isLast: $0.id == day.todos.last?.id) }
-            }
-            if !done.isEmpty {
+            } }
+            if !done.isEmpty { Section {
                 Button { withAnimation(.snappy(duration: 0.2)) { showsDone.toggle() } } label: {
                     HStack(spacing: 8) { title("Faites", "\(done.count)"); Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(showsDone ? 90 : 0)).padding(.top, 13).accessibilityHidden(true); Spacer() }.contentShape(.rect)
-                }.buttonStyle(.plain).plainRow().accessibilityValue(showsDone ? "Affichées" : "Masquées")
+                }.buttonStyle(.plain).cardRow(isLast: true).accessibilityValue(showsDone ? "Affichées" : "Masquées")
                 if showsDone { ForEach(done) { row($0, nil, isLast: $0.id == done.last?.id) } }
-            }
+            } }
         }
-        .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .animation(.snappy(duration: 0.25), value: box.todos)
         .sheet(isPresented: Bindable(app).postpones) {
             DateSheet(box: box, moment: nil, title: "Replanifier", allowsNone: false) { if let date = $0 { box.replan(box.openTodos.filter(box.isLate), date) } }.modifier(Dress())
@@ -43,7 +42,7 @@ struct TodosView: View {
     private func title(_ text: String, _ detail: String) -> some View {
         let layout = aligned(.firstTextBaseline, 8)
         return layout { Text(text).font(.pli(15, 700)); if !detail.isEmpty { Text(detail).font(.pli(13)).monospacedDigit().foregroundStyle(Theme.muted) } }
-            .padding(.leading, 16).padding(.top, 16).padding(.bottom, 2).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+            .padding(.leading, 14).padding(.top, 16).padding(.bottom, 2).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
     private func head(_ day: TodoDay) -> some View {
         let layout = aligned(.lastTextBaseline, 8)
@@ -51,12 +50,12 @@ struct TodosView: View {
             title(day.title, day.detail)
             if !size.isAccessibilitySize { Spacer(minLength: 0) }
             // Un retard se rattrape rarement le jour même : tout repart d'un geste.
-            if day.when == .late { Button("Replanifier") { app.postpones = true }.buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.link).padding(.horizontal, 16).padding(.vertical, size.isAccessibilitySize ? 0 : -10) }
+            if day.when == .late { Button("Replanifier") { app.postpones = true }.buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.link).padding(.horizontal, 14).padding(.vertical, size.isAccessibilitySize ? 0 : -10) }
         }
     }
     private func row(_ todo: Todo, _ day: TodoDay?, isLast: Bool) -> some View {
         TodoRow(box: box, todo: todo, day: day) { box.check(todo, todo.done == nil) }
-        .overlay(alignment: .bottom) { if !isLast { Theme.border.frame(height: 1).padding(.leading, 49).padding(.trailing, 16) } }.plainRow()
+        .overlay(alignment: .bottom) { if !isLast { Theme.border.frame(height: 1).padding(.leading, 47).padding(.trailing, 14) } }.cardRow()
         .swipeActions(edge: .leading) { Button(todo.done == nil ? "C’est fait" : "À refaire", systemImage: todo.done == nil ? "checkmark" : "arrow.uturn.backward") { box.check(todo, todo.done == nil) }.tint(Theme.swipe) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("Supprimer", systemImage: "trash") { box.remove(todo) }.tint(Theme.swipeDanger)

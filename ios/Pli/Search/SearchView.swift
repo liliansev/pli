@@ -14,7 +14,7 @@ struct SearchView: View {
             else if !app.searches.isEmpty { recent }
             else { EmptyState(title: "Chercher un e-mail", text: "Dans toute ta boîte Gmail, archives comprises.").padding(.top, 90); Spacer(minLength: 0) }
         }
-        .background(Theme.background).scrollDismissesKeyboard(.immediately)
+        .background { Theme.chat.ignoresSafeArea() }.scrollDismissesKeyboard(.immediately)
         // Une recherche qui a servi, validée ou suivie jusqu'à un message, se retrouve ici.
         .onSubmit { app.remember(search: box.searchText) }
         .onChange(of: app.opened) { _, key in if key != nil, app.place == .search, box.isSearching { app.remember(search: box.searchText) } }

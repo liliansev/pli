@@ -8,7 +8,7 @@ struct InboxView: View {
     var body: some View {
         ConversationList(box: box)
             // Les catégories restent en haut, en verre : la liste passe dessous.
-            .fadesUnderTop(Theme.background, full: 0.8)
+            .fadesUnderTop(Theme.chat, full: 0.8)
             .safeAreaBar(edge: .top, spacing: 0) { VStack(alignment: .leading, spacing: 0) { if isInbox { shelves }; FilterChips(box: box) } }
             .sensoryFeedback(.selection, trigger: box.shelf)
             .onChange(of: "\(box.view) \(box.shelf)") { app.stopPicking() }.onChange(of: box.criteria) { app.stopPicking() }

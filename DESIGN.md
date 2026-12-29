@@ -225,7 +225,7 @@ Le téléphone et l'ordinateur montrent les mêmes objets. La hauteur des lignes
 - Une doublure imprimée derrière chaque discussion, jamais un aplat nu.
 - Un jaune à sens unique : moi, non lu, écrire, envoyer, la marque.
 - Une seule famille de caractères, où la graisse fait la hiérarchie.
-- Une forme d'avatar par type de correspondant : rond, carré arrondi, deux pastilles.
+- Des avatars toujours ronds : logo, initiales, ou deux pastilles pour un groupe.
 - Des surfaces plates, séparées par la teinte et le filet ; l'ombre va aux bulles et aux objets flottants.
 
 ## Colors
@@ -324,7 +324,7 @@ Des coins doux dérivés d'un rayon de base de 12 px. Plus l'objet est grand, pl
 
 La dernière bulle d'une suite porte une pointe : son coin bas, du côté de l'auteur, se resserre à 4.8 px. Les autres gardent quatre coins égaux.
 
-L'avatar dit qui parle. Rond pour une personne, carré arrondi (28 % du côté) pour un canal ou une newsletter, deux pastilles superposées pour un groupe, marque-page pour mes notes. Un libellé est un petit carré de couleur aux coins de 4 px, pour ne pas ressembler à la pastille ronde de non-lu.
+L'avatar dit qui parle. Toujours rond (choix de Lilian, 29/12/2026) : logo pour un service, initiales pour une personne, deux pastilles superposées pour un groupe, marque-page pour mes notes. Un libellé est un petit carré de couleur aux coins de 4 px, pour ne pas ressembler à la pastille ronde de non-lu.
 
 Les icônes sont des traits Lucide de 16 à 24 px, un peu affinés dans la navigation (1.8). L'icône active du téléphone s'épaissit à 2.2.
 
