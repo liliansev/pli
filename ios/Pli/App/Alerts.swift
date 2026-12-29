@@ -37,9 +37,9 @@ import UserNotifications
 
     /* --- Les messages --- */
 
-    /// Tout ce qui était là quand on a quitté Pli est vu : seule la suite s'annonce.
+    /// Tout ce qui était là quand on a quitté Pli est vu : seule la suite s'annonce. L'heure est celle de Gmail : un message arrivé juste avant de quitter, pas encore relevé, s'annonce aussi.
     func left() {
-        since = Date()
+        since = app.box?.lastArrival ?? Date()
         #if DEBUG
         // « -releve 6 » : le réveil que l'iPhone donnerait, six secondes après avoir quitté Pli.
         if let seconds = defaults.string(forKey: "releve").flatMap(Double.init) {
@@ -78,7 +78,7 @@ import UserNotifications
 
     func announce(_ message: MessageMeta, _ key: String) {
         guard let box = app.box, app.session.preferences.notifications, UIApplication.shared.applicationState != .active,
-              message.date >= since, box.shouldNotify(message), !told.contains(message.id) else { return }
+              message.date > since, box.shouldNotify(message), !told.contains(message.id) else { return }
         told.append(message.id)
         let content = UNMutableNotificationContent()
         content.title = displayName(message.from)
@@ -240,7 +240,8 @@ import UserNotifications
         await act { _ in true } run: { box in
             // Son e-mail se relit du disque juste après l'ouverture. Sans lui, la tâche se coche quand même.
             for _ in 0..<20 where box.todos.contains(where: { $0.id == id && !$0.isFree && box.subject(of: $0) == nil }) { try? await Task.sleep(for: .milliseconds(50)) }
-            box.tidy(todo: id, isDone: isDone)
+            // Reportée ailleurs entre-temps, elle attend un autre jour : le geste n'a rien changé. Déjà cochée, il n'y a rien à dire.
+            if !box.tidy(todo: id, isDone: isDone), box.todos.contains(where: { $0.id == id && $0.done == nil }) { self.missed(told, isDone ? .done : .tomorrow) }
         } lost: { self.missed(told, isDone ? .done : .tomorrow) }
     }
     /// Un geste fait depuis une annonce, sans ouvrir Pli. L'iPhone peut nous rendormir juste après : Gmail et Rappels doivent le savoir avant.

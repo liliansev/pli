@@ -13,6 +13,8 @@ struct EventEditor: UIViewControllerRepresentable {
         let store = EKEventStore(), event = EKEvent(eventStore: store), editor = EKEventEditViewController()
         (event.title, event.location, event.notes) = (invitation.title, invitation.place?.replacingOccurrences(of: "\n", with: ", "), invitation.notes)
         (event.startDate, event.endDate, event.isAllDay) = (invitation.start, invitation.end, invitation.isAllDay)
+        // Une série garde son heure là où elle a été donnée, même quand l'heure change ici.
+        if invitation.rhythm != nil, let zone = invitation.zone { event.timeZone = zone }
         event.url = invitation.link.flatMap(URL.init(string:))
         if let rule = invitation.rhythm.flatMap(Self.rule) { event.addRecurrenceRule(rule) }
         (editor.eventStore, editor.event, editor.editViewDelegate) = (store, event, context.coordinator)

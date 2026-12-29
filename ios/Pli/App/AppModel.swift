@@ -117,7 +117,6 @@ struct Question: Identifiable {
     /// Le clavier s'ouvre dans la recherche.
     var seeks = false
     @ObservationIgnored private var leaving = UIBackgroundTaskIdentifier.invalid
-    @ObservationIgnored private var isSigningOut = false
     /// Le compte de la dernière boîte ouverte. Ce qu'on avait commencé pour lui ne passe pas au suivant.
     @ObservationIgnored private var account: String? { get { UserDefaults.standard.string(forKey: "dernierCompte") } set { UserDefaults.standard.set(newValue, forKey: "dernierCompte") } }
 
@@ -132,7 +131,7 @@ struct Question: Identifiable {
         // Tous les mails d'abord : un message mal classé ne se perd pas.
         session.preferences.gatherInbox(with: [.promotions, .newsletters])
         session.onOpen = { [weak self] in self?.adopt($0) }
-        session.onClose = { [weak self] in self?.shut() }
+        session.onClose = { [weak self] in self?.shut(expired: $0) }
     }
 
     var box: Mailbox? { session.mailbox }
@@ -175,12 +174,12 @@ struct Question: Identifiable {
         Task { if let waiting { run(waiting) } }
     }
     /// La boîte se ferme, et ses écrans avec elle. Si c'est la connexion Google qui a expiré, on revient au même endroit : la note commencée, les recherches et les tâches à annoncer restent.
-    private func shut() {
+    private func shut(expired: Bool) {
         (opened, composing, planning, reading, isSorting, showsSettings, showsSide, panel, question) = (nil, nil, nil, nil, false, false, false, nil, nil)
         stopPicking()
         (waiting, answering, postpones, holds) = (nil, nil, false, [])
         place = .inbox
-        if isSigningOut { forget() }
+        if !expired { forget() }
     }
     /// Plus rien de ce compte ne reste sur l'iPhone.
     private func forget() {
@@ -188,11 +187,7 @@ struct Question: Identifiable {
         alerts.forget()
     }
     /// Faux : un message vient d'être gardé, qui serait perdu.
-    func signOut(losing: Set<UUID>) async -> Bool {
-        isSigningOut = true
-        defer { isSigningOut = false }
-        return await session.signOut(losing: losing)
-    }
+    func signOut(losing: Set<UUID>) async -> Bool { await session.signOut(losing: losing) }
 
     /// Le moteur tient une seule liste à la fois : elle suit l'onglet.
     func turn(_ opening: Mailbox? = nil) {

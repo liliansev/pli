@@ -394,15 +394,17 @@ struct MailWeb: View {
     }
 
     /// Les images glissées dans l'e-mail voyagent en pièces jointes. Leur place est marquée : le texte n'attend pas leur arrivée.
-    private var embedded: [(place: Int, file: Attachment)] {
+    private var embedded: [(place: Int, file: Attachment, name: String)] {
         message.attachments.enumerated().compactMap { index, file in
-            guard let cid = file.cid, message.html.range(of: "cid:\(cid)", options: .caseInsensitive) != nil else { return nil }
-            return (index, file)
-        }.sorted { ($0.file.cid?.count ?? 0) > ($1.file.cid?.count ?? 0) }
+            guard let cid = file.cid else { return nil }
+            // L'e-mail écrit parfois l'identifiant autrement : « %40 » pour « @ ».
+            let names = [cid, cid.replacing("@", with: "%40"), cid.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) ?? cid]
+            return names.first { message.html.range(of: "cid:\($0)", options: .caseInsensitive) != nil }.map { (index, file, $0) }
+        }.sorted { $0.name.count > $1.name.count } // « image1 » est aussi le début de « image10 ».
     }
     private var page: String {
         var html = Reader.page(message, images: images, own: !isFull).html
-        for (place, file) in embedded { html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "\(Reader.blank)#pli-\(place)-", options: .caseInsensitive) }
+        for (place, _, name) in embedded { html = html.replacingOccurrences(of: "cid:\(name)", with: "\(Reader.blank)#pli-\(place)-", options: .caseInsensitive) }
         // Dans la discussion, l'appui long ouvre le menu de la bulle : le texte ne se sélectionne qu'en grand.
         let zoom = isFull ? "maximum-scale=5" : "maximum-scale=1"
         // Le texte suit le réglage de l'iPhone. Au-delà, les colonnes d'une newsletter éclatent : la page s'agrandit à deux doigts.
@@ -414,7 +416,7 @@ struct MailWeb: View {
     }
     private func readPictures() async {
         await withTaskGroup(of: (Int, String)?.self) { group in
-            for (place, file) in embedded where pictures[place] == nil {
+            for (place, file, _) in embedded where pictures[place] == nil {
                 group.addTask { await box.picture(file).map { (place, "data:\(file.mime);base64,\($0.base64EncodedString())") } }
             }
             for await case let (place, picture)? in group { pictures[place] = picture }
