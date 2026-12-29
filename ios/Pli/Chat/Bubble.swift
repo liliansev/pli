@@ -368,7 +368,7 @@ struct PendingBubble: View {
     private var stamp: some View {
         HStack(spacing: 5) {
             Text(Dates.timeOf(pending.createdAt)).font(.pli(12)).monospacedDigit()
-            Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 11)).accessibilityLabel(isFailed ? "Pas envoyé" : "Pas encore parti")
+            Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 11)).accessibilityLabel(pending.isDoubtful ? "Peut-être pas parti" : isFailed ? "Pas parti" : "Pas encore parti")
         }.foregroundStyle(pending.input.text.isEmpty && !pending.files.isEmpty ? (pending.files.allSatisfy(\.isPicture) ? .white : Theme.muted) : Theme.mineMuted)
     }
     private var isFailed: Bool { pending.failure != nil }

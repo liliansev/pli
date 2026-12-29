@@ -27,13 +27,7 @@ import UserNotifications
         center.delegate = self
     }
     /// Une fois la première boîte prête à s'ouvrir.
-    func start() { watchBadge(); watchTodos(); center.setNotificationCategories([Self.mail]) }
-
-    /// Appui long sur l'annonce d'un message : le ranger sans ouvrir Pli, ou y répondre, clavier prêt.
-    private static let mail = UNNotificationCategory(identifier: "message", actions: [
-        UNNotificationAction(identifier: "repondre", title: "Répondre", options: .foreground, icon: .init(systemImageName: "arrowshape.turn.up.left")),
-        UNNotificationAction(identifier: "archiver", title: "Archiver", options: [], icon: .init(systemImageName: "archivebox")),
-    ], intentIdentifiers: [])
+    func start() { watchBadge(); watchTodos(); center.setNotificationCategories(AlertAction.categories) }
 
     /* --- L'accord de l'iPhone --- */
 
@@ -68,8 +62,8 @@ import UserNotifications
         guard !told.contains(id) else { return }
         told.append(id)
         let content = UNMutableNotificationContent()
-        content.title = "Un message n’est peut-être pas parti"
-        content.body = "Touche pour l’ouvrir et le renvoyer."
+        content.title = "Un message n’est \(mail.isDoubtful ? "peut-être " : "")pas parti"
+        content.body = mail.isDoubtful ? "Touche pour vérifier avant de le renvoyer." : "Touche pour l’ouvrir et le renvoyer."
         content.sound = .default
         if mail.key != "none" { content.userInfo = ["key": mail.key] }
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { @Sendable _ in }
@@ -86,8 +80,8 @@ import UserNotifications
         content.body = message.snippet
         content.sound = .default
         content.threadIdentifier = key
-        content.categoryIdentifier = Self.mail.identifier
-        content.userInfo = ["key": key, "thread": message.threadId]
+        content.categoryIdentifier = AlertAction.mail
+        content.userInfo = ["key": key, "thread": message.threadId, "mail": message.id]
         center.add(UNNotificationRequest(identifier: message.id, content: content, trigger: nil)) { @Sendable _ in }
     }
 
@@ -110,18 +104,26 @@ import UserNotifications
         // Une tâche notée sur le Mac s'annonce ici à son heure, même si Pli n'a pas été rouvert.
         await box.matchNow()
         stayed(box)
+        await sweep()
         guard app.session.preferences.notifications else { return }
         // Pli vient de se relancer : ce qui est arrivé entre-temps est déjà dans sa liste, il ne le voit pas « arriver ».
         for conversation in box.conversations {
             for message in conversation.threads.flatMap(\.messages) where message.has("INBOX") && message.has("UNREAD") { announce(message, conversation.key) }
         }
-        try? await center.setBadgeCount(box.alerting)
+        try? await center.setBadgeCount(badge)
+    }
+    /// Lu, archivé ou coché sur le Mac ou dans Gmail : l'annonce restée sur l'iPhone s'en va aussi.
+    private func sweep() async {
+        let shown = await withCheckedContinuation { next in center.getDeliveredNotifications { @Sendable in next.resume(returning: $0.map { Told($0.request) }) } }
+        guard let box = app.box else { return }
+        center.removeDeliveredNotifications(withIdentifiers: shown.filter { !$0.isWaiting(in: box) }.map(\.id))
     }
 
     /* --- La pastille de l'icône --- */
 
+    private var badge: Int { app.session.preferences.notifications ? app.box?.alerting ?? 0 : 0 }
     private func watchBadge() {
-        let count = withObservationTracking { app.session.preferences.notifications ? app.box?.alerting ?? 0 : 0 } onChange: { [weak self] in
+        let count = withObservationTracking { badge } onChange: { [weak self] in
             Task { @MainActor in self?.watchBadge() }
         }
         center.setBadgeCount(count) { @Sendable _ in }
@@ -137,7 +139,7 @@ import UserNotifications
         Task {
             // Une date vient d'être choisie : c'est le moment où l'accord se comprend. Il n'est demandé qu'une fois.
             if !list.isEmpty, app.isFront { _ = await allow() }
-            schedule()
+            await schedule()
         }
     }
     /// La démo ne programme pas ses tâches inventées.
@@ -147,17 +149,17 @@ import UserNotifications
         #endif
         return !box.me.demo
     }
-    private func schedule() {
-        center.getPendingNotificationRequests { @Sendable [weak self] pending in
-            let known = Set(pending.map(\.identifier).filter { $0.hasPrefix("rappel:") })
-            Task { @MainActor in self?.schedule(over: known) }
-        }
+    /// Ce que l'iPhone a déjà promis d'annoncer.
+    private func promised() async -> Set<String> {
+        await withCheckedContinuation { next in center.getPendingNotificationRequests { @Sendable in next.resume(returning: Set($0.map(\.identifier).filter { $0.hasPrefix("rappel:") })) } }
     }
-    /// L'état du moment, pas celui de la demande : deux gestes rapprochés ne se défont pas l'un l'autre.
-    private func schedule(over known: Set<String>) {
+    private func schedule() async {
+        let known = await promised()
+        // L'état du moment, pas celui de la demande : deux gestes rapprochés ne se défont pas l'un l'autre.
         guard let box = app.box else { return }
         let list = announces(box) ? box.pendingTodos.compactMap { todo in todo.reminder.map { (todo, $0.due) } } : []
-        let wanted = Dictionary(list.map { ("rappel:\($0.id.uuidString):\(Int($1.timeIntervalSince1970)):\($0.title)", ($0, $1)) }, uniquingKeysWith: { a, _ in a })
+        // « 2 » : la forme de l'annonce. Celles qu'une version d'avant a confiées à l'iPhone sont refaites, avec leurs boutons.
+        let wanted = Dictionary(list.map { ("rappel:2:\($0.id.uuidString):\(Int($1.timeIntervalSince1970)):\($0.title)", ($0, $1)) }, uniquingKeysWith: { a, _ in a })
         center.removePendingNotificationRequests(withIdentifiers: known.filter { wanted[$0] == nil })
         for (id, (todo, due)) in wanted where !known.contains(id) && due > Date() { program(todo, due, id) }
     }
@@ -167,15 +169,19 @@ import UserNotifications
         let content = UNMutableNotificationContent()
         content.title = todo.title
         content.sound = .default
+        content.categoryIdentifier = AlertAction.task
         if let conversation {
-            content.body = todo.reminder?.unlessAnswered == true ? "Regarde si \(conversation.title) t’a répondu depuis." : "\(conversation.title) · \(conversation.subject)"
+            // Une tâche qui a gardé l'objet de son e-mail pour titre ne le redit pas.
+            content.body = todo.reminder?.unlessAnswered == true ? "Regarde si \(conversation.title) t’a répondu depuis."
+                : todo.title.localizedCaseInsensitiveContains(conversation.subject) ? conversation.title : "\(conversation.title) · \(conversation.subject)"
             content.threadIdentifier = conversation.key
-            content.userInfo = ["key": conversation.key]
+            content.userInfo = ["key": conversation.key, "todo": todo.id.uuidString]
         } else {
             content.body = "C’est le moment que tu avais choisi."
             content.userInfo = ["todo": todo.id.uuidString]
         }
-        let date = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
+        // À la seconde : annoncée un peu avant l'heure, elle ne se laisserait pas encore cocher.
+        let date = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: due)
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: date, repeats: false))) { @Sendable _ in }
     }
 
@@ -196,58 +202,74 @@ import UserNotifications
         done(notification.request.identifier.hasPrefix("rappel:") ? [.banner, .list, .sound] : [])
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        let content = response.notification.request.content, info = content.userInfo, action = response.actionIdentifier
-        let title = content.title, subtitle = content.subtitle
-        let key = info["key"] as? String, todo = (info["todo"] as? String).flatMap(UUID.init), thread = info["thread"] as? String
+        let told = Told(response.notification.request), action = AlertAction(rawValue: response.actionIdentifier)
         nonisolated(unsafe) let finish = done
-        Task { @MainActor in
-            switch action {
-            case "archiver": if let thread { await archive(thread) { self.missed(title, subtitle, key, thread) } }
-            case "repondre": if let key { app.run(.answer(key)) }
-            default: if let key { app.run(.see(key)) } else if let todo { app.run(.todo(todo)) }
-            }
-            finish()
+        Task { @MainActor in await answer(told, action); finish() }
+    }
+    /// Sans bouton : l'annonce elle-même a été touchée, elle ouvre ce qu'elle dit.
+    private func answer(_ told: Told, _ action: AlertAction?) async {
+        switch action {
+        case nil: if let key = told.key { app.run(.see(key)) } else if let todo = told.todo { app.run(.todo(todo)) }
+        case .reply: if let key = told.key { app.run(.answer(key)) }
+        case .archive, .read: await tidy(told, archiving: action == .archive)
+        case .done, .tomorrow: await tidy(told, isDone: action == .done)
         }
     }
-    /// Rangé depuis l'annonce, sans ouvrir Pli : l'iPhone peut nous rendormir juste après, donc Gmail doit le savoir avant.
-    private func archive(_ thread: String, lost: @escaping () -> Void) async {
-        // Passé son délai, l'iPhone arrête une app qui ne rend pas la main. Une fois écrit, le geste partira au prochain réveil ; avant, il faut dire qu'il n'a pas eu lieu.
+    private func tidy(_ told: Told, archiving: Bool) async {
+        guard let mail = told.mail, let thread = told.thread else { return }
+        await act {
+            // Pli vient peut-être de se réveiller : le message n'est pas encore dans sa liste.
+            $0.held(topic: thread)?.messages.contains { $0.id == mail } == true
+        } run: {
+            await $0.tidy(announced: mail, in: thread, archiving: archiving)
+        } lost: { self.missed(told, archiving ? .archive : .read) }
+    }
+    private func tidy(_ told: Told, isDone: Bool) async {
+        guard let id = told.todo else { return }
+        await act { _ in true } run: { box in
+            // Son e-mail se relit du disque juste après l'ouverture. Sans lui, la tâche se coche quand même.
+            for _ in 0..<20 where box.todos.contains(where: { $0.id == id && !$0.isFree && box.subject(of: $0) == nil }) { try? await Task.sleep(for: .milliseconds(50)) }
+            box.tidy(todo: id, isDone: isDone)
+        } lost: { self.missed(told, isDone ? .done : .tomorrow) }
+    }
+    /// Un geste fait depuis une annonce, sans ouvrir Pli. L'iPhone peut nous rendormir juste après : Gmail et Rappels doivent le savoir avant.
+    /// Passé son délai, il arrête une app qui ne rend pas la main. Une fois écrit, le geste partira au prochain réveil ; avant, `lost` dit qu'il n'a pas eu lieu.
+    private func act(_ isAtHand: @escaping (Mailbox) -> Bool, run: (Mailbox) async -> Void, lost: @escaping () -> Void) async {
         var hold = UIBackgroundTaskIdentifier.invalid, isKept = false, isLost = false
         func lose() { if !isKept, !isLost { isLost = true; lost() } }
         func release() { UIApplication.shared.endBackgroundTask(hold); hold = .invalid }
+        func ready() -> Mailbox? { app.box.flatMap { isAtHand($0) ? $0 : nil } }
         hold = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated { lose(); release() } }
         defer { release() }
-        // La copie locale suffit pour ranger : inutile d'attendre Google, qui l'apprendra juste après.
+        // La copie locale suffit : inutile d'attendre Google, qui l'apprendra juste après.
         let start = Task { await app.start() }
-        for _ in 0..<40 where app.box?.held(topic: thread) == nil { try? await Task.sleep(for: .milliseconds(50)) }
-        if let box = app.box, let topic = box.held(topic: thread) {
-            box.archive([topic])
-            isKept = true
+        for _ in 0..<40 where ready() == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        if ready() == nil {
             await start.value
-            await (app.box ?? box).flush()
-            try? await center.setBadgeCount((app.box ?? box).alerting)
-            return
+            for _ in 0..<5 where ready() == nil {
+                await app.box?.sync()
+                if ready() == nil { try? await Task.sleep(for: .seconds(1)) }
+            }
         }
-        await start.value
-        guard let box = app.box else { return lose() }
-        // Pli vient peut-être de se réveiller : le message n'est pas encore dans sa liste.
-        for _ in 0..<5 where box.held(topic: thread) == nil {
-            await box.sync()
-            if box.held(topic: thread) == nil { try? await Task.sleep(for: .seconds(1)) }
-        }
-        guard !isLost, let topic = box.held(topic: thread) else { return lose() }
-        box.archive([topic])
+        guard !isLost, let box = ready() else { return lose() }
+        await run(box)
         isKept = true
-        await box.flush()
-        try? await center.setBadgeCount(box.alerting)
+        // Remise à demain, elle s'annoncera demain : c'est noté avant d'attendre le réseau.
+        await schedule()
+        await start.value
+        let now = app.box ?? box
+        async let shared: Void = now.matchNow()
+        await now.flush()
+        await shared
+        await sweep()
+        try? await center.setBadgeCount(badge)
+        // Tant qu'il n'a pas répondu, l'iPhone n'a peut-être pas encore noté ce qu'on vient de lui confier.
+        _ = await promised()
     }
-    /// L'annonce a disparu en touchant « Archiver » : sans ce mot, on croirait le message rangé.
-    private func missed(_ title: String, _ subtitle: String, _ key: String?, _ thread: String) {
+    private func missed(_ told: Told, _ action: AlertAction) {
         let content = UNMutableNotificationContent()
-        content.title = title
-        content.subtitle = subtitle
-        content.body = "Pas encore archivé : Pli n’a pas pu le retrouver. Touche pour l’ouvrir."
-        content.userInfo = ["key": key, "thread": thread].compactMapValues { $0 }
+        (content.title, content.subtitle, content.body) = (told.title, told.subtitle, action.missed)
+        content.userInfo = ["key": told.key, "thread": told.thread, "mail": told.mail, "todo": told.todo?.uuidString].compactMapValues { $0 }
         center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { @Sendable _ in }
     }
 }

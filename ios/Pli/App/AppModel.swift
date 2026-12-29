@@ -576,6 +576,15 @@ struct Question: Identifiable {
         box.hideNotice()
         place = .todos
     }
+    /// « -annonce 12 » : une tâche écrite, et six secondes après une tâche tirée d'un e-mail, qui s'annoncent sans attendre la minute. Avec « -rappels YES ».
+    private func poseAlerts(_ box: Mailbox, in seconds: Double) async {
+        for _ in 0..<80 where box.conversations.count < 4 { try? await Task.sleep(for: .milliseconds(50)) }
+        box.writeTodo(title: "Appeler le garage", due: Date().addingTimeInterval(seconds))
+        guard let row = box.conversations.first(where: { $0.kind == .person && !$0.isService }) else { return }
+        let draft = box.draftTodo(row)
+        box.addTodo(draft, title: draft.title, due: Date().addingTimeInterval(seconds + 6), archives: false)
+        box.hideNotice()
+    }
     /// « -onglet inbox », « -ouvre p:adresse », « -dossier TRASH », « -tri YES » : poser l'écran voulu pour une capture.
     private func pose() {
         let defaults = UserDefaults.standard
@@ -591,6 +600,9 @@ struct Question: Identifiable {
         // « -suivi YES » : un message suivi dont le jour arrive aussitôt, sans réponse.
         if defaults.bool(forKey: "suivi"), let box { Task { await poseFollowed(box) } }
         if defaults.string(forKey: "taches") != nil, let box { Task { await poseTodos(box) } }
+        if let seconds = defaults.string(forKey: "annonce").flatMap(Double.init), let box { Task { await poseAlerts(box, in: seconds) } }
+        // « -lache YES » : le réseau coupe en plein envoi, personne ne sait si Gmail a reçu le message.
+        CutTransport.dropsSending = defaults.bool(forKey: "lache")
         // « -mesure p:adresse » : compte ce que coûte chaque image, voir `Meter`.
         if let key = defaults.string(forKey: "mesure"), let box { Task { await Meter().run(box, self, key) } }
         if defaults.bool(forKey: "tri") { sort() }

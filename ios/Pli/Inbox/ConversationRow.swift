@@ -27,8 +27,8 @@ struct ConversationRow: View {
     }
     /// Ce que je lui ai écrit n'est pas parti : ça se voit avant d'ouvrir. Coupé en route, il l'est peut-être : on ne dit pas le contraire.
     private var unsent: (label: String, text: String)? {
-        guard conversation.hit == nil, let pending = box.outbox.last(where: { $0.key == conversation.key && $0.input.reaction == nil && $0.failure != nil }) else { return nil }
-        return (pending.isDoubtful ? "À vérifier : " : "Non envoyé : ", pending.input.text.isEmpty ? "ton message" : pending.input.text)
+        guard conversation.hit == nil, let pending = box.unsent(conversation.key) else { return nil }
+        return (pending.isDoubtful ? "Peut-être pas parti : " : "Pas parti : ", pending.input.text.isEmpty ? "ton message" : Reader.start(pending.input.text))
     }
     private var said: String {
         let text: String

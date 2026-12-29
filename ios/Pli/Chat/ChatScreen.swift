@@ -35,8 +35,8 @@ struct ChatScreen: View {
                 } }
             }
             .onChange(of: app.focusReply) { write() }
-            // « Répondre » touché sur une notification : le clavier s'ouvre quand la discussion est là.
-            .onChange(of: app.answering == key && box.openKey == key, initial: true) { _, now in if now { app.answering = nil; write() } }
+            // « Répondre » touché sur une notification : le clavier s'ouvre quand la discussion est là. Demandé plus tôt, il se perdait : le champ est refait à ce moment-là.
+            .onChange(of: app.answering == key && box.openKey == key && box.current != nil, initial: true) { _, now in if now { app.answering = nil; write() } }
             // « Un message n'est pas parti. Voir » : on y est, le message le dit déjà. Si un autre a échoué ailleurs, l'avis parle peut-être de lui.
             .onChange(of: box.openKey == key, initial: true) { _, isOpen in
                 guard isOpen, box.notice?.action == "Voir" else { return }

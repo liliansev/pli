@@ -46,6 +46,20 @@ Demande de Lilian : pouvoir sélectionner plusieurs brouillons sur l'iPhone, et,
 - Pas essayé sur la vraie boîte. Pour des discussions que l'iPhone n'a jamais lues, Gmail limite la lecture à environ 130 par minute (calcul d'après son quota, pas une mesure).
 - Essai : `-brouillons 200` remplit la démo de brouillons.
 
+## Agir depuis une notification, 29/12/2026
+
+Repris de la version Mac 191, avec les mêmes mots.
+
+- Appui long sur l'annonce d'un e-mail : « Répondre », « Archiver », « Marquer comme lu ». Le geste ne porte que sur l'e-mail annoncé : un message arrivé depuis reste non lu et garde sa discussion dans Inbox.
+- Appui long sur l'annonce d'une tâche : « C'est fait » ou « Demain » (9 h, et l'annonce suit). Une tâche qui a gardé l'objet de son e-mail pour titre ne le redit pas dessous.
+- Lu, archivé ou coché ailleurs : l'annonce s'en va au réveil suivant de Pli.
+- Un geste qui n'a pas pu se faire se dit : « Pas encore archivé : Pli n'a pas pu le retrouver ».
+- « Répondre » avec Pli fermé : le clavier s'ouvre une fois la discussion chargée. Il se perdait avant.
+- Liste : « Pas parti : » et « Peut-être pas parti : » en rouge, au lieu de « Non envoyé » et « À vérifier ».
+- Code : `App/Told.swift` (boutons et contenu d'une annonce), `App/Alerts.swift` (`act` : le chemin commun des gestes hors de l'écran).
+- Essayé sur la démo, Pli fermé : les cinq boutons, le toucher simple, le geste impossible, le retrait. Pas essayé : une vraie annonce sur l'iPhone de Lilian, et le partage avec Rappels juste après « C'est fait ».
+- Essais : `-annonce 14 -rappels YES` (deux tâches annoncées à six secondes d'écart, ouvrir sur Inbox), `-lache YES` (réseau coupé en plein envoi), `-releve 6` (le réveil de l'iPhone).
+
 ## Échelle, 29/12/2026
 
 Demande de Lilian : « une interface un peu plus léchée, moins grosse », puis « gros titre en haut, c'est pas top », et sur la barre du bas « les icônes sont grosses, le fond derrière chaque icône aussi, le texte n'est pas nécessaire ». Références : Linear, Notion Mail et Todoist.
@@ -94,7 +108,6 @@ Demande de Lilian, capture de Proton Mail à l'appui : Inbox en premier à gauch
 - « Repartir à neuf » jusqu'au bout sur l'iPhone : la démo n'a pas de courrier assez vieux. Le compte et le cas vide sont vérifiés, le geste lui-même est couvert par les essais de `PliKit`.
 - Règles, signature, réponse d'absence et libellés enregistrés dans un vrai Gmail depuis l'iPhone : essayés sur la démo seulement.
 - Une tâche sans e-mail partagée entre un vrai Mac et un vrai iPhone : attend la version Mac qui les connaît. Les tâches nées d'un e-mail passent déjà dans les deux sens.
-- La notification d'une tâche sans e-mail, à l'heure dite.
 - Une tâche qui se répète, partagée entre un vrai iPhone et un vrai Mac : essayée avec un faux Rappels seulement. Le Mac doit d'abord reprendre ces commits.
 - La discussion d'un service et la liste jour par jour avec le vrai courrier : vues sur la démo seulement.
 - Une vraie invitation reçue de Google Agenda ou d'Outlook : les essais lisent des exemples de leur format.
