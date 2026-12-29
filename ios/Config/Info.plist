@@ -16,12 +16,6 @@
 	<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
 	<key>PliGoogleClientID</key><string>$(PLI_GOOGLE_CLIENT_ID)</string>
-	<key>UIAppFonts</key>
-	<array>
-		<string>WixMadeforText.ttf</string>
-		<string>WixMadeforText-Italic.ttf</string>
-		<string>WixMadeforDisplay.ttf</string>
-	</array>
 	<key>UILaunchScreen</key>
 	<dict><key>UIColorName</key><string>Lancement</string><key>UIImageName</key><string>Enveloppe</string></dict>
 	<key>UIApplicationSceneManifest</key>

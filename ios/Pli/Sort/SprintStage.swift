@@ -41,7 +41,7 @@ struct SprintStage: View {
                         ZStack {
                             SprintRing(part: left / Sorting.sprint, width: 16).shadow(color: Theme.signal.opacity(0.35), radius: 22)
                             VStack(spacing: 2) {
-                                Text(Sorting.countdown(left)).font(.custom("WixMadeforDisplay-Regular", fixedSize: min(digits, 76)).weight(.heavy)).monospacedDigit().contentTransition(.numericText(countsDown: true)).animation(.snappy(duration: 0.3), value: Int(left))
+                                Text(Sorting.countdown(left)).font(.system(size: min(digits, 76), weight: .semibold)).monospacedDigit().contentTransition(.numericText(countsDown: true)).animation(.snappy(duration: 0.3), value: Int(left))
                                 if left == 0 { Text("Deux minutes passées").font(.pli(14, 600)).foregroundStyle(Theme.muted).dynamicTypeSize(...DynamicTypeSize.xLarge) }
                             }
                         }

@@ -141,7 +141,7 @@ struct Crop: Hashable {
         if Self.known.count > 400 { Self.known = [:] }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = size * BubbleText.leading
-        let font = UIFont(name: "WixMadeforText-Regular", size: size) ?? .systemFont(ofSize: size)
+        let font = UIFont.systemFont(ofSize: size)
         let height = (text as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font, .paragraphStyle: paragraph], context: nil).height
         Self.known[key] = height
         return height > most

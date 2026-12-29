@@ -175,8 +175,7 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
 extension UIFont {
     /// La police des titres, en gras, à la taille réglée sur l'iPhone.
     static func pliDisplay(_ size: CGFloat) -> UIFont? {
-        let bold = UIFontDescriptor(fontAttributes: [.family: "Wix Madefor Display", .traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.bold]])
-        return UIFontMetrics(forTextStyle: size > 20 ? .largeTitle : .headline).scaledFont(for: UIFont(descriptor: bold, size: size), maximumPointSize: size > 20 ? 34 : 21)
+        UIFontMetrics(forTextStyle: size > 20 ? .largeTitle : .headline).scaledFont(for: .systemFont(ofSize: size, weight: .bold), maximumPointSize: size > 20 ? 34 : 21)
     }
 }
 
@@ -186,15 +185,19 @@ extension Glass {
 }
 
 extension Font {
-    /// Wix Madefor, livrée avec l'app sous licence libre OFL. Elle suit la taille de texte réglée sur l'iPhone.
-    static func pli(_ size: CGFloat, _ weight: Int = 400) -> Font { .custom("WixMadeforText-Regular", size: size, relativeTo: style(size)).weight(value(weight)) }
-    static func pliDisplay(_ size: CGFloat, _ weight: Int = 800) -> Font { .custom("WixMadeforDisplay-Regular", size: size, relativeTo: style(size)).weight(value(weight)) }
+    /// La police d'Apple, comme sur Mac. Elle suit la taille de texte réglée sur l'iPhone.
+    static func pli(_ size: CGFloat, _ weight: Int = 400) -> Font {
+        let (style, natural) = style(size)
+        return .system(style, weight: value(weight)).scaled(by: size / natural)
+    }
+    static func pliDisplay(_ size: CGFloat, _ weight: Int = 750) -> Font { pli(size, weight) }
 
-    private static func style(_ size: CGFloat) -> TextStyle {
-        switch size { case 28...: .title; case 20..<28: .title3; case 16..<20: .body; case 15..<16: .subheadline; case 13..<15: .footnote; default: .caption }
+    /// Le style du système le plus proche, et sa taille d'origine.
+    private static func style(_ size: CGFloat) -> (TextStyle, CGFloat) {
+        switch size { case 28...: (.title, 28); case 20..<28: (.title3, 20); case 16..<20: (.body, 17); case 15..<16: (.subheadline, 15); case 13..<15: (.footnote, 13); default: (.caption, 12) }
     }
     private static func value(_ weight: Int) -> Weight {
-        switch weight { case ..<450: .regular; case ..<550: .medium; case ..<650: .semibold; case ..<750: .bold; default: .heavy }
+        switch weight { case ..<500: .regular; case ..<600: .medium; case ..<750: .semibold; default: .bold }
     }
 }
 

@@ -84,7 +84,6 @@ struct TodoField: UIViewRepresentable {
 
 private extension UIFont {
     static func pliText(_ size: CGFloat) -> UIFont {
-        let bold = UIFontDescriptor(fontAttributes: [.family: "Wix Madefor Text", .traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.semibold]])
-        return UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(descriptor: bold, size: size))
+        UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: size, weight: .semibold))
     }
 }

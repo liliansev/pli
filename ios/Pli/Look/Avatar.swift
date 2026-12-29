@@ -53,7 +53,7 @@ private struct Disc: View {
             } else {
                 let hue = Hue.of(person.email)
                 shape.fill(Theme.tint(hue))
-                    .overlay { Text(initials(person).prefix(letters)).font(.custom("WixMadeforText-Regular", fixedSize: letters == 1 ? side * 0.42 : side * 0.36).weight(.semibold)).foregroundStyle(Theme.onTint(hue)) }
+                    .overlay { Text(initials(person).prefix(letters)).font(.system(size: letters == 1 ? side * 0.42 : side * 0.36, weight: .semibold)).foregroundStyle(Theme.onTint(hue)) }
             }
         }
         .frame(width: side, height: side).animation(.easeOut(duration: 0.2), value: image == nil)

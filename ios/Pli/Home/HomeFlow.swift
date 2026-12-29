@@ -15,7 +15,7 @@ struct Figure: View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             let square = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
             Group { if plain, isFirst { square.strokeBorder(color, lineWidth: 2.5) } else { square.fill(color) } }.frame(width: 12, height: 12)
-            Text(spaced(value)).font(.pliDisplay(23)).tracking(-0.6).monospacedDigit().contentTransition(.numericText())
+            Text(spaced(value)).font(.pli(22, 500)).monospacedDigit().contentTransition(.numericText())
             Text(name).font(.pli(15)).foregroundStyle(Theme.muted)
         }.fixedSize()
     }

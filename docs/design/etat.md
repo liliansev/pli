@@ -19,7 +19,7 @@ Mesuré dans le simulateur, version optimisée, boîte de 616 échanges et discu
 - Très grand texte : vu à la plus grande taille sur Inbox, Accueil, À faire, Contacts, Brouillons, discussion, réponse, tri et sa fin, réglages (première page), filtres, ménage, « Quand », fiche de tâche, nouveau message, « Lire en grand », newsletter et bienvenue.
 - VoiceOver : textes et gestes relus un à un par un relevé, pas à l'oreille. Allumé dans le simulateur, il ne fige pas davantage les longues discussions (319 ms à l'ouverture sur une passe, 29 ms au pire en défilant).
 - Sombre, contraste augmenté et « Différencier sans couleur » : vus sur Inbox, une discussion, À faire et la courbe de l'Accueil.
-- Laissé tel quel : première visite d'un onglet (90 à 260 ms), couleurs et bouton jaune choisis par Lilian, police de l'app, boutons flottants, iPhone seul et en portrait.
+- Laissé tel quel : première visite d'un onglet (90 à 260 ms), couleurs et bouton jaune choisis par Lilian, boutons flottants, iPhone seul et en portrait.
 
 ## Tour des écrans, 29/12/2026
 
@@ -45,6 +45,14 @@ Demande de Lilian : pouvoir sélectionner plusieurs brouillons sur l'iPhone, et,
 - « Annuler » remet les lignes aussitôt, même si la liste s'est relue entre-temps.
 - Pas essayé sur la vraie boîte. Pour des discussions que l'iPhone n'a jamais lues, Gmail limite la lecture à environ 130 par minute (calcul d'après son quota, pas une mesure).
 - Essai : `-brouillons 200` remplit la démo de brouillons.
+
+## Police d'Apple, 29/12/2026
+
+Choisie par Lilian sur images, après le Mac (version 192). Wix Madefor est retirée de l'app.
+
+- Tout passe par `.pli(taille, graisse)` : `Font.system(style, weight:).scaled(by:)`, qui suit la taille de texte réglée sur l'iPhone. `Font.system(size:)` ne la suit pas : réservé à ce qui a une taille fixe (initiales, chrono, vignettes).
+- Mêmes graisses que sur Mac, pas au-dessus de 750. Les nombres du Dashboard sont en 22 points, graisse moyenne.
+- Vu au simulateur : Inbox (clair et sombre), discussion, Dashboard, À faire, ajout d'une tâche, tri et son chrono, fiche d'une personne, réglages, « Repartir à neuf », et quatre de ces écrans en très grand texte.
 
 ## Agir depuis une notification, 29/12/2026
 

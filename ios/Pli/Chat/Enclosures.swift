@@ -13,7 +13,7 @@ struct FileBadge: View {
         let ext = (name as NSString).pathExtension.uppercased()
         Group {
             if (2...4).contains(ext.count), ext.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) {
-                Text(ext).font(.custom("WixMadeforText-Regular", fixedSize: size * (ext.count > 3 ? 0.27 : 0.31)).weight(.bold))
+                Text(ext).font(.system(size: size * (ext.count > 3 ? 0.27 : 0.31), weight: .bold))
             } else { Image(systemName: Files.symbol(mime, name)).font(.system(size: size * 0.44)) }
         }
         .foregroundStyle(Theme.onPrimary).frame(width: size, height: size).background(Theme.primary, in: .rect(cornerRadius: size * 0.24, style: .continuous)).accessibilityHidden(true)

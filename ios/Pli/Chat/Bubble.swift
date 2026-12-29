@@ -278,7 +278,7 @@ enum StampSize {
     @MainActor private static var known: [String: CGFloat] = [:]
     @MainActor static func width(_ time: String, checked: Bool, starred: Bool = false) -> CGFloat {
         let size = UIFontMetrics(forTextStyle: .caption1).scaledValue(for: 12), key = "\(time.count)/\(size)"
-        let text = known[key] ?? (String(repeating: "0", count: max(0, time.count - 1)) + ":" as NSString).size(withAttributes: [.font: UIFont(name: "WixMadeforText-Regular", size: size) ?? .systemFont(ofSize: size)]).width
+        let text = known[key] ?? (String(repeating: "0", count: max(0, time.count - 1)) + ":" as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: size)]).width
         known[key] = text
         return (text + (checked ? 17 : 0) + (starred ? 18 : 0) + 12).rounded(.up)
     }
