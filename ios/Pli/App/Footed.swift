@@ -21,7 +21,8 @@ struct Footed: ViewModifier {
                         if sorts, box.toSort.count > 0 {
                             HStack { Spacer(); FloatingButton(title: "Faire le tri", symbol: "rectangle.stack") { app.sort() }.accessibilityValue(box.toSort.more ? "Plus de \(box.toSort.count)" : "\(box.toSort.count)") }.padding(.horizontal, 16)
                         }
-                        Dock(box: box)
+                        // Sous le verre des filtres, ses couleurs feraient des taches.
+                        Dock(box: box).opacity(app.panel == .filters ? 0 : 1).animation(.easeOut(duration: 0.2), value: app.panel)
                     }
                 }.padding(.bottom, app.isSeeking ? 10 : hasRoom ? -8 : 8)
             }

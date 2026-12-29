@@ -43,6 +43,8 @@ extension UIColor {
     private static var now: Palette { Look.shared.palette }
 
     static var background: Color { now.background }
+    /// Une carte posée sur le verre d'une feuille : un givre plus clair, jamais un aplat.
+    static let frost = Color(uiColor: UIColor { UIColor(white: 1, alpha: $0.userInterfaceStyle == .dark ? 0.07 : 0.5) })
     static var foreground: Color { now.foreground }
     static var muted: Color { now.muted }
     static var fill: Color { now.fill }

@@ -47,7 +47,9 @@ struct ConversationList: View {
         case .failed(let text): EmptyState(title: "La liste ne se charge pas", text: text, action: "Réessayer") { Task { await box.refresh() } }.padding(.top, 90)
         case .ready:
             let words = emptiness
-            EmptyState(title: words.title, text: words.text, isDone: box.view == Folder.inbox.rawValue && !box.isSearching).padding(.top, 90)
+            EmptyState(title: words.title, text: words.text, isDone: box.view == Folder.inbox.rawValue && !box.isSearching && box.criteria.isEmpty)
+                // Assez haut pour se lire au-dessus de la feuille des filtres.
+                .padding(.top, box.criteria.isEmpty ? 90 : 56)
         }
     }
     private var emptiness: (title: String, text: String) {
