@@ -21,15 +21,29 @@ Mesuré dans le simulateur, version optimisée, boîte de 616 échanges et discu
 - Sombre, contraste augmenté et « Différencier sans couleur » : vus sur Inbox, une discussion, À faire et la courbe de l'Accueil.
 - Laissé tel quel : première visite d'un onglet (90 à 260 ms), couleurs et bouton jaune choisis par Lilian, police de l'app, boutons flottants, iPhone seul et en portrait.
 
+## Échelle, 29/12/2026
+
+Demande de Lilian : « une interface un peu plus léchée, moins grosse », puis « gros titre en haut, c'est pas top », et sur la barre du bas « les icônes sont grosses, le fond derrière chaque icône aussi, le texte n'est pas nécessaire ». Références : Linear, Notion Mail et Todoist.
+
+- Barre du bas faite à la main (`App/BottomBar.swift`) : 46 points, icônes de 17, rond de 36 sous l'onglet ouvert, aucun texte. Le bouton jaune et « Faire le tri » sont sur la même ligne. Celle du système ne se règle ni en hauteur ni en taille de fond. Retoucher l'onglet ouvert remonte en haut ; le nom des onglets reste dit par VoiceOver et par l'appui long en très grand texte.
+- Titres d'onglet en 22, sur la ligne des boutons (`inlineLarge`) ; icônes du haut sans rond.
+- Texte : 15 pour le principal, 14 pour la suite, 13 et 12 pour les détails, 17 pour un titre de section. Bulles en 16.
+- Inbox : avatar 42 (52 avant), 78 points par ligne (92 avant), soit 8 discussions à l'écran au lieu de 6. Contacts : avatar 40, filtres passés en deux icônes en haut.
+- Boutons 44 de haut (50 avant), pastilles 32 à 34 avec une zone à toucher de 44, lignes de réglages 44 (58 avant).
+- Recherche : le même champ que Contacts, en haut, clavier ouvert en arrivant. « Annuler » le referme.
+
 ## Corrections ouvertes
 
-- Pastille des non-lus un peu ovale en très grand texte, et « e-mail » qui peut se couper à son trait d'union.
+- « e-mail » peut se couper à son trait d'union en très grand texte.
 - « Re: » encore affiché dans l'objet des brouillons.
 - Une discussion dont un envoi a échoué n'est pas marquée dans la liste.
 - Extrait d'un brouillon vide : la signature s'affiche à la place.
 - Un destinataire tapé sans adresse complète n'est pas gardé dans le brouillon.
 
 ## Pas vérifié
+
+- La page Signature sur la vraie boîte de Lilian : la panne (« Quelque chose n'a pas marché ») venait d'une réponse de Gmail que Pli ne savait pas lire, très probablement une règle sans critère ou sans action. Cas rejoué dans les essais de `PliKit`, pas sur le vrai compte. Si la page refuse encore, elle écrit maintenant l'endroit exact, sans rien de privé.
+- La nouvelle barre du bas sur un écran de 375 points de large : calculé (44 points par icône), pas vu.
 
 - La notification d'une relance à l'heure dite, une relance partagée entre un vrai iPhone et un vrai Mac, et « Envoyer et suivre » dans un vrai Gmail : joués sur la démo seulement.
 - Réveil en arrière-plan décidé par l'iPhone, et envoi repris à ce moment-là : impossible dans le simulateur.
@@ -54,7 +68,7 @@ Mesuré dans le simulateur, version optimisée, boîte de 616 échanges et discu
 - 28/12/2026 : les tâches passent par la liste « Pli » de Rappels (accord de Lilian). Les rendez-vous vont dans Calendrier, jamais les tâches : Calendrier montre déjà les rappels datés.
 
 - 28/12/2026 : l'iPhone reprend les fonctions du Mac (graphiques d'Accueil, filtres et vues, sélection multiple, ménage, fiche d'une personne, libellés, règles, signature, absence, 2 minutes). Restent propres au Mac : raccourcis clavier, mode Zen, répondre depuis l'Accueil.
-- 28/12/2026 : repris de Gmail à la demande de Lilian : lignes aérées, libellé et trombone sur la ligne, dossiers avec icônes et compteurs, réglages en rubriques colorées. Pas repris : la barre de recherche en haut, la recherche reste sous le pouce.
+- 28/12/2026 : repris de Gmail à la demande de Lilian : lignes aérées, libellé et trombone sur la ligne, dossiers avec icônes et compteurs, réglages en rubriques colorées. Pas repris : la barre de recherche en haut d'Inbox, la recherche a son onglet.
 
 - 28/12/2026 : une tâche s'écrit aussi sans e-mail, et un rappel écrit à la main dans la liste « Pli » de Rappels arrive dans Pli. Essayé dans les deux sens avec l'app Rappels du simulateur.
 - 28/12/2026 : bulles à la taille de WhatsApp (demande de Lilian) : texte plus grand, 84 % de la largeur, heure en coin au bout de la dernière ligne. L'étiquette du sujet s'efface avant de passer sous l'en-tête.
