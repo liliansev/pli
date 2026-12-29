@@ -27,6 +27,11 @@ public struct Pending: Codable, Identifiable, Sendable {
     var tidied: Tidied?
     /// « Envoyer et suivre » : le moment où il revient si personne n'a répondu.
     public var follow: Date?
+
+    /// Pourquoi il n'est pas parti, s'il a échoué.
+    public var failure: String? { if case .failed(let why) = status { why } else { nil } }
+    /// Coupé en route, ou pendant une panne de Gmail : il est peut-être parti. Dire le contraire ferait écrire deux fois.
+    public var isDoubtful: Bool { failure == GmailError.cut.message || failure == GmailError.unsure.message }
 }
 
 /// Ce qu'on est en train d'écrire dans une discussion.
@@ -176,7 +181,7 @@ extension Mailbox {
     private func hold(_ id: UUID, _ status: Pending.Status) async {
         guard let at = outbox.firstIndex(where: { $0.id == id }) else { return }
         outbox[at].status = status
-        let key = outbox[at].key, isHidden = key == "none"
+        let key = outbox[at].key, isHidden = key == "none", isDoubtful = outbox[at].isDoubtful
         // Il n'est pas parti : ce qu'il avait rangé revient dans Inbox, sinon rien n'y rappellerait qu'une réponse attend.
         let back = if case .failed = status { restore(id) } else { false }
         rebuild()
@@ -185,7 +190,7 @@ extension Mailbox {
             if case .failed(let text) = status { offerAgain(id, text) } else { show("Ton message partira au retour du réseau.") }
         } else if case .failed = status, openKey != key {
             // La discussion est déjà loin, parfois archivée : elle seule dit qu'il n'est pas parti.
-            show("Un message n’est pas parti." + (back ? " La discussion est revenue dans Inbox." : ""), isError: true, seconds: 30, action: "Voir", isUndo: false) { [weak self] in self?.open(key) }
+            show("Un message n’est \(isDoubtful ? "peut-être " : "")pas parti." + (back ? " La discussion est revenue dans Inbox." : ""), isError: true, seconds: 30, action: "Voir", isUndo: false) { [weak self] in self?.open(key) }
         }
         // En entier, pas seulement son état : ce qui est déjà revenu dans Inbox ne doit pas y revenir au prochain lancement.
         guard let mail = outbox.first(where: { $0.id == id }) else { return }

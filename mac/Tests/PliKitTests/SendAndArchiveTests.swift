@@ -137,7 +137,9 @@ private func has(_ server: DemoServer, _ id: String, _ label: String) async -> B
         box.sendNow(try #require(box.outbox.first?.id))
         try await wait("échec") { box.outbox.first?.status == .failed(GmailError.cut.message) }
         #expect(box.shown.contains { $0.key == key(0) } && box.openTodos.map(\.id) == [todo.id] && box.openKey == key(1))
-        #expect(box.notice?.text == "Un message n’est pas parti. La discussion est revenue dans Inbox." && box.notice?.action == "Voir")
+        // Coupé en route, il est peut-être arrivé : ne pas affirmer le contraire.
+        #expect(box.outbox.first?.isDoubtful == true)
+        #expect(box.notice?.text == "Un message n’est peut-être pas parti. La discussion est revenue dans Inbox." && box.notice?.action == "Voir")
         await box.settle()
         #expect(await has(server, "m0", "INBOX"))
         // ⌘Z ensuite : la réponse revient dans son champ, une seule fois.
