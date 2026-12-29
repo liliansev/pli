@@ -86,6 +86,19 @@ struct LogoTests {
         #expect(ContinuousClock.now - start < .seconds(3))
     }
 
+    @Test func readsWhatABrandAnnounces() {
+        let ok = "v=BIMI1;l=https://a.fr/logo.svg;a=https://a.fr/logo.pem"
+        #expect(Emblem.place("a.fr") == "default._bimi.a.fr" && Emblem.drawing(ok)?.absoluteString == "https://a.fr/logo.svg")
+        #expect(Emblem.drawing(" V = bimi1 ; a=https://a.fr/l.pem; avp=brand; L=https://a.fr/l.svg?x=1&y=2 ; ")?.query() == "x=1&y=2")
+        for text in ["", "v=BIMI1; l=; a=;", "v=BIMI1; l=https://a.fr/l.svg", "v=spf1 -all", "v=BIMI1;l=http://a.fr/l.svg;a=https://a.fr/l.pem", "v=BIMI1;l=https://192.168.0.1/l.svg;a=https://a.fr/l.pem"] { #expect(Emblem.drawing(text) == nil, "\(text)") }
+        #expect(DomainText.join(Data([3] + "v=B".utf8 + [2] + "IM".utf8)) == "v=BIM" && DomainText.join(Data()) == "" && DomainText.join(Data([200] + "coupé".utf8)) == "coupé")
+    }
+    /// Certains envois codent leur texte deux fois.
+    @Test func readsTwiceCodedSnippets() {
+        #expect(Parse.snippet("Expédié : &amp;quot;Kit&amp;quot; &amp;amp; L&amp;#39;autre") == "Expédié : \"Kit\" & L'autre")
+        #expect(Parse.snippet("Un &quot;mot&quot; &amp; 2 &lt; 3, c&#39;est dit") == "Un \"mot\" & 2 < 3, c'est dit")
+    }
+
     @Test func framesLogos() throws {
         // Son propre fond : il remplit tout, jusqu'aux coins arrondis qu'on lui rend.
         let full = try #require(Portrait.logo(picture(180, 180))).image
@@ -102,12 +115,38 @@ struct LogoTests {
         #expect(Portrait.logo(picture(16, 16)) == nil && Portrait.logo(picture(400, 90)) == nil && Portrait.logo(picture(180, 180, inset: 90)) == nil)
         #expect(Portrait.logo(Data("<svg/>".utf8)) == nil && Portrait.logo(Data()) == nil)
     }
+    /// L'avatar est rond : rien de dessiné ne doit tomber dans les coins qu'il coupe.
+    @Test func keepsLogosInsideTheCircle() throws {
+        /// Une croix d'un coin à l'autre, sur fond blanc plein ou sur du vide.
+        func cross(_ width: Int, _ height: Int, hasBack: Bool, inset: CGFloat) throws -> Data {
+            let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            let box = CGRect(x: 0, y: 0, width: width, height: height), part = box.insetBy(dx: inset, dy: inset)
+            if hasBack { context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1); context.fill(box) }
+            context.setStrokeColor(red: 0.8, green: 0.1, blue: 0.1, alpha: 1)
+            context.setLineWidth(14)
+            context.move(to: part.origin); context.addLine(to: CGPoint(x: part.maxX, y: part.maxY))
+            context.move(to: CGPoint(x: part.minX, y: part.maxY)); context.addLine(to: CGPoint(x: part.maxX, y: part.minY))
+            context.strokePath()
+            let image = try #require(context.makeImage())
+            return try #require(Portrait.file(image))
+        }
+        for (width, height, hasBack, inset) in [(180, 180, true, 12), (180, 180, false, 12), (240, 180, true, 20), (180, 180, true, 50)] as [(Int, Int, Bool, CGFloat)] {
+            let given = try cross(width, height, hasBack: hasBack, inset: inset)
+            let logo = try #require(Portrait.logo(given)).image, half = Double(Portrait.side) / 2
+            let far = stride(from: 0, to: Portrait.side, by: 4).flatMap { x in stride(from: 0, to: Portrait.side, by: 4).map { (x, $0) } }
+                .filter { dot(logo, $0.0, $0.1)[1] < 128 }.map { hypot(Double($0.0) + 0.5 - half, Double($0.1) + 0.5 - half) / half }.max()
+            let reach = try #require(far)
+            #expect(reach < 0.98 && reach > 0.5, "\(width) × \(height), fond \(hasBack), marge \(inset) : \(reach)")
+        }
+    }
 }
 
 @MainActor @Suite(.serialized) struct FaceTests {
     private let root = URL.temporaryDirectory.appending(path: "pli-visages-\(UUID().uuidString)")
+    /// Aucun nom de domaine n'est demandé pour de vrai. `record` : ce que la marque y annonce.
+    private func fetcher(_ record: String? = nil) -> FaceFetcher { FaceFetcher(FakeWeb.configuration, announced: { $0 == "default._bimi.marque.fr" ? record : nil }, draw: { _ in picture(144, 144, (0, 0, 1)) }) }
     private func faces() -> (Faces, Preferences) {
-        let faces = Faces(root: root, web: FakeWeb.configuration)
+        let faces = Faces(root: root, fetcher: fetcher())
         let preferences = Preferences(MemoryDefaults())
         faces.preferences = preferences
         return (faces, preferences)
@@ -159,9 +198,48 @@ struct LogoTests {
         }
         for (big, color) in [(true, [0, 255, 0, 255]), (false, [0, 0, 255, 255])] {
             reply(big: big)
-            guard case .found(let image) = await FaceFetcher(FakeWeb.configuration).logo("marque.fr") else { Issue.record("aucun logo"); continue }
+            guard case .found(let image) = await fetcher().logo("marque.fr") else { Issue.record("aucun logo"); continue }
             #expect(near(dot(image, 72, 72), color))
         }
+    }
+
+    /// Le logo officiel passe avant l'icône du site. Sans certificat, ou s'il ne se lit pas, l'icône reste.
+    @Test func prefersTheOfficialEmblem() async throws {
+        let certified = "v=BIMI1; l=https://cdn.marque.fr/logo.svg; a=https://cdn.marque.fr/logo.pem"
+        for (record, svg, color) in [
+            (certified, "<svg xmlns='http://www.w3.org/2000/svg'/>", [0, 0, 255, 255]),
+            ("v=BIMI1; l=https://cdn.marque.fr/logo.svg; a=;", "<svg/>", [204, 26, 26, 255]),
+            (certified, "<!DOCTYPE svg [<!ENTITY a 'aaaa'>]><svg>&a;</svg>", [204, 26, 26, 255]),
+            (certified, "", [204, 26, 26, 255]),
+        ] {
+            FakeWeb.reset { request in
+                switch request.url!.absoluteString {
+                case "https://cdn.marque.fr/logo.svg": svg.isEmpty ? .init(status: 404) : .init(data: Data(svg.utf8))
+                case "https://marque.fr/apple-touch-icon.png": .init(data: picture(180, 180))
+                default: .init(status: 404)
+                }
+            }
+            guard case .found(let image) = await fetcher(record).logo("marque.fr") else { Issue.record("aucun logo"); continue }
+            #expect(near(dot(image, 72, 72), color), "\(record) \(svg)")
+        }
+    }
+    /// Une image trouvée avant les logos officiels reste montrée, puis se redemande une fois.
+    @Test func asksAgainAfterAnUpdate() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        FakeWeb.reset { $0.url!.path == "/apple-touch-icon.png" ? .init(data: picture(180, 180)) : .init(status: 404) }
+        let (first, _) = faces()
+        first.open("moi@gmail.com", isLive: true)
+        await wait { first.image(shop, isService: false) != nil }
+        let count = FakeWeb.asked.count, notes = root.appending(path: "notes.json")
+        try Data(#"{"misses":{"vide.fr":900000000}}"#.utf8).write(to: notes)
+        let (second, _) = faces()
+        // Déjà à l'écran quand la boîte s'ouvre.
+        #expect(second.image(shop, isService: false) != nil)
+        second.open("moi@gmail.com", isLive: true)
+        #expect(second.image(shop, isService: false) != nil)
+        await wait { FakeWeb.asked.count > count }
+        let kept = String(decoding: try Data(contentsOf: notes), as: UTF8.self)
+        #expect(FakeWeb.asked.count > count && !kept.contains("vide.fr"))
     }
 
     @Test func remembersWhatIsMissing() async throws {
@@ -171,7 +249,7 @@ struct LogoTests {
         first.open("moi@gmail.com", isLive: true)
         #expect(first.image(shop, isService: false) == nil)
         let notes = root.appending(path: "notes.json")
-        await wait { FileManager.default.fileExists(atPath: notes.path) }
+        await wait { (try? String(contentsOf: notes, encoding: .utf8))?.contains("marque.fr") == true }
         let count = FakeWeb.asked.count
         #expect(count > 0)
         let (second, _) = faces()
@@ -182,17 +260,17 @@ struct LogoTests {
 
         // Un site qui raccroche est laissé tranquille jusqu'à demain.
         FakeWeb.reset { _ in .init(error: .networkConnectionLost) }
-        #expect({ if case .nothing(days: 1) = $0 { true } else { false } }(await FaceFetcher(FakeWeb.configuration).logo("autre.fr")))
+        #expect({ if case .nothing(days: 1) = $0 { true } else { false } }(await fetcher().logo("autre.fr")))
         // Sans réseau, rien n'est conclu : la question se repose au retour du réseau.
         FakeWeb.reset { _ in .init(error: .notConnectedToInternet) }
-        #expect({ if case .offline = $0 { true } else { false } }(await FaceFetcher(FakeWeb.configuration).logo("autre.fr")))
+        #expect({ if case .offline = $0 { true } else { false } }(await fetcher().logo("autre.fr")))
     }
 
     @Test func staysOnThePublicWeb() async {
         FakeWeb.reset { request in
             request.url!.host()!.hasSuffix("marque.fr") ? .init(status: 302, move: "https://192.168.1.1/") : .init(data: picture(180, 180))
         }
-        #expect({ if case .nothing = $0 { true } else { false } }(await FaceFetcher(FakeWeb.configuration).logo("marque.fr")))
+        #expect({ if case .nothing = $0 { true } else { false } }(await fetcher().logo("marque.fr")))
         #expect(!FakeWeb.asked.contains { $0.contains("192.168") })
     }
 

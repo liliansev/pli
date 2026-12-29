@@ -30,8 +30,12 @@ struct FaceFetcher: Sendable {
 
     private let session: URLSession
     private let gate = Gate()
+    /// Ce qu'une marque annonce dans son nom de domaine, et de quoi dessiner son logo. Remplacés pendant les essais.
+    private let announced: @Sendable (String) async -> String?
+    private let draw: @Sendable (Data) async -> Data?
 
-    init(_ configuration: URLSessionConfiguration = .ephemeral) {
+    init(_ configuration: URLSessionConfiguration = .ephemeral, announced: @escaping @Sendable (String) async -> String? = DomainText.read, draw: @escaping @Sendable (Data) async -> Data? = Draughtsman.png) {
+        (self.announced, self.draw) = (announced, draw)
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.urlCredentialStorage = nil
@@ -59,10 +63,17 @@ struct FaceFetcher: Sendable {
     /// Une connexion coupée n'y est pas : un site qui raccroche à chaque fois serait redemandé sans fin.
     private static let away: Set<URLError.Code> = [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .callIsActive, .cancelled]
 
-    /// Le logo que ce site donne lui-même, demandé à lui seul : aucun service entre les deux n'apprend qui m'écrit.
+    /// Le logo officiel de la marque, le même que dans Gmail. Rien la plupart du temps : il coûte cher à faire certifier.
+    private func emblem(_ site: String) async -> CGImage? {
+        guard let url = await announced(Emblem.place(site)).flatMap(Emblem.drawing), let (svg, _) = try? await read(url, limit: 400_000), Emblem.isPlain(svg) else { return nil }
+        return await draw(svg).flatMap(Portrait.logo)?.image
+    }
+
+    /// Le logo que la marque donne elle-même, demandé à elle seule : aucun service entre les deux n'apprend qui m'écrit.
     func logo(_ site: String) async -> Find {
         await gate.enter()
         defer { Task { await gate.leave() } }
+        if let emblem = await emblem(site) { return .found(emblem) }
         var answered = false
         for host in [site, "www." + site] {
             guard let home = URL(string: "https://\(host)/"), Logo.isSafe(home) else { continue }

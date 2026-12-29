@@ -48,7 +48,9 @@ enum Portrait {
             let back = (isSmall && look.isTile ? nil : look.edge) ?? (look.isPale ? (0.13, 0.13, 0.13) : (1, 1, 1))
             context.setFillColor(red: back.red, green: back.green, blue: back.blue, alpha: 1)
             context.fill(box)
-            let share = isSmall ? min(sharp, 0.7) : look.edge == nil ? 0.7 : look.share
+            // L'avatar est rond : le dessin s'arrête avant le bord du cercle, coins compris.
+            let round = 0.46 / max(look.reach, 0.01)
+            let share = isSmall ? min(sharp, 0.7, round) : look.edge == nil ? min(0.7, round) : look.isTile ? look.share : min(1, round)
             context.draw(image, in: place(image, in: box.insetBy(dx: box.width * (1 - share) / 2, dy: box.height * (1 - share) / 2), covers: look.edge != nil && !isSmall))
         }
         return drawn.map { Drawn(image: $0, sharpness: min(sharp, 1)) }
@@ -61,8 +63,10 @@ enum Portrait {
         typealias Shade = (red: CGFloat, green: CGFloat, blue: CGFloat)
         /// La couleur de ses bords, quand il a déjà son propre fond. Des coins arrondis ne comptent pas.
         var edge: Shade?
-        /// La part du carré à lui donner quand il a son fond.
+        /// La part du carré à lui donner quand il est plein jusqu'aux bords.
         var share: CGFloat = 1
+        /// Du centre à son point le plus éloigné, en parts de son côté : 0,5 pour un cercle, 0,71 pour un carré.
+        var reach: CGFloat = 0
         /// Une couleur pleine jusqu'aux bords : le réduire laisserait un cadre autour.
         var isTile = false
         /// Dessiné en clair : il disparaîtrait sur du blanc.
@@ -80,11 +84,18 @@ enum Portrait {
             }
             guard drawn else { return nil }
             func point(_ x: Int, _ y: Int) -> [CGFloat] { (0..<4).map { CGFloat(points[(y * side + x) * 4 + $0]) / 255 } }
+            let (width, height) = (CGFloat(image.width), CGFloat(image.height))
+            /// `unit` : le côté qui servira de mesure, le grand s'il doit tenir en entier, le petit s'il couvre tout.
+            func far(_ x: Int, _ y: Int, _ unit: CGFloat) -> CGFloat {
+                let half = CGFloat(side) / 2
+                return hypot((abs(CGFloat(x) + 0.5 - half) + 0.5) * width / unit, (abs(CGFloat(y) + 0.5 - half) + 0.5) * height / unit) / CGFloat(side)
+            }
             var (light, weight): (CGFloat, CGFloat) = (0, 0)
             for y in 0..<side { for x in 0..<side {
                 let dot = point(x, y)
                 light += 0.2126 * dot[0] + 0.7152 * dot[1] + 0.0722 * dot[2]
                 weight += dot[3]
+                if dot[3] > 0.3 { reach = max(reach, far(x, y, max(width, height))) }
             } }
             // Rien de dessiné.
             guard weight > CGFloat(side * side) * 0.02 else { return nil }
@@ -106,15 +117,15 @@ enum Portrait {
             // Un filet tout autour, que l'avatar a déjà : on le laisse dépasser.
             let outside = mean(ring(0))
             if gap([outside.red, outside.green, outside.blue], shade) > 0.12 { share = 1.08; return }
-            // Un dessin qui touche presque les bords de son propre fond serait rogné par les coins : on lui rend de l'air.
-            var (low, high, count) = (side, 0, 0)
-            for y in 1..<side - 1 { for x in 1..<side - 1 where point(x, y)[3] < 0.5 || gap(point(x, y), shade) > 0.2 {
-                (low, high, count) = (min(low, x, y), max(high, x, y), count + 1)
+            // Le dessin posé sur ce fond. Ses parties vides en prendront la couleur : elles ne comptent pas.
+            func isDrawn(_ dot: [CGFloat]) -> Bool { gap(dot, (shade.red * dot[3], shade.green * dot[3], shade.blue * dot[3])) > 0.2 * dot[3] }
+            var (low, high, count, most): (Int, Int, Int, CGFloat) = (side, 0, 0, 0)
+            for y in 1..<side - 1 { for x in 1..<side - 1 where point(x, y)[3] > 0.3 && isDrawn(point(x, y)) {
+                (low, high, count, most) = (min(low, x, y), max(high, x, y), count + 1, max(most, far(x, y, min(width, height))))
             } }
-            let span = CGFloat(high - low + 1) / CGFloat(side)
             guard count > 0 else { return }
-            isTile = CGFloat(count) > 0.8 * pow(span * CGFloat(side), 2)
-            if span > 0.84, !isTile { share = 0.76 / span }
+            isTile = CGFloat(count) > 0.8 * pow(CGFloat(high - low + 1), 2)
+            if !isTile { reach = most }
         }
     }
 
