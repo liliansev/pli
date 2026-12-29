@@ -57,7 +57,7 @@ private struct NewTodo: View {
                 .font(.pli(17, 650)).lineLimit(1...4).focused($writing).submitLabel(.done).accessibilityLabel("Ce qu’il y a à faire")
             MomentChoice(box: box, moment: $moment, waits: draft.waits) { isTouched = true; writing = false }
             Text(outcome).font(.pli(14)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-            if draft.waits, moment != nil { Toggle("Seulement si personne ne répond", isOn: $onlySilence).font(.pli(15)).tint(Theme.primary) }
+            if draft.waits, moment != nil { Toggle("Seulement si personne ne répond", isOn: Binding { onlySilence } set: { (onlySilence, isTouched) = ($0, true) }).font(.pli(15)).tint(Theme.primary) }
             VStack(spacing: 10) {
                 if isHere {
                     Button("Enregistrer et archiver") { save(archives: true) }.buttonStyle(.pli(.strong, wide: true))
@@ -66,8 +66,13 @@ private struct NewTodo: View {
             }.disabled(!canSave).padding(.top, 4)
         }
         // Refermée d'un geste, ce qu'on avait changé se retrouve à la prochaine ouverture.
-        .onAppear { if let plan = app.plans[draft.message.id] { (title, moment, isTouched) = (plan.title, plan.moment, true) } }
-        .onDisappear { app.plans[draft.message.id] = isTouched && !isSaved ? .init(title: title, moment: moment) : nil }
+        .onAppear {
+            guard let plan = app.plans[draft.message.id] else { return }
+            (title, onlySilence, isTouched) = (plan.title, plan.onlySilence, true)
+            // Un moment passé depuis ne se propose plus.
+            if plan.moment.map({ $0 > box.clock() }) != false { moment = plan.moment }
+        }
+        .onDisappear { app.plans[draft.message.id] = isTouched && !isSaved ? .init(title: title, moment: moment, onlySilence: onlySilence) : nil }
         .task {
             guard draft.isGuess, let conversation, let better = await box.rereadTodo(draft, conversation), !isTouched, title == draft.title else { return }
             (draft, title) = (better, better.title)
@@ -130,9 +135,9 @@ private struct OwnTodo: View {
         }
         .sensoryFeedback(.success, trigger: added)
         .sheet(isPresented: $showsDate, onDismiss: { writing = true }) { DateSheet(box: box, moment: moment, todo: todo, cadence: $cadence, onPick: pick).modifier(Dress()) }
-        .onAppear { if todo == nil, title.isEmpty, !app.jotting.isEmpty { write(app.jotting) } }
-        // Refermée d'un geste, une phrase commencée se retrouve à la prochaine ouverture.
-        .onDisappear { if let todo { keep(todo) } else { app.jotting = canSave ? title : "" } }
+        .onAppear { if todo == nil, title.isEmpty, !app.jotting.isEmpty { takeUp() } }
+        // Refermée d'un geste, une phrase commencée se retrouve à la prochaine ouverture, avec le jour qu'on lui avait choisi.
+        .onDisappear { if let todo { keep(todo) } else { (app.jotting, app.jottedDay) = canSave ? (title, isPicked ? (moment, cadence) : nil) : ("", nil) } }
         .task { isSilent = await app.alerts.isRefused() }
         // Cochée ou effacée ailleurs entre-temps : il n'y a plus rien à corriger.
         .onChange(of: todo.map { todo in box.todos.contains { $0.id == todo.id && $0.done == nil } }) { _, isOpen in if isOpen == false { dismiss() } }
@@ -151,6 +156,10 @@ private struct OwnTodo: View {
     private func pick(_ date: Date?) {
         if date != nil, !marks.isEmpty { title = TodoPhrase(title, now: box.clock(), repeats: true).title }
         (moment, marks, isPicked) = (date, [], true)
+    }
+    private func takeUp() {
+        guard let day = app.jottedDay, day.moment.map({ $0 > box.clock() }) != false else { return write(app.jotting) }
+        (title, moment, cadence, isPicked) = (app.jotting, day.moment, day.cadence, true)
     }
     /// « Appeler Karim demain à 14h » : le jour et l'heure se choisissent tout seuls.
     private func write(_ next: String) {

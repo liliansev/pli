@@ -4,7 +4,6 @@ import SwiftUI
 /// « Faire le tri » : une discussion après l'autre, d'une seule main. En haut, combien il en reste ; en bas, ce qu'on en fait.
 struct SortView: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
 
     var body: some View {
@@ -15,7 +14,7 @@ struct SortView: View {
                 else { SortEnd(box: box, sorting: sorting).transition(.opacity) }
             }
         }
-        .animation(still ? nil : .easeOut(duration: 0.2), value: box.sorting?.at == nil)
+        .motion(.easeOut(duration: 0.2), value: box.sorting?.at == nil)
         .onChange(of: box.sorting == nil) { _, isOver in if isOver { app.isSorting = false } }
         // La discussion change sans que rien d'autre ne le dise à qui écoute. Après l'avis de ce qu'on vient de faire, sans le couper.
         .onChange(of: box.sorting?.at) { _, key in
@@ -104,6 +103,9 @@ private struct SortStep: View {
         Task { focus += 1 }
     }
 
+    /// Une réponse lente à partir finit parfois quand on écrit déjà à la suivante.
+    private func rest() { if writingIn == key { writingIn = nil } }
+
     /* --- Au doigt : vers la gauche, archiver ; vers la droite, à faire. Comme dans la liste. --- */
 
     private func drag(_ move: SideDrag.Move, _ page: SortPage) {
@@ -163,7 +165,7 @@ private struct SortStep: View {
             if let conversation = box.current, box.openKey == key {
                 let todos = box.todos(of: conversation)
                 if !todos.isEmpty { TodoStrip(box: box, list: todos) }
-                if isWriting { ReplyBar(box: box, key: key, scroll: page.scroll, focus: focus, onSent: { _ in writingIn = nil }, onRest: { writingIn = nil }).id(key) } else { actions(conversation, page) }
+                if isWriting { ReplyBar(box: box, key: key, scroll: page.scroll, focus: focus, onSent: { _ in rest() }, onRest: rest).id(key) } else { actions(conversation, page) }
             } else { Color.clear.frame(height: 72) }
         }
     }

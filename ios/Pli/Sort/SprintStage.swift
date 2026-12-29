@@ -16,12 +16,11 @@ struct SprintClock<Content: View>: View {
 struct SprintRing: View {
     var part: Double
     var width: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         ZStack {
             Circle().stroke(Theme.foreground.opacity(0.1), lineWidth: width)
             Circle().trim(from: 1 - min(1, max(0, part)), to: 1).stroke(Theme.signal, style: StrokeStyle(lineWidth: width, lineCap: .round)).rotationEffect(.degrees(-90)).opacity(part > 0 ? 1 : 0)
-        }.padding(width / 2).animation(still ? nil : .linear(duration: 1), value: part).accessibilityHidden(true)
+        }.padding(width / 2).motion(.linear(duration: 1), value: part).accessibilityHidden(true)
     }
 }
 
@@ -41,7 +40,7 @@ struct SprintStage: View {
                         ZStack {
                             SprintRing(part: left / Sorting.sprint, width: 16).shadow(color: Theme.signal.opacity(0.35), radius: 22)
                             VStack(spacing: 2) {
-                                Text(Sorting.countdown(left)).font(.system(size: min(digits, 76), weight: .semibold)).monospacedDigit().contentTransition(.numericText(countsDown: true)).animation(.snappy(duration: 0.3), value: Int(left))
+                                Text(Sorting.countdown(left)).font(.system(size: min(digits, 76), weight: .semibold)).monospacedDigit().contentTransition(.numericText(countsDown: true)).motion(.snappy(duration: 0.3), value: Int(left))
                                 if left == 0 { Text("Deux minutes passées").font(.pli(14, 600)).foregroundStyle(Theme.muted).dynamicTypeSize(...DynamicTypeSize.xLarge) }
                             }
                         }
@@ -62,8 +61,8 @@ struct SprintStage: View {
         }
         .background { Theme.chat.ignoresSafeArea() }
         .sensoryFeedback(.success, trigger: sprint.isOver) { _, now in now }
-        // Deux minutes sans toucher l'écran, c'est plus que la mise en veille.
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }.onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        // Deux minutes sans toucher l'écran, c'est plus que la mise en veille. Une fois passées, l'iPhone se rendort comme d'habitude.
+        .onChange(of: sprint.isOver, initial: true) { UIApplication.shared.isIdleTimerDisabled = !sprint.isOver }.onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
     private func side(_ size: CGSize) -> CGFloat { min(270, size.width * 0.68, size.height * 0.5) }
     /// Ma tâche si elle est notée, sinon la demande dans ses mots, sinon le début du message.

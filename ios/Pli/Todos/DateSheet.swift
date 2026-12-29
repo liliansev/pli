@@ -26,7 +26,7 @@ struct DateSheet: View {
         (self.box, self.todo, self.waits, self.isFull, self.title, self.allowsNone, self.cadence, self.onPick) = (box, todo, waits, isFull, title, allowsNone, cadence, onPick)
         let rule = cadence?.wrappedValue
         given = moment
-        shown = todo != nil && todo?.reminder == nil ? moment.map { rule?.moment(on: $0) ?? Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: $0) ?? $0 } : moment
+        shown = todo != nil && todo?.reminder == nil && moment == todo?.moment ? moment.map { rule?.moment(on: $0) ?? Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: $0) ?? $0 } : moment
         _picked = State(initialValue: shown)
         _turns = State(initialValue: rule)
     }
@@ -182,8 +182,8 @@ private struct MonthGrid: View {
     var run: (Date) -> Void
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 36
 
-    /// La semaine commence le lundi, quel que soit le réglage de l'iPhone.
-    private static let calendar = { var one = Calendar.current; one.firstWeekday = 2; return one }()
+    /// La semaine commence le lundi, quel que soit le réglage de l'iPhone. Relu à chaque fois : on change de fuseau sans quitter Pli.
+    private static var calendar: Calendar { var one = Calendar.current; one.firstWeekday = 2; return one }
     static func key(_ date: Date) -> String { let day = calendar.dateComponents([.year, .month, .day], from: date); return "\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)" }
 
     var body: some View {
@@ -206,9 +206,9 @@ private struct MonthGrid: View {
         return name.prefix(1).uppercased() + name.dropFirst()
     }
     private func cell(_ day: Date, _ today: Date) -> some View {
-        let isOn = picked.map { Self.calendar.isDate($0, inSameDayAs: day) } == true, isToday = day == today, isPast = day < today, count = busy[Self.key(day)] ?? 0
+        let calendar = Self.calendar, isOn = picked.map { calendar.isDate($0, inSameDayAs: day) } == true, isToday = day == today, isPast = day < today, count = busy[Self.key(day)] ?? 0
         return Button { run(day) } label: {
-            Text("\(Self.calendar.component(.day, from: day))").font(.pli(15, isOn || isToday ? 700 : 400)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            Text("\(calendar.component(.day, from: day))").font(.pli(15, isOn || isToday ? 700 : 400)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(isOn ? Theme.onPrimary : isToday ? Theme.link : Theme.foreground).frame(width: min(side, 50), height: min(side, 50))
                 .overlay(alignment: .bottom) { if count > 0, !isPast { Circle().fill(isOn ? Theme.onPrimary : Theme.muted).frame(width: 4, height: 4).padding(.bottom, 4) } }
                 .background { if isOn { Circle().fill(Theme.primary) } }.frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)

@@ -16,13 +16,13 @@ struct TodosView: View {
                 ForEach(day.todos) { row($0, day, isLast: $0.id == day.todos.last?.id) }
             } }
             if !done.isEmpty { Section {
-                Button { withAnimation(.snappy(duration: 0.2)) { showsDone.toggle() } } label: {
+                Button { withMotion { showsDone.toggle() } } label: {
                     HStack(spacing: 8) { title("Faites", "\(done.count)"); Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted).rotationEffect(.degrees(showsDone ? 90 : 0)).padding(.top, 13).accessibilityHidden(true); Spacer() }.contentShape(.rect)
                 }.buttonStyle(.plain).cardRow(isLast: true).accessibilityValue(showsDone ? "Affichées" : "Masquées")
                 if showsDone { ForEach(done) { row($0, nil, isLast: $0.id == done.last?.id) } }
             } }
         }
-        .animation(.snappy(duration: 0.25), value: box.todos)
+        .motion(.snappy(duration: 0.25), value: box.todos)
         .sheet(isPresented: Bindable(app).postpones) {
             DateSheet(box: box, moment: nil, title: "Replanifier", allowsNone: false) { if let date = $0 { box.replan(box.openTodos.filter(box.isLate), date) } }.modifier(Dress())
         }
