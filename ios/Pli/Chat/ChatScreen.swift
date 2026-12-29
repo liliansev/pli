@@ -37,9 +37,11 @@ struct ChatScreen: View {
             .onChange(of: app.focusReply) { write() }
             // « Répondre » touché sur une notification : le clavier s'ouvre quand la discussion est là.
             .onChange(of: app.answering == key && box.openKey == key, initial: true) { _, now in if now { app.answering = nil; write() } }
-            // « Un message n'est pas parti. Voir » : on y est, le message le dit déjà.
+            // « Un message n'est pas parti. Voir » : on y est, le message le dit déjà. Si un autre a échoué ailleurs, l'avis parle peut-être de lui.
             .onChange(of: box.openKey == key, initial: true) { _, isOpen in
-                if isOpen, box.notice?.action == "Voir", box.outbox.contains(where: { if case .failed = $0.status { $0.key == key } else { false } }) { box.hideNotice() }
+                guard isOpen, box.notice?.action == "Voir" else { return }
+                let failed = box.outbox.filter { $0.failure != nil }
+                if !failed.isEmpty, failed.allSatisfy({ $0.key == key }) { box.hideNotice() }
             }
             .onDisappear { app.closed(key) }
     }

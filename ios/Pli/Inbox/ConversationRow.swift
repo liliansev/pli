@@ -25,10 +25,10 @@ struct ConversationRow: View {
         guard conversation.hit == nil, let start = last.snippet.range(of: " a réagi avec "), last.snippet[start.upperBound...].count <= 3 else { return nil }
         return (box.mine.wrote(last) ? "Tu as" : "\(firstName(last.from)) a") + " réagi avec \(last.snippet[start.upperBound...])"
     }
-    /// Ce que je lui ai écrit n'est pas parti : ça se voit avant d'ouvrir.
-    private var unsent: String? {
-        guard conversation.hit == nil else { return nil }
-        return box.outbox.last { if case .failed = $0.status { $0.key == conversation.key && $0.input.reaction == nil } else { false } }.map { $0.input.text.isEmpty ? "ton message" : $0.input.text }
+    /// Ce que je lui ai écrit n'est pas parti : ça se voit avant d'ouvrir. Coupé en route, il l'est peut-être : on ne dit pas le contraire.
+    private var unsent: (label: String, text: String)? {
+        guard conversation.hit == nil, let pending = box.outbox.last(where: { $0.key == conversation.key && $0.input.reaction == nil && $0.failure != nil }) else { return nil }
+        return (pending.isDoubtful ? "À vérifier : " : "Non envoyé : ", pending.input.text.isEmpty ? "ton message" : pending.input.text)
     }
     private var said: String {
         let text: String
@@ -42,14 +42,14 @@ struct ConversationRow: View {
         return text.isEmpty ? box.bodies[last.id].map(box.blank) ?? "Message sans texte" : text
     }
     private var preview: Text {
-        if let unsent { return Text("\(Text("Non envoyé : ").foregroundStyle(Theme.destructive).fontWeight(.medium))\(unsent)") }
+        if let unsent { return Text("\(Text(unsent.label).foregroundStyle(Theme.destructive).fontWeight(.medium))\(unsent.text)") }
         if let unfinished { return Text("\(Text("Brouillon : ").foregroundStyle(Theme.destructive).fontWeight(.medium))\(unfinished)") }
         if let reaction { return Text(reaction) }
         let who = box.mine.wrote(last) ? "Toi : " : conversation.kind == .group ? "\(firstName(last.from)) : " : ""
         return Text(AttributedString(who) + marked(said, words))
     }
-    /// Mes libellés, sauf celui de la liste qu'on regarde.
-    private var labels: [MailLabel] { box.labels.filter { $0.isUser && $0.id != box.view && conversation.labelIds.contains($0.id) } }
+    /// Mes libellés, sauf celui de la liste qu'on regarde. Dans un résultat, la place va au passage trouvé : une étiquette coupait le mot cherché.
+    private var labels: [MailLabel] { conversation.hit != nil ? [] : box.labels.filter { $0.isUser && $0.id != box.view && conversation.labelIds.contains($0.id) } }
     private var subject: String {
         if conversation.key.hasPrefix("t:"), conversation.hit == nil { return Conversations.title(conversation.kind, conversation.people) }
         return conversation.hit.map { let bare = stripSubjectPrefix($0.subject); return bare.isEmpty ? "Sans objet" : bare } ?? conversation.subject

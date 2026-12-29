@@ -152,8 +152,9 @@ struct Question: Identifiable {
     private func forget() {
         (opened, composing, planning, reading, isSorting, showsSettings, showsSide, panel, picked) = (nil, nil, nil, nil, false, false, false, nil, nil)
         (plainMails, shownImages, waiting, answering, postpones) = ([], [], nil, nil, false)
-        (jotting, plans, sought, holds, searches) = ("", [:], "", [], [])
+        // Quitter l'onglet Recherche y range la recherche en cours : on l'oublie après, pas avant.
         place = .inbox
+        (jotting, plans, sought, holds, searches) = ("", [:], "", [], [])
         alerts.forget()
     }
 

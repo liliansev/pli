@@ -371,5 +371,5 @@ struct PendingBubble: View {
             Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 11)).accessibilityLabel(isFailed ? "Pas envoyé" : "Pas encore parti")
         }.foregroundStyle(pending.input.text.isEmpty && !pending.files.isEmpty ? (pending.files.allSatisfy(\.isPicture) ? .white : Theme.muted) : Theme.mineMuted)
     }
-    private var isFailed: Bool { if case .failed = pending.status { true } else { false } }
+    private var isFailed: Bool { pending.failure != nil }
 }
