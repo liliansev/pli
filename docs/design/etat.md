@@ -46,6 +46,14 @@ Demande de Lilian : pouvoir sélectionner plusieurs brouillons sur l'iPhone, et,
 - Pas essayé sur la vraie boîte. Pour des discussions que l'iPhone n'a jamais lues, Gmail limite la lecture à environ 130 par minute (calcul d'après son quota, pas une mesure).
 - Essai : `-brouillons 200` remplit la démo de brouillons.
 
+## Icône « Le cachet », 29/12/2026
+
+Choisie par Lilian (« La 12 », puis « Dans l'iPhone aussi ») : rabat anthracite et cachet jaune, la même que sur Mac (version 196), en clair comme en sombre.
+
+- `Resources/AppIcon.icon` reprend les quatre calques du Mac, sans verre ni ombre ajoutée. Seule différence : `"squares": "shared"`.
+- Vue sur l'écran d'accueil du simulateur en clair et en sombre, et rendue avec `ictool` dans les six styles d'iOS, teinté et transparent compris.
+- L'enveloppe jaune dessinée dans l'app (`Look/Envelope.swift`, écran de lancement, bienvenue, barre latérale, fin du tri) n'a pas changé, comme sur Mac.
+
 ## Police d'Apple, 29/12/2026
 
 Choisie par Lilian sur images, après le Mac (version 192). Wix Madefor est retirée de l'app.
