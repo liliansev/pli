@@ -19,20 +19,18 @@ struct HomeCard<Content: View>: View {
 struct HomeTitle<Trailing: View>: View {
     var text: String
     var count = 0
-    /// Il y en a d'autres, pas encore comptées.
-    var more = false
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack(spacing: 6) {
             Text(text).font(.pli(14, 700)).lineLimit(1).accessibilityAddTraits(.isHeader)
-            if count > 1 { Text("\(count)\(more ? "+" : "")").font(.pli(12, 600)).monospacedDigit().foregroundStyle(Theme.muted) }
+            if count > 1 { Text("\(count)").font(.pli(12, 600)).monospacedDigit().foregroundStyle(Theme.muted) }
             Spacer(minLength: 8)
             trailing
         }.frame(height: 26).padding(.horizontal, 10).padding(.bottom, 4)
     }
 }
 extension HomeTitle where Trailing == EmptyView {
-    init(text: String, count: Int = 0, more: Bool = false) { self.init(text: text, count: count, more: more) { EmptyView() } }
+    init(text: String, count: Int = 0) { self.init(text: text, count: count) { EmptyView() } }
 }
 
 /* --- Le plus pressé --- */
@@ -112,7 +110,7 @@ private struct DueRow: View {
         guard let moment = todo.moment else { return ("Sans date", nil, Theme.muted) }
         let left = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: now), to: Calendar.current.startOfDay(for: moment)).day ?? 0
         if box.isLate(todo) { return ("En retard", left == -1 ? "depuis hier" : "de \(Dates.span(moment, now: now))", Theme.destructive) }
-        let name = Dates.dueDay(moment, now: now), day = name.prefix(1).uppercased() + name.dropFirst()
+        let name = Dates.dueDay(moment, now: now), day = name.capitalizedFirst
         let when = left > 1 ? "dans \(left) jours" : todo.reminder != nil && moment > now ? "à \(Dates.timeOf(moment))" : nil
         return (day, waits ? "sauf réponse" : when, left == 0 ? Theme.vividText : Theme.foreground)
     }

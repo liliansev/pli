@@ -237,7 +237,7 @@ struct ChatView: View {
 
     /// Le jour et le début des nouveautés. Ils passent devant le titre d'un sujet qui commence avec eux.
     @ViewBuilder private func marks(_ item: TimelineItem) -> some View {
-        if let day = item.day { Text(day.prefix(1).uppercased() + day.dropFirst()).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).chip().padding(.vertical, 10).accessibilityAddTraits(.isHeader) }
+        if let day = item.day { Text(day.capitalizedFirst).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).chip().padding(.vertical, 10).accessibilityAddTraits(.isHeader) }
         if item.id == box.firstUnread {
             HStack(spacing: 10) {
                 Theme.primary.opacity(0.35).frame(height: 1)

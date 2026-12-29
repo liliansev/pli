@@ -23,7 +23,6 @@ enum Motif: String, CaseIterable, Identifiable {
         }
     }
     /// Un dessin ou une photo qu'on a voulu voir partout.
-    var isPicked: Bool { self != .varied && self != .plain }
     /// Ceux que « Varié » distribue. Leur nombre et leur ordre ne changent pas : chacun garde le sien.
     static let shared: [Motif] = [.cross, .waves, .rings, .chevrons, .dashes, .scales]
     static func of(_ seed: String) -> Motif { shared[Int(stableHash(seed) % UInt32(shared.count))] }

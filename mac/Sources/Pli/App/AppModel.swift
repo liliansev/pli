@@ -425,8 +425,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
             (box.preferences.splitsInbox ? filing("Ranger cet expéditeur", from: .people, isCustom: box.hasCustomShelf(contact), in: box) { box.sort(contact, $0) } : [])
                 + [Entry("Créer une règle…", "wand.and.stars") { [weak self] in self?.ruling = RuleRequest(sender: contact.address, threads: []) }],
             [Entry("Copier l’adresse", "doc.on.doc") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(contact.address.email, forType: .string)
+                NSPasteboard.copy(contact.address.email)
                 box.say("Adresse copiée")
             }],
             [Entry("Tout mettre à la corbeille…", "trash", destructive: true) { [weak self] in self?.askTrash(contact) }],
@@ -557,8 +556,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         Task {
             defer { briefing = nil }
             guard let brief = await box.brief(todo) else { return }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(brief.text, forType: .string)
+            NSPasteboard.copy(brief.text)
             box.say("Copié. Colle-le dans ton IA" + (brief.files.isEmpty ? " avec ⌘V." : brief.files.count == 1 ? ", et ajoutes-y le fichier joint." : ", et ajoutes-y les \(brief.files.count) fichiers joints."))
         }
     }

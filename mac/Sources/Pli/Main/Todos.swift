@@ -147,7 +147,7 @@ struct TodoCard: View {
             Pill("Sans date", on: moment == nil, outlined: true) { pick(nil) }
             ForEach(choices) { choice in Pill(choice.title, on: moment == choice.date, outlined: true) { pick(choice.date) } }
             // Une heure à elle se dit : « Demain » tout court est déjà la pastille d'à côté.
-            Pill(own.map { let name = Calendar.current.component(.hour, from: $0) == 9 && Calendar.current.component(.minute, from: $0) == 0 ? Dates.dueDay($0, now: now) : Dates.brief($0, now: now); return name.prefix(1).uppercased() + name.dropFirst() } ?? "Autre…", on: own != nil, outlined: true) {
+            Pill(own.map { let name = Calendar.current.component(.hour, from: $0) == 9 && Calendar.current.component(.minute, from: $0) == 0 ? Dates.dueDay($0, now: now) : Dates.brief($0, now: now); return name.capitalizedFirst } ?? "Autre…", on: own != nil, outlined: true) {
                 day = VacationCalendar(day: isComing ? moment : nil, now: now)
                 // L'heure dite dans la phrase, si le mois la propose.
                 if let near = own.map({ Calendar.current.component(.hour, from: $0) }), ReminderTime.hours.contains(near) { hour = near }
@@ -214,12 +214,12 @@ struct TodoCard: View {
             Menu {
                 Picker("Répéter", selection: picked) {
                     Text("Jamais").tag(Cadence?.none)
-                    ForEach(choices, id: \.self) { Text(upper($0.name)).tag(Cadence?.some($0)) }
+                    ForEach(choices, id: \.self) { Text($0.name.capitalizedFirst).tag(Cadence?.some($0)) }
                 }.pickerStyle(.inline).labelsHidden()
             } label: {
                 HStack(spacing: 6) {
                     if cadence != nil { Image(systemName: "repeat").font(.system(size: 11, weight: .semibold)) }
-                    Text(cadence.map { upper($0.name) } ?? "Jamais").font(.pli(13, 600)).lineLimit(1)
+                    Text(cadence.map { $0.name.capitalizedFirst } ?? "Jamais").font(.pli(13, 600)).lineLimit(1)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).opacity(0.7)
                 }.foregroundStyle(cadence == nil ? Theme.muted : Theme.primary).padding(.horizontal, 10).frame(height: 28).contentShape(.rect).accessibilityElement(children: .combine)
             }
@@ -227,7 +227,6 @@ struct TodoCard: View {
             .accessibilityLabel("Répéter : \(cadence?.name ?? "jamais")")
         }
     }
-    private func upper(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
     /* --- Enregistrer --- */
 

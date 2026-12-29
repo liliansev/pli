@@ -34,8 +34,7 @@ struct AISettings: View {
 
     private var setup: AISetup { AISetup(program: Bundle.main.executablePath ?? "", code: preferences.aiCode) }
     private func copy() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(setup.text, forType: .string)
+        NSPasteboard.copy(setup.text)
         isCopied = true
         Task { try? await Task.sleep(for: .seconds(2)); isCopied = false }
     }

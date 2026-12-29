@@ -18,7 +18,7 @@ struct RuleSettings: View {
         init(_ rule: FilterRule, labels: [MailLabel]) {
             self.rule = rule
             let words = rule.words(labels)
-            condition = words.when.prefix(1).uppercased() + words.when.dropFirst()
+            condition = words.when.capitalizedFirst
             action = words.then
         }
 

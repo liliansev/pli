@@ -88,7 +88,7 @@ extension MailWeb {
         }
         func people(_ list: [Address]) -> String { list.map { $0.name.isEmpty ? $0.email : "\($0.name) <\($0.email)>" }.joined(separator: ", ") }
         let date = Dates.full(message.date), files = message.attachments.filter { !$0.inline }.map(\.title).joined(separator: ", ")
-        let rows = [("De", people([message.from])), ("À", people(message.to)), ("Cc", people(message.cc)), ("Date", date.prefix(1).uppercased() + date.dropFirst()), ("Pièces jointes", files)].filter { !$0.1.isEmpty }
+        let rows = [("De", people([message.from])), ("À", people(message.to)), ("Cc", people(message.cc)), ("Date", date.capitalizedFirst), ("Pièces jointes", files)].filter { !$0.1.isEmpty }
         let head = rows.map { "<div style=\"margin:2px 0\"><span style=\"color:#666\">\($0.0) : </span>\(escapeHtml(String($0.1)))</div>" }.joined()
         // Les styles de l'e-mail n'atteignent pas ses en-têtes : il ne peut ni les cacher, ni les refaire.
         let own = "all:initial;display:block;position:relative;z-index:2147483647;background:#fff;font:12px/1.45 -apple-system,sans-serif;color:#111;padding:0 0 12px;margin:0 0 18px;border-bottom:1px solid #ccc;overflow-wrap:anywhere".replacingOccurrences(of: ";", with: "!important;") + "!important"

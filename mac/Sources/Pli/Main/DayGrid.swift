@@ -15,7 +15,7 @@ struct DayGrid: View {
         let month = day.month.formatted(.dateTime.locale(.init(identifier: "fr_FR")).month(.wide).year())
         VStack(spacing: 0) {
             HStack(spacing: 2) {
-                Text(month.prefix(1).uppercased() + month.dropFirst()).font(.pli(15, 700)).accessibilityAddTraits(.isHeader)
+                Text(month.capitalizedFirst).font(.pli(15, 700)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 IconButton(title: "Mois précédent", symbol: "chevron.left") { day.move(months: -1) }.disabled(isFirstMonth).opacity(isFirstMonth ? Theme.off : 1)
                 IconButton(title: "Mois suivant", symbol: "chevron.right") { day.move(months: 1) }

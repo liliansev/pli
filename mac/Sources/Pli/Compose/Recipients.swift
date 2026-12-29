@@ -54,8 +54,7 @@ struct RecipientField: View {
         .padding(.leading, 3).padding(.trailing, 5).frame(height: 24).background(Theme.accent, in: .capsule).tip(person.email)
         .contextMenu {
             Button("Copier \(person.email)") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(person.email, forType: .string)
+                NSPasteboard.copy(person.email)
             }
         }
     }

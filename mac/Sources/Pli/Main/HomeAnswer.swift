@@ -127,7 +127,7 @@ private struct AnswerBox: View {
     private var about: String {
         let now = box.now, subject = stripSubjectPrefix(item.message.subject)
         let date = Dates.list(item.message.date, now: now)
-        return [isChase ? "Sans réponse depuis \(Dates.span(item.message.date, now: now))" : date.prefix(1).uppercased() + date.dropFirst(), subject.isEmpty ? nil : subject,
+        return [isChase ? "Sans réponse depuis \(Dates.span(item.message.date, now: now))" : date.capitalizedFirst, subject.isEmpty ? nil : subject,
                 question.flatMap { $0.files == 0 ? nil : plural($0.files, "fichier") }].compactMap { $0 }.joined(separator: " · ")
     }
 

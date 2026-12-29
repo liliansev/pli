@@ -101,7 +101,8 @@ struct Lining: View {
     }
 }
 
-private struct Polygon: Shape {
+/// Une forme donnée par ses coins, en proportion du cadre.
+struct Polygon: Shape {
     var points: [(Double, Double)]
     func path(in rect: CGRect) -> Path {
         var path = Path()

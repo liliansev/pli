@@ -85,7 +85,7 @@ struct VacationMonth: View {
     private var header: some View {
         let month = selection.month.formatted(.dateTime.locale(.init(identifier: "fr_FR")).month(.wide).year())
         return HStack(spacing: 8) {
-            Text(month.prefix(1).uppercased() + month.dropFirst()).font(.pli(17, 700))
+            Text(month.capitalizedFirst).font(.pli(17, 700))
                 .accessibilityAddTraits(.isHeader).padding(.leading, 6)
             Spacer()
             if showInput {

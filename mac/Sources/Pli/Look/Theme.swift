@@ -72,7 +72,6 @@ extension NSColor {
     /// Sur un fond clair, une bille de cette couleur se perd : un filet plus foncé la tient.
     static var signalEdge: Color { now.signalEdge }
     static var shadow: Color { now.shadow }
-    static var ink: Color { now.ink }
     static var deep: Color { now.deep }
 
     /// Ce qu'on ne peut pas encore faire : la même pâleur partout.

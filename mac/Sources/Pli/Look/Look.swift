@@ -161,7 +161,7 @@ struct Palette {
     let day, night: Theme.Side
     let mineInk, bubbleInk, mutedInk, linkInk: NSColor
     /// Encre foncée posée sur du blanc, même en sombre : le bas d'un e-mail, un message bref.
-    let ink, deep: Color
+    let deep: Color
 
     /// De nuit, le fond est un anthracite presque sans teinte (`n`), et mes messages gardent un papier clair écrit à l'encre foncée :
     /// un jaune assombri vire au kaki.
@@ -200,6 +200,6 @@ struct Palette {
         shadow = pair(.init(0.3, 0.06, h, 0.13), .init(0, 0, 0, 0.35))
         day = Theme.Side(background: fixed(0.29, s), text: fixed(0.9, 0.025), accent: fixed(0.4, s + 0.015), lining: fixed(0.36, s + 0.005))
         night = Theme.Side(background: fixed(0.18, n), text: fixed(0.84, n), accent: fixed(0.29, n), lining: fixed(0.225, n))
-        (ink, deep) = (fixed(0.36, c), pair(.init(0.29, s, h), .init(0.36, n, h)))
+        deep = pair(.init(0.29, s, h), .init(0.36, n, h))
     }
 }

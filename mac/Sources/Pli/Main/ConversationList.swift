@@ -401,7 +401,6 @@ struct RowHighlight: View {
     }
 }
 
-/// Le nom suit la largeur de la liste pour laisser de la place au sujet, même en grande taille de texte.
 /// La bille des non-lus, dans la gouttière d'une ligne zen.
 struct UnreadDot: View {
     var body: some View { Circle().fill(Theme.signal).overlay { Circle().strokeBorder(Theme.signalEdge) }.frame(width: 7, height: 7).offset(x: -13.5) }

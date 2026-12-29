@@ -1,6 +1,14 @@
 import AppKit
 import PliKit
 
+extension NSPasteboard {
+    /// Remplace ce qui était copié par ce texte.
+    static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
 /// Pli lancé par une IA, sans fenêtre : il parle avec elle, et passe ses demandes à l'app ouverte. Il ne lit aucun e-mail lui-même.
 @main enum Start {
     @MainActor static func main() {
