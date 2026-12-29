@@ -37,33 +37,36 @@ struct DateSheet: View {
             ScrollView {
                 LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
                     if isFull {
-                        ForEach(moments(now)) { one in line(one.title, one.symbol, one.ink, detail: one.date.map(Self.short)) { take(one.date) } }.padding(.horizontal, 20)
-                        Color.clear.frame(height: 10)
+                        let ready = moments(now)
+                        SheetCard { ForEach(ready) { one in
+                            if one.id != ready.first?.id { SheetRule(inset: 54) }
+                            line(one.title, one.symbol, one.ink, detail: one.date.map(Self.short)) { take(one.date) }
+                        } }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
                     }
                     Section { ForEach(0..<13, id: \.self) { MonthGrid(offset: $0, now: now, picked: picked, busy: busy) { set($0, now) } } } header: { week }
                 }.padding(.bottom, 12)
             }
-            .background(Theme.background)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .safeAreaBar(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     hour(isPast, busy)
                     if cadence != nil { again(now) }
-                }.background(Theme.background).overlay(alignment: .top) { Theme.border.frame(height: 1) }
+                }.glassEffect(.regular, in: .rect(cornerRadius: Theme.card, style: .continuous)).padding(.horizontal, 12).padding(.bottom, 4)
                 // Toujours à l'écran, cette barre laisse la place au calendrier.
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Annuler", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Choisir", systemImage: "checkmark") { take(picked) }.disabled(picked == nil || isPast && !(picked == shown && turns != cadence?.wrappedValue)) }
+                CancelItem { dismiss() }
+                SaveItem(title: "Choisir", isOff: picked == nil || isPast && !(picked == shown && turns != cadence?.wrappedValue)) { take(picked) }
             }
         }
         .sensoryFeedback(.selection, trigger: picked)
-        .presentationDetents([.fraction(0.8), .large]).presentationDragIndicator(.visible).presentationBackground(Theme.background)
+        .presentationDetents([.fraction(0.8), .large]).presentationDragIndicator(.visible)
     }
     private var week: some View {
         HStack(spacing: 0) { ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { Text($1).font(.pli(13, 600)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity) } }
-            .padding(.horizontal, 12).frame(minHeight: 34).background(Theme.background).overlay(alignment: .bottom) { Theme.border.frame(height: 1) }.accessibilityHidden(true)
+            // Les jours passent dessous, comme sous le dock.
+            .frame(minHeight: 32).glassEffect(.regular, in: .capsule).padding(.horizontal, 12).accessibilityHidden(true)
     }
     /// Toujours à l'écran : le jour choisi dans la liste, son heure ici.
     private func hour(_ isPast: Bool, _ busy: [String: Int]) -> some View {
@@ -73,7 +76,8 @@ struct DateSheet: View {
                 Text("Heure").font(.pli(15, 600))
                 if let picked {
                     let count = busy[MonthGrid.key(picked)] ?? 0
-                    if isPast { Text("Cette heure est passée").font(.pli(13)).foregroundStyle(Theme.destructive) }
+                    // Une tâche en retard s'ouvre sur sa date passée : ce n'est pas une erreur, rien n'est encore choisi.
+                    if isPast, picked != shown { Text("Cette heure est passée").font(.pli(13)).foregroundStyle(Theme.destructive) }
                     else if count > 0 { Text(count == 1 ? "Déjà une tâche ce jour-là" : "Déjà \(count) tâches ce jour-là").font(.pli(13)).foregroundStyle(Theme.muted) }
                 }
             }
@@ -81,7 +85,7 @@ struct DateSheet: View {
             if let picked { DatePicker("Heure", selection: Binding { picked } set: { self.picked = $0; turns = turns?.at($0) }, displayedComponents: .hourAndMinute).labelsHidden().tint(Theme.primary).environment(\.locale, Locale(identifier: "fr_FR")) }
             else { Text("Choisis un jour").font(.pli(15)).foregroundStyle(Theme.muted) }
         }
-        .padding(.horizontal, 20).frame(minHeight: 54)
+        .padding(.horizontal, 16).frame(minHeight: 54)
     }
     /// Les cadences qui vont avec le jour choisi : « tous les jeudis », « le 31 de chaque mois ».
     private func again(_ now: Date) -> some View {
@@ -109,7 +113,7 @@ struct DateSheet: View {
                     .foregroundStyle(turns == nil ? Theme.muted : Theme.link).frame(minHeight: 44).contentShape(.rect)
             }.menuOrder(.fixed).accessibilityLabel("Répéter").accessibilityValue(turns?.name ?? "jamais")
         }
-        .padding(.horizontal, 20).padding(.bottom, 6)
+        .padding(.horizontal, 16).padding(.bottom, 4)
     }
     private static func upper(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
@@ -164,8 +168,8 @@ struct DateSheet: View {
             HStack(spacing: 14) {
                 Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(ink).frame(width: 28).accessibilityHidden(true)
                 RowHead(lines: 2) { Text(title).font(.pli(15, 500)).foregroundStyle(Theme.foreground) } detail: { if let detail { Text(detail).font(.pli(14)).monospacedDigit().foregroundStyle(Theme.muted) } }.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(minHeight: 44).contentShape(.rect)
-        }.buttonStyle(.press)
+            }.padding(.horizontal, 14).frame(minHeight: 44).contentShape(.rect)
+        }.buttonStyle(.row)
     }
 }
 

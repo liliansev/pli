@@ -268,7 +268,7 @@ struct Bubble: View {
         Section {
             if isTitled { TopicFiling(box: box, thread: item.thread) }
             if trashed, !isTitled { Button("Restaurer ce message", systemImage: "arrow.uturn.backward") { box.trashMessage(id, restore: true) } }
-            else if !trashed { Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { box.trashMessage(id) } }
+            else if !trashed { Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { box.trashMessage(id) }.tint(.red) }
         }
     }
 }

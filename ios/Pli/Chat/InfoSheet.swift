@@ -65,25 +65,25 @@ struct InfoSheet: View {
     }
     /// De quel côté d'Inbox arrivent ses messages.
     private func shelf(_ conversation: Conversation) -> some View {
-        Menu {
-            ForEach(box.preferences.inboxShelves, id: \.self) { side in Button { if box.shelf(of: conversation) != side { dismiss(); box.sort(conversation, side) } } label: { if box.shelf(of: conversation) == side { Label(side.title, systemImage: "checkmark") } else { Text(side.title) } } }
+        line("Ranger dans", "tray", value: box.shelf(of: conversation).title, isMenu: true).opensMenu("Ranger dans", value: box.shelf(of: conversation).title, inset: 10) {
+            ForEach(box.preferences.inboxShelves, id: \.self) { side in
+                Toggle(side.title, isOn: Binding { box.shelf(of: conversation) == side } set: { _ in if box.shelf(of: conversation) != side { dismiss(); box.sort(conversation, side) } })
+            }
             if box.hasCustomShelf(conversation) { Divider(); Button("Laisser Pli choisir") { dismiss(); box.sort(conversation, nil) } }
-        } label: { line("Ranger dans", "tray", value: box.shelf(of: conversation).title, isMenu: true) }.buttonStyle(.row)
+        }
     }
 
     private func title(_ text: String) -> some View { Text(text).font(.pli(17, 700)).padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 6).accessibilityAddTraits(.isHeader) }
     private func member(_ person: Address) -> some View {
-        Menu {
+        HStack(spacing: 14) {
+            Avatar(kind: .person, people: [person], size: 38)
+            VStack(alignment: .leading, spacing: 1) { Text(displayName(person)).font(.pli(15, 600)); Text(person.email).font(.pli(14)).foregroundStyle(Theme.muted) }.lineLimit(1)
+            Spacer(minLength: 0)
+        }.padding(.horizontal, 20).padding(.vertical, 8).opensMenu("\(displayName(person)), \(person.email)", inset: 10) {
             Button("Écrire", systemImage: "square.and.pencil") { dismiss(); app.after { app.write(to: [person]) } }
             Button("Rechercher ses messages", systemImage: "magnifyingglass") { app.look(for: person) }
             Button("Copier l’adresse", systemImage: "doc.on.doc") { UIPasteboard.general.string = person.email; box.say("Adresse copiée") }
-        } label: {
-            HStack(spacing: 14) {
-                Avatar(kind: .person, people: [person], size: 38)
-                VStack(alignment: .leading, spacing: 1) { Text(displayName(person)).font(.pli(15, 600)); Text(person.email).font(.pli(14)).foregroundStyle(Theme.muted) }.lineLimit(1)
-                Spacer(minLength: 0)
-            }.padding(.horizontal, 20).padding(.vertical, 8)
-        }.buttonStyle(.row)
+        }
     }
     private func topic(_ thread: ThreadSummary) -> some View {
         Button { jump(thread.id) } label: {
@@ -216,27 +216,30 @@ struct LabelPicker: View {
     @State private var isNaming = false
     @State private var name = ""
     @State private var busy = false
+    /// Seule dans sa feuille, la liste se pose sur son verre. Poussée dans une fiche, elle garde le fond de la fiche.
+    var isGlass = false
 
     var body: some View {
         // Dans une discussion ouverte, un sujet arrivé entre-temps compte aussi.
         let threads = list.flatMap { box.scope($0).isEmpty ? $0.threads : box.scope($0) }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(box.labels.filter(\.isUser)) { label in
-                    let state = box.coverage(label, threads), on = changed[label.id] ?? state.all
+                // Rangés comme dans la barre latérale.
+                ForEach(box.labelRows(matching: "")) { row in
+                    let label = row.label, state = box.coverage(label, threads), on = changed[label.id] ?? state.all
                     Button { toggle(label, threads, !on) } label: {
                         HStack(spacing: 14) {
                             LabelDot(label: label).frame(width: 26)
-                            Text(label.name).font(.pli(15, on ? 650 : 500)).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(row.title).font(.pli(15, on ? 650 : 500)).lineLimit(2).multilineTextAlignment(.leading)
                             Spacer(minLength: 8)
                             if on || state.some && changed[label.id] == nil { Image(systemName: on ? "checkmark" : "minus").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.primary) }
-                        }.padding(.horizontal, 20).frame(minHeight: 46)
-                    }.buttonStyle(.row).accessibilityValue(on ? "ajouté" : state.some ? "ajouté à certains sujets" : "non ajouté")
+                        }.padding(.leading, 20 + CGFloat(min(row.depth, 6)) * Drag.indent).padding(.trailing, 20).frame(minHeight: 46)
+                    }.buttonStyle(.row).accessibilityLabel(label.name).accessibilityValue(on ? "ajouté" : state.some ? "ajouté à certains sujets" : "non ajouté")
                 }
                 Button { name = ""; isNaming = true } label: { HStack(spacing: 14) { Image(systemName: "plus").font(.system(size: 17, weight: .semibold)).frame(width: 26); Text("Nouveau libellé").font(.pli(15, 600)); Spacer() }.foregroundStyle(Theme.primary).padding(.horizontal, 20).frame(minHeight: 46) }.buttonStyle(.row).disabled(busy)
             }.padding(.vertical, 6)
         }
-        .background(Theme.background).navigationTitle("Libellés").navigationBarTitleDisplayMode(.inline).sensoryFeedback(.selection, trigger: changed)
+        .background(isGlass ? .clear : Theme.background).navigationTitle("Libellés").navigationBarTitleDisplayMode(.inline).sensoryFeedback(.selection, trigger: changed)
         // Gmail a refusé : la coche redit ce qui est vrai.
         .onChange(of: box.notice?.id) { if box.notice?.isError == true { changed = [:] } }
         .alert("Nouveau libellé", isPresented: $isNaming) {

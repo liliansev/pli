@@ -38,7 +38,7 @@ struct GlassSheet<Content: View, Page: View, Foot: View>: View {
         // Poussée dans le même instant, la page garderait la hauteur d'avant : sa liste s'arrêterait au milieu le temps de monter.
         .task(id: showsPage) { if showsPage { try? await Task.sleep(for: .milliseconds(80)) }; isPushed = showsPage }
         .onChange(of: isPushed) { if !isPushed { showsPage = false } }
-        .scrollEdgeEffectStyle(.soft, for: .bottom).presentationDetents(stops, selection: $stop).presentationDragIndicator(.visible)
+        .presentationDetents(stops, selection: $stop).presentationDragIndicator(.visible)
         .task(id: goal) { await move(to: goal) }.task { try? await Task.sleep(for: .seconds(0.5)); isOut = true }
     }
     /// Le système ne glisse que d'une hauteur permise à une autre : la nouvelle s'ajoute, la feuille y va, l'ancienne s'en va.

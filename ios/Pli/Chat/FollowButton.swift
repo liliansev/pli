@@ -16,7 +16,7 @@ struct FollowButton: View {
                 Menu {
                     Section("Sans réponse, il revient") {
                         ForEach(ReminderTime.choices(now: now, waits: true)) { one in
-                            Toggle(isOn: Binding { one.date == day } set: { _ in date = one.date }) { Text(one.title == "Lundi" ? "Lundi prochain" : one.title); Text(Self.detail.format(one.date)) }
+                            Toggle(isOn: Binding { one.date == day } set: { _ in date = one.date }) { Text(one.title == "Lundi" ? "Lundi prochain" : one.title); Text(Dates.fullDay(one.date)) }
                         }
                         Button("Autre jour…", systemImage: "calendar") { isPicking.wrappedValue = true; picks = true }
                     }
@@ -38,5 +38,4 @@ struct FollowButton: View {
     }
     /// Le jour où il revient. Choisi puis laissé là, un moment passé ne veut plus rien dire : c'est le jour habituel.
     static func day(_ date: Date?, now: Date) -> Date? { date.flatMap { $0 > now ? $0 : ReminderTime.usual(now: now, waits: true) } }
-    private static let detail = Date.FormatStyle(locale: Locale(identifier: "fr_FR")).weekday(.wide).day().month(.wide)
 }

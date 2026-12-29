@@ -26,12 +26,13 @@ struct ComposeView: View {
                     if !found.isEmpty { ForEach(found, id: \.email) { suggestion($0) } } else { rest }
                 }
             }
-            .scrollDismissesKeyboard(.interactively).scrollEdgeEffectStyle(.soft, for: .all).background(Theme.background)
+            .scrollDismissesKeyboard(.interactively).background(Theme.background)
             .safeAreaBar(edge: .bottom, spacing: 0) { bar }
             .navigationTitle(model.title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Fermer", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) { Button("Supprimer ce message", systemImage: "trash") { delete() } }
+                ToolbarItem(placement: .topBarLeading) { Button { dismiss() } label: { TopIcon("Fermer", "xmark") } }
+                // Rien d'écrit : la croix suffit.
+                if !model.isBlank { ToolbarItem(placement: .topBarTrailing) { Button { delete() } label: { TopIcon("Supprimer ce message", "trash") } } }
             }
         }
         .onAppear { copies = model.hasCopies; part = model.to.isEmpty ? .to : model.subject.isEmpty ? .subject : .text }
@@ -110,16 +111,13 @@ struct ComposeView: View {
         if box.me.aliases.count > 1 {
             row {
                 Text("De").font(.pli(15)).foregroundStyle(Theme.muted).frame(minWidth: 26, minHeight: 36, alignment: .leading)
-                Menu {
-                    Picker("Envoyer depuis", selection: $model.sender) { ForEach(box.me.aliases, id: \.self) { Text($0).tag($0) } }
-                } label: {
-                    HStack(spacing: 6) { Text(model.sender).font(.pli(15)).lineLimit(1).truncationMode(.middle); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted) }
-                        .foregroundStyle(Theme.foreground).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle().inset(by: -4))
-                }.accessibilityLabel("Envoyer depuis").accessibilityValue(model.sender)
+                HStack(spacing: 6) { Text(model.sender).font(.pli(15)).lineLimit(1).truncationMode(.middle); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted) }
+                    .foregroundStyle(Theme.foreground).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .opensMenu("Envoyer depuis", value: model.sender) { Picker("Envoyer depuis", selection: $model.sender) { ForEach(box.me.aliases, id: \.self) { Text($0).tag($0) } }.pickerStyle(.inline).labelsHidden() }.padding(.vertical, -4)
             }
         }
-        row { TextField("Objet", text: $model.subject).font(.pli(16, 700)).focused($part, equals: .subject).submitLabel(.next).onSubmit { part = .text }.frame(minHeight: 36) }
-        TextField("Écris ton message", text: $model.text, axis: .vertical).font(.pli(15)).lineSpacing(2.5).lineLimit(6...).focused($part, equals: .text).padding(.horizontal, 16).padding(.top, 14).accessibilityLabel("Message")
+        row { TextField("Objet", text: $model.subject, prompt: Text("Objet").foregroundStyle(Theme.muted)).font(.pli(16, 700)).focused($part, equals: .subject).submitLabel(.next).onSubmit { part = .text }.frame(minHeight: 36) }
+        TextField("Écris ton message", text: $model.text, prompt: Text("Écris ton message").foregroundStyle(Theme.muted), axis: .vertical).font(.pli(15)).lineSpacing(2.5).lineLimit(6...).focused($part, equals: .text).padding(.horizontal, 16).padding(.top, 14).accessibilityLabel("Message")
         VStack(alignment: .leading, spacing: 16) {
             if !model.signature.isEmpty { Text(model.signature).font(.pli(14)).foregroundStyle(Theme.muted).lineLimit(8) }
             if let below = model.below { carried(below) }

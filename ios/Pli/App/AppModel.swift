@@ -50,6 +50,14 @@ struct Question: Identifiable {
     var planning: TodoSheet.Request?
     /// Une tâche commencée puis refermée. Gardée sur le disque : l'iPhone peut arrêter Pli au milieu d'une phrase.
     @ObservationIgnored var jotting: String { get { UserDefaults.standard.string(forKey: "noteEnCours") ?? "" } set { UserDefaults.standard.set(newValue.isEmpty ? nil : newValue, forKey: "noteEnCours") } }
+    /// Ce qu'on a cherché, le plus récent d'abord. Sur cet iPhone seulement, et effacé avec le compte.
+    private(set) var searches = UserDefaults.standard.stringArray(forKey: "recherches") ?? [] { didSet { UserDefaults.standard.set(searches.isEmpty ? nil : searches, forKey: "recherches") } }
+    func remember(search: String) {
+        let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count > 1 else { return }
+        searches = Array(([text] + searches.filter { $0.caseInsensitiveCompare(text) != .orderedSame }).prefix(6))
+    }
+    func forgetSearches() { searches = [] }
     /// Ce qu'on avait changé à la tâche d'un e-mail avant de refermer la feuille.
     @ObservationIgnored var plans: [String: Plan] = [:]
     struct Plan { var title: String; var moment: Date? }
@@ -144,7 +152,7 @@ struct Question: Identifiable {
     private func forget() {
         (opened, composing, planning, reading, isSorting, showsSettings, showsSide, panel, picked) = (nil, nil, nil, nil, false, false, false, nil, nil)
         (plainMails, shownImages, waiting, answering, postpones) = ([], [], nil, nil, false)
-        (jotting, plans, sought, holds) = ("", [:], "", [])
+        (jotting, plans, sought, holds, searches) = ("", [:], "", [], [])
         place = .inbox
         alerts.forget()
     }

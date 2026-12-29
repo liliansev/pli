@@ -23,7 +23,16 @@ struct ChatScreen: View {
                 ToolbarItem(placement: .principal) {
                     if box.current == nil || box.openKey != key { heading } else { Button { app.panel = .info } label: { heading }.buttonStyle(.press).accessibilityHint("Fichiers, sujets et libellés") }
                 }
-                if let conversation = box.current, box.openKey == key { ToolbarItem(placement: .topBarTrailing) { Menu("Autres actions", systemImage: "ellipsis") { ConversationMenu(box: box, conversation: conversation, isOpen: true) } } }
+                if let conversation = box.current, box.openKey == key { ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        // Ce qu'on fait rarement d'une newsletter : répondre, et la quitter. Un seul « … » par écran.
+                        if kind == .channel, canWrite { Section {
+                            if !showsField { Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() } }
+                            if let found = unsubscribe, let leave = found.unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { app.askLeave(leave, box.identity?.title ?? "ce canal", from: box.sender(of: found.meta)) } }
+                        } }
+                        ConversationMenu(box: box, conversation: conversation, isOpen: true)
+                    } label: { TopIcon("Autres actions", "ellipsis") }
+                } }
             }
             .onChange(of: app.focusReply) { write() }
             // « Répondre » touché sur une notification : le clavier s'ouvre quand la discussion est là.
@@ -75,12 +84,8 @@ struct ChatScreen: View {
     /// Les gestes utiles, à la place du clavier.
     private func channel(_ conversation: Conversation, hasTodo: Bool) -> some View {
         HStack(spacing: 10) {
-            if box.canArchive { Button("Archiver", systemImage: "archivebox") { app.file(conversation, .archive) }.buttonStyle(.pli(.glass, wide: true)) }
-            if !hasTodo { Button("À faire", systemImage: "checklist") { app.plan(conversation) }.buttonStyle(.pli(.glass, wide: true)) }
-            Menu {
-                Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }
-                if let found = unsubscribe, let leave = found.unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { app.askLeave(leave, box.identity?.title ?? "ce canal", from: box.sender(of: found.meta)) } }
-            } label: { Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 44, height: 44).contentShape(.circle) }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Plus")
+            if box.canArchive { Button("Archiver", systemImage: "archivebox") { app.file(conversation, .archive) }.buttonStyle(.pli(.chat, wide: true)) }
+            if !hasTodo { Button("À faire", systemImage: "checklist") { app.plan(conversation) }.buttonStyle(.pli(.chat, wide: true)) }
         }.padding(.horizontal, 16).padding(.vertical, 10).dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
     private var unsubscribe: Message? {
@@ -91,10 +96,10 @@ struct ChatScreen: View {
     private func elsewhere(_ conversation: Conversation) -> some View {
         let isSpam = box.view == "SPAM"
         return HStack(spacing: 10) {
-            Button(isSpam ? "Pas un spam" : "Restaurer") { let threads = box.scope(conversation); app.opened = nil; box.close(); isSpam ? box.notSpam(threads) : box.untrash(threads) }.buttonStyle(.pli(.glass, wide: true))
+            Button(isSpam ? "Pas un spam" : "Restaurer") { let threads = box.scope(conversation); app.opened = nil; box.close(); isSpam ? box.notSpam(threads) : box.untrash(threads) }.buttonStyle(.pli(.chat, wide: true))
             Button("Supprimer") {
                 app.ask("Supprimer définitivement ?", "« \(conversation.title) » sera effacé de Gmail. On ne pourra pas revenir en arrière.", "Supprimer") { let threads = box.scope(conversation); app.opened = nil; box.close(); box.destroy(threads) }
-            }.buttonStyle(.pli(.glassDanger, wide: true))
+            }.buttonStyle(.pli(.chatDanger, wide: true))
         }.padding(.horizontal, 16).padding(.vertical, 10).dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }

@@ -21,7 +21,7 @@ struct SettingsView: View {
         NavigationStack {
             SettingsForm(title: "Réglages") {
                 Section {
-                    page("Apparence", "circle.lefthalf.filled", 285) { looks }
+                    page("Apparence", "circle.lefthalf.filled", 285) { LookPage() }
                     page("Inbox", "tray.fill", 255) { inbox }
                     page("Notifications", "bell.fill", 25) { notifications }
                 }
@@ -43,7 +43,7 @@ struct SettingsView: View {
                 Section { Text(box.me.email).foregroundStyle(Theme.muted); FormAction(box.me.demo ? "Quitter la démo" : "Se déconnecter", isDanger: true, leave) } header: { Text("Compte") }
             }
             .task(id: phase) { isAsleep = UIApplication.shared.backgroundRefreshStatus != .available; isRefused = await app.alerts.isRefused() }
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Fermer", systemImage: "xmark") { dismiss() } } }
+            .toolbar { CloseItem() }
         }
         .overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }
         .modifier(Holding(drag: drag))
@@ -62,27 +62,16 @@ struct SettingsView: View {
 
     /* --- Les pages --- */
 
-    private var looks: some View {
-        @Bindable var look = Look.shared
-        return SettingsForm(title: "Apparence") {
-            Section {
-                Picker("Mode", selection: $look.appearance) { ForEach(Look.Appearance.allCases) { Text($0.title).tag($0) } }.id(look.theme)
-                Picker("Couleurs", selection: $look.theme) { ForEach(ThemeChoice.allCases) { Text($0.title).tag($0) } }.id(look.theme)
-            }
-            Section { Toggle("Assombrir les e-mails en mode sombre", isOn: $look.darkensMail) }
-        }
-    }
-
     private var inbox: some View {
         @Bindable var preferences = box.preferences
         return SettingsForm(title: "Inbox") {
-            Section { Picker("Regrouper", selection: Binding { preferences.grouping } set: { box.regroup($0) }) { Text("Par personne").tag(Grouping.person); Text("Par sujet").tag(Grouping.subject) } }
+            Section { FormPicker("Regrouper", Binding { preferences.grouping } set: { box.regroup($0) }, [(.person, "Par personne"), (.subject, "Par sujet")]) }
             Section {
                 Toggle(Shelf.news.title, isOn: Binding { preferences.splitsInbox } set: { box.split($0) })
                 if preferences.splitsInbox { ForEach(Shelf.optional, id: \.self) { side in Toggle(side.title, isOn: Binding { preferences.extraShelves.contains(side) } set: { box.separate(side, $0) }) } }
             } header: { Text("Boutons au-dessus de la liste") } footer: { Hint(preferences.splitsInbox ? "« Tous les mails » montre toujours tout. Une catégorie sans bouton se range dans Notifications." : "Seulement « Tous les mails ».") }
             Section { Toggle("Ignorer les invitations d’agenda", isOn: Binding { preferences.ignoresInvitations } set: { box.ignoreInvitations($0) }) } footer: { Hint("Dans la liste des pièces jointes, elles sont repliées en bas.") }
-            Section { Picker("Garder hors connexion", selection: Binding { preferences.offline } set: { box.keepOffline($0) }) { ForEach(Offline.allCases) { Text($0.title).tag($0) } } } footer: { Hint("Les e-mails gardés sur cet iPhone s’ouvrent sans réseau, et sans attendre.") }
+            Section { FormPicker("Garder hors connexion", Binding { preferences.offline } set: { box.keepOffline($0) }, Offline.allCases.map { ($0, $0.title) }) } footer: { Hint("Les e-mails gardés sur cet iPhone s’ouvrent sans réseau, et sans attendre.") }
             if box.isRearranged { Section { FormAction("Remettre les dossiers en ordre") { withAnimation { box.resetOrder() } } } }
         }
     }
@@ -93,7 +82,7 @@ struct SettingsView: View {
             if box.me.aliases.count > 1 {
                 Section { Picker("Adresse par défaut", selection: Binding { box.writesFrom } set: { box.writesFrom = $0 }) { ForEach(box.me.aliases, id: \.self) { Text($0).tag($0) } }.pickerStyle(.inline).labelsHidden() } header: { Text("Adresse par défaut") } footer: { Hint("Pour tes nouveaux messages. Une réponse part de l’adresse qui a reçu l’e-mail.") }
             }
-            Section { Picker("Temps pour annuler", selection: $preferences.undoSeconds) { Text("Jamais").tag(0); ForEach([5, 10, 20, 30], id: \.self) { Text("\($0) s").tag($0) } } } footer: { Hint("Le message part une fois ce temps passé.") }
+            Section { FormPicker("Temps pour annuler", $preferences.undoSeconds, [(0, "Jamais")] + [5, 10, 20, 30].map { ($0, "\($0) secondes") }) } footer: { Hint("Le message part une fois ce temps passé.") }
         }
     }
 

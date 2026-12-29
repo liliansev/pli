@@ -18,19 +18,27 @@ private struct Unsaved: ViewModifier {
     var cancel: () -> Void
     func body(content: Content) -> some View {
         content.navigationBarBackButtonHidden(isOn).modifier(Holds(isOn: isOn)).toolbar { if isOn {
-            ToolbarItem(placement: .cancellationAction) { Button("Annuler", action: cancel) }
+            CancelItem(run: cancel)
             SaveItem(isOff: isBlocked, run: save)
         } }
     }
 }
 
-/// Enregistrer, en haut à droite. Éteint, il se voit éteint.
+/// Une croix à gauche, une coche à droite : écrits en toutes lettres, « Annuler » et « Enregistrer » coupaient le titre.
+struct CancelItem: ToolbarContent {
+    var run: () -> Void
+    var body: some ToolbarContent { ToolbarItem(placement: .cancellationAction) { Button(action: run) { TopIcon("Annuler", "xmark") } } }
+}
+/// La coche qui enregistre, en haut à droite. Éteinte, elle pâlit : celle du système vire au gris foncé, et se voit plus qu'allumée.
 struct SaveItem: ToolbarContent {
     var title = "Enregistrer"
     var isOff: Bool
     var run: () -> Void
     var body: some ToolbarContent {
-        ToolbarItem(placement: .confirmationAction) { Button(action: run) { Text(title).font(.pli(15, 700)).foregroundStyle(isOff ? Theme.muted.opacity(0.6) : Theme.primary) }.disabled(isOff) }
+        ToolbarItem(placement: .topBarTrailing) {
+            if isOff { Button(action: run) { TopIcon(title, "checkmark").opacity(0.3) }.disabled(true) }
+            else { Button(title, systemImage: "checkmark", action: run).buttonStyle(.glassProminent).tint(Theme.primary) }
+        }
     }
 }
 
@@ -41,6 +49,24 @@ struct FormAction: View {
     var run: () -> Void
     init(_ title: String, isDanger: Bool = false, _ run: @escaping () -> Void) { (self.title, self.isDanger, self.run) = (title, isDanger, run) }
     var body: some View { Button(action: run) { Text(title).foregroundStyle(isDanger ? Theme.destructive : Theme.primary) } }
+}
+/// Un choix dans une carte : son nom, et ce qui est pris. Le menu du système l'écrirait dans une autre police.
+struct FormPicker<Value: Hashable>: View {
+    @Environment(\.dynamicTypeSize) private var size
+    var title: String
+    @Binding var value: Value
+    var choices: [(value: Value, title: String)]
+    init(_ title: String, _ value: Binding<Value>, _ choices: [(Value, String)]) { (self.title, self._value, self.choices) = (title, value, choices.map { ($0.0, $0.1) }) }
+    var body: some View {
+        let now = choices.first { $0.value == value }?.title ?? "", layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            Text(title).foregroundStyle(Theme.foreground)
+            if !size.isAccessibilitySize { Spacer(minLength: 0) }
+            HStack(spacing: 6) { Text(now).multilineTextAlignment(.trailing).lineLimit(2); Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)) }.foregroundStyle(Theme.primary)
+        }.font(.pli(15)).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .opensMenu(title, value: now) { Picker(title, selection: $value) { ForEach(choices, id: \.value) { Text($0.title).tag($0.value) } }.pickerStyle(.inline).labelsHidden() }
+            .listRowInsets(.vertical, 0)
+    }
 }
 /// Une explication sous une carte.
 struct Hint: View {
@@ -109,13 +135,12 @@ private struct Signatures: View {
     }
     /// Un menu à nous : celui du système décale l'adresse par rapport au reste de la page.
     private var address: some View {
-        Menu { Picker("Adresse", selection: $first) { ForEach(drafts.indices, id: \.self) { Text(drafts[$0].id).tag($0) } } } label: {
-            HStack(spacing: 8) {
-                Text(drafts[first].id).foregroundStyle(Theme.foreground).lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down").font(.pli(12)).foregroundStyle(Theme.muted)
-            }.contentShape(.rect)
-        }.accessibilityLabel("Adresse").accessibilityValue(drafts[first].id)
+        HStack(spacing: 8) {
+            Text(drafts[first].id).foregroundStyle(Theme.foreground).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.up.chevron.down").font(.pli(12)).foregroundStyle(Theme.muted)
+        }.frame(minHeight: 44).opensMenu("Adresse", value: drafts[first].id) { Picker("Adresse", selection: $first) { ForEach(drafts.indices, id: \.self) { Text(drafts[$0].id).tag($0) } }.pickerStyle(.inline).labelsHidden() }
+            .listRowInsets(.vertical, 0)
     }
     private func save() {
         let index = first, draft = drafts[index]
@@ -128,7 +153,7 @@ private struct Signatures: View {
 
 struct VacationPage: View {
     var box: Mailbox
-    var body: some View { FromGmail(box: box) { Absence(box: box, draft: VacationDraft($0.vacation)) }.navigationTitle("Absence").navigationBarTitleDisplayMode(.inline) }
+    var body: some View { FromGmail(box: box) { Absence(box: box, draft: VacationDraft($0.vacation)) }.navigationTitle("Réponse d’absence").navigationBarTitleDisplayMode(.inline) }
 }
 private struct Absence: View {
     var box: Mailbox
@@ -137,21 +162,29 @@ private struct Absence: View {
     @State private var error: String?
 
     var body: some View {
-        SettingsForm(title: "Absence") {
-            Section { Toggle("Répondre automatiquement", isOn: $draft.reply.enableAutoReply) } footer: { Hint(state) }
-            Section {
-                Toggle("Premier jour", isOn: $draft.hasStart)
-                if draft.hasStart { DatePicker("Commence le", selection: $draft.start, displayedComponents: .date) }
-                Toggle("Dernier jour", isOn: $draft.hasEnd)
-                if draft.hasEnd { DatePicker("Finit le", selection: $draft.end, displayedComponents: .date) }
-            }.environment(\.locale, Locale(identifier: "fr_FR"))
-            Section {
-                TextField("Objet", text: $draft.reply.responseSubject, prompt: Text("Objet").foregroundStyle(Theme.muted))
-                TextField("Message", text: $draft.reply.responseBodyPlainText, prompt: Text("Indique quand tu seras de retour").foregroundStyle(Theme.muted), axis: .vertical).lineLimit(4...12)
-            } footer: { if let problem = error ?? draft.problem { Text(problem).font(.pli(13)).foregroundStyle(Theme.destructive) } }
-            Section { Toggle("Seulement à mes contacts", isOn: $draft.reply.restrictToContacts) }
+        let isOn = draft.reply.enableAutoReply
+        SettingsForm(title: "Réponse d’absence") {
+            Section { Toggle("Répondre automatiquement", isOn: $draft.reply.enableAutoReply) } footer: { if !isOn, let error { Text(error).font(.pli(13)).foregroundStyle(Theme.destructive) } else { Hint(state) } }
+            // Éteinte, elle n'a rien à régler.
+            if isOn {
+                Section {
+                    Toggle("Premier jour", isOn: $draft.hasStart)
+                    if draft.hasStart { DatePicker("Commence le", selection: $draft.start, displayedComponents: .date) }
+                    Toggle("Dernier jour", isOn: $draft.hasEnd)
+                    if draft.hasEnd { DatePicker("Finit le", selection: $draft.end, displayedComponents: .date) }
+                }.environment(\.locale, Locale(identifier: "fr_FR"))
+                Section {
+                    TextField("Objet", text: $draft.reply.responseSubject, prompt: Text("Objet").foregroundStyle(Theme.muted))
+                    TextField("Message", text: $draft.reply.responseBodyPlainText, prompt: Text("Indique quand tu seras de retour").foregroundStyle(Theme.muted), axis: .vertical).lineLimit(4...12)
+                } footer: {
+                    // Rien n'est encore écrit : c'est une indication, pas une erreur.
+                    let isBlank = draft.reply.responseSubject.allSatisfy(\.isWhitespace) && draft.reply.responseBodyPlainText.allSatisfy(\.isWhitespace)
+                    if let problem = error ?? draft.problem { Text(problem).font(.pli(13)).foregroundStyle(error == nil && isBlank ? Theme.muted : Theme.destructive) }
+                }
+                Section { Toggle("Seulement à mes contacts", isOn: $draft.reply.restrictToContacts) }
+            }
         }
-        .disabled(busy).animation(.snappy(duration: 0.2), value: [draft.hasStart, draft.hasEnd])
+        .disabled(busy).animation(.snappy(duration: 0.2), value: [isOn, draft.hasStart, draft.hasEnd])
         .modifier(Unsaved(isOn: draft.changed, isBlocked: busy || draft.problem != nil, save: save) { draft.reset(); error = nil })
     }
     /// L'interrupteur seul ne suffit pas : rien ne change dans Gmail avant l'enregistrement.
@@ -194,7 +227,7 @@ struct LabelsPage: View {
             .padding(.horizontal, Self.edge).padding(.top, 10).padding(.bottom, 24)
         }
         .font(.pli(15)).background(Theme.chat).navigationTitle("Libellés").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Nouveau libellé", systemImage: "plus") { editing = LabelDraft() } } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { editing = LabelDraft() } label: { TopIcon("Nouveau libellé", "plus") } } }
         .sheet(item: $editing) { LabelEditor(box: box, draft: $0).modifier(Dress()) }
     }
 
@@ -223,6 +256,7 @@ private struct LabelEditor: View {
     @State private var busy = false
     @State private var isDeleting = false
     @State private var error: String?
+    @FocusState private var isNaming: Bool
 
     var body: some View {
         let problem = draft.problem(in: box.labels), parents = draft.parents(in: box.labels)
@@ -230,7 +264,7 @@ private struct LabelEditor: View {
         if let own = draft.original?.shownColor, !colors.contains(where: { $0.1 == own }) { colors.append(("Couleur actuelle", own)) }
         return NavigationStack {
             SettingsForm(title: draft.original == nil ? "Nouveau libellé" : "Libellé") {
-                Section { TextField("Nom", text: $draft.name, prompt: Text("Factures").foregroundStyle(Theme.muted)).autocorrectionDisabled().submitLabel(.done) } header: { Text("Nom") } footer: { if let text = error ?? problem { Text(text).font(.pli(13)).foregroundStyle(Theme.destructive) } }
+                Section { TextField("Nom", text: $draft.name, prompt: Text("ex. Factures").foregroundStyle(Theme.muted)).focused($isNaming).autocorrectionDisabled().submitLabel(.done) } header: { Text("Nom") } footer: { if let text = error ?? problem { Text(text).font(.pli(13)).foregroundStyle(Theme.destructive) } }
                 Section("Couleur") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 4), spacing: 6) {
                         ForEach(colors, id: \.0) { name, color in
@@ -240,12 +274,13 @@ private struct LabelEditor: View {
                         }
                     }
                 }
-                if !parents.isEmpty { Section { Picker("Rangé dans", selection: $draft.parent) { Text("Aucun").tag(""); ForEach(parents) { Text($0.name).tag($0.name) } } } }
+                if !parents.isEmpty { Section { FormPicker("Rangé dans", $draft.parent, [("", "Aucun")] + parents.map { ($0.name, $0.name) }) } }
                 if draft.original != nil { Section { FormAction("Supprimer le libellé…", isDanger: true) { isDeleting = true } } }
             }
             .disabled(busy).sensoryFeedback(.selection, trigger: draft.color)
+            .task { if draft.original == nil { isNaming = true } }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                CancelItem { dismiss() }
                 SaveItem(title: draft.original == nil ? "Créer" : "Enregistrer", isOff: busy || !draft.changed || problem != nil) { run { if let old = draft.original { try await box.updateLabel(old, name: draft.path, color: draft.color) } else { _ = try await box.createLabel(draft.path, draft.color) } } }
             }
             .alert("Supprimer « \(draft.original?.name ?? "") » ?", isPresented: $isDeleting) { Button("Supprimer", role: .destructive) { run { if let old = draft.original { try await box.deleteLabel(old) } } }; Button("Annuler", role: .cancel) {} } message: { Text("Le libellé sera retiré de Gmail. Tu gardes tous les messages.") }
@@ -277,8 +312,8 @@ struct RulesPage: View {
                     }
                 } } footer: { Hint("Gmail applique ces règles aux nouveaux messages, même quand Pli est fermé.") }
             }
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Nouvelle règle", systemImage: "plus") { editing = Editing(draft: RuleDraft()) } } }
-            .sheet(item: $editing) { item in NavigationStack { RuleForm(box: box, draft: item.draft, rule: item.rule, forwards: settings.forwards).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { editing = nil } } } }.overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }.modifier(Dress()) }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { editing = Editing(draft: RuleDraft()) } label: { TopIcon("Nouvelle règle", "plus") } } }
+            .sheet(item: $editing) { item in NavigationStack { RuleForm(box: box, draft: item.draft, rule: item.rule, forwards: settings.forwards).toolbar { CancelItem { editing = nil } } }.overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }.modifier(Dress()) }
         }
         .navigationTitle("Règles").navigationBarTitleDisplayMode(.inline)
     }
@@ -312,12 +347,12 @@ struct RuleForm: View {
         let own = box.labels.filter(\.isUser)
         SettingsForm(title: rule == nil ? "Nouvelle règle" : "Règle") {
             Section {
-                field("De", $draft.from, "nom@exemple.fr", isAddress: true)
-                field("Objet", $draft.subject, "facture")
+                field("De", $draft.from, "ex. nom@exemple.fr", isAddress: true)
+                field("Objet", $draft.subject, "ex. facture")
                 if hasMore {
-                    field("À", $draft.to, "moi+achats@exemple.fr", isAddress: true)
-                    field("Contient", $draft.words, "livraison")
-                    field("Sans", $draft.without, "urgent")
+                    field("À", $draft.to, "ex. moi@exemple.fr", isAddress: true)
+                    field("Contient", $draft.words, "ex. livraison")
+                    field("Sans", $draft.without, "ex. urgent")
                     Toggle("Avec pièce jointe", isOn: $draft.hasFile)
                     if draft.isSized { LabeledContent("Taille", value: "\(draft.isLarger ? "plus" : "moins") de \(draft.size) \(draft.unit.title)") }
                 }
@@ -327,13 +362,13 @@ struct RuleForm: View {
                 Toggle("Le marquer comme lu", isOn: $draft.reads)
                 Toggle("L’ajouter aux favoris", isOn: $draft.stars)
                 Toggle("Le mettre à la corbeille", isOn: $draft.trashes)
-                Picker("Libellé", selection: $draft.label) { Text("Aucun").tag(""); ForEach(own) { Text($0.name).tag($0.id) }; if !draft.label.isEmpty, !own.contains(where: { $0.id == draft.label }) { Text("Libellé supprimé").tag(draft.label) } }
+                FormPicker("Libellé", $draft.label, [("", "Aucun")] + own.map { ($0.id, $0.name) } + (draft.label.isEmpty || own.contains { $0.id == draft.label } ? [] : [(draft.label, "Libellé supprimé")]))
                 if hasMore {
                     Toggle("Ne jamais le mettre en spam", isOn: $draft.sparesSpam)
-                    Picker("Important", selection: $draft.importance) { ForEach(RuleDraft.Importance.allCases, id: \.self) { Text($0.title).tag($0) } }
-                    Picker("Catégorie Gmail", selection: $draft.category) { Text("Laisser Gmail décider").tag(""); ForEach(RuleDraft.categories, id: \.0) { Text($0.1).tag($0.0) } }
+                    FormPicker("Important", $draft.importance, RuleDraft.Importance.allCases.map { ($0, $0.title) })
+                    FormPicker("Catégorie Gmail", $draft.category, [("", "Laisser Gmail décider")] + RuleDraft.categories.map { ($0.0, $0.1) })
                     let known = forwards + (draft.forward.isEmpty || forwards.contains(draft.forward) ? [] : [draft.forward])
-                    if !known.isEmpty { Picker("Transférer à", selection: $draft.forward) { Text("Personne").tag(""); ForEach(known, id: \.self) { Text($0).tag($0) } } }
+                    if !known.isEmpty { FormPicker("Transférer à", $draft.forward, [("", "Personne")] + known.map { ($0, $0) }) }
                 }
             }
             if !hasMore { Section { FormAction("Plus d’options") { withAnimation(.snappy(duration: 0.2)) { showsMore = true } } } }

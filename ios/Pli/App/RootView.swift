@@ -19,7 +19,7 @@ struct RootView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: stage)
-        .preferredColorScheme(Look.shared.appearance.scheme).tint(Theme.primary).foregroundStyle(Theme.foreground).font(.pli(15))
+        .modifier(Dress())
     }
     private var stage: Int { switch app.session.phase { case .starting: 0; case .welcome: 1; case .failed: 2; case .ready: 3 } }
 }
@@ -110,6 +110,7 @@ private struct Shelfed<Content: View>: View {
 }
 
 private struct PanelView: View {
+    @Environment(\.dismiss) private var dismiss
     var box: Mailbox
     var panel: Panel
     /// L'avis d'avant l'ouverture : il attend derrière, au lieu de couvrir la feuille.
@@ -125,8 +126,8 @@ private struct PanelView: View {
         case .clutter: ClutterSheet(box: box)
         case .fresh: FreshSheet(box: box)
         case .info: InfoSheet(box: box)
-        case .labels(let list): NavigationStack { LabelPicker(box: box, list: list).toolbar { CloseItem() } }.presentationDetents([.medium, .large])
-        case .rule(let sender): NavigationStack { RuleForm(box: box, draft: RuleDraft(from: sender.email)).toolbar { CloseItem() } }
+        case .labels(let list): NavigationStack { LabelPicker(box: box, list: list, isGlass: true).toolbar { CloseItem() } }.presentationDetents([.medium, .large])
+        case .rule(let sender): NavigationStack { RuleForm(box: box, draft: RuleDraft(from: sender.email)).toolbar { CancelItem { dismiss() } } }
         }
     }
 }
@@ -134,13 +135,15 @@ private struct PanelView: View {
 /// La croix d'une feuille, toujours au même coin.
 struct CloseItem: ToolbarContent {
     @Environment(\.dismiss) private var dismiss
-    var body: some ToolbarContent { ToolbarItem(placement: .topBarTrailing) { Button("Fermer", systemImage: "xmark") { dismiss() } } }
+    var body: some ToolbarContent { ToolbarItem(placement: .topBarTrailing) { Button { dismiss() } label: { TopIcon("Fermer", "xmark") } } }
 }
 
 /// Une feuille ou une couverture ne reprend pas tout l'habillage de l'écran d'en dessous.
 struct Dress: ViewModifier {
     func body(content: Content) -> some View {
         content.preferredColorScheme(Look.shared.appearance.scheme).tint(Theme.primary).foregroundStyle(Theme.foreground).font(.pli(15))
+            // Ce qui défile s'efface sous une barre, au lieu de s'y couper net.
+            .scrollEdgeEffectStyle(.soft, for: .all)
     }
 }
 

@@ -1,23 +1,24 @@
 import PliKit
 import SwiftUI
 
-/// Les boutons de Pli. `call` : celui qu'on attend, un seul par écran. `strong` : la couleur du thème. `quiet` : les autres. `glass` : ceux qui flottent au-dessus du contenu.
+/// Les boutons de Pli. `call` : celui qu'on attend, un seul par écran. `strong` : la couleur du thème. `quiet` : les autres. `glass` : ceux qui flottent au-dessus du contenu, `chat` : au-dessus d'une discussion.
 struct PliButton: ButtonStyle {
-    enum Kind { case call, strong, quiet, danger, glass, glassDanger }
+    enum Kind { case call, strong, quiet, danger, glass, chat, chatDanger }
     var kind = Kind.quiet
     var isWide = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.dynamicTypeSize) private var size
 
     func makeBody(configuration: Configuration) -> some View {
-        let ink: Color = switch kind { case .call: Theme.onSignal; case .strong: Theme.onPrimary; case .quiet, .glass: Theme.foreground; case .danger, .glassDanger: Theme.destructive }
-        let paper: Color = switch kind { case .call: Theme.signal; case .strong: Theme.primary; case .quiet, .danger: Theme.accent; case .glass, .glassDanger: .clear }
+        let ink: Color = switch kind { case .call: Theme.onSignal; case .strong: Theme.onPrimary; case .quiet, .glass, .chat: Theme.foreground; case .danger, .chatDanger: Theme.destructive }
+        let paper: Color = switch kind { case .call: Theme.signal; case .strong: Theme.primary; case .quiet, .danger: Theme.accent; case .glass, .chat, .chatDanger: .clear }
+        let glass: Glass = switch kind { case .glass: .regular.interactive(); case .chat, .chatDanger: .overChat.interactive(); default: .identity }
         // En très grand texte, un bouton passe à la ligne plutôt que de couper ses mots.
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         configuration.label.font(.pli(15, 650)).lineLimit(size.isAccessibilitySize ? 3 : 1).minimumScaleFactor(0.8).multilineTextAlignment(.center)
             .padding(.horizontal, 18).padding(.vertical, size.isAccessibilitySize ? 8 : 0).frame(maxWidth: isWide ? .infinity : nil, minHeight: 44)
             .foregroundStyle(ink).background(paper, in: shape).contentShape(shape)
-            .glassEffect(kind == .glass || kind == .glassDanger ? .regular.interactive() : .identity, in: shape)
+            .glassEffect(glass, in: shape)
             .opacity(enabled ? 1 : Theme.off).scaleEffect(configuration.isPressed ? 0.97 : 1).brightness(configuration.isPressed ? -0.04 : 0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
@@ -41,6 +42,15 @@ struct RowButton: ButtonStyle {
     }
 }
 extension ButtonStyle where Self == RowButton { static var row: RowButton { RowButton() } }
+
+extension View {
+    /// Toute la ligne ouvre un menu, et reste en place : le système cache ce qui porte un menu tant qu'il est ouvert, il se pose donc derrière elle.
+    /// - Parameter inset: à donner quand la ligne touche les bords de l'écran. Sur toute la largeur, le système cacherait la feuille entière.
+    func opensMenu<Items: View>(_ title: String, value: String = "", inset: CGFloat = 0, @ViewBuilder items: () -> Items) -> some View {
+        allowsHitTesting(false).accessibilityHidden(true)
+            .background { Menu(content: items) { Color.clear.contentShape(.rect) }.menuOrder(.fixed).buttonStyle(.row).accessibilityLabel(title).accessibilityValue(value).clipShape(.rect(cornerRadius: inset > 0 ? 12 : 0, style: .continuous)).padding(.horizontal, inset) }
+    }
+}
 
 /// Le haut d'une ligne : un nom, et quand. En très grand texte ils se posent l'un sous l'autre : la date ne mange plus le nom.
 struct RowHead<Name: View, Detail: View>: View {

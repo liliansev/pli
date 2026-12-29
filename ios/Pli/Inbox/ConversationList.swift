@@ -11,10 +11,11 @@ struct ConversationList: View {
     var body: some View {
         List {
             if box.isDraftList { DraftRows(box: box) } else if box.shown.isEmpty { empty.plainRow() } else {
+                if box.isElsewhere { Text("Gmail efface ces e-mails au bout de 30 jours.").font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8).plainRow() }
                 ForEach(box.shown) { conversation in
                     let isPicked = app.picked.map { $0[conversation.key] != nil }
                     Button { if app.picked == nil { app.open(conversation.key) } else { pick(conversation) } } label: { ConversationRow(box: box, conversation: conversation, isPicked: isPicked) }
-                        .buttonStyle(.row).background(isPicked == true ? Theme.selection.opacity(0.6) : .clear)
+                        .buttonStyle(.row).background { if isPicked == true { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.selection.opacity(0.6)).padding(.horizontal, 6).padding(.vertical, 1.5) } }
                         // Toucher l'avatar commence une sélection : la suite se coche d'un doigt.
                         .overlay(alignment: .topLeading) { Button { pick(conversation) } label: { Color.clear.frame(width: 62, height: 68).contentShape(.rect) }.buttonStyle(.plain).accessibilityHidden(true).allowsHitTesting(app.canPick) }
                         .accessibilityActions { if app.canPick { Button("Sélectionner") { pick(conversation) } } }.accessibilityAddTraits(isPicked == true ? .isSelected : [])
@@ -127,7 +128,7 @@ struct ConversationMenu: View {
                 if !isOpen, conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) } }
                 if isOpen, !conversation.inInbox { Button("Remettre dans Inbox", systemImage: "tray.and.arrow.down") { box.unarchive(threads) } }
                 Button("Signaler comme spam", systemImage: "exclamationmark.shield") { dismiss(.spam) }
-                Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { dismiss(.trash) }
+                Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { dismiss(.trash) }.tint(.red)
             } }
         }
     }

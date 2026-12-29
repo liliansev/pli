@@ -10,15 +10,23 @@ struct FilterChips: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(parts) { part in
-                        Button { box.filter(part.without) } label: {
-                            HStack(spacing: 7) { Text(part.short).font(.pli(14, 600)).lineLimit(1); Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted) }
-                                .foregroundStyle(Theme.primary).padding(.horizontal, 12).frame(minHeight: 32).glassEffect(.regular.tint(Theme.primary.opacity(0.1)).interactive(), in: .capsule).frame(minHeight: 44).contentShape(.rect)
-                        }.buttonStyle(.plain).accessibilityLabel("Retirer le filtre \(part.short)")
+                        FilterChip(title: part.short) { box.filter(part.without) }
                     }
                     if box.isChanged { Button("Rétablir") { box.restoreView() }.buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 6) }
                 }.padding(.bottom, 4)
             }.scrollIndicators(.hidden).contentMargins(.horizontal, 16, for: .scrollContent)
         }
+    }
+}
+
+struct FilterChip: View {
+    var title: String
+    var remove: () -> Void
+    var body: some View {
+        Button(action: remove) {
+            HStack(spacing: 7) { Text(title).font(.pli(14, 600)).lineLimit(1); Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted) }
+                .foregroundStyle(Theme.primary).padding(.horizontal, 12).frame(minHeight: 32).glassEffect(.regular.tint(Theme.primary.opacity(0.1)).interactive(), in: .capsule).frame(minHeight: 44).contentShape(.rect)
+        }.buttonStyle(.plain).accessibilityLabel("Retirer le filtre \(title)")
     }
 }
 

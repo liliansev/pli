@@ -13,6 +13,7 @@ struct PeopleView: View {
         let contacts = box.shownContacts
         List {
             SearchField(hint: "Nom ou adresse", text: $box.contactText, isTyping: $isTyping).plainRow()
+            if box.asksUnread { FilterChip(title: "Non lus") { box.askUnread(false) }.padding(.horizontal, 16).plainRow() }
             if box.asksUnread, box.hasUnreadArchives, !isSearching { Button("Marquer les archivés comme lus") { app.askReadArchives() }.buttonStyle(.pli()).frame(maxWidth: .infinity).padding(.vertical, 10).plainRow() }
             if contacts.isEmpty { empty.plainRow() }
             ForEach(contacts) { contact in
@@ -35,15 +36,13 @@ struct PeopleView: View {
         Button("Archiver tout", systemImage: "archivebox") { Task { await box.archiveAll(contact) } }.tint(Theme.swipe)
     }
 
-    /// Ce qu'on montre, et dans quel ordre : deux icônes en haut, plutôt qu'une ligne de boutons.
+    /// Ce qu'on montre, et dans quel ordre : la même icône que dans Inbox, au même endroit.
     @ToolbarContentBuilder private var tools: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            Button { box.askUnread(!box.asksUnread) } label: { TopIcon("Non lus", box.asksUnread ? "envelope.badge.fill" : "envelope.badge") }.accessibilityAddTraits(box.asksUnread ? .isSelected : [])
-        }
-        ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                Picker("Ranger par", selection: Binding { box.contactOrder } set: { box.contactOrder = $0 }) { ForEach(ContactOrder.allCases, id: \.self) { Text($0.title).tag($0) } }
-            } label: { TopIcon("Ranger par", "arrow.up.arrow.down") }.accessibilityValue(box.contactOrder.title)
+                Toggle("Non lus seulement", isOn: Binding { box.asksUnread } set: { box.askUnread($0) })
+                Picker("Ranger par", selection: Binding { box.contactOrder } set: { box.contactOrder = $0 }) { ForEach(ContactOrder.allCases, id: \.self) { Text($0.title).tag($0) } }.pickerStyle(.inline)
+            } label: { TopIcon("Filtrer et ranger", box.asksUnread ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") }.menuOrder(.fixed).accessibilityValue("\(box.asksUnread ? "Non lus, " : "")rangés par \(box.contactOrder.title.lowercased())")
         }
     }
 
@@ -96,6 +95,6 @@ struct ContactMenu: View {
         if contact.unread > 0 { Button("Tout marquer comme lu", systemImage: "envelope.open") { Task { await box.markAllRead(contact) } } }
         else { Button("Marquer comme non lu", systemImage: "envelope.badge") { Task { await box.markUnread(contact) } } }
         Button("Archiver tous nos échanges", systemImage: "archivebox") { Task { await box.archiveAll(contact) } }
-        Button("Tout mettre à la corbeille…", systemImage: "trash", role: .destructive) { app.askTrash(contact) }
+        Button("Tout mettre à la corbeille…", systemImage: "trash", role: .destructive) { app.askTrash(contact) }.tint(.red)
     }
 }

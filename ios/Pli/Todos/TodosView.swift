@@ -32,7 +32,7 @@ struct TodosView: View {
     @ViewBuilder private func empty(_ done: [Todo]) -> some View {
         let today = box.doneToday
         Group {
-            if done.isEmpty { EmptyState(title: "Rien à faire", text: "Écris une tâche ici, ou balaye un e-mail vers la droite pour qu’il en devienne une.") }
+            if done.isEmpty { EmptyState(title: "Rien à faire", text: "Écris une tâche ici, ou balaye un e-mail vers la droite pour qu’il en devienne une.", isDone: true) }
             else { EmptyState(title: "Tout est fait", text: today == 0 ? "Tu peux souffler." : today == 1 ? "Une tâche terminée aujourd’hui.\nTu peux souffler." : "\(today) tâches terminées aujourd’hui.\nTu peux souffler.", isDone: true) }
         }.padding(.top, 90)
     }
@@ -65,7 +65,7 @@ struct TodosView: View {
         .contextMenu {
             Button(todo.done == nil ? "C’est fait" : "Remettre à faire", systemImage: todo.done == nil ? "checkmark.circle" : "arrow.uturn.backward") { box.check(todo, todo.done == nil) }
             if todo.done == nil { Button(todo.isFree ? "Modifier…" : "Replanifier…", systemImage: todo.isFree ? "pencil" : "calendar") { app.decide(todo) } }
-            Button("Supprimer la tâche", systemImage: "trash", role: .destructive) { box.remove(todo) }
+            Button("Supprimer la tâche", systemImage: "trash", role: .destructive) { box.remove(todo) }.tint(.red)
         }
     }
 }

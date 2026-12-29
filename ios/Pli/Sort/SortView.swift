@@ -88,13 +88,13 @@ private struct SortStep: View {
             .safeAreaBar(edge: .bottom, spacing: 0) { bottom(page).chatFloor() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Arrêter le tri", systemImage: "xmark") { app.isSorting = false } }
+                ToolbarItem(placement: .topBarLeading) { Button { app.isSorting = false } label: { TopIcon("Arrêter le tri", "xmark") } }
                 ToolbarItem(placement: .principal) { heading }
                 // En écrivant, la barre du bas laisse sa place à la réponse : le temps se lit ici.
                 if isWriting, let sprint = sorting.sprint {
                     ToolbarItem(placement: .topBarTrailing) { SprintClock(box: box, sprint: sprint) { Text(Sorting.countdown($0)).font(.pli(14, 700)).monospacedDigit().foregroundStyle(Theme.primary).padding(.horizontal, 6).accessibilityLabel("Encore \(Sorting.brief($0))") }.dynamicTypeSize(...DynamicTypeSize.xLarge) }
                 }
-                ToolbarItem(placement: .topBarTrailing) { Menu("Autres actions", systemImage: "ellipsis") { menu } }
+                ToolbarItem(placement: .topBarTrailing) { Menu { menu } label: { TopIcon("Autres actions", "ellipsis") } }
             }
             .onChange(of: app.focusReply) { write() }
         }
@@ -153,7 +153,7 @@ private struct SortStep: View {
         Button("Garder non lu", systemImage: "envelope.badge") { box.leaveUnread() }
         if let conversation = box.current {
             Button("Signaler comme spam", systemImage: "exclamationmark.shield") { box.dismiss([conversation], .spam) }
-            Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { box.dismiss([conversation], .trash) }
+            Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { box.dismiss([conversation], .trash) }.tint(.red)
         }
     }
 
@@ -213,7 +213,7 @@ private struct SortStep: View {
         private let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         func body(content: Content) -> some View {
             // En couleur pleine : teinté, le verre du bouton d'à côté le reflétait sur son bord.
-            Group { if leads { content.buttonStyle(Solid(shape: shape)) } else { content.buttonStyle(.plain).glassEffect(.regular.interactive(), in: shape) } }.dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityShowsLargeContentViewer()
+            Group { if leads { content.buttonStyle(Solid(shape: shape)) } else { content.buttonStyle(.plain).glassEffect(.overChat.interactive(), in: shape) } }.dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityShowsLargeContentViewer()
         }
     }
 }

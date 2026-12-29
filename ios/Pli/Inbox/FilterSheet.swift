@@ -71,14 +71,13 @@ struct FilterSheet: View {
 
     private var lines: some View {
         SheetCard {
-            Menu {
+            SheetLine(symbol: "calendar", title: "Date") { SheetValue(text: criteria.period?.title ?? "Toutes", isOn: criteria.period != nil, mark: "chevron.up.chevron.down") }.opensMenu("Date", value: criteria.period?.title ?? "Toutes") {
                 Picker("Date", selection: $criteria.period) {
                     Text("Toutes").tag(Criteria.Period?.none)
                     Section { ForEach([Criteria.Period.day, .week, .month, .quarter], id: \.self) { Text($0.title).tag(Optional($0)) } }
                     Section { ForEach([Criteria.Period.overMonth, .overYear], id: \.self) { Text($0.title).tag(Optional($0)) } }
                 }.pickerStyle(.inline).labelsHidden()
-            } label: { SheetLine(symbol: "calendar", title: "Date") { SheetValue(text: criteria.period?.title ?? "Toutes", isOn: criteria.period != nil, mark: "chevron.up.chevron.down") } }
-                .buttonStyle(.row).accessibilityElement(children: .ignore).accessibilityLabel("Date").accessibilityValue(criteria.period?.title ?? "Toutes").accessibilityAddTraits(.isButton)
+            }
             if box.labels.contains(where: \.isUser) {
                 SheetRule()
                 Button { typed = nil; picksLabels = true } label: { SheetLine(symbol: "tag", title: "Libellés") { SheetValue(text: labels, isOn: !criteria.labels.isEmpty, mark: "chevron.right") } }.buttonStyle(.row).accessibilityLabel("Libellés").accessibilityValue(labels)

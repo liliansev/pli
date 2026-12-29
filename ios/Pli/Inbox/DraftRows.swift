@@ -15,7 +15,7 @@ struct DraftRows: View {
         ForEach(drafts) { draft in
             Button { open(draft) } label: { row(draft) }.buttonStyle(.row).plainRow()
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button("Supprimer", systemImage: "trash") { box.delete([draft]) }.tint(Theme.swipeDanger) }
-                .contextMenu { Button("Supprimer le brouillon", systemImage: "trash", role: .destructive) { box.delete([draft]) } }
+                .contextMenu { Button("Supprimer le brouillon", systemImage: "trash", role: .destructive) { box.delete([draft]) }.tint(.red) }
         }
         if box.draftsNext != nil {
             Button(isReadingMore ? "Chargement…" : "Voir les plus anciens") { isReadingMore = true; Task { await box.loadMoreDrafts(); isReadingMore = false } }
@@ -45,18 +45,20 @@ struct DraftRows: View {
 
     private func row(_ draft: DraftSummary) -> some View {
         let message = draft.message, people = message.to + message.cc
-        return HStack(alignment: .top, spacing: 14) {
+        let bare = stripSubjectPrefix(message.subject)
+        // Les mêmes tailles et le même air qu'une discussion d'Inbox.
+        return HStack(alignment: .top, spacing: 12) {
             Avatar(kind: people.count > 1 ? .group : .person, people: people.isEmpty ? [Address(name: box.me.name, email: box.me.email)] : people, size: 42).padding(.top, 2)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 RowHead { Text(people.isEmpty ? "Sans destinataire" : people.map(displayName).joined(separator: ", ")).font(.pli(15, 600)) } detail: {
                     // Gmail met parfois une seconde à rendre le texte : la ligne touchée le dit.
                     if opening == draft.id { ProgressView().controlSize(.small) }
-                    else { Text(Dates.list(message.date)).font(.pli(13)).monospacedDigit().foregroundStyle(Theme.muted) }
+                    else { Text(Dates.list(message.date)).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted) }
                 }
-                Text(message.subject.isEmpty ? "Sans objet" : message.subject).font(.pli(15))
+                Text(bare.isEmpty ? "Sans objet" : bare).font(.pli(14))
                 Text(message.snippet.isEmpty ? "Rien d’écrit" : message.snippet).font(.pli(14)).foregroundStyle(Theme.muted)
             }.lineLimit(1)
         }
-        .padding(.vertical, 11).padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+        .padding(.vertical, 9).padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }
 }

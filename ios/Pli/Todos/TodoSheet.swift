@@ -22,8 +22,8 @@ struct TodoSheet: View {
                 else { OwnTodo(box: box, todo: request.todo) }
             }.padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 12).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize).background(Theme.background)
-        .presentationDetents([.height(height)]).presentationDragIndicator(.visible).presentationBackground(Theme.background)
+        // En verre, comme « Filtrer » : pas de fond ici, c'est celui du système qu'on voit.
+        .scrollBounceBehavior(.basedOnSize).presentationDetents([.height(height)]).presentationDragIndicator(.visible)
     }
 }
 
@@ -61,7 +61,7 @@ private struct NewTodo: View {
             VStack(spacing: 10) {
                 if isHere {
                     Button("Enregistrer et archiver") { save(archives: true) }.buttonStyle(.pli(.strong, wide: true))
-                    Button("Enregistrer") { save(archives: false) }.buttonStyle(.pli(.quiet, wide: true))
+                    Button("Enregistrer") { save(archives: false) }.buttonStyle(.pli(.glass, wide: true))
                 } else { Button("Enregistrer") { save(archives: false) }.buttonStyle(.pli(.strong, wide: true)) }
             }.disabled(!canSave).padding(.top, 4)
         }
@@ -121,8 +121,8 @@ private struct OwnTodo: View {
             TodoField(text: Binding { title } set: { write($0) }, marks: marks, isWriting: $writing, onReturn: save)
                 .background(alignment: .topLeading) { if title.isEmpty { Text(added == 0 ? "Ce qu’il y a à faire" : "C’est noté. Autre chose ?").font(.pli(17, 600)).foregroundStyle(Theme.muted).accessibilityHidden(true) } }
             HStack(spacing: 10) {
-                Button { writing = false; showsDate = true } label: { day }.buttonStyle(.press).accessibilityLabel(moment.map { "\(Dates.moment($0, now: box.now))\(cadence.map { ", \($0.name)" } ?? ""). Changer" } ?? "Choisir un jour")
-                if let todo { Button { dismiss(); box.remove(todo) } label: { round("trash", ink: Theme.destructive, paper: Theme.accent) }.buttonStyle(.press).accessibilityLabel("Supprimer la tâche") }
+                Button { writing = false; showsDate = true } label: { day }.buttonStyle(.press).accessibilityLabel(moment.map { "\($0 == Calendar.current.startOfDay(for: $0) ? Dates.fullDay($0) : Dates.moment($0, now: box.now))\(cadence.map { ", \($0.name)" } ?? ""). Changer" } ?? "Choisir un jour")
+                if let todo { Button { dismiss(); box.remove(todo) } label: { round("trash", ink: Theme.destructive, paper: Theme.frost) }.buttonStyle(.press).accessibilityLabel("Supprimer la tâche") }
                 Spacer(minLength: 0)
                 Button(action: save) { round(todo == nil ? "arrow.up" : "checkmark", ink: Theme.onSignal, paper: Theme.signal) }.buttonStyle(.press).disabled(!canSave).opacity(canSave ? 1 : Theme.off).accessibilityLabel(todo == nil ? "Ajouter la tâche" : "Enregistrer")
             }
@@ -139,10 +139,10 @@ private struct OwnTodo: View {
     }
     @ViewBuilder private var day: some View {
         if let moment {
-            let isPast = moment <= box.now, name = isPast ? Dates.dueDay(moment, now: box.now) : Dates.brief(moment, now: box.now)
+            let isPast = moment <= box.now, name = isPast ? Dates.dueDay(moment, now: box.now) : Dates.dayTime(moment, now: box.now)
             HStack(spacing: 7) { Image(systemName: cadence == nil ? "calendar" : "repeat").font(.system(size: 14, weight: .semibold)); Text(name.prefix(1).uppercased() + name.dropFirst()).font(.pli(15, 600)).monospacedDigit().lineLimit(1) }
-                .foregroundStyle(isPast ? Theme.destructive : Theme.primary).padding(.horizontal, 14).frame(minHeight: 40).background(Theme.accent, in: .capsule).frame(minHeight: 44).contentShape(.rect)
-        } else { round("calendar", ink: Theme.foreground, paper: Theme.accent) }
+                .foregroundStyle(isPast ? Theme.destructive : Theme.primary).padding(.horizontal, 14).frame(minHeight: 40).background(Theme.frost, in: .capsule).frame(minHeight: 44).contentShape(.rect)
+        } else { round("calendar", ink: Theme.foreground, paper: Theme.frost) }
     }
     private func round(_ symbol: String, ink: Color, paper: Color) -> some View {
         Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(ink).frame(width: 40, height: 40).background(paper, in: .circle).frame(width: 44, height: 44).contentShape(.circle)
@@ -192,27 +192,27 @@ private struct TodoChoice: View {
                 Text(todo.title).font(.pli(17, 700)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 todoDetail(box, todo)?.font(.pli(14)).foregroundStyle(Theme.muted)
             }
-            VStack(spacing: 0) {
-                ForEach(ReminderTime.choices(now: box.clock(), waits: waits).filter { $0.date != todo.moment }) { one in
-                    line(one.title, "calendar", detail: Dates.brief(one.date, now: box.now)) { dismiss(); box.replan(todo, one.date) }
+            VStack(spacing: 12) {
+                SheetCard {
+                    ForEach(ReminderTime.choices(now: box.clock(), waits: waits).filter { $0.date != todo.moment }) { one in
+                        line(one.title, "calendar", detail: Dates.brief(one.date, now: box.now)) { dismiss(); box.replan(todo, one.date) }
+                        SheetRule()
+                    }
+                    line("Autre jour", "calendar.badge.plus") { picking = true }
                 }
-                line("Autre jour", "calendar.badge.plus") { picking = true }
-                Theme.border.frame(height: 1).padding(.vertical, 8)
-                line("C’est fait", "checkmark.circle", detail: archives ? "et archiver" : nil) { dismiss(); box.settle(todo) }
-                line("Supprimer la tâche", "trash", detail: archives ? "et archiver" : nil, ink: Theme.destructive) { dismiss(); box.settle(todo, removing: true) }
+                SheetCard {
+                    line("C’est fait", "checkmark.circle", detail: archives ? "et archiver" : nil) { dismiss(); box.settle(todo) }
+                    SheetRule()
+                    line("Supprimer la tâche", "trash", detail: archives ? "et archiver" : nil, ink: Theme.destructive) { dismiss(); box.settle(todo, removing: true) }
+                }
             }
         }
         .sheet(isPresented: $picking) { DateSheet(box: box, moment: todo.moment.flatMap { $0 > box.now ? $0 : nil }, todo: todo, waits: waits, isFull: false) { if let date = $0 { dismiss(); box.replan(todo, date) } }.modifier(Dress()) }
         // Cochée ou effacée ailleurs entre-temps : il n'y a plus rien à décider.
         .onChange(of: box.todos.contains { $0.id == todo.id && $0.done == nil }) { _, isOpen in if !isOpen { dismiss() } }
     }
-    private func line(_ title: String, _ symbol: String, detail: String? = nil, ink: Color = Theme.foreground, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            HStack(spacing: 14) {
-                Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(width: 24).foregroundStyle(ink == Theme.foreground ? Theme.primary : ink).accessibilityHidden(true)
-                RowHead(lines: 2) { Text(title).font(.pli(15, 500)).foregroundStyle(ink) } detail: { if let detail { Text(detail).font(.pli(14)).foregroundStyle(Theme.muted) } }.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(minHeight: 44).contentShape(.rect)
-        }.buttonStyle(.press)
+    private func line(_ title: String, _ symbol: String, detail: String? = nil, ink: Color? = nil, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { SheetLine(symbol: symbol, title: title, ink: ink) { if let detail { SheetValue(text: detail) } } }.buttonStyle(.row)
     }
 }
 
@@ -230,13 +230,21 @@ private struct MomentChoice: View {
         Wrap(spacing: 7, lines: 0, stretches: false) {
             pill("Sans date", moment == nil) { pick(nil) }
             ForEach(choices) { choice in pill(choice.title, moment == choice.date) { pick(choice.date) } }
-            pill(own.map { let name = Dates.brief($0, now: box.now); return name.prefix(1).uppercased() + name.dropFirst() } ?? "Autre jour", own != nil) { picking = true }
+            pill(own.map { Dates.dayTime($0, now: box.now) } ?? "Autre jour", own != nil) { picking = true }
         }
         .sheet(isPresented: $picking) { DateSheet(box: box, moment: moment, waits: waits, isFull: false, onPick: pick).modifier(Dress()) }
     }
     private func pick(_ date: Date?) { moment = date; onPick() }
     private func pill(_ title: String, _ isOn: Bool, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Text(title).font(.pli(14, 600)).padding(.horizontal, 13).padding(.vertical, 4).frame(minHeight: 34).foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).background(isOn ? Theme.primary : Theme.accent, in: .capsule).padding(.vertical, 5).contentShape(.rect) }.buttonStyle(.press).accessibilityAddTraits(isOn ? .isSelected : [])
+        Button(action: run) { Text(title).font(.pli(14, 600)).padding(.horizontal, 13).padding(.vertical, 4).frame(minHeight: 34).foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).background(isOn ? Theme.primary : Theme.frost, in: .capsule).padding(.vertical, 5).contentShape(.rect) }.buttonStyle(.press).accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+extension Dates {
+    /// Seul dans un bouton, « 23:30 » ne dit pas de quel jour.
+    static func dayTime(_ date: Date, now: Date) -> String {
+        let text = (Calendar.current.isDate(date, inSameDayAs: now) ? "aujourd’hui " : "") + brief(date, now: now)
+        return text.prefix(1).uppercased() + text.dropFirst()
     }
 }
 

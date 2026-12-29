@@ -4,6 +4,7 @@ import SwiftUI
 /// L'habillage d'un onglet : la barre latérale et le titre en haut ; en bas l'avis de la dernière action, le tri, et le dock.
 struct Footed: ViewModifier {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var size
     var box: Mailbox
     var place: Place
     /// Un iPhone à bouton n'a pas de bande libre en bas, où le dock descend un peu.
@@ -13,21 +14,25 @@ struct Footed: ViewModifier {
         content
             .safeAreaBar(edge: .bottom, spacing: 0) {
                 VStack(spacing: 10) {
-                    // Barre latérale ouverte, c'est elle qui le dit.
-                    if !app.showsSide { NoticeBar(box: box).opacity(isUnderGlass ? 0 : 1) }
+                    // L'avis se pose à côté du rond, pas au-dessus : deux étages cachaient la moitié de la liste.
+                    let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 10)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: 0))
+                    layout {
+                        // Barre latérale ouverte, c'est elle qui le dit.
+                        if !app.showsSide { NoticeBar(box: box).frame(maxWidth: .infinity).opacity(isUnderGlass ? 0 : 1) } else { Spacer(minLength: 0) }
+                        if picked == nil, !app.isSeeking, sorts, box.toSort.count > 0 {
+                            FloatingButton(title: "Faire le tri", symbol: "rectangle.stack") { app.sort() }.accessibilityValue(box.toSort.more ? "Plus de \(box.toSort.count)" : "\(box.toSort.count)").padding(.trailing, 16)
+                        }
+                    }
                     if let picked { PickBar(box: box, picked: picked) }
                     // Le clavier prend sa place le temps de chercher.
                     else if !app.isSeeking {
-                        if sorts, box.toSort.count > 0 {
-                            HStack { Spacer(); FloatingButton(title: "Faire le tri", symbol: "rectangle.stack") { app.sort() }.accessibilityValue(box.toSort.more ? "Plus de \(box.toSort.count)" : "\(box.toSort.count)") }.padding(.horizontal, 16)
-                        }
                         // Sous le verre d'une feuille, ses couleurs feraient des taches.
                         Dock(box: box).opacity(isUnderGlass ? 0 : 1).animation(.easeOut(duration: 0.2), value: app.panel)
                     }
                 }.padding(.bottom, app.isSeeking ? 10 : hasRoom ? -8 : 8)
             }
             .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.bottom > 0 } action: { hasRoom = $0 }
-            .scrollEdgeEffectStyle(.soft, for: .bottom).toolbarVisibility(.hidden, for: .tabBar)
+            .toolbarVisibility(.hidden, for: .tabBar)
             // Le titre du système se recentre en défilant : celui-ci reste à côté du bouton.
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline).toolbar(removing: .title)
             .toolbar {
@@ -35,7 +40,7 @@ struct Footed: ViewModifier {
                 ToolbarItem(placement: .topBarLeading) { TopTitle(title: title) }.sharedBackgroundVisibility(.hidden)
             }
     }
-    private var isUnderGlass: Bool { app.panel?.isGlass == true }
+    private var isUnderGlass: Bool { app.panel?.isGlass == true || app.planning != nil || app.postpones }
     private var title: String {
         guard place == .inbox else { return place.title }
         if let picked { let count = box.shown.count { picked[$0.key] != nil }; return count == 0 ? "Sélectionner" : plural(count, "choisie") }

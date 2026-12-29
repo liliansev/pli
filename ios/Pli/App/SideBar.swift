@@ -12,8 +12,10 @@ struct SideBar: View {
     var body: some View {
         VStack(spacing: 0) {
             top
-            MovableList(box: box, drag: drag, margin: Self.margin) { box.labelRows } content: { lines.padding(.top, 6).padding(.bottom, 24) }
+            MovableList(box: box, drag: drag, margin: Self.margin) { box.labelRows } content: { lines.padding(.top, 10).padding(.bottom, 24) }
                 .scrollIndicators(.hidden)
+                // Une ligne qui monte s'efface sous l'en-tête, sans s'y couper.
+                .overlay(alignment: .top) { LinearGradient(colors: [Theme.chat, Theme.chat.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 18).allowsHitTesting(false) }
         }
         .overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 8) }
         .modifier(Holding(drag: drag))
@@ -44,7 +46,7 @@ struct SideBar: View {
             ForEach(box.sideFolders, id: \.self) { folder in line(SideItem(.folder, folder.rawValue), folder.title) { icon(folder.symbol) } }
             head("Ranger Inbox")
             plain("Faire le ménage", "sparkles") { leave { app.panel = .clutter } }
-            plain("Repartir à neuf", "archivebox") { leave { app.panel = .fresh } }
+            plain("Repartir à neuf", "sunrise") { leave { app.panel = .fresh } }
             if !box.views.isEmpty {
                 head("Vues")
                 ForEach(box.views) { view in line(SideItem(.view, view.id), view.name) { icon(view.symbol) } }

@@ -43,7 +43,7 @@ struct TopicTag: View {
             }
             Section {
                 TopicFiling(box: box, thread: thread)
-                Button("Mettre ce sujet à la corbeille", systemImage: "trash", role: .destructive) { box.trash([thread]) }
+                Button("Mettre ce sujet à la corbeille", systemImage: "trash", role: .destructive) { box.trash([thread]) }.tint(.red)
             }
         }
     }
@@ -101,12 +101,28 @@ struct FloatingTopic: View {
     var onReply: (ThreadSummary) -> (() -> Void)?
 
     var body: some View {
-        if let stuck = scroll.stuck, let item = box.displayTimeline.first(where: { $0.id == stuck.id }) {
-            TopicTag(box: box, thread: item.thread, resumes: item.resumes, onReply: onReply(item.thread))
-                .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
-                .padding(.horizontal, 16).padding(.top, ChatScroll.rest).offset(y: max(stuck.push, -ChatScroll.rest))
-                // Poussée dehors, elle s'efface avant d'atteindre le nom et l'avatar de l'en-tête.
-                .opacity(max(0, 1 + stuck.push / 12)).allowsHitTesting(stuck.push > -8)
+        let stuck = scroll.stuck
+        ZStack(alignment: .top) {
+            // Un message passé derrière l'étiquette se lisait à moitié : il s'efface avant de l'atteindre.
+            TopicVeil().offset(y: max(stuck?.push ?? 0, -ChatScroll.rest - TopicTag.height)).opacity(stuck == nil ? 0 : 1).animation(.easeOut(duration: 0.15), value: stuck == nil)
+            if let stuck, let item = box.displayTimeline.first(where: { $0.id == stuck.id }) {
+                TopicTag(box: box, thread: item.thread, resumes: item.resumes, onReply: onReply(item.thread))
+                    .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+                    .padding(.horizontal, 16).padding(.top, ChatScroll.rest).offset(y: max(stuck.push, -ChatScroll.rest))
+                    // Poussée dehors, elle s'efface avant d'atteindre le nom et l'avatar de l'en-tête.
+                    .opacity(max(0, 1 + stuck.push / 12)).allowsHitTesting(stuck.push > -8)
+            }
         }
+    }
+}
+
+/// La couleur de la discussion, qui s'éclaircit sous l'étiquette. Pas une barre : elle n'a pas de bord.
+private struct TopicVeil: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: 0).background(Theme.chat.opacity(0.9), ignoresSafeAreaEdges: .top)
+            LinearGradient(stops: [.init(color: Theme.chat.opacity(0.9), location: 0), .init(color: Theme.chat.opacity(0.9), location: 0.62), .init(color: Theme.chat.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .frame(height: ChatScroll.rest + TopicTag.height + 26)
+        }.frame(maxWidth: .infinity).allowsHitTesting(false).accessibilityHidden(true)
     }
 }

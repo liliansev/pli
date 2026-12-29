@@ -25,14 +25,24 @@ struct ConversationRow: View {
         guard conversation.hit == nil, let start = last.snippet.range(of: " a réagi avec "), last.snippet[start.upperBound...].count <= 3 else { return nil }
         return (box.mine.wrote(last) ? "Tu as" : "\(firstName(last.from)) a") + " réagi avec \(last.snippet[start.upperBound...])"
     }
+    /// Ce que je lui ai écrit n'est pas parti : ça se voit avant d'ouvrir.
+    private var unsent: String? {
+        guard conversation.hit == nil else { return nil }
+        return box.outbox.last { if case .failed = $0.status { $0.key == conversation.key && $0.input.reaction == nil } else { false } }.map { $0.input.text.isEmpty ? "ton message" : $0.input.text }
+    }
     private var said: String {
         let text: String
         if let hit = conversation.hit {
             text = words.isEmpty || Excerpt.has(hit.snippet, words) ? Excerpt.around(hit.snippet, words) ?? hit.snippet : box.bodies[hit.id].flatMap { Excerpt.around(Reader.plain($0), words) } ?? hit.snippet
-        } else { text = Excerpt.after(conversation.subject, in: last.snippet) }
+        } else {
+            // Une image et son titre : l'objet, écrit juste au-dessus, dit déjà tout.
+            if last.snippet.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(conversation.subject) == .orderedSame { return " " }
+            text = Excerpt.after(conversation.subject, in: last.snippet)
+        }
         return text.isEmpty ? box.bodies[last.id].map(box.blank) ?? "Message sans texte" : text
     }
     private var preview: Text {
+        if let unsent { return Text("\(Text("Non envoyé : ").foregroundStyle(Theme.destructive).fontWeight(.medium))\(unsent)") }
         if let unfinished { return Text("\(Text("Brouillon : ").foregroundStyle(Theme.destructive).fontWeight(.medium))\(unfinished)") }
         if let reaction { return Text(reaction) }
         let who = box.mine.wrote(last) ? "Toi : " : conversation.kind == .group ? "\(firstName(last.from)) : " : ""
@@ -63,7 +73,7 @@ struct ConversationRow: View {
                 if isBig { preview.font(.pli(14)).foregroundStyle(Theme.muted).lineLimit(2) }
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     if !isBig { preview.font(.pli(14)).foregroundStyle(Theme.muted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading) }
-                    if let label { LabelChip(label: label, more: labels.count - 1).layoutPriority(1) }
+                    if let label { LabelChip(label: label, more: labels.count - 1, paper: isPicked == true ? Theme.background.opacity(0.6) : Theme.accent).layoutPriority(1) }
                     if box.hasFiles(conversation) { Image(systemName: "paperclip").font(.pli(13)).foregroundStyle(Theme.muted).accessibilityLabel("Pièce jointe") }
                     if conversation.starred { Image(systemName: "star.fill").font(.pli(12)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
                     if todo != nil, !isBack { Image(systemName: "checklist").font(.pli(13)).foregroundStyle(Theme.muted).accessibilityLabel("Dans À faire") }
@@ -80,12 +90,13 @@ struct ConversationRow: View {
 struct LabelChip: View {
     var label: MailLabel
     var more = 0
+    var paper = Theme.accent
     var body: some View {
         HStack(spacing: 5) {
             LabelDot(label: label, size: 7)
             Text(label.shortName).truncationMode(.tail).frame(maxWidth: 92, alignment: .leading).fixedSize(horizontal: true, vertical: false)
             if more > 0 { Text("+\(more)").foregroundStyle(Theme.muted) }
-        }.font(.pli(12, 550)).lineLimit(1).padding(.horizontal, 8).padding(.vertical, 2).background(Theme.accent, in: .capsule)
+        }.font(.pli(12, 550)).lineLimit(1).padding(.horizontal, 8).padding(.vertical, 2).background(paper, in: .capsule)
             .accessibilityElement(children: .ignore).accessibilityLabel("Libellé \(label.name)")
     }
 }
