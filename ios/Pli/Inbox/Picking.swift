@@ -13,13 +13,13 @@ struct PickBar: View {
         else { let picked = app.picked ?? [:]; discussions(box.shown.compactMap { picked[$0.key] }) }
     }
     private func discussions(_ chosen: [Conversation]) -> some View {
-        let waits = chosen.contains { $0.unread > 0 }
+        let waits = chosen.isEmpty || chosen.contains { $0.unread > 0 }
         return bar(isEmpty: chosen.isEmpty) {
             if box.isElsewhere {
                 action(box.view == "SPAM" ? "Pas un spam" : "Restaurer", "arrow.uturn.backward") { let threads = chosen.flatMap(box.scope); box.view == "SPAM" ? box.notSpam(threads) : box.untrash(threads) }
             } else {
                 if chosen.isEmpty || chosen.contains(where: \.inInbox) { action("Archiver", "archivebox", ends: false) { archive(chosen) } }
-                action(waits || chosen.isEmpty ? "Lu" : "Non lu", waits || chosen.isEmpty ? "envelope.open" : "envelope.badge") { box.toggleRead(chosen) }
+                action(waits ? "Lu" : "Non lu", waits ? "envelope.open" : "envelope.badge") { box.mark(chosen, read: waits) }
                 action("Libellé", "tag", ends: false) { app.panel = .labels(chosen) }
                 action("Corbeille", "trash", isDanger: true, ends: false) { trash(chosen) }
             }
@@ -83,6 +83,11 @@ struct ReachBar: View {
     private struct Pill: ViewModifier {
         func body(content: Content) -> some View { content.frame(minHeight: 44).glassEffect(.regular.tint(Theme.background.opacity(0.6)).interactive(), in: .capsule).contentShape(.capsule).padding(.horizontal, 16).dynamicTypeSize(...DynamicTypeSize.accessibility1) }
     }
+}
+
+extension Mailbox {
+    /// Ce que dit le bouton, et rien d'autre : la liste a pu changer depuis qu'il est à l'écran.
+    func mark(_ list: [Conversation], read: Bool) { if read { markRead(list.flatMap(scope)) } else { markUnread(list) } }
 }
 
 /// Le rond coché, à la place de l'avatar.

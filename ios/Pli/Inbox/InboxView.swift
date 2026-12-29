@@ -49,8 +49,8 @@ struct InboxView: View {
                 }.padding(.top, 2).padding(.bottom, 6)
             }
             .scrollIndicators(.hidden).scrollClipDisabled().contentMargins(.horizontal, 16, for: .scrollContent)
-            .onChange(of: box.shelf) { _, side in withAnimation(.snappy(duration: 0.3)) { reader.scrollTo(side, anchor: .center) } }
-        }.animation(.snappy(duration: 0.25), value: box.shelf)
+            .onChange(of: box.shelf) { _, side in withMotion(.snappy(duration: 0.3)) { reader.scrollTo(side, anchor: .center) } }
+        }.motion(.snappy(duration: 0.25), value: box.shelf)
     }
 }
 
@@ -91,5 +91,5 @@ extension Folder {
 }
 
 struct OfflineMark: View {
-    var body: some View { Label("Hors connexion", systemImage: "wifi.slash").labelStyle(.titleAndIcon).font(.pli(12, 600)).foregroundStyle(Theme.muted).padding(.horizontal, 6) }
+    var body: some View { Label("Hors connexion", systemImage: "wifi.slash").labelStyle(.titleAndIcon).font(.pli(12, 600)).foregroundStyle(Theme.muted).fixedSize().padding(.horizontal, 6) }
 }

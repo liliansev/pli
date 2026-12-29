@@ -48,10 +48,7 @@ struct DraftRows: View {
         guard opening == nil else { return }
         opening = draft.id
         Task {
-            if let id = await box.compose(draft: draft.id) {
-                // Partie voir autre chose entre-temps, la personne ne voit pas surgir un brouillon.
-                if box.isDraftList, app.place == .inbox, app.opened == nil { app.composing = id } else { await box.composers[id]?.close() }
-            }
+            if let id = await box.compose(draft: draft.id) { app.resume(id, ifHere: box.isDraftList && app.place == .inbox && app.opened == nil && !app.isPicking && !app.isSorting) }
             opening = nil
         }
     }

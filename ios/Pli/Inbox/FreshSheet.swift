@@ -18,7 +18,7 @@ struct FreshSheet: View {
             Text("Archiver ce qui n’a pas bougé depuis plus de").font(.pli(14)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             ages
             // La même place, qu'il compte, qu'il ait trouvé ou non : rien ne saute d'une durée à l'autre.
-            result.frame(maxWidth: .infinity, minHeight: 96).animation(.easeOut(duration: 0.2), value: plan)
+            result.frame(maxWidth: .infinity, minHeight: 96).motion(.easeOut(duration: 0.2), value: plan)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Restent dans Inbox").font(.pli(14, 650)).foregroundStyle(Theme.muted).padding(.leading, 14).accessibilityAddTraits(.isHeader)
                 SheetCard {
