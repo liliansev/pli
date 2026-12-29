@@ -69,7 +69,6 @@ private struct Pointing: ViewModifier {
 
 /// Les mails reçus et ceux que j'ai traités, en deux courbes. L'écart entre les deux, c'est ce qui attend encore.
 struct FlowChart: View {
-    @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.dynamicTypeSize) private var size
     var box: Mailbox
     @AppStorage("flowStep") private var step = Flow.Step.months
@@ -105,7 +104,7 @@ struct FlowChart: View {
                 else { Text(waiting(points)).font(.pli(15)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).opacity(late || !points.isEmpty ? 1 : 0).frame(maxWidth: .infinity, maxHeight: .infinity) }
             }.frame(height: shown == nil ? 226 : 180).padding(.top, 8)
         }
-        .animation(still ? nil : .snappy(duration: 0.2), value: shown)
+        .motion(.snappy(duration: 0.2), value: shown)
         .sensoryFeedback(.selection, trigger: pointed)
         .onChange(of: step) { pointed = nil }
         // Compter prend un instant la première fois : on ne le dit que si ça dure.
@@ -161,7 +160,7 @@ private struct FlowPlot: View {
             let gap = max(1, area.size.width - Self.left - Self.right) / CGFloat(points.count - 1)
             Color.clear.modifier(Pointing { x in points[min(max(Int(((x - Self.left) / gap).rounded()), 0), points.count - 1)].date } choose: { pointed = $0 } toggle: { pointed = pointed == $0 ? nil : $0 })
         } }
-        .animation(still ? nil : .smooth(duration: 0.8), value: isUp).animation(still ? nil : .smooth(duration: 0.45), value: points)
+        .motion(.smooth(duration: 0.8), value: isUp).motion(.smooth(duration: 0.45), value: points)
         .onAppear { isUp = true }
         .accessibilityElement(children: .ignore).accessibilityLabel("Mails reçus et traités, \(isMonth ? "mois par mois" : "semaine par semaine")")
         .accessibilityValue(points.last { $0.date == pointed ?? points.last?.date }.map { "\(isMonth ? Dates.month($0.date) : Dates.week($0.date)) : \(plural($0.received, "reçu")), \(plural($0.treated, "traité"))" } ?? "")

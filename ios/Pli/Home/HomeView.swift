@@ -4,6 +4,7 @@ import SwiftUI
 /// L'accueil : à qui je dois un mot, qui ne m'a pas répondu, ce que j'ai à faire.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var phase
     var box: Mailbox
     @State private var all: Set<String> = []
     /// Le premier contenu se pose d'un coup ; ensuite, une ligne qui part ou arrive se voit bouger.
@@ -29,7 +30,7 @@ struct HomeView: View {
                 Section { WeekChart(box: box).padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 14).cardRow() }
             }
         }
-        .animation(moves ? .snappy(duration: 0.25) : nil, value: home).animation(moves ? .snappy(duration: 0.25) : nil, value: todos.map(\.id))
+        .motion(moves ? .snappy(duration: 0.25) : nil, value: home).motion(moves ? .snappy(duration: 0.25) : nil, value: todos.map(\.id))
         .task(id: home.isReady) { if home.isReady { try? await Task.sleep(for: .milliseconds(400)); moves = true } }
         .refreshable { await box.refresh() }
         .toolbar { if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } } }
@@ -67,7 +68,9 @@ struct HomeView: View {
         }.frame(minHeight: 44).padding(.horizontal, 14).padding(.top, 4)
     }
 
+    /// Relu en revenant dans Pli : ouvert le matin, il ne dit plus « Bonjour » le soir.
     private var hello: String {
+        _ = phase
         let hour = Calendar.current.component(.hour, from: Date())
         return ((5..<18).contains(hour) ? "Bonjour" : "Bonsoir") + (box.me.name.split(separator: " ").first.map { " \($0)" } ?? "")
     }

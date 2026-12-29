@@ -72,7 +72,7 @@ struct SettingsView: View {
             } header: { Text("Boutons au-dessus de la liste") } footer: { Hint(preferences.splitsInbox ? "« Tous les mails » montre toujours tout. Une catégorie sans bouton se range dans Notifications." : "Seulement « Tous les mails ».") }
             Section { Toggle("Ignorer les invitations d’agenda", isOn: Binding { preferences.ignoresInvitations } set: { box.ignoreInvitations($0) }) } footer: { Hint("Dans la liste des pièces jointes, elles sont repliées en bas.") }
             Section { FormPicker("Garder hors connexion", Binding { preferences.offline } set: { box.keepOffline($0) }, Offline.allCases.map { ($0, $0.title) }) } footer: { Hint("Les e-mails gardés sur cet iPhone s’ouvrent sans réseau, et sans attendre.") }
-            if box.isRearranged { Section { FormAction("Remettre les dossiers en ordre") { withAnimation { box.resetOrder() } } } }
+            if box.isRearranged { Section { FormAction("Remettre les dossiers en ordre") { withMotion { box.resetOrder() } } } }
         }
     }
 
@@ -128,7 +128,7 @@ struct SettingsView: View {
         switch refusal {
         case .noAccess: "Pli n’a pas accès à Rappels sur cet iPhone : tes tâches restent ici."
         case .noList: "La liste « Pli » a été effacée dans Rappels. Tes tâches sont toujours ici."
-        case .unwritable: "Rappels ne répond pas bien. Pli réessaiera au prochain changement."
+        case .unwritable: box.preferences.copiesTodos ? "Rappels ne répond pas bien. Pli réessaiera au prochain changement." : "Rappels ne répond pas bien. Réessaie dans un instant."
         case nil where !box.preferences.copiesTodos: "Tes tâches restent dans Pli. Synchronisées, elles seraient aussi dans la liste « Pli » de l’app Rappels, sur tous tes appareils connectés à iCloud."
         case nil: "Tes tâches sont dans la liste « Pli » de l’app Rappels, sur tous tes appareils connectés à iCloud. Cochées sur l’un, elles le sont partout. Un rappel que tu écris dans cette liste arrive aussi dans Pli."
         }
@@ -147,7 +147,7 @@ struct SettingsView: View {
         }
     }
     private func reset() {
-        app.ask("Rétablir les réglages par défaut ?", "L’apparence, le temps pour annuler un envoi, les images, les logos, tes chiffres, le rangement d’Inbox et l’ordre des dossiers reviennent comme au premier jour.\n\nTes e-mails, tes tâches, tes libellés, tes règles, tes vues, ta signature et les notifications ne changent pas.", "Rétablir") {
+        app.ask("Rétablir les réglages par défaut ?", "L’apparence, l’adresse par défaut, le temps pour annuler un envoi, les images, les logos, tes chiffres, le rangement d’Inbox et l’ordre des dossiers reviennent comme au premier jour.\n\nTes e-mails, tes tâches, tes libellés, tes règles, tes vues, ta signature, les notifications et ce que tu gardes hors connexion ne changent pas.", "Rétablir") {
             box.resetSettings()
             box.preferences.showsLogos = true
             Look.shared.reset()
@@ -159,7 +159,9 @@ struct SettingsView: View {
         app.ask(box.me.demo ? "Quitter la démo ?" : "Se déconnecter ?", text, box.me.demo ? "Quitter" : "Se déconnecter") {
             app.showsSettings = false
             let losing = Set(box.unsaved.map(\.id))
-            Task { if await !app.session.signOut(losing: losing) { box.say("Un message vient d’être gardé : recommence pour partir quand même.") } }
+            // Ce qui attendait part d'abord : cela peut prendre quelques secondes.
+            if box.hasUnsent { box.say("Déconnexion…") }
+            Task { if await !app.signOut(losing: losing) { box.say("Un message vient d’être gardé : recommence pour partir quand même.") } }
         }
     }
 }

@@ -13,21 +13,25 @@ struct SettingsForm<Content: View>: View {
 /// Une page commencée ne se quitte pas par mégarde : on enregistre, ou on annule.
 private struct Unsaved: ViewModifier {
     var isOn: Bool
-    var isBlocked: Bool
+    /// Rien d'enregistrable pour l'instant.
+    var isBlocked = false
+    /// Gmail enregistre : annuler maintenant ferait croire que rien n'a changé.
+    var isSaving: Bool
     var save: () -> Void
     var cancel: () -> Void
     func body(content: Content) -> some View {
         content.navigationBarBackButtonHidden(isOn).modifier(Holds(isOn: isOn)).toolbar { if isOn {
-            CancelItem(run: cancel)
-            SaveItem(isOff: isBlocked, run: save)
+            CancelItem(isOff: isSaving, run: cancel)
+            SaveItem(isOff: isBlocked || isSaving, run: save)
         } }
     }
 }
 
 /// Une croix à gauche, une coche à droite : écrits en toutes lettres, « Annuler » et « Enregistrer » coupaient le titre.
 struct CancelItem: ToolbarContent {
+    var isOff = false
     var run: () -> Void
-    var body: some ToolbarContent { ToolbarItem(placement: .cancellationAction) { Button(action: run) { TopIcon("Annuler", "xmark") } } }
+    var body: some ToolbarContent { ToolbarItem(placement: .cancellationAction) { Button(action: run) { TopIcon("Annuler", "xmark").opacity(isOff ? 0.3 : 1) }.disabled(isOff) } }
 }
 /// La coche qui enregistre, en haut à droite. Éteinte, elle pâlit : celle du système vire au gris foncé, et se voit plus qu'allumée.
 struct SaveItem: ToolbarContent {
@@ -126,7 +130,7 @@ private struct Signatures: View {
             Section { Toggle("Signer aussi les réponses", isOn: $preferences.signReplies) }
         }
         .disabled(busy)
-        .modifier(Unsaved(isOn: drafts.contains(where: \.changed), isBlocked: busy) {
+        .modifier(Unsaved(isOn: drafts.contains(where: \.changed), isSaving: busy) {
             // L'adresse qu'on regarde d'abord, puis celle qu'on a laissée en route.
             if !drafts[first].changed, let other = drafts.firstIndex(where: \.changed) { first = other }
             if drafts[first].formatted { asksReplace = true } else { save() }
@@ -184,8 +188,8 @@ private struct Absence: View {
                 Section { Toggle("Seulement à mes contacts", isOn: $draft.reply.restrictToContacts) }
             }
         }
-        .disabled(busy).animation(.snappy(duration: 0.2), value: [isOn, draft.hasStart, draft.hasEnd])
-        .modifier(Unsaved(isOn: draft.changed, isBlocked: busy || draft.problem != nil, save: save) { draft.reset(); error = nil })
+        .disabled(busy).motion(.snappy(duration: 0.2), value: [isOn, draft.hasStart, draft.hasEnd])
+        .modifier(Unsaved(isOn: draft.changed, isBlocked: draft.problem != nil, isSaving: busy, save: save) { draft.reset(); error = nil })
     }
     /// L'interrupteur seul ne suffit pas : rien ne change dans Gmail avant l'enregistrement.
     private var state: String {
@@ -280,7 +284,7 @@ private struct LabelEditor: View {
             .disabled(busy).sensoryFeedback(.selection, trigger: draft.color)
             .task { if draft.original == nil { isNaming = true } }
             .toolbar {
-                CancelItem { dismiss() }
+                CancelItem(isOff: busy) { dismiss() }
                 SaveItem(title: draft.original == nil ? "Créer" : "Enregistrer", isOff: busy || !draft.changed || problem != nil) { run { if let old = draft.original { try await box.updateLabel(old, name: draft.path, color: draft.color) } else { _ = try await box.createLabel(draft.path, draft.color) } } }
             }
             .alert("Supprimer « \(draft.original?.name ?? "") » ?", isPresented: $isDeleting) { Button("Supprimer", role: .destructive) { run { if let old = draft.original { try await box.deleteLabel(old) } } }; Button("Annuler", role: .cancel) {} } message: { Text("Le libellé sera retiré de Gmail. Tu gardes tous les messages.") }
@@ -313,7 +317,7 @@ struct RulesPage: View {
                 } } footer: { Hint("Gmail applique ces règles aux nouveaux messages, même quand Pli est fermé.") }
             }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { editing = Editing(draft: RuleDraft()) } label: { TopIcon("Nouvelle règle", "plus") } } }
-            .sheet(item: $editing) { item in NavigationStack { RuleForm(box: box, draft: item.draft, rule: item.rule, forwards: settings.forwards).toolbar { CancelItem { editing = nil } } }.overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }.modifier(Dress()) }
+            .sheet(item: $editing) { item in NavigationStack { RuleForm(box: box, draft: item.draft, rule: item.rule, forwards: settings.forwards) }.overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }.modifier(Dress()) }
         }
         .navigationTitle("Règles").navigationBarTitleDisplayMode(.inline)
     }
@@ -371,12 +375,15 @@ struct RuleForm: View {
                     if !known.isEmpty { FormPicker("Transférer à", $draft.forward, [("", "Personne")] + known.map { ($0, $0) }) }
                 }
             }
-            if !hasMore { Section { FormAction("Plus d’options") { withAnimation(.snappy(duration: 0.2)) { showsMore = true } } } }
+            if !hasMore { Section { FormAction("Plus d’options") { withMotion { showsMore = true } } } }
             Section { Toggle("Aussi pour les e-mails déjà reçus", isOn: $everywhere).disabled(!canApply) } footer: { if let error { Text(error).font(.pli(13)).foregroundStyle(Theme.destructive) } }
             if rule != nil { Section { FormAction("Supprimer la règle…", isDanger: true) { isDeleting = true } } }
         }
         .disabled(busy).modifier(Holds(isOn: busy || isTouched)).onChange(of: draft) { isTouched = true }
-        .toolbar { SaveItem(title: rule == nil ? "Créer" : "Enregistrer", isOff: busy || !draft.isReady || !(changed || everywhere && canApply)) { let (draft, all) = (draft, everywhere && canApply); run { try await box.saveRule(draft, replacing: rule, everywhere: all) } } }
+        .toolbar {
+            CancelItem(isOff: busy) { dismiss() }
+            SaveItem(title: rule == nil ? "Créer" : "Enregistrer", isOff: busy || !draft.isReady || !(changed || everywhere && canApply)) { let (draft, all) = (draft, everywhere && canApply); run { try await box.saveRule(draft, replacing: rule, everywhere: all) } }
+        }
         .onChange(of: draft.criteria) { everywhere = false }.onChange(of: draft.action) { everywhere = false }
         .task(id: draft.criteria) { await count() }.onChange(of: attempt) { Task { await count() } }
         .alert("Supprimer cette règle ?", isPresented: $isDeleting) { Button("Supprimer", role: .destructive) { if let rule { run { try await box.deleteRule(rule) } } }; Button("Annuler", role: .cancel) {} } message: { Text("Gmail ne l’appliquera plus aux prochains messages. Ceux déjà classés restent à leur place.") }
