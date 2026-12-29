@@ -34,18 +34,9 @@ struct MailWeb: View {
         return MailPaint(paper: UIColor(isFull ? Theme.background : Theme.bubble), ink: UIColor(Theme.foreground), link: UIColor(Theme.link))
     }
 
-    /// Les images glissées dans l'e-mail voyagent en pièces jointes. Leur place est marquée : le texte n'attend pas leur arrivée.
-    private var embedded: [(place: Int, file: Attachment, name: String)] {
-        message.attachments.enumerated().compactMap { index, file in
-            guard let cid = file.cid else { return nil }
-            // L'e-mail écrit parfois l'identifiant autrement : « %40 » pour « @ ».
-            let names = [cid, cid.replacing("@", with: "%40"), cid.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) ?? cid]
-            return names.first { message.html.range(of: "cid:\($0)", options: .caseInsensitive) != nil }.map { (index, file, $0) }
-        }.sorted { $0.name.count > $1.name.count } // « image1 » est aussi le début de « image10 ».
-    }
     private var page: String {
-        var html = Reader.page(message, images: images, own: !isFull).html
-        for (place, _, name) in embedded { html = html.replacingOccurrences(of: "cid:\(name)", with: "\(Reader.blank)#pli-\(place)-", options: .caseInsensitive) }
+        // Les images glissées dans l'e-mail voyagent en pièces jointes. Leur place est marquée : le texte n'attend pas leur arrivée.
+        let html = Reader.placing(message.embedded.map { ($0.file.cid ?? "", "\(Reader.blank)#pli-\($0.place)-") }, in: Reader.page(message, images: images, own: !isFull).html)
         // Dans la discussion, l'appui long ouvre le menu de la bulle : le texte ne se sélectionne qu'en grand.
         let zoom = isFull ? "maximum-scale=5" : "maximum-scale=1"
         // Le texte suit le réglage de l'iPhone. Au-delà, les colonnes d'une newsletter éclatent : la page s'agrandit à deux doigts.
@@ -57,7 +48,7 @@ struct MailWeb: View {
     }
     private func readPictures() async {
         await withTaskGroup(of: (Int, String)?.self) { group in
-            for (place, file, _) in embedded where pictures[place] == nil {
+            for (place, file) in message.embedded where pictures[place] == nil {
                 group.addTask { await box.picture(file).map { (place, "data:\(file.mime);base64,\($0.base64EncodedString())") } }
             }
             for await case let (place, picture)? in group { pictures[place] = picture }
@@ -86,7 +77,7 @@ struct MailWeb: View {
         return ZStack(alignment: .top) {
             size.height > 0 ? paper : Theme.bubble
             if isNear {
-                WebPage(id: message.id, cache: showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, size: $size, follow: app.follow)
+                WebPage(id: message.id, cache: showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, shown: size.top..<(size.top + shown), size: $size, follow: app.follow)
                     .frame(height: max(size.height, 60)).offset(y: -size.top).opacity(size.height > 0 ? 1 : 0).animation(.easeOut(duration: 0.12), value: size.height > 0)
             }
         }
@@ -127,10 +118,8 @@ struct ShowImages: View {
     var isShort = false
 
     static func isAllowed(for message: Message, _ box: Mailbox, _ app: AppModel) -> Bool {
-        app.shownImages.contains(message.id) || !isDoubtful(message, box) && (!box.preferences.blockImages || box.preferences.imageSenders.contains(message.from.email))
+        app.shownImages.contains(message.id) || box.loadsImages(of: message)
     }
-    /// Un spam, ou un message qui se fait passer pour moi : ses images diraient à l'expéditeur que l'adresse est lue. Aucun réglage ne vaut accord, il se donne à chaque fois.
-    private static func isDoubtful(_ message: Message, _ box: Mailbox) -> Bool { box.view == "SPAM" && !box.isSearching || box.mine.usurped(message.meta) }
     /// Cet e-mail a des images, et elles attendent.
     static func isNeeded(for message: Message, _ box: Mailbox, _ app: AppModel) -> Bool {
         !isAllowed(for: message, box, app) && Reader.page(message, images: false, own: true).hasRemote
@@ -139,7 +128,8 @@ struct ShowImages: View {
     var body: some View {
         Menu {
             Button("Cette fois") { app.shownImages.insert(message.id) }
-            if !Self.isDoubtful(message, box) { Button("Toujours pour cet expéditeur") { box.trustImages(message.from.email) } }
+            // Un indésirable, ou qui écrit sous mon adresse : l'accord se donne à chaque fois.
+            if !box.isDoubtful(message) { Button("Toujours pour cet expéditeur") { box.trustImages(message.from.email) } }
         } label: {
             if isShort { Image(systemName: "photo").font(.system(size: 17, weight: .medium)).frame(minWidth: 44, minHeight: 44) } else { Text(name) }
         }.accessibilityLabel("Afficher les images")

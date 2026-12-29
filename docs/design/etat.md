@@ -57,6 +57,7 @@ Corrigé :
 - Notifications relues au réveil de l'app, et un message arrivé juste avant de la quitter s'annonce.
 - Listes : une recherche longue le dit, « Réessayer » garde la sélection, « Hors connexion » s'affiche en entier, la ligne d'un brouillon qui s'ouvre ne grandit plus.
 - E-mails : liens trompeurs mieux repérés, images distantes bloquées dans Indésirables même quand le blocage est coupé, images dont le nom est écrit avec « %40 » affichées, photo touchée ouverte sans attendre les autres.
+- Un e-mail mis en page qui commence par un grand vide débordait, invisible, sur la bulle du dessus : « Voir plus » n'y répondait pas, et un appui long ouvrait le menu du mauvais message. Vu, corrigé et rejoué au simulateur.
 - « Réduire les animations » suivi partout. L'écran se remet en veille après les 2 minutes. Une série d'agenda garde son heure.
 
 Ménage : code mort retiré, gestes répétés écrits une seule fois, fichiers trop longs découpés. Le modèle de l'app est réparti dans `App/` (`Questions`, `Links`, `GoogleDoor`, `System`, et `Staging` pour les options d'essai), une page de réglages par fichier dans `Settings/` avec un socle commun (`SettingsForm`), la bulle et la page d'e-mail dans `Chat/` (`BubbleLayout`, `PendingBubble`, `WebPage`).
@@ -220,6 +221,7 @@ Prochaine étape : avis de Lilian sur le dock, la barre latérale et les trois f
 - Le choix « suivre » d'un brouillon n'existe pas chez Gmail : il est gardé sur l'appareil (`Preferences.followed`), pas partagé.
 - Un bouton teinté en verre se reflète sur le bord de ses voisins : le bouton fort d'une rangée est en couleur pleine.
 - Une ligne « nom + date » utilise `RowHead`, une pastille `.pill(…)`, un écran plein `Roomy` : ils tiennent en très grand texte. Derrière une action glissée : `Theme.swipe`, jamais `Theme.primary`, trop clair en sombre pour un dessin blanc.
+- `.clipped()` coupe l'image, pas le toucher. Une vue UIKit plus haute que son cadre refuse elle-même le doigt en dehors (`WebPage.Page.point(inside:)`) ; une vue SwiftUI prend `.contentShape`.
 - Mesurer deux versions coup sur coup, lancées de la même façon, avant de conclure : la charge du Mac double les chiffres. VoiceOver s'allume dans le simulateur par le réglage `VoiceOverTouchEnabled` de `com.apple.Accessibility` ; le rapport de `-mesure` dit s'il l'est.
 - `-lectureLente 9` : une pièce jointe met neuf secondes à venir. L'état « en lecture » vit dans `AppModel.attaching`, pas dans la barre de réponse.
 - `EKEventEditViewController` ajoute un rendez-vous sans demander l'accès au calendrier.

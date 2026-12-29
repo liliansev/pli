@@ -121,6 +121,8 @@ struct WebPage: UIViewRepresentable {
     var hidesBlanks: Bool
     /// Lu en grand : la page défile et s'agrandit elle-même.
     var isFree = false
+    /// Ce que la bulle laisse voir de la page, en hauteur.
+    var shown: Range<CGFloat> = 0..<CGFloat.infinity
     @Binding var size: MailSize
     var follow: (URL, String) -> Void
     private var content: Coordinator.Page { .init(id: id, html: html, paint: paint) }
@@ -128,6 +130,9 @@ struct WebPage: UIViewRepresentable {
     final class Page: WKWebView {
         var onWidth: () -> Void = {}
         var onReady: () -> Void = {}
+        /// Coupée par la bulle, la page garde toute sa hauteur : ce qui dépasse est invisible, et ne prend pas le doigt à ses voisins.
+        var shown: Range<CGFloat> = 0..<CGFloat.infinity
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { super.point(inside: point, with: event) && shown.contains(point.y) }
         private var width: CGFloat = 0
         override func layoutSubviews() {
             super.layoutSubviews()
@@ -205,6 +210,7 @@ struct WebPage: UIViewRepresentable {
     }
     func updateUIView(_ page: Page, context: Context) {
         context.coordinator.parent = self
+        page.shown = shown
         let wanted = content
         guard context.coordinator.loaded != wanted else { return context.coordinator.fill() }
         context.coordinator.loaded = wanted
