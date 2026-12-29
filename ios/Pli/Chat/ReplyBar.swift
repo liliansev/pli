@@ -4,7 +4,6 @@ import SwiftUI
 /// Le bas d'une discussion. Tant qu'on lit : répondre, noter, ranger. Dès qu'on écrit : de quoi envoyer.
 struct ReplyBar: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.dynamicTypeSize) private var size
     var box: Mailbox
     var key: String
@@ -44,7 +43,7 @@ struct ReplyBar: View {
         }
         .padding(writes ? 8 : 0).glassEffect(writes ? .overChat : .identity, in: card)
         .padding(.horizontal, writes ? 8 : 14).padding(.top, 10).padding(.bottom, 8).frame(maxWidth: 760).frame(maxWidth: .infinity)
-        .animation(still ? nil : .snappy(duration: 0.2), value: writes)
+        .motion(.snappy(duration: 0.2), value: writes)
         .onChange(of: focus) { part = isNew(box.reply(key)) && box.reply(key).target == nil && box.reply(key).subject.isEmpty ? .subject : .text }
         .onChange(of: part) { _, now in
             if now != nil { return scroll.stay() }
@@ -60,7 +59,9 @@ struct ReplyBar: View {
     /// Quelque chose est commencé : la suite est d'envoyer, pas de ranger.
     private func hasBegun(_ reply: Reply) -> Bool { !box.replyText(key).allSatisfy(\.isWhitespace) || !reply.files.isEmpty || reply.target != nil || isNew(reply) || isSending }
     /// Rien à quoi répondre, ou l'envie de parler d'autre chose : le message a besoin d'un objet.
-    private func isNew(_ reply: Reply) -> Bool { reply.topic == .new || box.openKey == key && threads.isEmpty }
+    private func isNew(_ reply: Reply) -> Bool { reply.topic == .new || box.openKey == key && threads.isEmpty && !box.isLoadingConversation }
+    /// Tant que la discussion se charge, on ne sait pas dans quel sujet répondre : partie trop tôt, la réponse en ouvrait un autre.
+    private var canSend: Bool { box.canSend(key) && !isSending && !isAttaching && !(box.openKey == key && box.isLoadingConversation) }
     private var threads: [ThreadSummary] { box.openKey == key ? box.current?.threads ?? [] : [] }
 
     private func field(_ reply: Reply, _ writes: Bool) -> some View {
@@ -96,8 +97,7 @@ struct ReplyBar: View {
         Task {
             let id = await box.compose(draft: draft.id)
             isOpening = false
-            // Partie lire autre chose entre-temps, la personne ne voit pas surgir un brouillon.
-            if box.openKey == key { app.composing = id } else if let id { await box.composers[id]?.close() }
+            if let id { app.resume(id, ifHere: box.openKey == key) }
         }
     }
 
@@ -116,7 +116,7 @@ struct ReplyBar: View {
     /// Une tâche à cocher y attend, ou elle n'est pas dans Inbox : envoyer, et rien d'autre.
     /// Suivie, elle reviendra d'elle-même : la ranger va de soi, un seul bouton suffit.
     private var sending: some View {
-        let follows = box.reply(key).follow != nil, puts = box.canArchive(replying: key), chooses = puts && !follows, archives = puts || box.sorting != nil && !box.staysAfterReply, ready = box.canSend(key) && !isSending && !isAttaching
+        let follows = box.reply(key).follow != nil, puts = box.canArchive(replying: key), chooses = puts && !follows, archives = puts || box.sorting != nil && !box.staysAfterReply, ready = canSend
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) { if chooses { plain(ready, isShort: false) }; send(archives, follows, ready, isShort: false) }
             HStack(spacing: 8) { if chooses { plain(ready, isShort: true) }; send(archives, follows, ready, isShort: false) }
@@ -135,7 +135,7 @@ struct ReplyBar: View {
         }.buttonStyle(.press).disabled(!ready).accessibilityLabel(follows && archives ? "Envoyer, archiver et suivre" : title).accessibilityInputLabels([title, "Envoyer"])
     }
     private func send(archiving: Bool) {
-        guard box.canSend(key), !isSending, !isAttaching else { return }
+        guard canSend else { return }
         let archived = archiving && box.canArchive(replying: key)
         isSending = true
         part = nil
@@ -170,7 +170,7 @@ struct ReplyBar: View {
                 Text("Réponse à \(box.mine.wrote(message.meta) ? "ton message" : displayName(message.from))\(all ? "" : ", en privé")\(readers.isEmpty ? "" : ", avec \(readers.joined(separator: ", "))")").font(.pli(13, 600))
                 Text(message.snippet).font(.pli(13)).foregroundStyle(Theme.muted)
             }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            cross("Annuler la réponse") { update { $0.target = nil } }
+            cross("Annuler la réponse") { update { $0.aimAtAll() } }
         }.fixedSize(horizontal: false, vertical: true).padding(.leading, 6).padding(.bottom, 6)
     }
     private var heading: some View {
@@ -207,6 +207,11 @@ struct ReplyBar: View {
             }.fixedSize().foregroundStyle(Theme.foreground).frame(minHeight: 44).contentShape(.rect)
         }.accessibilityLabel("Sujet de la réponse").accessibilityValue(name)
     }
+}
+
+extension Reply {
+    /// Plus de message visé : la réponse va de nouveau à tout le monde. « En privé » ne valait que pour lui.
+    mutating func aimAtAll() { (target, toAll) = (nil, true) }
 }
 
 /// Répond sous le doigt, sans rien changer d'autre.

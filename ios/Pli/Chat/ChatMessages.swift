@@ -57,8 +57,9 @@ struct ChatMessages: View {
         .onChange(of: box.firstUnread) { _, id in scroll.firstNew = id; scroll.resized() }
         .onChange(of: outgoing.map(\.id)) { old, now in if now.count > old.count { scroll.toBottom() } }
         .onChange(of: app.jump) { _, now in
-            guard let now, isOpen, let id = now.message.flatMap({ box.reach(message: $0, in: now.thread) }) ?? box.reach(now.thread) else { return }
+            guard let now, isOpen else { return }
             app.jump = nil
+            guard let id = now.message.flatMap({ box.reach(message: $0, in: now.thread) }) ?? box.reach(now.thread) else { return }
             // Un sujet plus ancien n'est à l'écran qu'au tour suivant.
             posed = .max
             Task { try? await Task.sleep(for: .milliseconds(120)); scroll.show(id); await blink(id) }
@@ -156,7 +157,8 @@ struct ChatMessages: View {
         guard canWrite else { return nil }
         return {
             var reply = box.reply(key)
-            (reply.topic, reply.target) = (.thread(thread.id), nil)
+            reply.topic = .thread(thread.id)
+            reply.aimAtAll()
             box.setReply(reply, key)
             write()
         }

@@ -79,12 +79,13 @@ struct ChatScreen: View {
     /// Rangée avec sa réponse : on revient à la liste. Sinon, on reste pour voir partir le message.
     private func sent(_ archived: Bool) {
         isWriting = false
-        if archived { app.opened = nil } else { scroll.toBottom() }
+        if !archived { scroll.toBottom() } else if app.opened == key { app.opened = nil }
     }
 
-    /// Écrire reste possible : ce qu'on envoie attend sur l'iPhone.
+    /// Écrire reste possible : ce qu'on envoie attend sur l'iPhone. Mais il faut y avoir le message auquel on répond.
     private var offline: some View {
-        Label("Hors connexion. Ta réponse partira dès que Pli retrouvera le réseau.", systemImage: "wifi.slash").font(.pli(13)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 10)
+        let isHere = box.timeline.last?.message != nil
+        return Label(isHere ? "Hors connexion. Ta réponse partira dès que Pli retrouvera le réseau." : "Hors connexion. Tu pourras répondre dès que Pli retrouvera le réseau.", systemImage: "wifi.slash").font(.pli(13)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 10)
     }
 
     /// Les gestes utiles, à la place du clavier.

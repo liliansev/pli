@@ -31,8 +31,8 @@ struct ComposeView: View {
             .navigationTitle(model.title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button { dismiss() } label: { TopIcon("Fermer", "xmark") } }
-                // Rien d'écrit : la croix suffit.
-                if !model.isBlank { ToolbarItem(placement: .topBarTrailing) { Button { delete() } label: { TopIcon("Supprimer ce message", "trash") } } }
+                // Rien d'écrit : la croix suffit. Un brouillon qu'on vient de vider, lui, se supprime.
+                if !model.isBlank || !model.isUnchanged { ToolbarItem(placement: .topBarTrailing) { Button { delete() } label: { TopIcon("Supprimer ce message", "trash") } } }
             }
         }
         .onAppear { copies = model.hasCopies; part = model.to.isEmpty ? .to : model.subject.isEmpty ? .subject : .text }
@@ -68,7 +68,7 @@ struct ComposeView: View {
                 }
                 TextField("", text: typed).font(.pli(15)).focused($part, equals: line).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.next)
                     .frame(minWidth: 120, minHeight: 36).accessibilityLabel(title)
-                    .onSubmit { if let first = suggestions.first { add(first) } else { commit(line); if typed.wrappedValue.isEmpty { part = line == .to && model.subject.isEmpty ? .subject : .text } } }
+                    .onSubmit { submit(line) }
                     .onChange(of: typed.wrappedValue) { _, text in if text.contains(where: { ",;\n".contains($0) }) { commit(line) } }
             }
             more()
@@ -89,6 +89,14 @@ struct ComposeView: View {
                 Spacer(minLength: 0)
             }.padding(.horizontal, 16).padding(.vertical, 9)
         }.buttonStyle(.row)
+    }
+    /// Une adresse tapée en entier est celle qu'on veut, même si une autre lui ressemble. Sinon, la première proposée.
+    private func submit(_ part: Part) {
+        guard let (_, typed) = line(part) else { return }
+        let (valid, rest) = readTypedAddresses(typed.wrappedValue)
+        if valid.isEmpty || !rest.isEmpty, let first = suggestions.first { return add(first) }
+        commit(part)
+        if typed.wrappedValue.isEmpty { self.part = part == .to && model.subject.isEmpty ? .subject : .text }
     }
     private func add(_ person: Address) {
         guard let (list, typed) = line(part) else { return }
