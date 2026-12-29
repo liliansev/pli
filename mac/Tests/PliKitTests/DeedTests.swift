@@ -398,7 +398,7 @@ private struct SomeoneElse: GmailTransport {
     /// Un autre compte s'ouvre sur le même disque : ce qui attendait pour le premier n'atteint jamais le second.
     @Test func anotherAccountInheritsNothing() async throws {
         let (transport, place) = (Flaky(), Place())
-        let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         let session = Session(client: nil, defaults: defaults)
         await session.open(transport, place.library)
         let box = try #require(session.mailbox)
@@ -420,7 +420,7 @@ private struct SomeoneElse: GmailTransport {
     @Test func aSilentStartDoesNotBlockTheNext() async throws {
         let (mute, transport) = (Flaky(), Flaky())
         mute.hangs = .get
-        let session = Session(client: nil, defaults: UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!)
+        let session = Session(client: nil, defaults: MemoryDefaults())
         let first = Task { await session.open(mute, Library(url: nil)) }
         try await wait { mute.isHanging }
         await session.open(transport, Library(url: nil))
@@ -445,7 +445,7 @@ private struct SomeoneElse: GmailTransport {
     /// Lancé sans réseau : la copie s'affiche, rien ne part, et tout reprend dès que Google confirme le compte.
     @Test func startsWithoutNetwork() async throws {
         let (transport, place) = (Flaky(), Place())
-        let defaults = UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         let first = Session(client: nil, defaults: defaults)
         await first.open(transport, place.library)
         let count = try #require(first.mailbox?.shown.count)

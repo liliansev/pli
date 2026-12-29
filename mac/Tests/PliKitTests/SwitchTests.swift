@@ -39,7 +39,7 @@ private actor DelayedMail: GmailTransport {
 @MainActor @Suite struct SwitchTests {
     private func ready(_ server: DelayedMail) async throws -> Mailbox {
         let api = GmailAPI(transport: server, pace: Pace(unlimited: true))
-        let preferences = Preferences(UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!)
+        let preferences = Preferences(MemoryDefaults())
         preferences.offline = .opened
         let box = Mailbox(me: try await api.me(), api: api, library: Library(url: nil), preferences: preferences)
         box.isActive = false

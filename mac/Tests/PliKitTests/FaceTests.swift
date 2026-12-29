@@ -108,7 +108,7 @@ struct LogoTests {
     private let root = URL.temporaryDirectory.appending(path: "pli-visages-\(UUID().uuidString)")
     private func faces() -> (Faces, Preferences) {
         let faces = Faces(root: root, web: FakeWeb.configuration)
-        let preferences = Preferences(UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!)
+        let preferences = Preferences(MemoryDefaults())
         faces.preferences = preferences
         return (faces, preferences)
     }

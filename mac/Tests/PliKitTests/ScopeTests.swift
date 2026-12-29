@@ -122,7 +122,7 @@ private actor RecordedMail: GmailTransport {
     @Test func selectAllArchivesOnlyTheDisplayedShelfInOneBatch() async throws {
         let server = RecordedMail()
         let api = GmailAPI(transport: server, pace: Pace(unlimited: true))
-        let preferences = Preferences(UserDefaults(suiteName: "pli.tests.\(UUID().uuidString)")!)
+        let preferences = Preferences(MemoryDefaults())
         preferences.splitsInbox = true
         let box = Mailbox(me: try await api.me(), api: api, library: Library(url: nil), preferences: preferences)
         defer { box.stop() }
