@@ -85,7 +85,7 @@ import WebKit
             if let one = app?.box?.sorting?.sprint, let now = app?.box?.clock(), one.ends < now { app?.box?.lapse() }
             await app?.box?.landReminders()
             return "\(app?.box?.openTodos.count ?? 0) tâches, \(app?.box?.pendingTodos.count ?? 0) à venir"
-        case "reseau": CutTransport.isCut = rest == "coupe"; return CutTransport.isCut ? "coupé" : "rétabli"
+        case "reseau": (CutTransport.isCut, CutTransport.dropsSending) = (rest == "coupe", rest == "envoi"); return CutTransport.isCut ? "coupé" : "rétabli"
         case "contraste": Look.shared.isFirm = rest == "oui"; return "ok"
         case "tuepage":  // macOS arrête ce qui dessine un e-mail, comme quand la mémoire manque
             func pages(_ view: NSView) -> [WKWebView] { (view as? WKWebView).map { [$0] } ?? view.subviews.flatMap(pages) }
@@ -156,6 +156,15 @@ import WebKit
         case "appuie": return await press(rest)
         case "choisis": return choose(rest)
         case "depose": return drop(rest)
+        case "notification":  // « notification archiver|lu|repondre|fait|demain [clé] » : comme le bouton d'une vraie, sur la dernière reçue ou la première tâche due
+            guard let app, let box = app.box, let action = NoticeAction(rawValue: parts.dropFirst().first?.split(separator: " ").first.map(String.init) ?? "") else { return "inconnu" }
+            let key = rest.split(separator: " ").dropFirst().first.map(String.init)
+            if let row = box.shown.first(where: { $0.key == key }) { await app.answer(NoticeTarget(id: row.last.id, key: row.key, thread: row.last.threadId), action); return "ok" }
+            guard let todo = box.openTodos.first(where: { box.isWaiting(todo: $0.id) }) else { return "rien à annoncer" }
+            await app.answer(NoticeTarget(id: "", todo: todo.id), action); return todo.title
+        case "imprime":  // la même page, posée dans un PDF : la fenêtre d'impression de macOS ne se pilote pas
+            guard let app, let box = app.box, let mail = app.printable else { return "rien à imprimer" }
+            return await Printer.write(mail, box, to: URL(filePath: rest)) ? "ok" : "refusé"
         case "ouvre": app?.open([URL(string: rest)!]); return "ok"
         default: return "consigne inconnue"
         }

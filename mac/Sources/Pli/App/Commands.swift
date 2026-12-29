@@ -34,6 +34,10 @@ struct PliCommands: Commands {
             Button(isTodo ? "Nouveau message" : "Nouvelle tâche") { if isTodo { app.compose() } else { app.showMain(); app.newTodo() } }.disabled(isHeld)
             Button("Relever le courrier") { Task { await box?.sync(); await box?.refresh() } }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(box == nil)
         } }
+        CommandGroup(replacing: .printItem) { Live {
+            let mail = app.printable
+            Button(mail == nil || app.reading != nil ? "Imprimer l’e-mail…" : "Imprimer le dernier e-mail…") { if let mail, let box { Printer.show(mail, box) } }.keyboardShortcut("p").disabled(mail == nil)
+        } }
         CommandGroup(replacing: .undoRedo) { Live {
             Button(box?.undoTitle.map { "Annuler : \($0)" } ?? "Annuler") {
                 if let typing, typing.canUndo { typing.undo() } else { box?.undoLast() }

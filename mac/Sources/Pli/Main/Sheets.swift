@@ -165,7 +165,7 @@ struct ShortcutsView: View {
             group("Parcourir la boîte", [
                 ("↓ ou J", "Discussion suivante"), ("↑ ou K", "Discussion précédente"),
                 ("Bouton retour", "Revenir en arrière, à la souris"), ("/ ou ⌘F", "Rechercher"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue…"),
-                ("Espace", "Voir un message en grand"), ("⌘I", "Infos de la discussion"), ("⇧⌘I", "Pièces jointes de la discussion"), ("⇧⌘N", "Relever le courrier"), ("? ou ⌘/", "Raccourcis clavier")
+                ("Espace", "Voir un message en grand"), ("⌘P", "Imprimer l’e-mail, ou l’enregistrer en PDF"), ("⌘I", "Infos de la discussion"), ("⇧⌘I", "Pièces jointes de la discussion"), ("⇧⌘N", "Relever le courrier"), ("? ou ⌘/", "Raccourcis clavier")
             ])
             group("Sur la carte « À faire »", [("↩", "Enregistrer et archiver l’e-mail"), ("⌘↩", "Enregistrer, l’e-mail reste dans Inbox"), ("↑ ou ↓", "Changer la date")])
             group("Sur une tâche déjà notée", [("↑ ou ↓", "Choisir un jour"), ("↩", "Remettre à ce jour-là"), ("E", "C’est fait"), ("⌫", "Supprimer la tâche")])

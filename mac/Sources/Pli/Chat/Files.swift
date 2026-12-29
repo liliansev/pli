@@ -58,7 +58,7 @@ extension LocalFile {
     /// Ce qu'il faut dire à qui envoie trop tôt.
     @MainActor static func stillReading(for owner: String) -> String? { reading[owner, default: 0] > 0 ? early : nil }
     static let early = "La pièce jointe se prépare encore. Envoie dans un instant."
-    @MainActor private static func load(_ urls: [URL], _ owner: String) async -> Read {
+    @MainActor static func load(_ urls: [URL], _ owner: String) async -> Read {
         reading[owner, default: 0] += 1
         defer { reading[owner, default: 1] -= 1 }
         return await Task.detached { read(urls) }.value

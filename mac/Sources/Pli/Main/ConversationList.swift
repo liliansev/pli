@@ -471,7 +471,12 @@ private struct ConversationLine: View {
         return text.isEmpty ? box.bodies[last.id].map(box.blank) ?? "Message sans texte" : text
     }
 
+    /// Un message resté ici : la liste le dit, l'avis du bas ne dure qu'un moment.
+    private var unsent: Pending? { conversation.hit == nil ? box.unsent(conversation.key) : nil }
+    private static func stuck(_ pending: Pending) -> String { pending.isDoubtful ? "Peut-être pas parti" : "Pas parti" }
+
     private var preview: Text {
+        if let unsent { return Text("\(Self.stuck(unsent)) : ").fontWeight(.semibold).foregroundStyle(Theme.destructive) + Text(Reader.start(unsent.input.text)) }
         if let unfinished { return Text("Brouillon : ").fontWeight(.medium).foregroundStyle(Theme.destructive) + Text(unfinished) }
         let fromMe = box.mine.wrote(last)
         let text = said
@@ -543,13 +548,13 @@ private struct ConversationLine: View {
                     }
                 }
             case .zen:
-                ZenLine(name: name, subject: unfinished == nil ? topic : preview, unread: isLoud) {
+                ZenLine(name: name, subject: unfinished == nil && unsent == nil ? topic : preview, unread: isLoud) {
                     HStack(spacing: 5) {
                         if conversation.starred { star }
                         date.opacity(showArchive ? 0 : 1).overlay(alignment: .trailing) { if showArchive { archive } }
                     }
                 }
-                .tip(["\(conversation.title)", unfinished.map { "Brouillon : \($0)" } ?? second, named].compactMap { $0 }.joined(separator: "\n"))
+                .tip(["\(conversation.title)", unsent.map { "\(Self.stuck($0)) : \(Reader.start($0.input.text))" } ?? unfinished.map { "Brouillon : \($0)" } ?? second, named].compactMap { $0 }.joined(separator: "\n"))
             }
         }
         // Des points de couleur : leurs noms se lisent sous la souris.
@@ -570,7 +575,7 @@ private struct ConversationLine: View {
         }
         .accessibilityElement(children: .ignore).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel([conversation.title, unread > 0 ? plural(unread, "non lu", "non lus") : nil, subject, conversation.starred ? "favori" : nil, todo.map(noted)].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityValue("\(unfinished.map { "Brouillon : \($0)" } ?? said), \(Dates.list(last.date))\(labels.isEmpty ? "" : ", libellés : " + labels.map(\.name).joined(separator: ", "))")
+        .accessibilityValue("\(unsent.map { "\(Self.stuck($0)) : \(Reader.start($0.input.text))" } ?? unfinished.map { "Brouillon : \($0)" } ?? said), \(Dates.list(last.date))\(labels.isEmpty ? "" : ", libellés : " + labels.map(\.name).joined(separator: ", "))")
         .accessibilityAction { box.open(conversation.key) }
         .accessibilityActions { if canArchive { Button("Archiver") { box.dismiss([conversation], .archive) } } }
     }

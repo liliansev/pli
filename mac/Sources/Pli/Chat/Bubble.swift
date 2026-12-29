@@ -283,6 +283,7 @@ struct Bubble: View {
         }
         if !fromMe, !trashed { second.append(Entry("Créer une règle…", "wand.and.stars") { app.rule(for: message.from) }) }
         second.append(Entry("Voir en grand", "arrow.up.left.and.arrow.down.right") { app.view(message) })
+        second.append(.print(message, box))
         // Aucune étiquette au-dessus : ce qu'elle permettait de faire du sujet est ici.
         if isTitled, box.isElsewhere { return [first, second] + TopicTag.entries(app, box, item.thread) }
         let topic = isTitled ? Array(TopicTag.entries(app, box, item.thread).prefix(1)) : []

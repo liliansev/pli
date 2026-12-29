@@ -407,12 +407,13 @@ struct MailWeb: View {
     }
 
     /// Les images glissées dans l'e-mail voyagent en pièces jointes. Leur place est marquée : le texte n'attend pas leur arrivée.
-    private var embedded: [(place: Int, file: Attachment)] {
+    static func embedded(_ message: Message) -> [(place: Int, file: Attachment)] {
         message.attachments.enumerated().compactMap { index, file in
             guard let cid = file.cid, message.html.range(of: "cid:\(cid)", options: .caseInsensitive) != nil else { return nil }
             return (index, file)
         }.sorted { ($0.file.cid?.count ?? 0) > ($1.file.cid?.count ?? 0) } // « image1 » est aussi le début de « image10 ».
     }
+    private var embedded: [(place: Int, file: Attachment)] { Self.embedded(message) }
     private var page: String {
         var html = Reader.page(message, images: images, own: !full).html
         for (place, file) in embedded { html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "\(Reader.blank)#pli-\(place)-", options: .caseInsensitive) }

@@ -105,7 +105,7 @@ struct FullEmail: View {
     }
 
     @ViewBuilder private var page: some View {
-        if message.html.isEmpty { Text(message.text).font(.pli(textSize)).textSelection(.enabled).padding(26) } else { MailWeb(box: box, message: message, full: true, entries: [[.copyText(message, box)]]) }
+        if message.html.isEmpty { Text(message.text).font(.pli(textSize)).textSelection(.enabled).padding(26) } else { MailWeb(box: box, message: message, full: true, entries: [[.copyText(message, box), .print(message, box)]]) }
     }
 
     /// Le message et sa signature d'abord. Ce qu'il cite est replié : c'est déjà dans la discussion.

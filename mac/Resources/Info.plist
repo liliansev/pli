@@ -30,6 +30,16 @@
 	<key>SUEnableAutomaticChecks</key><true/>
 	<key>SUAutomaticallyUpdate</key><true/>
 	<key>SUScheduledCheckInterval</key><integer>14400</integer>
+	<!-- N'importe quel fichier lâché sur l'icône devient une pièce jointe. « None » : Pli ne se propose jamais pour l'ouvrir. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key><string>Pièce jointe</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSItemContentTypes</key><array><string>public.item</string></array>
+			<key>LSHandlerRank</key><string>None</string>
+		</dict>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

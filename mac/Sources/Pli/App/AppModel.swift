@@ -143,6 +143,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     @ObservationIgnored private var web: ASWebAuthenticationSession?
     @ObservationIgnored private let anchor = Anchor()
     @ObservationIgnored private var waitingMail: [URL] = []
+    /// Des fichiers lâchés sur l'icône du Dock, à joindre à un nouveau message.
+    @ObservationIgnored private var waitingFiles: [URL] = []
     @ObservationIgnored private var waitingTodo: UUID?
     /// Une notification a ouvert Pli : sa discussion attend que la boîte soit là.
     @ObservationIgnored private var waitingKey: String?
@@ -238,6 +240,12 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         focusReply += 1
     }
     func view(_ message: Message) { reading = message }
+    /// L'e-mail que ⌘P imprime : celui qu'on lit en grand, sinon le dernier de la discussion ouverte.
+    var printable: Message? {
+        guard isFront, !showsFilters, question == nil else { return nil }
+        if let reading { return reading }
+        return isCovered || box?.openKey == nil ? nil : box?.timeline.last { $0.message != nil }?.message
+    }
     /// Une règle à partir d'un e-mail reçu.
     func rule(for sender: Address) {
         guard let box else { return }
@@ -316,6 +324,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
 
     func open(_ urls: [URL]) {
         waitingMail += urls.filter { $0.scheme?.lowercased() == "mailto" }
+        waitingFiles += urls.filter(\.isFileURL)
         // N'importe quelle page peut appeler cette adresse : elle ne sait qu'ouvrir une tâche que j'ai déjà.
         if let id = urls.last(where: { $0.scheme?.lowercased() == "pli" }).flatMap({ TodoLink.find($0.absoluteString) }) { waitingTodo = id }
         openWaitingMail()
@@ -342,6 +351,20 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
             compose(to: readTypedAddresses(parts.path).valid + people("to"), cc: people("cc"), bcc: people("bcc"), subject: field("subject"), text: field("body"))
         }
         waitingMail = []
+        guard !waitingFiles.isEmpty else { return }
+        write(with: waitingFiles, in: box)
+        waitingFiles = []
+    }
+    /// Un seul message pour tout ce qui a été lâché ensemble.
+    private func write(with files: [URL], in box: Mailbox) {
+        let id = box.compose()
+        open(id)
+        Task {
+            let read = await LocalFile.load(files, id.uuidString)
+            guard let model = box.composers[id] else { return }
+            if !read.files.isEmpty { model.add(read.files) }
+            if let problem = read.problem { model.error = problem }
+        }
     }
 
     /* --- Connexion --- */
