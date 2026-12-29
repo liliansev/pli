@@ -799,4 +799,14 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         for _ in 0..<200 where !box.outbox.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
         #expect(box.journal.week(Date()).replies == 1)
     }
+
+    /// Transférer un e-mail au milieu du tri ne le referme pas : on reprend là où on en était.
+    @Test func survivesAMessageWrittenMeanwhile() async throws {
+        let (box, _) = try await three()
+        box.startSorting()
+        let model = try #require(box.composers[box.compose(to: [Address(email: "zoe@neuf.example")], subject: "Pour toi", text: "Regarde.")])
+        #expect(await model.send())
+        #expect(box.sorting?.at == key(0) && box.openKey == key(0))
+        #expect(box.notice?.action == "Annuler")
+    }
 }
