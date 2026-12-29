@@ -173,6 +173,14 @@ public struct FilterRule: Codable, Hashable, Sendable, Identifiable {
     public var criteria: FilterCriteria
     public var action: FilterAction
 }
+extension FilterRule {
+    /// Gmail tait ce qui est vide : une règle ancienne, ou dont le libellé a disparu, arrive sans critère ou sans action.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try values.decode(String.self, forKey: .id), criteria: try values.decodeIfPresent(FilterCriteria.self, forKey: .criteria) ?? FilterCriteria(),
+            action: try values.decodeIfPresent(FilterAction.self, forKey: .action) ?? FilterAction())
+    }
+}
 
 public struct MailSettings: Sendable {
     public var vacation: Vacation
@@ -180,6 +188,8 @@ public struct MailSettings: Sendable {
     public var filters: [FilterRule]
     /// Les adresses de transfert déjà validées dans Gmail.
     public var forwards: [String] = []
+    /// Les règles n'ont pas pu être lues : `filters` est vide sans que ce soit vrai. La signature et l'absence, elles, sont là.
+    public var rulesFailure: (any Error)?
 }
 
 public struct Me: Codable, Hashable, Sendable {

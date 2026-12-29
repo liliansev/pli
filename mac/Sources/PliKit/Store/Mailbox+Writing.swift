@@ -573,7 +573,7 @@ extension Mailbox {
         return model.id
     }
     func plainSignature(from: String?) async -> String {
-        if senders == nil { senders = try? await api.settings().sendAs }
+        if senders == nil { senders = try? await api.senders() }
         return Reader.plain(html: senders?.sending(from: from)?.signature ?? "")
     }
     /// D'où part une réponse à ce message : de mon adresse qui l'a reçu.

@@ -18,6 +18,8 @@ final class Flaky: GmailTransport, @unchecked Sendable {
     var hangs: GmailRequest.Method?
     var isHanging: Bool { lock.withLock { hung } }
     private var hung = false
+    /// Ce que Gmail répond à la place de la démo, par chemin.
+    var says: [String: String] = [:]
     /// Ce qui se passe ailleurs pendant qu'une réponse arrive.
     var meanwhile: (@Sendable (GmailRequest) async -> Void)?
     /// Les écritures reçues, dans l'ordre.
@@ -38,6 +40,7 @@ final class Flaky: GmailTransport, @unchecked Sendable {
             throw error
         }
         lock.withLock { if request.method == .get { reads += 1; trace.append(request.path.joined(separator: "/")) } else { written.append(request.path.joined(separator: "/")) } }
+        if request.method == .get, let text = says[request.path.joined(separator: "/")] { return Data(text.utf8) }
         let data = try await demo.send(request)
         await meanwhile?(request)
         return data
@@ -120,6 +123,21 @@ private let lea = "p:lea.marchand@courriel.example"
         #expect(box.shelf == .people && box.openKey == lea)
         box.reveal(moved.key)
         #expect(box.shelf == .news && box.openKey == moved.key)
+    }
+
+    /// Une vieille règle sans critère ni action s'affiche ; une règle illisible n'emporte ni la signature ni l'absence.
+    @Test func oneOddRuleDoesNotCloseTheSettings() async throws {
+        let transport = Flaky(), box = try await open(transport)
+        transport.says["settings/filters"] = #"{"filter":[{"id":"r1","criteria":{"from":"a@x.fr"},"action":{"removeLabelIds":["INBOX"]}},{"id":"r2","action":{"addLabelIds":["TRASH"]}},{"id":"r3","criteria":{"from":"b@x.fr"}}]}"#
+        #expect(try await box.settings().rulesFailure == nil && box.rules.map(\.id) == ["r1", "r2", "r3"])
+        #expect(box.rules[1].words([]).when == "critère réglé dans Gmail" && box.rules[2].words([]).then == "action réglée dans Gmail")
+
+        transport.says["settings/filters"] = #"{"filter":[{"id":"r1","criteria":{"from":"a@x.fr"}},{"id":"r2","criteria":{"from":["secret"]}}]}"#
+        let settings = try await box.settings(), failure = try #require(settings.rulesFailure)
+        #expect(settings.sendAs.first?.signature?.isEmpty == false && settings.filters.isEmpty && box.rules.count == 3)
+        #expect(explain(failure).contains("filter > 1 > criteria > from") && !explain(failure).contains("secret"))
+        #expect(await box.plainSignature(from: nil).hasPrefix("Camille Roche"))
+        await #expect(throws: DecodingError.self) { try await box.loadRules() }
     }
 
     @Test func ruleFromAnEmail() async throws {
