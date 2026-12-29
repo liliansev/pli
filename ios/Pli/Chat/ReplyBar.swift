@@ -157,10 +157,13 @@ struct ReplyBar: View {
     /// L'expéditeur demande qu'on lui réponde ailleurs. C'est courant, et c'est aussi comme ça qu'on détourne une réponse : autant le voir.
     @ViewBuilder private var detour: some View {
         let list = box.detour(key).map(\.email)
-        if !list.isEmpty {
-            Text("La réponse ira à \(Text(list.joined(separator: ", ")).fontWeight(.semibold).foregroundStyle(Theme.foreground)), pas à l’adresse de l’expéditeur.")
-                .font(.pli(13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6).padding(.bottom, 8)
-        }
+        if !list.isEmpty { aim(list.joined(separator: ", "), ", pas à l’adresse de l’expéditeur.") }
+        // Dans un groupe, le dernier message n'était que pour moi : la réponse aussi reste entre nous.
+        else if let one = box.onlyReader(key) { aim(displayName(one), " seulement, comme le dernier message.") }
+    }
+    private func aim(_ reader: String, _ rest: String) -> some View {
+        Text("La réponse ira à \(Text(reader).fontWeight(.semibold).foregroundStyle(Theme.foreground))\(rest)")
+            .font(.pli(13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6).padding(.bottom, 8)
     }
     private func quoted(_ message: Message, all: Bool) -> some View {
         let readers = box.readers(of: message, all: all).map(firstName)
@@ -170,7 +173,8 @@ struct ReplyBar: View {
                 Text("Réponse à \(box.mine.wrote(message.meta) ? "ton message" : displayName(message.from))\(all ? "" : ", en privé")\(readers.isEmpty ? "" : ", avec \(readers.joined(separator: ", "))")").font(.pli(13, 600))
                 Text(message.snippet).font(.pli(13)).foregroundStyle(Theme.muted)
             }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-            cross("Annuler la réponse") { update { $0.aimAtAll() } }
+            // « En privé » ne valait que pour ce message : le moteur l'oublie avec lui.
+            cross("Annuler la réponse") { update { $0.target = nil } }
         }.fixedSize(horizontal: false, vertical: true).padding(.leading, 6).padding(.bottom, 6)
     }
     private var heading: some View {
@@ -207,9 +211,4 @@ struct ReplyBar: View {
             }.fixedSize().foregroundStyle(Theme.foreground).frame(minHeight: 44).contentShape(.rect)
         }.accessibilityLabel("Sujet de la réponse").accessibilityValue(name)
     }
-}
-
-extension Reply {
-    /// Plus de message visé : la réponse va de nouveau à tout le monde. « En privé » ne valait que pour lui.
-    mutating func aimAtAll() { (target, toAll) = (nil, true) }
 }

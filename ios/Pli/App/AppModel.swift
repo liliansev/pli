@@ -375,8 +375,7 @@ enum Panel: Identifiable, Hashable {
     func writeAnew() {
         guard let box, let key = box.openKey else { return }
         var reply = box.reply(key)
-        reply.topic = .new
-        reply.aimAtAll()
+        (reply.topic, reply.target) = (.new, nil)
         box.setReply(reply, key)
         focusReply += 1
     }

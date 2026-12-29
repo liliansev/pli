@@ -156,8 +156,7 @@ struct ChatMessages: View {
         guard canWrite else { return nil }
         return {
             var reply = box.reply(key)
-            reply.topic = .thread(thread.id)
-            reply.aimAtAll()
+            (reply.topic, reply.target) = (.thread(thread.id), nil)
             box.setReply(reply, key)
             write()
         }

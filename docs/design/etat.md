@@ -52,7 +52,7 @@ Demande de Lilian : « Chasse tous les bugs », « Fais du clean code », sur Ma
 
 Corrigé :
 
-- Répondre : le message part à la personne affichée, une adresse tapée en entier est gardée, un envoi sans réseau se dit.
+- Répondre : le message part à la personne affichée, une adresse tapée en entier est gardée, un envoi sans réseau se dit. Dans un groupe, quand le dernier message n'était que pour moi, une ligne dit que la réponse n'ira qu'à cette personne.
 - Rien ne se perd sans prévenir : réglage pas enregistré, tâche commencée, déconnexion avec des messages en attente.
 - Notifications relues au réveil de l'app, et un message arrivé juste avant de la quitter s'annonce.
 - Listes : une recherche longue le dit, « Réessayer » garde la sélection, « Hors connexion » s'affiche en entier, la ligne d'un brouillon qui s'ouvre ne grandit plus.
