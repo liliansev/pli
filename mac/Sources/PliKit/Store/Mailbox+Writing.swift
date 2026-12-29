@@ -251,7 +251,8 @@ extension Mailbox {
         while !storing.isEmpty || composers.values.contains(where: \.isBusy) { try? await Task.sleep(for: .milliseconds(30)) }
         for pending in outbox where pending.status == .waiting { sendNow(pending.id) }
         for task in Array(sendTasks.values) { await task.value }
-        for (id, task) in discarding { task.cancel(); try? await api.deleteDraft(id) }
+        for task in discarding.values { task.cancel() }
+        _ = try? await pool(Array(discarding.keys), 8) { [api] id in try? await api.deleteDraft(id) }
         discarding = [:]
         await settle()
         await saved()

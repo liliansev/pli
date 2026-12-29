@@ -160,6 +160,8 @@ extension Mailbox {
         deeds.append(deed)
         epoch += 1
         for id in threads { touched[id] = epoch }
+        // Relue depuis, la liste a oublié ce qui en était sorti : « Annuler » l'y remet aussitôt, sans attendre Gmail.
+        enlist(threads.compactMap { summaries[$0] })
         rebuild()
         let (saved, labels) = (deed, labels)
         // Ce qui part à la corbeille quitte aussi le carnet, sans attendre Gmail.
