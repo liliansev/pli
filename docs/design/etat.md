@@ -40,6 +40,7 @@ Demande de Lilian, capture de Proton Mail à l'appui : Inbox en premier à gauch
 - Retoucher l'onglet où l'on est remonte en haut. Depuis un dossier, toucher Inbox y ramène.
 - Haut d'Inbox : catégories en pastilles de verre avec icône (`ShelfPill`), fixes, la liste passe dessous ; un point jaune dit qu'un message y attend. À droite, « Filtrer » seulement.
 - Barre latérale (`App/Drawer.swift`, `App/SideBar.swift`) : bouton à deux traits, ou le doigt depuis le bord gauche. Elle remplace la feuille Dossiers et porte tout : les écrans, Contacts, les dossiers, « Faire le ménage », « Repartir à neuf », les vues, les libellés et les réglages. Dossiers, vues et libellés s'y déplacent par appui long, comme dans Réglages > Libellés (`Look/Movable.swift`).
+- Filtrer (`Inbox/FilterSheet.swift`), refait le 29/12/2026 (« un peu effet verre et trouve une autre UI ») d'après les feuilles de Notion, Linear et Copilot : feuille en verre à la hauteur de son contenu, cinq ronds (Non lus, Favoris, Pièce jointe, À répondre, En attente), puis une carte de cinq lignes. Les libellés ont leur page, rangés comme dans la barre latérale. En très grand texte, les ronds deviennent des lignes. Le dock s'efface dessous : ses couleurs faisaient des taches dans le verre.
 - Titres d'onglet en 20, posés à la main à côté du bouton (`TopTitle`) : `.inlineLarge` envoie le bouton de gauche à droite et recentre le titre en défilant.
 
 ## Corrections ouvertes
@@ -130,3 +131,4 @@ Prochaine étape : avis de Lilian sur le dock et la barre latérale après usage
 - `EKEventEditViewController` ajoute un rendez-vous sans demander l'accès au calendrier.
 - `accessibilityHidden` ne traverse pas les écrans du système (`TabView`, `NavigationStack`), et le poser sur le seul contrôleur d'onglets ne suffit pas : `Drawer.hush` le pose sur chacun.
 - Une vue qui bouge avec son masque, son fond et son voile passe par un seul `ViewModifier` `Animatable` : sinon chacun suit sa propre animation et ils se décalent.
+- Une feuille n'est en verre que sans `presentationBackground`, sans fond dans son contenu et à hauteur partielle ; à `.large`, le système la rend pleine. Une page poussée dedans apporte un fond plein : `.containerBackground(.clear, for: .navigation)`. Une carte posée sur ce verre prend `Theme.frost`.
