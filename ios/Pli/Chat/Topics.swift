@@ -54,7 +54,7 @@ struct TopicFiling: View {
     var box: Mailbox
     var thread: ThreadSummary
     var body: some View {
-        if box.isElsewhere { Button(box.view == "SPAM" ? "Pas un spam" : "Restaurer", systemImage: "arrow.uturn.backward") { box.view == "SPAM" ? box.notSpam([thread]) : box.untrash([thread]) } }
+        if box.isElsewhere { Button(box.rescueTitle, systemImage: "arrow.uturn.backward") { box.rescue([thread]) } }
         else if thread.messages.contains(where: { $0.has("INBOX") }) { Button("Archiver ce sujet", systemImage: "archivebox") { box.archive([thread]) } }
         else { Button("Remettre dans Inbox", systemImage: "tray.and.arrow.down") { box.unarchive([thread]) } }
     }

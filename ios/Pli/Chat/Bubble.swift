@@ -60,7 +60,6 @@ struct Bubble: View {
     var box: Mailbox
     var item: TimelineItem
     var parsed: MessageBody?
-    var isGroup: Bool
     /// Ce que la discussion montre d'un coup, sous le titre du dernier message : c'est lui qu'on vient lire. Rien pour les autres.
     var space: CGFloat?
     /// Largeur disponible dans la discussion.
@@ -87,6 +86,9 @@ struct Bubble: View {
     static func share(_ room: CGFloat) -> CGFloat { min(room * 0.84, 560) }
 
     private var fromMe: Bool { box.mine.wrote(item.meta) }
+    private var isGroup: Bool { item.isShared }
+    /// Dans un groupe, le premier message d'une suite porte le nom de qui l'écrit.
+    private var isNamed: Bool { isGroup && !fromMe && item.head }
     /// En sombre, un e-mail mis en page n'a pas de cadre à ma couleur : il est à droite, avec sa coche.
     private var inked: Bool { fromMe && !(scheme == .dark && parsed == .rich) }
     private var trashed: Bool { box.view == "TRASH" && !box.isSearching }
@@ -135,7 +137,7 @@ struct Bubble: View {
         let tail = item.tail && pieces.isEmpty && !isRich
         let ends = plain.map { !$0.plain.isEmpty && !$0.forwarded } == true && bare == nil && !isCut && sign.isEmpty && !isPrivate
         BubbleLayout(most: most) {
-            if isGroup, !fromMe, item.head { Text(displayName(item.meta.from)).font(.pli(13, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 9) }
+            if isNamed { Text(displayName(item.meta.from)).font(.pli(13, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 9) }
             if box.mine.usurped(item.meta) { Label("Porte ton adresse, mais ne vient pas de ton compte", systemImage: "exclamationmark.shield").font(.pli(13, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 12).padding(.top, 10) }
             if let quoted = item.quoted { quote(quoted) }
             if let message = item.message, let parsed { content(message, parsed, bare, isCut && !isOpen ? crop.kept : nil, ends ? StampSize.width(Dates.timeOf(item.meta.date), checked: fromMe, starred: starred) : 0, crop, most, pieces) }
@@ -175,7 +177,7 @@ struct Bubble: View {
         switch parsed {
         case .rich:
             // L'e-mail est la bulle : il va d'un bord à l'autre.
-            let first = item.quoted == nil && !(isGroup && !fromMe && item.head) && !box.mine.usurped(item.meta)
+            let first = item.quoted == nil && !isNamed && !box.mine.usurped(item.meta)
             MailWeb(box: box, message: message, width: most, crop: crop, isTall: $isTall, sheet: $sheet, rounding: first ? BubbleShape.radius : 0) { app.reading = message }.frame(width: most)
         case .text(let text):
             if let bare { Text(bare).font(.system(size: 52)).padding(.horizontal, 4) }
@@ -183,7 +185,7 @@ struct Bubble: View {
                 BubbleText(id: item.id, segments: text.segments, ink: inked ? Theme.onMine : Theme.foreground, link: inked ? Theme.onMine : Theme.link, tail: tail)
                     .frame(height: kept, alignment: .top).clipped()
                     .overlay(alignment: .bottom) { if kept != nil { Veil(color: inked ? Theme.mine : Theme.bubble).environment(\.colorScheme, scheme).allowsHitTesting(false) } }
-                    .padding(.horizontal, 12).padding(.top, isGroup && !fromMe && item.head && item.quoted == nil ? 3 : 8).padding(.bottom, tail > 0 ? 8 : 0)
+                    .padding(.horizontal, 12).padding(.top, isNamed && item.quoted == nil ? 3 : 8).padding(.bottom, tail > 0 ? 8 : 0)
             } else if pieces.isEmpty, !text.forwarded { Text(box.blank(message)).font(.pli(16)).italic().opacity(0.75).padding(.horizontal, 12).padding(.top, 10) }
             if text.forwarded {
                 Button { app.reading = message } label: {
@@ -195,7 +197,7 @@ struct Bubble: View {
 
     /// Sous la bulle, du même côté qu'elle. `alone` : rien d'autre ne dit de qui ni quand.
     private func enclosures(_ pieces: Pieces, alone: Bool) -> some View {
-        let author = alone && isGroup && !fromMe && item.head ? item.meta.from : nil
+        let author = alone && isNamed ? item.meta.from : nil
         return EnclosureCard(box: box, pieces: pieces, most: Self.share(room), author: author) {
             if alone { let onPicture = pieces.files.isEmpty && author == nil; stamp.foregroundStyle(onPicture ? .white : Theme.muted).padding(.horizontal, onPicture ? 9 : 14).padding(.top, 2).padding(.bottom, onPicture ? 2 : 9) }
         }
@@ -261,9 +263,7 @@ struct Bubble: View {
         Section {
             if !box.isElsewhere, let conversation = box.current { Button("À faire…", systemImage: "checklist") { app.plan(conversation, message: item.meta) } }
             Button(starred ? "Retirer des favoris" : "Ajouter aux favoris", systemImage: starred ? "star.slash" : "star") { box.star(id, !starred) }
-            if parsed == .rich, scheme == .dark, Look.shared.darkensMail {
-                Button(app.plainMails.contains(id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d’origine", systemImage: "circle.lefthalf.filled") { app.plainMails.formSymmetricDifference([id]) }
-            }
+            if parsed == .rich { OwnColors(id: id) }
         }
         Section {
             if isTitled { TopicFiling(box: box, thread: item.thread) }

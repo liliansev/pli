@@ -5,7 +5,6 @@ import SwiftUI
 struct FullEmail: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var scheme
     var box: Mailbox
     var message: Message
     /// Les adresses se montrent en touchant l'expéditeur.
@@ -58,14 +57,11 @@ struct FullEmail: View {
         Button("Transférer", systemImage: "arrowshape.turn.up.right") { leave { app.write(forward: message) } }
         ShareLink("Partager le texte", item: Reader.plain(message))
         if Reader.letter(message) != nil, !message.html.isEmpty { Button(original ? "Revenir à la version lisible" : "Voir la mise en page d’origine", systemImage: "doc.richtext") { original.toggle() } }
-        if original || Reader.letter(message) == nil, !message.html.isEmpty, scheme == .dark, Look.shared.darkensMail {
-            Button(app.plainMails.contains(message.id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d’origine", systemImage: "circle.lefthalf.filled") { app.plainMails.formSymmetricDifference([message.id]) }
-        }
+        if original || Reader.letter(message) == nil, !message.html.isEmpty { OwnColors(id: message.id) }
     }
-    /// Une feuille n'en ouvre pas une autre tant qu'elle n'est pas partie.
     private func leave(_ run: @escaping () -> Void) {
         dismiss()
-        Task { try? await Task.sleep(for: .milliseconds(450)); run() }
+        Task { try? await Task.sleep(for: .sheet); run() }
     }
     private func reply() {
         guard let key = box.openKey, box.timeline.contains(where: { $0.id == message.id }) else {
@@ -97,8 +93,7 @@ struct FullEmail: View {
                             Text(list.prefix(20).map { $0.name.isEmpty ? $0.email : "\($0.name) <\($0.email)>" }.joined(separator: ", ") + (list.count > 20 ? " et \(list.count - 20) autres" : "")).font(.pli(14)).textSelection(.enabled)
                         }
                     }
-                    let date = Dates.full(message.date)
-                    Text(date.prefix(1).uppercased() + date.dropFirst()).font(.pli(12)).foregroundStyle(Theme.muted)
+                    Text(Dates.full(message.date).capitalizedFirst).font(.pli(12)).foregroundStyle(Theme.muted)
                 }.fixedSize(horizontal: false, vertical: true)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)
@@ -127,7 +122,7 @@ struct FullEmail: View {
                     if !quoted.who.isEmpty || !quoted.when.isEmpty {
                         VStack(alignment: .leading, spacing: 1) {
                             if !quoted.who.isEmpty { Text(fromMe ? "Toi" : displayName(author)).font(.pli(13, 700)).foregroundStyle(fromMe ? Theme.onMine : Theme.name(Hue.of(author.email))) }
-                            if !quoted.when.isEmpty { Text(quoted.when.prefix(1).uppercased() + quoted.when.dropFirst()).font(.pli(12)).foregroundStyle(fromMe ? Theme.mineMuted : Theme.muted) }
+                            if !quoted.when.isEmpty { Text(quoted.when.capitalizedFirst).font(.pli(12)).foregroundStyle(fromMe ? Theme.mineMuted : Theme.muted) }
                         }
                     }
                     BubbleText(id: "\(message.id)/cité \(i)", segments: quoted.segments, size: 16, ink: fromMe ? Theme.onMine : Theme.foreground, link: fromMe ? Theme.onMine : Theme.link)

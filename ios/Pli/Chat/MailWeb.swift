@@ -292,7 +292,7 @@ private struct WebPage: UIViewRepresentable {
             Task { _ = try? await page.callAsyncJavaScript(script, arguments: ["pictures": pictures], contentWorld: .defaultClient) }
         }
 
-        /// La page dit elle-même quand son texte et ses images sont là. Une image qui traîne ne retient pas l'e-mail plus d'une demi-seconde.
+        /// La page dit elle-même quand son texte et ses images sont là. Au bout d'une demi-seconde, il se montre sans attendre celles qui manquent.
         func measureWhileLoading() {
             task?.cancel()
             task = Task {
@@ -348,31 +348,19 @@ private struct WebPage: UIViewRepresentable {
     }
 }
 
-extension View {
-    /// Vrai en approchant de l'écran, faux une fois bien loin. Entre les deux, rien ne change : on ne charge pas pour décharger aussitôt.
-    func onNearness(_ run: @escaping (Bool) -> Void) -> some View {
-        onGeometryChange(for: Bool?.self) { area in
-            let frame = area.frame(in: .scrollView), seen = area.bounds(of: .scrollView)?.height ?? 800
-            let gap = max(-frame.maxY, frame.minY - seen)
-            return gap < seen ? true : gap > seen * 3 ? false : nil
-        } action: { if let near = $0 { run(near) } }
-    }
-}
-
 /// Un e-mail mis en page, dans sa bulle ou en grand.
 struct MailWeb: View {
     @Environment(AppModel.self) private var app
     @Environment(MailPages.self) private var pages
     @Environment(\.colorScheme) private var scheme
-    /// Lu pour que la page se recompose quand la taille du texte change.
+    /// La page écrit son texte à cette taille.
     @Environment(\.dynamicTypeSize) private var type
     var box: Mailbox
     var message: Message
     var isFull = false
     var width: CGFloat = 0
-    /// Dans la discussion, un e-mail long n'est qu'un aperçu, tant qu'on ne demande pas la suite.
+    /// Dans la discussion, un e-mail long n'est qu'un aperçu : la suite se lit en grand.
     var crop = Crop.small
-    var isOpen = false
     @Binding var isTall: Bool
     /// Le fond de l'e-mail, quand ce n'est pas celui de la bulle : elle le prolonge jusqu'à son pied.
     @Binding var sheet: Color?
@@ -437,11 +425,11 @@ struct MailWeb: View {
     private var preview: some View {
         let estimate = pages.height(message.id, width: width) ?? crop.kept
         let height = size.height > 0 ? size.shown : estimate
-        let tall = height > crop.most, long = tall && !isOpen
+        let isLong = height > crop.most
         let paper = paint == nil ? sheet ?? .white : Theme.bubble
         // Une page blanche posée dans la bulle a ses coins ; une page de la couleur de la bulle n'en montre pas.
         let foot: CGFloat = paint == nil && sheet == nil ? 12 : 0
-        let cut = size.cut(crop.kept), shown = long ? cut.height.rounded() : max(height, 40)
+        let cut = size.cut(crop.kept), shown = isLong ? cut.height.rounded() : max(height, 40)
         return ZStack(alignment: .top) {
             size.height > 0 ? paper : Theme.bubble
             if isNear {
@@ -450,10 +438,10 @@ struct MailWeb: View {
             }
         }
         .frame(height: shown, alignment: .top).clipped()
-        .overlay(alignment: .bottom) { if long, size.height > 0 { Veil(color: paper).opacity(cut.isClean ? 0 : 1).contentShape(.rect).onTapGesture(perform: open) } }
+        .overlay(alignment: .bottom) { if isLong, size.height > 0 { Veil(color: paper).opacity(cut.isClean ? 0 : 1).contentShape(.rect).onTapGesture(perform: open) } }
         .clipShape(.rect(topLeadingRadius: rounding, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: rounding, style: .continuous))
         .onNearness { isNear = $0 }
-        .onChange(of: tall && size.height > 0, initial: true) { _, now in if isTall != now { isTall = now } }
+        .onChange(of: isLong && size.height > 0, initial: true) { _, now in if isTall != now { isTall = now } }
         .onChange(of: tone, initial: true) { _, now in sheet = now }
         // Le réseau est revenu : celles qui manquaient se redemandent.
         .task(id: [isNear, box.isOffline]) { if isNear { await readPictures() } }
@@ -505,9 +493,20 @@ struct ShowImages: View {
     }
 }
 
+/// En sombre, un e-mail mis en page prend nos couleurs. Il peut garder les siennes.
+struct OwnColors: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var scheme
+    var id: String
+    var body: some View {
+        if scheme == .dark, Look.shared.darkensMail {
+            Button(app.plainMails.contains(id) ? "Adapter les couleurs au mode sombre" : "Voir les couleurs d’origine", systemImage: "circle.lefthalf.filled") { app.plainMails.formSymmetricDifference([id]) }
+        }
+    }
+}
+
 /// La suite se devine sous un voile court : il ne cache pas ce qu'on peut déjà lire.
 struct Veil: View {
     var color: Color
-    var height: CGFloat = 44
-    var body: some View { LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom).frame(height: height).accessibilityHidden(true) }
+    var body: some View { LinearGradient(colors: [color.opacity(0), color], startPoint: .top, endPoint: .bottom).frame(height: 44).accessibilityHidden(true) }
 }

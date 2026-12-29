@@ -90,8 +90,8 @@ struct SettingsView: View {
         SettingsForm(title: "Notifications") {
             Section {
                 Toggle("Nouveaux messages", isOn: Binding { box.preferences.notifications && !isRefused } set: { announce($0) }).disabled(isAsking)
-                if box.preferences.notifications, !isRefused, isAsleep { FormAction("Laisser Pli s’actualiser en arrière-plan") { if let page = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(page) } } }
-                if isRefused { FormAction("Autoriser dans Réglages") { if let page = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(page) } } }
+                if box.preferences.notifications, !isRefused, isAsleep { FormAction("Laisser Pli s’actualiser en arrière-plan") { UIApplication.shared.openSettings() } }
+                if isRefused { FormAction("Autoriser dans Réglages") { UIApplication.shared.openSettings(UIApplication.openNotificationSettingsURLString) } }
             } footer: {
                 Hint(isRefused ? "Les notifications de Pli sont coupées sur cet iPhone. Tes tâches datées ne s’annoncent pas non plus." : isAsleep && box.preferences.notifications ? "L’actualisation en arrière-plan est coupée : Pli ne peut pas relever le courrier quand il est fermé. Active-la dans Réglages." : "Seulement les messages de personnes. L’iPhone choisit quand Pli relève le courrier : l’avis peut arriver bien après le message. Tes tâches datées s’annoncent toujours à l’heure.")
             }
@@ -102,7 +102,7 @@ struct SettingsView: View {
         SettingsForm(title: "Rappels") {
             Section {
                 Toggle("Synchroniser avec Rappels", isOn: Binding { box.preferences.copiesTodos && refusal != .noAccess } set: { share($0) }).disabled(isLinking)
-                if refusal == .noAccess { FormAction("Autoriser dans Réglages") { if let page = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(page) } } }
+                if refusal == .noAccess { FormAction("Autoriser dans Réglages") { UIApplication.shared.openSettings() } }
             } footer: { Hint(sharing) }
         }
     }

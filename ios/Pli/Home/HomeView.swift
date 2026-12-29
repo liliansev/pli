@@ -1,7 +1,7 @@
 import PliKit
 import SwiftUI
 
-/// L'accueil : à qui je dois un mot, qui ne m'a pas répondu, ce que j'ai à faire.
+/// Le Dashboard : à qui je dois un mot, qui ne m'a pas répondu, ce que j'ai à faire.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase

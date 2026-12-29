@@ -52,7 +52,6 @@ import UIKit
         settle()
         settleSoon()
     }
-    func detach() { watches = []; scroller = nil }
 
     /// La personne fait défiler, du doigt ou sur son élan.
     private func isLed(_ scroller: UIScrollView) -> Bool {

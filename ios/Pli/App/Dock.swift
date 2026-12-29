@@ -49,7 +49,7 @@ struct Dock: View {
         if app.place == place { box.setView(Folder.inbox.rawValue) } else { app.place = place }
     }
     private static func toTop() {
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+        guard let window = UIApplication.shared.window else { return }
         var view = window.hitTest(CGPoint(x: window.bounds.midX, y: window.bounds.midY), with: nil)
         while let now = view {
             if let list = now as? UIScrollView, list.contentSize.height + list.adjustedContentInset.top + list.adjustedContentInset.bottom > list.bounds.height { return list.setContentOffset(CGPoint(x: list.contentOffset.x, y: -list.adjustedContentInset.top), animated: !UIAccessibility.isReduceMotionEnabled) }

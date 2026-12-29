@@ -102,7 +102,7 @@ struct ConversationList: View {
 
     @ViewBuilder private func trailing(_ conversation: Conversation) -> some View {
         if box.isElsewhere {
-            Button(box.view == "SPAM" ? "Pas un spam" : "Restaurer", systemImage: "arrow.uturn.backward") { box.view == "SPAM" ? box.notSpam(box.scope(conversation)) : box.untrash(box.scope(conversation)) }.tint(Theme.swipe)
+            Button(box.rescueTitle, systemImage: "arrow.uturn.backward") { box.rescue(box.scope(conversation)) }.tint(Theme.swipe)
         } else {
             if conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.tint(Theme.swipe) }
             Button("Corbeille", systemImage: "trash") { box.dismiss([conversation], .trash) }.tint(Theme.swipeDanger)
@@ -130,7 +130,7 @@ struct ConversationMenu: View {
         let sorts = !threads.isEmpty
         if box.isDirectory, let contact = box.directory.first(where: { $0.id == conversation.key }) { ContactMenu(box: box, contact: contact) }
         else if box.isElsewhere {
-            Button(box.view == "SPAM" ? "Pas un spam" : "Restaurer", systemImage: "arrow.uturn.backward") { leave(); box.view == "SPAM" ? box.notSpam(threads) : box.untrash(threads) }
+            Button(box.rescueTitle, systemImage: "arrow.uturn.backward") { leave(); box.rescue(threads) }
         } else {
             Section {
                 if !isOpen { Button("À faire…", systemImage: "checklist") { app.plan(conversation) } }

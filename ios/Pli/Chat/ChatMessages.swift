@@ -60,9 +60,8 @@ struct ChatMessages: View {
             guard let now, isOpen else { return }
             app.jump = nil
             guard let id = now.message.flatMap({ box.reach(message: $0, in: now.thread) }) ?? box.reach(now.thread) else { return }
-            // Un sujet plus ancien n'est à l'écran qu'au tour suivant.
-            posed = .max
-            Task { try? await Task.sleep(for: .milliseconds(120)); scroll.show(id); await blink(id) }
+            // Un sujet plus ancien vient peut-être d'arriver : il n'est à l'écran qu'au tour suivant.
+            jump(id, waits: true)
         }
         // Les textes arrivent parfois après la liste des messages.
         .task(id: "\(isOpen) \(box.displayTimeline.count)") { await poseRest() }
@@ -100,11 +99,11 @@ struct ChatMessages: View {
         return at.map { items.count - $0 + 6 } ?? 0
     }
     /// Un message cité est parfois plus haut que ce qui est posé.
-    private func jump(_ id: String) {
-        let isPosed = posed >= box.displayTimeline.count
+    private func jump(_ id: String, waits: Bool = false) {
+        let waits = waits || posed < box.displayTimeline.count
         posed = .max
         Task {
-            if !isPosed { try? await Task.sleep(for: .milliseconds(120)) }
+            if waits { try? await Task.sleep(for: .milliseconds(120)) }
             scroll.show(id)
             await blink(id)
         }
@@ -141,7 +140,7 @@ struct ChatMessages: View {
                         (reply.target, reply.toAll) = (message, all)
                         box.setReply(reply, key)
                         write()
-                    }, jump: jump).equatable()
+                    }, jump: { jump($0) }).equatable()
                 }
                 if loading, items.last?.id != last { ChatLoading().frame(height: 40) }
                 departing(leaving, after: items.last?.thread.id, room: room, space: space - 80)
@@ -219,7 +218,7 @@ private struct ChatRow: View, Equatable {
             if item.opens, !facts.isFirst { Color.clear.frame(height: Self.gap) }
             marks
             if isTagged { PlacedTopic(box: box, item: item, scroll: scroll, onReply: onReply(item.thread)) }
-            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, space: facts.space.map { $0 - above - 40 }, room: facts.room, isFlashing: facts.isFlashing, isTitled: isTitled, reply: reply, jump: jump) { scroll.hold(item.id, folding: $0) } holdFoot: { scroll.holdFoot(item.id) }
+            Bubble(box: box, item: item, parsed: parsed, space: facts.space.map { $0 - above - 40 }, room: facts.room, isFlashing: facts.isFlashing, isTitled: isTitled, reply: reply, jump: jump) { scroll.hold(item.id, folding: $0) } holdFoot: { scroll.holdFoot(item.id) }
                 .padding(.top, isTitled ? (isMarked ? 2 : 0) : item.opens ? 10 : item.head ? 12 : 4)
         }
         .background(ScrollMark(scroll: scroll, id: item.id))
@@ -230,7 +229,7 @@ private struct ChatRow: View, Equatable {
 
     /// Le jour et le début des nouveautés. Ils passent devant le titre d'un sujet qui commence avec eux.
     @ViewBuilder private var marks: some View {
-        if let day = facts.item.day { Text(day.prefix(1).uppercased() + day.dropFirst()).font(.pli(12, 600)).foregroundStyle(Theme.muted).padding(.vertical, 12).accessibilityAddTraits(.isHeader) }
+        if let day = facts.item.day { Text(day.capitalizedFirst).font(.pli(12, 600)).foregroundStyle(Theme.muted).padding(.vertical, 12).accessibilityAddTraits(.isHeader) }
         if facts.isNew {
             Text("Nouveaux messages").font(.pli(12, 700)).foregroundStyle(Theme.onSignal).padding(.horizontal, 13).padding(.vertical, 5).multilineTextAlignment(.center).pill(Theme.signal).padding(.vertical, 10).accessibilityAddTraits(.isHeader)
         }

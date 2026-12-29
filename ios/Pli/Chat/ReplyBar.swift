@@ -213,11 +213,3 @@ extension Reply {
     /// Plus de message visé : la réponse va de nouveau à tout le monde. « En privé » ne valait que pour lui.
     mutating func aimAtAll() { (target, toAll) = (nil, true) }
 }
-
-/// Répond sous le doigt, sans rien changer d'autre.
-struct PressButton: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.scaleEffect(configuration.isPressed ? 0.95 : 1).opacity(configuration.isPressed ? 0.7 : 1).animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
-extension ButtonStyle where Self == PressButton { static var press: PressButton { PressButton() } }

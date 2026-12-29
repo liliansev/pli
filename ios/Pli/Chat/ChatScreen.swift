@@ -101,9 +101,8 @@ struct ChatScreen: View {
     }
 
     private func elsewhere(_ conversation: Conversation) -> some View {
-        let isSpam = box.view == "SPAM"
-        return HStack(spacing: 10) {
-            Button(isSpam ? "Pas un spam" : "Restaurer") { let threads = box.scope(conversation); app.opened = nil; box.close(); isSpam ? box.notSpam(threads) : box.untrash(threads) }.buttonStyle(.pli(.chat, wide: true))
+        HStack(spacing: 10) {
+            Button(box.rescueTitle) { let threads = box.scope(conversation); app.opened = nil; box.close(); box.rescue(threads) }.buttonStyle(.pli(.chat, wide: true))
             Button("Supprimer") {
                 app.ask("Supprimer définitivement ?", "« \(conversation.title) » sera effacé de Gmail. On ne pourra pas revenir en arrière.", "Supprimer") { let threads = box.scope(conversation); app.opened = nil; box.close(); box.destroy(threads) }
             }.buttonStyle(.pli(.chatDanger, wide: true))

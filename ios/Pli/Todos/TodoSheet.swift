@@ -145,7 +145,7 @@ private struct OwnTodo: View {
     @ViewBuilder private var day: some View {
         if let moment {
             let isPast = moment <= box.now, name = isPast ? Dates.dueDay(moment, now: box.now) : Dates.dayTime(moment, now: box.now)
-            HStack(spacing: 7) { Image(systemName: cadence == nil ? "calendar" : "repeat").font(.system(size: 14, weight: .semibold)); Text(name.prefix(1).uppercased() + name.dropFirst()).font(.pli(15, 600)).monospacedDigit().lineLimit(1) }
+            HStack(spacing: 7) { Image(systemName: cadence == nil ? "calendar" : "repeat").font(.system(size: 14, weight: .semibold)); Text(name.capitalizedFirst).font(.pli(15, 600)).monospacedDigit().lineLimit(1) }
                 .foregroundStyle(isPast ? Theme.destructive : Theme.primary).padding(.horizontal, 14).frame(minHeight: 40).background(Theme.frost, in: .capsule).frame(minHeight: 44).contentShape(.rect)
         } else { round("calendar", ink: Theme.foreground, paper: Theme.frost) }
     }
@@ -252,8 +252,7 @@ private struct MomentChoice: View {
 extension Dates {
     /// Seul dans un bouton, « 23:30 » ne dit pas de quel jour.
     static func dayTime(_ date: Date, now: Date) -> String {
-        let text = (Calendar.current.isDate(date, inSameDayAs: now) ? "aujourd’hui " : "") + brief(date, now: now)
-        return text.prefix(1).uppercased() + text.dropFirst()
+        ((Calendar.current.isDate(date, inSameDayAs: now) ? "aujourd’hui " : "") + brief(date, now: now)).capitalizedFirst
     }
 }
 

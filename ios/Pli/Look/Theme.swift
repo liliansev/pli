@@ -53,7 +53,6 @@ extension UIColor {
     static var fill: Color { now.fill }
     static var accent: Color { now.accent }
     static var selection: Color { now.selection }
-    static var secondary: Color { now.secondary }
     static var border: Color { now.border }
     static var primary: Color { now.primary }
     static var onPrimary: Color { now.onPrimary }
@@ -98,7 +97,7 @@ extension UIColor {
 
 /// Toutes les couleurs d'un thème, en clair et en sombre. Reprises telles quelles de l'app Mac.
 struct Palette {
-    let background, raised, foreground, muted, fill, accent, selection, secondary, border, primary, onPrimary, link, vivid, swipe, swipeQuiet: Color
+    let background, raised, foreground, muted, fill, accent, selection, border, primary, onPrimary, link, vivid, swipe, swipeQuiet: Color
     let chat, bubble, mine, onMine, mineMuted, signal, signalEdge, onSignal, shadow, deep: Color
 
     /// De nuit, le fond est un anthracite presque sans teinte (`n`), et mes messages gardent un papier clair écrit à l'encre foncée.
@@ -116,7 +115,6 @@ struct Palette {
         fill = pair(.init(0.96, 0.01, h), .init(0.275, n, h))
         accent = pair(.init(0.948, 0.017, h), .init(1, 0, 0, 0.1))
         selection = pair(.init(0.915, 0.035, h), .init(0.335, n, h))
-        secondary = pair(.init(0.95, 0.014, h), .init(0.3, n, h))
         border = pair(.init(0.905, 0.014, h), .init(0.31, n, h), strong: (.init(0.62, 0.02, h), .init(0.6, n, h)))
         primary = pair(.init(0.36, c, h), .init(0.86, 0.035, h))
         onPrimary = pair(.init(0.99, 0.004, h), .init(0.22, 0.01, h))
@@ -169,15 +167,13 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
     func reset() { (theme, appearance, darkensMail) = (.postal, .system, true) }
     /// Ce que le système dessine lui-même : les titres du haut.
     private func dress() {
-        let bar = UINavigationBar.appearance(), ink = UIColor(palette.foreground)
-        if let large = UIFont.pliDisplay(22) { bar.largeTitleTextAttributes = [.font: large, .foregroundColor: ink] }
-        if let small = UIFont.pliDisplay(16) { bar.titleTextAttributes = [.font: small, .foregroundColor: ink] }
+        UINavigationBar.appearance().titleTextAttributes = [.font: UIFont.pliDisplay(16), .foregroundColor: UIColor(palette.foreground)]
     }
 }
 
 extension UIFont {
     /// La police des titres, en gras, à la taille réglée sur l'iPhone.
-    static func pliDisplay(_ size: CGFloat) -> UIFont? {
+    static func pliDisplay(_ size: CGFloat) -> UIFont {
         UIFontMetrics(forTextStyle: size > 20 ? .largeTitle : .headline).scaledFont(for: .systemFont(ofSize: size, weight: .bold), maximumPointSize: size > 20 ? 34 : 21)
     }
 }
@@ -208,8 +204,6 @@ extension View {
     func bubbleShadow() -> some View { shadow(color: Theme.shadow, radius: 1.5, y: 1) }
     /// Mes messages sont écrits sur un papier clair, même de nuit : ce qu'ils contiennent prend les couleurs du jour.
     func onPaper(_ mine: Bool = true) -> some View { transformEnvironment(\.colorScheme) { if mine { $0 = .light } } }
-    /// Une pastille d'information posée sur la discussion.
     /// Le fond d'une pastille : ses bords sont ronds, et le restent quand son texte prend deux lignes.
     func pill(_ fill: Color) -> some View { background(fill, in: .rect(cornerRadius: 22, style: .continuous)) }
-    func chip() -> some View { padding(.horizontal, 12).padding(.vertical, 5).background(Theme.bubble, in: .capsule).bubbleShadow() }
 }

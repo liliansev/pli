@@ -104,18 +104,17 @@ struct DateSheet: View {
             Menu {
                 Picker("Répéter", selection: picking) {
                     Text("Jamais").tag(Cadence?.none)
-                    ForEach(choices, id: \.self) { Text(Self.upper($0.name)).tag(Cadence?.some($0)) }
+                    ForEach(choices, id: \.self) { Text($0.name.capitalizedFirst).tag(Cadence?.some($0)) }
                     // La sienne, quand le jour choisi n'y mène pas.
-                    if let turns, !choices.contains(turns) { Text(Self.upper(turns.name)).tag(Cadence?.some(turns)) }
+                    if let turns, !choices.contains(turns) { Text(turns.name.capitalizedFirst).tag(Cadence?.some(turns)) }
                 }.pickerStyle(.inline).labelsHidden()
             } label: {
-                HStack(spacing: 6) { Text(turns.map { Self.upper($0.name) } ?? "Jamais").font(.pli(15, turns == nil ? 400 : 600)).multilineTextAlignment(.trailing); Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold)) }
+                HStack(spacing: 6) { Text(turns?.name.capitalizedFirst ?? "Jamais").font(.pli(15, turns == nil ? 400 : 600)).multilineTextAlignment(.trailing); Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .semibold)) }
                     .foregroundStyle(turns == nil ? Theme.muted : Theme.link).frame(minHeight: 44).contentShape(.rect)
             }.menuOrder(.fixed).accessibilityLabel("Répéter").accessibilityValue(turns?.name ?? "jamais")
         }
         .padding(.horizontal, 16).padding(.bottom, 4)
     }
-    private static func upper(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
     private func take(_ date: Date?) {
         cadence?.wrappedValue = date == nil ? nil : turns

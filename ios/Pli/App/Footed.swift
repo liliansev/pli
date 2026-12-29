@@ -56,7 +56,7 @@ struct Footed: ViewModifier {
 private struct TopTitle: View {
     var title: String
     var body: some View {
-        Text(title).font(UIFont.pliDisplay(20).map { Font($0) } ?? .pliDisplay(20)).foregroundStyle(Theme.foreground).lineLimit(1).frame(maxWidth: 210, alignment: .leading).fixedSize().accessibilityAddTraits(.isHeader)
+        Text(title).font(Font(UIFont.pliDisplay(20))).foregroundStyle(Theme.foreground).lineLimit(1).frame(maxWidth: 210, alignment: .leading).fixedSize().accessibilityAddTraits(.isHeader)
     }
 }
 

@@ -82,7 +82,7 @@ import UIKit
     }
     /// `speed` en points par seconde.
     private func scroll(_ name: String, _ speed: CGFloat, _ seconds: Double) async {
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, let view = front(window) else { return lines.append("\(name) : rien à faire défiler") }
+        guard let window = UIApplication.shared.window, let view = front(window) else { return lines.append("\(name) : rien à faire défiler") }
         let from = view.contentOffset.y
         Self.isScrolling = true
         defer { Self.isScrolling = false }
@@ -105,7 +105,7 @@ import UIKit
             for one in view.subviews { if let found = find(one) { return found } }
             return nil
         }
-        return UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first.flatMap(find)
+        return UIApplication.shared.window.flatMap(find)
     }
     /// Celle qui est au milieu de l'écran, et pas la plus longue : la liste reste derrière la discussion.
     private func front(_ window: UIWindow) -> UIScrollView? {

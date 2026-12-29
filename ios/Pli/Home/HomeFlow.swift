@@ -1,9 +1,9 @@
 import PliKit
 import SwiftUI
 
-/// Mes chiffres, en bas de l'accueil : les mails qui arrivent, et ma semaine. Les mêmes dessins que sur le Mac, lus au doigt.
+// Mes chiffres, en bas du Dashboard : les mails qui arrivent, et ma semaine. Les mêmes dessins que sur le Mac, lus au doigt.
 
-/// Un nombre et son nom. Le carré sert de légende : il a la couleur du dessin.
+/// Un nombre et son nom. Le rond sert de légende : il a la couleur du dessin.
 struct Figure: View {
     var value: Int
     var name: String

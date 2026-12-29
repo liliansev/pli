@@ -1,17 +1,17 @@
 import PliKit
 import SwiftUI
 
-/// Les boutons de Pli. `call` : celui qu'on attend, un seul par écran. `strong` : la couleur du thème. `quiet` : les autres, posés sur le fond des pages. `soft` : les mêmes, sur une feuille blanche. `glass` : ceux qui flottent au-dessus du contenu, `chat` : au-dessus d'une discussion.
+/// Les boutons de Pli. `call` : celui qu'on attend, un seul par écran. `strong` : la couleur du thème. `quiet` : les autres, posés sur le fond des pages. `soft` : les mêmes, sur une feuille blanche. `glass` : ceux qui flottent au-dessus du contenu, `chat` : au-dessus d'une discussion, et `chatDanger` pour ce qui ne se rattrape pas.
 struct PliButton: ButtonStyle {
-    enum Kind { case call, strong, quiet, soft, danger, glass, chat, chatDanger }
+    enum Kind { case call, strong, quiet, soft, glass, chat, chatDanger }
     var kind = Kind.quiet
     var isWide = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.dynamicTypeSize) private var size
 
     func makeBody(configuration: Configuration) -> some View {
-        let ink: Color = switch kind { case .call: Theme.onSignal; case .strong: Theme.onPrimary; case .quiet, .soft, .glass, .chat: Theme.foreground; case .danger, .chatDanger: Theme.destructive }
-        let paper: Color = switch kind { case .call: Theme.signal; case .strong: Theme.primary; case .quiet: Theme.raised; case .soft, .danger: Theme.accent; case .glass, .chat, .chatDanger: .clear }
+        let ink: Color = switch kind { case .call: Theme.onSignal; case .strong: Theme.onPrimary; case .quiet, .soft, .glass, .chat: Theme.foreground; case .chatDanger: Theme.destructive }
+        let paper: Color = switch kind { case .call: Theme.signal; case .strong: Theme.primary; case .quiet: Theme.raised; case .soft: Theme.accent; case .glass, .chat, .chatDanger: .clear }
         let glass: Glass = switch kind { case .glass: .regular.interactive(); case .chat, .chatDanger: .overChat.interactive(); default: .identity }
         // En très grand texte, un bouton passe à la ligne plutôt que de couper ses mots.
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -26,6 +26,14 @@ struct PliButton: ButtonStyle {
 extension ButtonStyle where Self == PliButton {
     static func pli(_ kind: PliButton.Kind = .quiet, wide: Bool = false) -> PliButton { PliButton(kind: kind, isWide: wide) }
 }
+
+/// Répond sous le doigt, sans rien changer d'autre.
+struct PressButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(configuration.isPressed ? 0.95 : 1).opacity(configuration.isPressed ? 0.7 : 1).animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+extension ButtonStyle where Self == PressButton { static var press: PressButton { PressButton() } }
 
 /// Un mot qui se touche, avec sa zone de 44 points.
 struct WordButton: ButtonStyle {

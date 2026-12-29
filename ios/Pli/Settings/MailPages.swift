@@ -310,7 +310,7 @@ struct RulesPage: View {
                     let words = rule.words(box.labels)
                     Button { editing = Editing(draft: RuleDraft(rule), rule: rule) } label: {
                         HStack(spacing: 14) {
-                            VStack(alignment: .leading, spacing: 3) { Text(words.when.prefix(1).uppercased() + words.when.dropFirst()).font(.pli(15, 550)).foregroundStyle(Theme.foreground); Text(words.then.prefix(1).uppercased() + words.then.dropFirst()).font(.pli(14)).foregroundStyle(Theme.muted) }.multilineTextAlignment(.leading)
+                            VStack(alignment: .leading, spacing: 3) { Text(words.when.capitalizedFirst).font(.pli(15, 550)).foregroundStyle(Theme.foreground); Text(words.then.capitalizedFirst).font(.pli(14)).foregroundStyle(Theme.muted) }.multilineTextAlignment(.leading)
                             Spacer(minLength: 0); Chevron()
                         }.contentShape(.rect)
                     }
