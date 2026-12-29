@@ -196,7 +196,7 @@ struct FilesList: View {
     @ViewBuilder private var aside: some View {
         let hidden = box.pieces.aside
         if !hidden.isEmpty, text.isEmpty {
-            Button { withAnimation(.snappy(duration: 0.2)) { showsAside.toggle() } } label: {
+            Button { withMotion { showsAside.toggle() } } label: {
                 HStack(spacing: 8) { Text("Invitations et signatures").font(.pli(15, 600)); Text("\(hidden.count)").font(.pli(15)).monospacedDigit(); Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).rotationEffect(.degrees(showsAside ? 90 : 0)); Spacer() }.foregroundStyle(Theme.muted).padding(.horizontal, 20).frame(minHeight: 48).contentShape(.rect)
             }.buttonStyle(.press).padding(.top, 20).accessibilityValue(showsAside ? "Affichées" : "Masquées")
             if showsAside {

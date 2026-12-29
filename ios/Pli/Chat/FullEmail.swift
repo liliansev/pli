@@ -82,7 +82,7 @@ struct FullEmail: View {
     private func head(titled: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if titled { Text(message.subject.isEmpty ? "Sans objet" : message.subject).font(.pli(18, 700)).lineLimit(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).accessibilityAddTraits(.isHeader) }
-            Button { withAnimation(.snappy(duration: 0.2)) { showsPeople.toggle() } } label: {
+            Button { withMotion { showsPeople.toggle() } } label: {
                 HStack(spacing: 6) {
                     Text(displayName(message.from)).font(.pli(14, 650)).foregroundStyle(box.mine.contains(message.from.email) ? Theme.foreground : Theme.name(Hue.of(message.from.email)))
                     Text(Dates.list(message.date)).font(.pli(14)).foregroundStyle(Theme.muted)

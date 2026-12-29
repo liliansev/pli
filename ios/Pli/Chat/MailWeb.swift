@@ -251,7 +251,7 @@ private struct WebPage: UIViewRepresentable {
                 ])
             })
         }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { task?.cancel(); measure() }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { measure() }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             // iOS arrête les pages quand la mémoire manque : elles se rechargent. Mais pas sans fin, si c'est l'e-mail qui les fait tomber.
             guard loaded != nil, fell.map({ $0.timeIntervalSinceNow < -5 }) ?? true else { return }
@@ -298,7 +298,8 @@ private struct WebPage: UIViewRepresentable {
             task = Task {
                 for pause in [200, 350, 1000, 2000, 4000] {
                     try? await Task.sleep(for: .milliseconds(pause))
-                    if Task.isCancelled { return }
+                    // Une hauteur, et plus rien à attendre. Sans elle, on insiste : une image jointe qui n'arrive jamais cacherait l'e-mail.
+                    guard !Task.isCancelled, let page, page.isLoading || measured.height == 0 else { return }
                     measure(late: pause >= 350)
                 }
             }
@@ -344,6 +345,17 @@ private struct WebPage: UIViewRepresentable {
                 if abs(parent.size.height - size.height) > 1 || abs(parent.size.shown - size.shown) > 1 || parent.size.paper != size.paper || parent.size.lines != size.lines || parent.size.pictures != size.pictures { parent.size = size }
             }
         }
+    }
+}
+
+extension View {
+    /// Vrai en approchant de l'écran, faux une fois bien loin. Entre les deux, rien ne change : on ne charge pas pour décharger aussitôt.
+    func onNearness(_ run: @escaping (Bool) -> Void) -> some View {
+        onGeometryChange(for: Bool?.self) { area in
+            let frame = area.frame(in: .scrollView), seen = area.bounds(of: .scrollView)?.height ?? 800
+            let gap = max(-frame.maxY, frame.minY - seen)
+            return gap < seen ? true : gap > seen * 3 ? false : nil
+        } action: { if let near = $0 { run(near) } }
     }
 }
 
@@ -402,7 +414,7 @@ struct MailWeb: View {
     }
     private func readPictures() async {
         await withTaskGroup(of: (Int, String)?.self) { group in
-            for (place, file) in embedded {
+            for (place, file) in embedded where pictures[place] == nil {
                 group.addTask { await box.picture(file).map { (place, "data:\(file.mime);base64,\($0.base64EncodedString())") } }
             }
             for await case let (place, picture)? in group { pictures[place] = picture }
@@ -418,7 +430,7 @@ struct MailWeb: View {
             WebPage(id: message.id, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, isFree: true, size: $size, follow: app.follow)
                 .opacity(size.height > 0 ? 1 : 0).ignoresSafeArea(edges: .bottom)
         }
-        .background(paint == nil ? .white : Theme.background).overlay { if size.height == 0 { ProgressView() } }.task { await readPictures() }
+        .background(paint == nil ? .white : Theme.background).overlay { if size.height == 0 { ProgressView() } }.task(id: box.isOffline) { await readPictures() }
     }
     private var preview: some View {
         let estimate = pages.height(message.id, width: width) ?? crop.kept
@@ -438,13 +450,11 @@ struct MailWeb: View {
         .frame(height: shown, alignment: .top).clipped()
         .overlay(alignment: .bottom) { if long, size.height > 0 { Veil(color: paper).opacity(cut.isClean ? 0 : 1).contentShape(.rect).onTapGesture(perform: open) } }
         .clipShape(.rect(topLeadingRadius: rounding, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: rounding, style: .continuous))
-        .onGeometryChange(for: Bool.self) { area in
-            let frame = area.frame(in: .scrollView), seen = area.bounds(of: .scrollView)?.height ?? 800
-            return frame.maxY > -seen && frame.minY < seen * 2
-        } action: { if $0 { isNear = true } }
+        .onNearness { isNear = $0 }
         .onChange(of: tall && size.height > 0, initial: true) { _, now in if isTall != now { isTall = now } }
         .onChange(of: tone, initial: true) { _, now in sheet = now }
-        .task { await readPictures() }
+        // Le réseau est revenu : celles qui manquaient se redemandent.
+        .task(id: [isNear, box.isOffline]) { if isNear { await readPictures() } }
         .accessibilityElement(children: .contain).accessibilityLabel("E-mail : \(message.subject.isEmpty ? "sans objet" : message.subject)")
     }
 
@@ -474,8 +484,10 @@ struct ShowImages: View {
     var isShort = false
 
     static func isAllowed(for message: Message, _ box: Mailbox, _ app: AppModel) -> Bool {
-        !box.preferences.blockImages || app.shownImages.contains(message.id) || box.preferences.imageSenders.contains(message.from.email)
+        app.shownImages.contains(message.id) || !isDoubtful(message, box) && (!box.preferences.blockImages || box.preferences.imageSenders.contains(message.from.email))
     }
+    /// Un spam, ou un message qui se fait passer pour moi : ses images diraient à l'expéditeur que l'adresse est lue. Aucun réglage ne vaut accord, il se donne à chaque fois.
+    private static func isDoubtful(_ message: Message, _ box: Mailbox) -> Bool { box.view == "SPAM" && !box.isSearching || box.mine.usurped(message.meta) }
     /// Cet e-mail a des images, et elles attendent.
     static func isNeeded(for message: Message, _ box: Mailbox, _ app: AppModel) -> Bool {
         !isAllowed(for: message, box, app) && Reader.page(message, images: false, own: true).hasRemote
@@ -484,7 +496,7 @@ struct ShowImages: View {
     var body: some View {
         Menu {
             Button("Cette fois") { app.shownImages.insert(message.id) }
-            Button("Toujours pour cet expéditeur") { box.trustImages(message.from.email) }
+            if !Self.isDoubtful(message, box) { Button("Toujours pour cet expéditeur") { box.trustImages(message.from.email) } }
         } label: {
             if isShort { Image(systemName: "photo").font(.system(size: 17, weight: .medium)).frame(minWidth: 44, minHeight: 44) } else { Text(name) }
         }.accessibilityLabel("Afficher les images")

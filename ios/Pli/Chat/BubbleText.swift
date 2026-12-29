@@ -24,9 +24,19 @@ struct BubbleText: View {
             }
         }
         .environment(\.openURL, OpenURLAction { url in
-            app.follow(url, shown: segments.first { $0.href.flatMap(URL.init) == url }?.text ?? "")
+            app.follow(url, shown: Self.shown(url, in: segments))
             return .handled
         })
+    }
+
+    /// Ce que le texte montre à la place de cette adresse. Un lien à moitié en gras est en deux morceaux, et la même adresse peut servir deux fois : c'est l'endroit qui ment qui compte.
+    static func shown(_ url: URL, in segments: [Segment]) -> String {
+        var texts: [String] = [], before: String?
+        for piece in segments {
+            if let href = piece.href, URL(string: href) == url { if href == before { texts[texts.count - 1] += piece.text } else { texts.append(piece.text) } }
+            before = piece.href
+        }
+        return texts.first { LinkCheck.lie($0, url) != nil } ?? texts.first ?? ""
     }
 
     @ViewBuilder private func line(_ block: TextBlock, _ tail: CGFloat) -> some View {

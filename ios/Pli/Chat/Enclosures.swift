@@ -135,6 +135,7 @@ struct Picture: View {
     @State private var thumb: Thumb?
     @State private var failed = false
     @State private var attempt = 0
+    @State private var isNear = false
 
     var body: some View {
         Button { if failed { failed = false; attempt += 1 } else { open() } } label: {
@@ -150,8 +151,10 @@ struct Picture: View {
             }.foregroundStyle(Theme.muted).clipped().contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityLabel(failed ? "Photo non chargée, recharger \(file.title)" : "Agrandir \(file.title)")
-        .task(id: attempt) {
-            guard thumb == nil else { return }
+        // Une longue discussion n'a pas à télécharger toutes ses photos pour en montrer deux.
+        .onNearness { if $0 { isNear = true } }
+        .task(id: isNear ? attempt : nil) {
+            guard isNear, thumb == nil else { return }
             failed = false
             do {
                 thumb = await Thumb.make(try await box.content(file), side: side)
@@ -229,24 +232,28 @@ private struct Pictures: View {
     var width: CGFloat
     var radius: CGFloat
     @State private var preview: URL?
+    /// Ce que l'aperçu fait défiler. Une fois ouvert, il sauterait à une autre photo si cette liste changeait.
     @State private var all: [URL] = []
+    /// Les photos arrivées sur l'iPhone, prêtes à s'agrandir.
+    @State private var ready: [String: URL] = [:]
 
     var body: some View {
-        Mosaic(count: files.count, width: width) { i, side in cell(files[i], side).id(files[i].stableKey) }
+        Mosaic(count: files.count, width: width) { i, side in
+            Picture(box: box, file: files[i], side: side) { Task { await open(files[i]) } }.id(files[i].stableKey)
+        }
         .clipShape(.rect(cornerRadius: radius, style: .continuous)).quickLookPreview($preview, in: all)
     }
-    private func cell(_ file: Attachment, _ side: CGFloat) -> some View {
-        Picture(box: box, file: file, side: side) {
-            Task {
-                do {
-                    let one = try await box.open(file)
-                    var urls: [URL] = []
-                    // Une photo qui n'arrive pas n'empêche pas de voir les autres.
-                    for other in files { if other.stableKey == file.stableKey { urls.append(one) } else if let url = try? await box.open(other) { urls.append(url) } }
-                    (all, preview) = (urls, one)
-                } catch { box.say(explain(error)) }
-            }
-        }
+    /// La photo touchée s'ouvre avec celles qui arrivent dans la seconde : une photo lente n'empêche pas de voir les autres.
+    private func open(_ file: Attachment) async {
+        do {
+            let one = try await box.open(file)
+            ready = [file.stableKey: one]
+            let others = files.filter { $0.stableKey != file.stableKey }.map { other in Task { ready[other.stableKey] = try? await box.open(other) } }
+            let bell = Task { try? await Task.sleep(for: .seconds(1)) }
+            Task { for other in others { await other.value }; bell.cancel() }
+            await bell.value
+            (all, preview) = (files.compactMap { ready[$0.stableKey] }, one)
+        } catch { box.say(explain(error)) }
     }
 }
 

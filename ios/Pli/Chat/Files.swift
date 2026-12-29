@@ -23,22 +23,29 @@ extension LocalFile {
     static func read(_ urls: [URL]) async -> Read {
         await slowly()
         return await Task.detached(priority: .userInitiated) {
-            var out = Read()
+            var out = Read(), total = 0
             for url in urls {
                 let open = url.startAccessingSecurityScopedResource()
                 defer { if open { url.stopAccessingSecurityScopedResource() } }
                 let facts = try? url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
-                if let size = facts?.fileSize, size > maxTotal { out.heavy.append(url.lastPathComponent); continue }
-                guard facts?.isDirectory != true, let data = try? Data(contentsOf: url) else { out.missing += 1; continue }
+                if let size = facts?.fileSize, total + size > maxTotal { out.heavy.append(url.lastPathComponent); continue }
+                guard facts?.isDirectory != true, let data = coordinated(url) else { out.missing += 1; continue }
+                total += data.count
                 out.files.append(LocalFile(name: url.lastPathComponent, mime: UTType.of("", url.lastPathComponent).preferredMIMEType ?? "application/octet-stream", data: data))
             }
             return out
         }.value
     }
+    /// Un fichier d'iCloud n'est parfois pas encore sur l'iPhone : lu de cette façon, il descend d'abord.
+    private static func coordinated(_ url: URL) -> Data? {
+        var data: Data?
+        NSFileCoordinator().coordinate(readingItemAt: url, error: nil) { data = try? Data(contentsOf: $0) }
+        return data
+    }
     /// Les photos choisies, dans un format que tout le monde sait ouvrir.
     static func read(_ items: [PhotosPickerItem]) async -> Read {
         await slowly()
-        var out = Read()
+        var out = Read(), total = 0
         for (i, item) in items.enumerated() {
             let type = item.supportedContentTypes.first ?? .jpeg, isFilm = type.conforms(to: .movie)
             let name = (isFilm ? "Vidéo" : "Photo") + (items.count > 1 ? " \(i + 1)" : "")
@@ -46,6 +53,9 @@ extension LocalFile {
             if film?.isHeavy == true { out.heavy.append(name); continue }
             let data = if isFilm { film?.data } else { try? await item.loadTransferable(type: Data.self) }
             guard let data else { out.missing += 1; continue }
+            // Vingt grandes photos ne tiennent pas dans un e-mail : inutile de les garder toutes en mémoire.
+            guard total + data.count <= maxTotal else { out.heavy.append(name); continue }
+            total += data.count
             out.files.append(LocalFile(name: "\(name).\(type.preferredFilenameExtension ?? "jpg")", mime: type.preferredMIMEType ?? "image/jpeg", data: data))
         }
         return out
