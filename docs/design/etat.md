@@ -34,6 +34,18 @@ Demande de Lilian : « regarde tous les écrans en cliquant partout, améliore t
 - « 1er janvier » partout. Les adresses proposées en écrivant ne se ressemblent plus par leur seul « .com ».
 - Apparence, « Quand » et la fiche d'une tâche refaites dans le même style que les autres feuilles.
 
+## Choisir plusieurs lignes, 29/12/2026
+
+Demande de Lilian : pouvoir sélectionner plusieurs brouillons sur l'iPhone, et, comme dans Gmail, passer des 25 lignes affichées aux 200 de la liste.
+
+- Brouillons : appui long ou avatar, puis cocher. « Supprimer » demande confirmation à partir de deux, avec 8 secondes pour annuler.
+- Quand tout ce qu'on voit est coché et que la liste continue, une pastille de verre propose le reste (`ReachBar`). Tous les brouillons se prennent d'un coup. Les discussions se lisent page par page : le compte monte, « Arrêter » garde ce qui est déjà coché. Vu sur Brouillons, Inbox et un filtre.
+- La suite ne vient pas (réseau coupé) : c'est dit, avec « Réessayer ». Une ligne décochée le reste.
+- Archiver ou jeter demande confirmation à partir de 50 discussions.
+- « Annuler » remet les lignes aussitôt, même si la liste s'est relue entre-temps.
+- Pas essayé sur la vraie boîte. Pour des discussions que l'iPhone n'a jamais lues, Gmail limite la lecture à environ 130 par minute (calcul d'après son quota, pas une mesure).
+- Essai : `-brouillons 200` remplit la démo de brouillons.
+
 ## Échelle, 29/12/2026
 
 Demande de Lilian : « une interface un peu plus léchée, moins grosse », puis « gros titre en haut, c'est pas top », et sur la barre du bas « les icônes sont grosses, le fond derrière chaque icône aussi, le texte n'est pas nécessaire ». Références : Linear, Notion Mail et Todoist.
