@@ -30,7 +30,8 @@ private actor DelayedMail: GmailTransport {
     }
 
     func started() async throws {
-        for _ in 0..<200 where requests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        // Tous les essais partent ensemble : le fil principal peut se faire attendre.
+        for _ in 0..<3_000 where requests.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
         #expect(!requests.isEmpty)
     }
 }
