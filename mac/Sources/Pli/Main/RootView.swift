@@ -76,6 +76,8 @@ struct MailboxView: View {
     @FocusState private var reading: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.accessibilityVoiceOverEnabled) private var listens
+    @Environment(\.accessibilitySwitchControlEnabled) private var switches
 
     /// Combien de colonnes la fenêtre peut montrer sans les écraser.
     private enum Room: Int {
@@ -94,6 +96,8 @@ struct MailboxView: View {
         Group { if let sorting = box.sorting { sort(sorting) } else if room == .one { single } else { split } }
             .toolbarBackground(.hidden, for: .windowToolbar)
             .environment(\.trustsSenders, box.view != "SPAM")
+            // Le temps d'entendre l'avis, puis d'atteindre « Annuler ».
+            .onChange(of: listens || switches, initial: true) { _, isSlow in box.noticePace = isSlow ? 5 : 1 }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = Room($0) }
             .onChange(of: room, initial: true) {
                 (app.isNarrow, app.isSingle, app.hasSidebar) = (room != .three, room == .one, room == .three && showsSidebar)
