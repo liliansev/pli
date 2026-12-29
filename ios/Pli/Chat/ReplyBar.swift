@@ -19,10 +19,10 @@ struct ReplyBar: View {
     var onRest: () -> Void = {}
     @FocusState private var part: Part?
     @State private var isSending = false
-    @State private var isAttaching = false
     @State private var isPicking = false
     @State private var isOpening = false
     private enum Part { case subject, text }
+    private var isAttaching: Bool { app.attaching.contains(key) }
 
     var body: some View {
         let reply = box.reply(key), begun = hasBegun(reply), writes = begun || part != nil || isPicking || isAttaching
@@ -105,7 +105,7 @@ struct ReplyBar: View {
 
     private func tools(_ begun: Bool) -> some View {
         HStack(spacing: 4) {
-            AttachButton(busy: $isAttaching, isPicking: $isPicking) { box.addFiles($0, key) } fail: { box.say($0) }.padding(.leading, -6)
+            AttachButton(busy: Binding { app.attaching.contains(key) } set: { if $0 { app.attaching.insert(key) } else { app.attaching.remove(key) } }, isPicking: $isPicking) { box.addFiles($0, key) } fail: { box.say($0) }.padding(.leading, -6)
             if key != "self" { FollowButton(box: box, date: Binding { box.reply(key).follow } set: { day in update { $0.follow = day } }, isPicking: $isPicking) }
             if begun, box.reply(key).target == nil, !isNew(box.reply(key)), goesElsewhere { topic }
             Spacer(minLength: 4)

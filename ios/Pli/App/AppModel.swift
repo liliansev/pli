@@ -72,6 +72,8 @@ struct Question: Identifiable {
     var shownImages: Set<String> = []
     /// Chaque incrément ouvre le clavier dans la réponse.
     var focusReply = 0
+    /// Les discussions dont une pièce jointe se lit encore. Les quitter et y revenir ne la fait pas oublier : la réponse l'attend.
+    var attaching: Set<String> = []
 
     @ObservationIgnored private var web: ASWebAuthenticationSession?
     @ObservationIgnored private let anchor = Anchor()
@@ -247,8 +249,8 @@ struct Question: Identifiable {
         box?.close()
     }
 
-    func write(to people: [Address] = [], forward: Message? = nil, subject: String = "", text: String = "") {
-        composing = box?.compose(to: people, forward: forward, subject: subject, text: text)
+    func write(to people: [Address] = [], cc: [Address] = [], bcc: [Address] = [], forward: Message? = nil, subject: String = "", text: String = "") {
+        composing = box?.compose(to: people, cc: cc, bcc: bcc, forward: forward, subject: subject, text: text)
     }
     /// Une feuille n'en ouvre pas une autre tant qu'elle n'est pas partie.
     func after(_ run: @escaping @MainActor () -> Void) {
@@ -351,11 +353,12 @@ struct Question: Identifiable {
         if url.scheme?.lowercased() == "pli" { if let id = TodoLink.find(url.absoluteString) { run(.todo(id)) }; return }
         guard url.scheme?.lowercased() == "mailto", box != nil, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
         func field(_ name: String) -> String { parts.queryItems?.first { $0.name.lowercased() == name }?.value ?? "" }
-        let to = readTypedAddresses(parts.path.removingPercentEncoding ?? parts.path).valid, subject = field("subject"), text = field("body")
-        guard reading != nil else { return write(to: to, subject: subject, text: text) }
+        let to = readTypedAddresses(parts.path.removingPercentEncoding ?? parts.path).valid, cc = readTypedAddresses(field("cc")).valid, bcc = readTypedAddresses(field("bcc")).valid
+        let subject = field("subject"), text = field("body")
+        guard reading != nil else { return write(to: to, cc: cc, bcc: bcc, subject: subject, text: text) }
         // Une feuille n'en ouvre pas une autre tant qu'elle n'est pas partie.
         reading = nil
-        Task { try? await Task.sleep(for: .milliseconds(450)); write(to: to, subject: subject, text: text) }
+        Task { try? await Task.sleep(for: .milliseconds(450)); write(to: to, cc: cc, bcc: bcc, subject: subject, text: text) }
     }
 
     /* --- Les tâches, partagées par Rappels avec les autres appareils --- */

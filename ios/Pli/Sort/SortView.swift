@@ -172,7 +172,7 @@ private struct SortStep: View {
     /// Déjà dans mes tâches : la ranger se fait en cochant, juste au-dessus. Il reste à répondre, ou à laisser.
     private func actions(_ conversation: Conversation, _ page: SortPage) -> some View {
         let todo = box.sortingTodo, asks = box.question(in: conversation) != nil && todo.map(box.isAnswered) != true
-        let begun = !box.replyText(key).isEmpty || !box.reply(key).files.isEmpty
+        let begun = box.hasReplyText(key) || !box.reply(key).files.isEmpty
         return GlassEffectContainer(spacing: 0) { HStack(spacing: 6) {
             action("Laisser", "arrow.right") { box.passSorting() }
             if todo == nil { action("À faire", "checklist") { app.plan(conversation) } }

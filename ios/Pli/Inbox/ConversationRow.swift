@@ -14,8 +14,8 @@ struct ConversationRow: View {
 
     /// Ce qu'on a commencé à écrire, ici ou dans Gmail.
     private var unfinished: String? {
-        let typed = box.replyText(conversation.key)
-        if !typed.isEmpty { return Reader.start(typed) }
+        // La liste reste derrière la discussion : sans cette question, chaque lettre tapée recalculait toutes ses lignes.
+        if box.hasReplyText(conversation.key) { return Reader.start(box.replyText(conversation.key)) }
         guard conversation.hit == nil, !box.isElsewhere, box.view != "SENT", conversation.unread == 0,
               let draft = box.draft(for: conversation)?.message, draft.date > last.date else { return nil }
         return draft.snippet.isEmpty ? "vide" : draft.snippet

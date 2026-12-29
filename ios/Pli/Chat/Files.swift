@@ -8,31 +8,64 @@ extension UTType {
 }
 
 extension LocalFile {
-    /// Lit les fichiers choisis, hors du fil de l'écran : une vidéo de 25 Mo le figerait. Un dossier n'est pas une pièce jointe.
-    static func read(_ urls: [URL]) async -> [LocalFile] {
-        await Task.detached(priority: .userInitiated) {
-            urls.compactMap { url in
+    /// Ce qui a pu être lu, et ce qu'il faut dire du reste.
+    struct Read: Sendable {
+        var files: [LocalFile] = []
+        var heavy: [String] = []
+        var missing = 0
+        var problem: String? {
+            let heavy = heavy.first.map { (self.heavy.count == 1 ? "« \($0) » n’est pas joint." : "\(self.heavy.count) fichiers ne sont pas joints.") + " \([LocalFile].tooBig)" }
+            let missing = missing == 0 ? nil : "\(plural(missing, "fichier n’a pas pu être lu : il ne sera", "fichiers n’ont pas pu être lus : ils ne seront")) pas dans le message."
+            return heavy == nil && missing == nil ? nil : [heavy, missing].compactMap(\.self).joined(separator: " ")
+        }
+    }
+    /// Lit les fichiers choisis, hors du fil de l'écran : une vidéo de 25 Mo le figerait. Un dossier n'est pas une pièce jointe, et un fichier trop lourd pour Gmail ne se lit même pas : la mémoire du téléphone n'y suffirait pas.
+    static func read(_ urls: [URL]) async -> Read {
+        await slowly()
+        return await Task.detached(priority: .userInitiated) {
+            var out = Read()
+            for url in urls {
                 let open = url.startAccessingSecurityScopedResource()
                 defer { if open { url.stopAccessingSecurityScopedResource() } }
-                guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true, let data = try? Data(contentsOf: url) else { return nil }
-                return LocalFile(name: url.lastPathComponent, mime: UTType.of("", url.lastPathComponent).preferredMIMEType ?? "application/octet-stream", data: data)
+                let facts = try? url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+                if let size = facts?.fileSize, size > maxTotal { out.heavy.append(url.lastPathComponent); continue }
+                guard facts?.isDirectory != true, let data = try? Data(contentsOf: url) else { out.missing += 1; continue }
+                out.files.append(LocalFile(name: url.lastPathComponent, mime: UTType.of("", url.lastPathComponent).preferredMIMEType ?? "application/octet-stream", data: data))
             }
+            return out
         }.value
     }
     /// Les photos choisies, dans un format que tout le monde sait ouvrir.
-    static func read(_ items: [PhotosPickerItem]) async -> [LocalFile] {
-        var out: [LocalFile] = []
+    static func read(_ items: [PhotosPickerItem]) async -> Read {
+        await slowly()
+        var out = Read()
         for (i, item) in items.enumerated() {
-            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
-            let type = item.supportedContentTypes.first ?? .jpeg
-            let name = (type.conforms(to: .movie) ? "Vidéo" : "Photo") + (items.count > 1 ? " \(i + 1)" : "")
-            out.append(LocalFile(name: "\(name).\(type.preferredFilenameExtension ?? "jpg")", mime: type.preferredMIMEType ?? "image/jpeg", data: data))
+            let type = item.supportedContentTypes.first ?? .jpeg, isFilm = type.conforms(to: .movie)
+            let name = (isFilm ? "Vidéo" : "Photo") + (items.count > 1 ? " \(i + 1)" : "")
+            let film = isFilm ? try? await item.loadTransferable(type: Film.self) : nil
+            if film?.isHeavy == true { out.heavy.append(name); continue }
+            let data = if isFilm { film?.data } else { try? await item.loadTransferable(type: Data.self) }
+            guard let data else { out.missing += 1; continue }
+            out.files.append(LocalFile(name: "\(name).\(type.preferredFilenameExtension ?? "jpg")", mime: type.preferredMIMEType ?? "image/jpeg", data: data))
         }
         return out
     }
-    /// Ce qu'il faut dire quand tout n'a pas pu être lu.
-    static func missing(_ count: Int) -> String? {
-        count == 0 ? nil : "\(plural(count, "fichier n’a pas pu être lu : il ne sera", "fichiers n’ont pas pu être lus : ils ne seront")) pas dans le message."
+    /// Une vidéo se pèse avant de se lire : la photothèque la pose dans un fichier, et une longue prise y tient quand la mémoire n'y suffit pas.
+    private struct Film: Transferable {
+        var data: Data?
+        var isHeavy = false
+        static var transferRepresentation: some TransferRepresentation {
+            FileRepresentation(importedContentType: .movie) { film in
+                let size = try film.file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                return size > LocalFile.maxTotal ? Film(isHeavy: true) : Film(data: try Data(contentsOf: film.file))
+            }
+        }
+    }
+    /// « -lectureLente 4 » : une pièce jointe qui met quatre secondes à venir.
+    private static func slowly() async {
+        #if DEBUG
+        try? await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "lectureLente")))
+        #endif
     }
 }
 
@@ -70,7 +103,7 @@ struct AttachButton: View {
         .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: 20, preferredItemEncoding: .compatible)
         .fileImporter(isPresented: $picksFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             switch result {
-            case .success(let urls): busy = true; Task { give(await LocalFile.read(urls), of: urls.count); busy = false }
+            case .success(let urls): busy = true; Task { give(await LocalFile.read(urls)); busy = false }
             case .failure(let error): fail(explain(error))
             }
         }
@@ -78,12 +111,12 @@ struct AttachButton: View {
         .onChange(of: photos) { _, items in
             guard !items.isEmpty else { return }
             (photos, busy) = ([], true)
-            Task { give(await LocalFile.read(items), of: items.count); busy = false }
+            Task { give(await LocalFile.read(items)); busy = false }
         }
     }
-    private func give(_ files: [LocalFile], of count: Int) {
-        if !files.isEmpty { add(files) }
-        if let problem = LocalFile.missing(count - files.count) { fail(problem) }
+    private func give(_ read: LocalFile.Read) {
+        if !read.files.isEmpty { add(read.files) }
+        if let problem = read.problem { fail(problem) }
     }
 }
 

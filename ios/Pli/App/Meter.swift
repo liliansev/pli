@@ -23,6 +23,8 @@ import UIKit
             }
         }
         CFRunLoopAddObserver(main, watch, .commonModes)
+        // Une aide technique qui lit l'écran fait refaire à l'app sa description à chaque changement : à savoir avant de comparer.
+        lines.append("VoiceOver : \(UIAccessibility.isVoiceOverRunning ? "allumé" : "éteint")")
         for _ in 0..<200 where box.shown.count < 40 { await rest(50) }
         app.place = .inbox
         await rest(2500)

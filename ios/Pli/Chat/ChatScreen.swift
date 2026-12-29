@@ -13,7 +13,7 @@ struct ChatScreen: View {
     private var kind: ConversationKind { box.identity?.kind ?? .person }
     private var canWrite: Bool { !box.isElsewhere }
     /// Une newsletter ne se lit pas comme une conversation : le champ ne vient que si on le demande.
-    private var showsField: Bool { canWrite && (kind != .channel || isWriting || !box.replyText(key).isEmpty || !box.reply(key).files.isEmpty) }
+    private var showsField: Bool { canWrite && (kind != .channel || isWriting || box.hasReplyText(key) || !box.reply(key).files.isEmpty) }
 
     var body: some View {
         ChatMessages(box: box, key: key, isOpen: box.openKey == key, scroll: scroll, canWrite: canWrite, write: write)
