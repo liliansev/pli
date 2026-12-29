@@ -16,7 +16,7 @@ struct FileBadge: View {
                 Text(ext).font(.pli(size * (ext.count > 3 ? 0.27 : 0.31), 750)).tracking(0.2)
             } else { Image(systemName: Files.symbol(mime, name)).font(.system(size: size * 0.44)) }
         }
-        .foregroundStyle(Theme.onPrimary).frame(width: size, height: size).background(Theme.primary, in: .rect(cornerRadius: size * 0.24, style: .continuous)).accessibilityHidden(true)
+        .foregroundStyle(Theme.onPrimary).frame(width: size, height: size).background(Theme.primary, in: .circle).accessibilityHidden(true)
     }
 }
 

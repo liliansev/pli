@@ -7,7 +7,7 @@ extension EnvironmentValues {
     @Entry var trustsSenders = true
 }
 
-/// Rond pour une personne, carré arrondi pour un service, deux pastilles pour un groupe.
+/// Toujours rond : le logo d'un service, les initiales d'une personne, deux pastilles pour un groupe.
 struct Avatar: View {
     var kind: ConversationKind
     var people: [Address]
@@ -45,16 +45,14 @@ private struct Disc: View {
     @Environment(\.trustsSenders) private var trustsSenders
 
     var body: some View {
-        let isFirm = isService || Faces.shared.firm(person, isService: isService) != nil
-        let shape = RoundedRectangle(cornerRadius: isFirm ? side * 0.28 : side / 2, style: isFirm ? .continuous : .circular)
         let image = trustsSenders ? Faces.shared.image(person, isService: isService) : nil
         ZStack {
             if let image {
-                Image(decorative: image, scale: 1).resizable().interpolation(.high).clipShape(shape)
-                    .overlay { shape.strokeBorder(Theme.foreground.opacity(0.1), lineWidth: 0.5) }.transition(.opacity)
+                Image(decorative: image, scale: 1).resizable().interpolation(.high).clipShape(.circle)
+                    .overlay { Circle().strokeBorder(Theme.foreground.opacity(0.14), lineWidth: 1) }.transition(.opacity)
             } else {
                 let hue = Hue.of(person.email)
-                shape.fill(Theme.tint(hue))
+                Circle().fill(Theme.tint(hue))
                     .overlay { Text(initials(person).prefix(letters)).font(.pli(letters == 1 ? max(side * 0.42, 10.5) : side * 0.35, 600)).foregroundStyle(Theme.onTint(hue)) }
             }
         }

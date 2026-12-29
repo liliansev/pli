@@ -136,7 +136,7 @@ struct WeekCard: View {
             } else {
                 HStack(spacing: 20) {
                     let (replies, treated) = (day?.replies ?? week.replies, day?.treated ?? week.treated)
-                    Figure(value: replies, name: replies > 1 ? "réponses" : "réponse", color: Self.answered, isRound: true)
+                    Figure(value: replies, name: replies > 1 ? "réponses" : "réponse", color: Self.answered, isHollow: true)
                     Figure(value: treated, name: treated > 1 ? "réglées" : "réglée", color: Self.sorted)
                 }.padding(.horizontal, 10).frame(height: 32)
             }
