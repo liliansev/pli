@@ -370,10 +370,11 @@ private let lea = "p:lea.marchand@courriel.example"
         transport.error = .cut
         box.sendNow(box.outbox[0].id)
         try await wait("échec") { box.outbox.first?.status == .failed(GmailError.cut.message) }
+        #expect(box.unsent(lea)?.isDoubtful == true && box.unsent("autre") == nil)
         transport.fails = nil
         box.sendNow(box.outbox[0].id)
         try await wait("réessai") { box.outbox.isEmpty }
-        #expect(box.timeline.last?.meta.subject == "Surprise")
+        #expect(box.timeline.last?.meta.subject == "Surprise" && box.unsent(lea) == nil)
     }
 
     @Test func reactionShowsAtOnce() async throws {

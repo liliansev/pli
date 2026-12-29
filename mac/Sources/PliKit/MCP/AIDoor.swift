@@ -80,8 +80,8 @@ public final class AIDoor: Sendable {
                 guard let line = Self.line(one), let request = try? JSONDecoder().decode(AIRequest.self, from: line) else { close(one); return }
                 Task {
                     let data = (try? JSONEncoder().encode(await answer(request))) ?? Data()
-                    Self.send(data, one)
-                    close(one)
+                    // Écrire attend l'autre, parfois longtemps : pas sur la file que partage toute l'app.
+                    Thread.detachNewThread { Self.send(data, one); close(one) }
                 }
             }
         }
