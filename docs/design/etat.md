@@ -41,6 +41,7 @@ Demande de Lilian, capture de Proton Mail à l'appui : Inbox en premier à gauch
 - Haut d'Inbox : catégories en pastilles de verre avec icône (`ShelfPill`), fixes, la liste passe dessous ; un point jaune dit qu'un message y attend. À droite, « Filtrer » seulement.
 - Barre latérale (`App/Drawer.swift`, `App/SideBar.swift`) : bouton à deux traits, ou le doigt depuis le bord gauche. Elle remplace la feuille Dossiers et porte tout : les écrans, Contacts, les dossiers, « Faire le ménage », « Repartir à neuf », les vues, les libellés et les réglages. Dossiers, vues et libellés s'y déplacent par appui long, comme dans Réglages > Libellés (`Look/Movable.swift`).
 - Filtrer (`Inbox/FilterSheet.swift`), refait le 29/12/2026 (« un peu effet verre et trouve une autre UI ») d'après les feuilles de Notion, Linear et Copilot : feuille en verre à la hauteur de son contenu, cinq ronds (Non lus, Favoris, Pièce jointe, À répondre, En attente), puis une carte de cinq lignes. Les libellés ont leur page, rangés comme dans la barre latérale. En très grand texte, les ronds deviennent des lignes. Le dock s'efface dessous : ses couleurs faisaient des taches dans le verre.
+- « Faire le ménage » (`Inbox/ClutterSheet.swift`) et « Repartir à neuf » (`Inbox/FreshSheet.swift`), passés dans le même style le 29/12/2026 (accord de Lilian). Ménage : quatre ronds (Newsletters, Publicités, Réseaux, Notifications) avec leur nombre, pâles quand une sorte n'est prise qu'en partie ; une carte avec quelques visages et le nombre d'expéditeurs, qui ouvre la liste à cocher et les désabonnements ; « Chercher plus loin » dit aussi où en est la recherche. Repartir à neuf : trois durées en verre, le nombre de sujets au milieu, une carte de ce qui reste, toujours les mêmes lignes pour que rien ne bouge d'une durée à l'autre.
 - Titres d'onglet en 20, posés à la main à côté du bouton (`TopTitle`) : `.inlineLarge` envoie le bouton de gauche à droite et recentre le titre en défilant.
 
 ## Corrections ouvertes
@@ -105,7 +106,7 @@ Demande de Lilian, capture de Proton Mail à l'appui : Inbox en premier à gauch
 
 Aucune.
 
-Prochaine étape : avis de Lilian sur le dock et la barre latérale après usage sur son iPhone, puis essai d'une tâche répétée entre les deux vrais appareils après la prochaine version Mac.
+Prochaine étape : avis de Lilian sur le dock, la barre latérale et les trois feuilles en verre après usage sur son iPhone, puis essai d'une tâche répétée entre les deux vrais appareils après la prochaine version Mac.
 
 ## Reprise technique
 
@@ -122,7 +123,7 @@ Prochaine étape : avis de Lilian sur le dock et la barre latérale après usage
 - La répétition voyage dans la même adresse (`?r=w1-5-900`). Une ancienne version de Pli l'ignore et la laisse en place. Une occurrence avancée puis cochée revient à sa date normale, comme dans Todoist.
 - Le presse-papiers du simulateur est partagé avec celui du Mac : ne pas y écrire pendant un essai.
 - Une sélection garde les discussions telles qu'on les a vues (`AppModel.picked`) : un sujet arrivé depuis ne part pas avec elles.
-- Une feuille cache l'avis du bas de l'écran : toute nouvelle feuille porte `NoticeBar`.
+- Une feuille cache l'avis du bas de l'écran : toute nouvelle feuille porte `NoticeBar`. Celui d'avant l'ouverture attend derrière (`hides`) et revient quand on la referme.
 - Le choix « suivre » d'un brouillon n'existe pas chez Gmail : il est gardé sur l'appareil (`Preferences.followed`), pas partagé.
 - Un bouton teinté en verre se reflète sur le bord de ses voisins : le bouton fort d'une rangée est en couleur pleine.
 - Une ligne « nom + date » utilise `RowHead`, une pastille `.pill(…)`, un écran plein `Roomy` : ils tiennent en très grand texte. Derrière une action glissée : `Theme.swipe`, jamais `Theme.primary`, trop clair en sombre pour un dessin blanc.
@@ -131,4 +132,5 @@ Prochaine étape : avis de Lilian sur le dock et la barre latérale après usage
 - `EKEventEditViewController` ajoute un rendez-vous sans demander l'accès au calendrier.
 - `accessibilityHidden` ne traverse pas les écrans du système (`TabView`, `NavigationStack`), et le poser sur le seul contrôleur d'onglets ne suffit pas : `Drawer.hush` le pose sur chacun.
 - Une vue qui bouge avec son masque, son fond et son voile passe par un seul `ViewModifier` `Animatable` : sinon chacun suit sa propre animation et ils se décalent.
-- Une feuille n'est en verre que sans `presentationBackground`, sans fond dans son contenu et à hauteur partielle ; à `.large`, le système la rend pleine. Une page poussée dedans apporte un fond plein : `.containerBackground(.clear, for: .navigation)`. Une carte posée sur ce verre prend `Theme.frost`.
+- Une feuille en verre se fait avec `GlassSheet` (`Look/GlassSheet.swift`) et ses pièces : `RoundMarks`, `SheetCard`, `SheetLine`, `SheetValue`, `SheetRule`. Elle prend la hauteur de son contenu, garde son bouton en bas et monte pour une page longue (`showsPage`). Ajouter le panneau à `Panel.isGlass` : le dock et l'avis d'en dessous s'effacent, leurs couleurs feraient des taches.
+- Pourquoi `GlassSheet` : le verre ne reste que sans `presentationBackground`, sans fond dans le contenu et à hauteur partielle (à `.large`, le système la rend pleine) ; une page poussée apporte un fond plein (`.containerBackground(.clear, for: .navigation)`) ; changer les hauteurs permises fait sauter la feuille, il faut ajouter la nouvelle puis y aller par `selection` ; une page poussée dans le même instant garde la hauteur d'avant, et sa liste s'arrête au milieu.
