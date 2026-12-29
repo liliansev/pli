@@ -51,12 +51,14 @@ enum Parse {
     }
 
     private static func decodeEntities(_ value: String) -> String {
+        // « & » d'abord : certains envois codent leur texte deux fois, et un « &quot; » restait écrit en toutes lettres.
+        let value = value.replacingOccurrences(of: "&amp;", with: "&")
         var text = value
         for match in entity.matches(value).reversed() {
             guard let code = UInt32(match[1]), let scalar = Unicode.Scalar(code) else { continue }
             text = text.replacingOccurrences(of: match[0], with: String(Character(scalar)))
         }
-        for (name, char) in [("&quot;", "\""), ("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")] { text = text.replacingOccurrences(of: name, with: char) }
+        for (name, char) in [("&quot;", "\""), ("&lt;", "<"), ("&gt;", ">"), ("&apos;", "'"), ("&nbsp;", " "), ("&amp;", "&")] { text = text.replacingOccurrences(of: name, with: char) }
         return blank.replace(invisible.replace(text), " ").trimmed
     }
 

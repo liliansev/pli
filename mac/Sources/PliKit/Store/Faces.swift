@@ -16,6 +16,9 @@ import Observation
     /// Ce qu'on a déjà cherché en vain, et quand le redemander.
     private struct Notes: Codable {
         var misses: [String: Date] = [:]
+        /// La façon de chercher, et depuis quand. Une image trouvée avec l'ancienne reste montrée, le temps d'être redemandée.
+        var method: Int?
+        var since: Date?
     }
 
     @ObservationIgnored public var preferences: Preferences?
@@ -37,10 +40,10 @@ import Observation
 
     private static let day: TimeInterval = 86_400
     private static let room = 320
+    /// 2 : le logo officiel d'une marque passe avant l'icône de son site.
+    private static let method = 2
 
-    init(root: URL, web: @autoclosure () -> URLSessionConfiguration = .ephemeral) {
-        (self.root, fetcher) = (root, FaceFetcher(web()))
-    }
+    init(root: URL, fetcher: FaceFetcher = FaceFetcher()) { (self.root, self.fetcher) = (root, fetcher) }
 
     /* --- Ce que montrent les avatars --- */
 
@@ -80,7 +83,7 @@ import Observation
     /// Un logo se redemande au bout de deux mois.
     private func isOld(_ file: URL) -> Bool {
         guard let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else { return false }
-        return Date().timeIntervalSince(date) > 60 * Self.day
+        return Date().timeIntervalSince(date) > 60 * Self.day || date < notes.since ?? .distantPast
     }
 
     /* --- Aller les chercher --- */
@@ -133,7 +136,11 @@ import Observation
         (self.me, self.isLive) = (me, isLive)
         notes = (try? JSONDecoder().decode(Notes.self, from: Data(contentsOf: root.appending(path: "notes.json")))) ?? Notes()
         nextTry = .distantPast
-        refresh()
+        if isLive, notes.method != Self.method {
+            notes = Notes(method: Self.method, since: Date())
+            save()
+            for key in slots.keys { Task { await fetch(key) } }
+        } else { refresh() }
     }
     func close() {
         era += 1
