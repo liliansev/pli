@@ -43,7 +43,7 @@ Une discussion = un correspondant. Tous ses échanges s'enchaînent en bulles, l
 
 - On paie une fois et on garde l'app. Pas d'abonnement, pas de version limitée.
 - 39 € TTC pour une personne, avec un an de nouveautés.
-- Encore à l'état de proposition : 2 Mac, le remboursement pendant 30 jours, et les deux points suivants.
+- Validés le 29 décembre 2026 : 2 Mac, le remboursement pendant 30 jours, et les deux points suivants.
 - Après un an, la version qu'on a continue de marcher. Reprendre un an de nouveautés est facultatif, à 19 €, et rien n'est prélevé tout seul.
 - Les réparations (faille de sécurité, changement chez Google qui casse l'app) sont gratuites au moins deux ans après l'achat.
 - Si Google retirait l'accès à Gmail, aucune version de Pli ne lirait plus la boîte. Le site le dit.

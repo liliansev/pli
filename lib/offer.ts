@@ -1,7 +1,7 @@
 /**
  * L'offre de l'app Mac. Tout ce que le site dit du prix vient d'ici : changer une ligne suffit.
  * Le prix de 39 € avec un an de mises à jour est choisi depuis le 26 décembre 2026.
- * Le reste (reprise, corrections, nombre de Mac, remboursement) est encore une proposition.
+ * Le reste (reprise, corrections, nombre de Mac, remboursement) est validé depuis le 29 décembre 2026.
  */
 export const OFFER = {
   /** Prix en euros, toutes taxes comprises, payé une seule fois. */

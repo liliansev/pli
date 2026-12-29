@@ -1,13 +1,13 @@
 import type { Metadata } from "next"
 import { Letter } from "@/components/site/letter"
 import { BUY_URL, FIXES, MACS, NEWS, PRICE, REFUND, RENEWAL } from "@/lib/offer"
-import { CONTACT_LABEL, CONTACT_URL, PUBLISHER, REPO_URL, SITE_NAME } from "@/lib/site"
+import { CONTACT_LABEL, CONTACT_URL, HOST, PUBLISHER, REPO_URL, SITE_NAME } from "@/lib/site"
 
 export const metadata: Metadata = { title: `Conditions · ${SITE_NAME}`, description: "Les règles d'utilisation de Pli : suppressions, prix, licence et garanties.", alternates: { canonical: "/conditions" } }
 
 export default function Terms() {
   return (
-    <Letter title="Conditions d'utilisation" date="28 décembre 2026" intro={`${SITE_NAME} est une app Mac pour ta boîte Gmail. En l'utilisant, tu acceptes ce qui suit.`}>
+    <Letter title="Conditions d'utilisation" date="29 décembre 2026" intro={`${SITE_NAME} est une app Mac pour ta boîte Gmail. En l'utilisant, tu acceptes ce qui suit.`}>
       <h2>Ce que fait l&apos;app</h2>
       <p>{SITE_NAME} affiche ta boîte Gmail et exécute les actions que tu demandes : envoyer, trier, supprimer. Il te faut un compte Google, dont les propres conditions continuent de s&apos;appliquer.</p>
 
@@ -38,9 +38,10 @@ export default function Terms() {
       <h2>Garanties</h2>
       <p>Le code public est fourni en l&apos;état. {SITE_NAME} dépend de Gmail : si Google est indisponible, change ses règles ou retire son accès à {SITE_NAME}, tout ou partie de l&apos;app peut s&apos;arrêter. Tes messages restent dans Gmail quoi qu&apos;il arrive.</p>
 
-      <h2>{PUBLISHER ? "Éditeur et contact" : "Contact"}</h2>
-      {PUBLISHER ? <p>{SITE_NAME} est proposé par {PUBLISHER}.</p> : null}
-      <p><a href={CONTACT_URL}>{CONTACT_LABEL}</a></p>
+      <h2 id="mentions" className="scroll-mt-6">{PUBLISHER ? "Mentions légales et contact" : "Contact"}</h2>
+      {PUBLISHER ? <p>{SITE_NAME} et ce site sont édités par {PUBLISHER}, responsable de la publication.</p> : null}
+      {HOST ? <p>Le site est hébergé par {HOST}.</p> : null}
+      <p>Une question ? <a href={CONTACT_URL}>{CONTACT_LABEL}</a></p>
     </Letter>
   )
 }

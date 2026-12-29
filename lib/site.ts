@@ -9,4 +9,6 @@ export const CONTACT_URL = CONTACT_EMAIL ? `mailto:${CONTACT_EMAIL}` : `${REPO_U
 export const CONTACT_LABEL = CONTACT_EMAIL ? "Nous écrire" : "Demander sur GitHub"
 /** Personne ou société qui propose cette installation, affichée dans les conditions et le pied de page. */
 export const PUBLISHER = process.env.NEXT_PUBLIC_PUBLISHER?.trim()
+/** Nom et adresse de l'hébergeur du site, affichés dans les mentions légales. */
+export const HOST = process.env.NEXT_PUBLIC_HOST?.trim()
 export const APP_PATH = "/app"
