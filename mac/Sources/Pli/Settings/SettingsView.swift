@@ -15,6 +15,9 @@ private struct SettingsTabs: View {
     @State private var edits: MailEdits?
     @State private var error: String?
     @State private var attempt = 0
+    /// Les règles se lisent à part : illisibles, elles ne ferment que leur onglet.
+    @State private var rulesError: String?
+    @State private var readsRules = false
 
     private var needsMail: Bool {
         [.signature, .vacation, .filters].contains(app.settingsTab)
@@ -31,7 +34,11 @@ private struct SettingsTabs: View {
                 .tabItem { Label("Signature", systemImage: "signature") }.tag(SettingsTab.signature)
             online { VacationSettings(box: $0, edits: $1) }
                 .tabItem { Label("Absence", systemImage: "airplane") }.tag(SettingsTab.vacation)
-            online { RuleSettings(box: $0, forwards: $1.forwards) }
+            online { box, edits in
+                if readsRules { ProgressView("Chargement des règles…").controlSize(.small) }
+                else if let rulesError { LoadError(message: rulesError) { rereadRules(box) } }
+                else { RuleSettings(box: box, forwards: edits.forwards) }
+            }
                 .tabItem { Label("Règles", systemImage: "wand.and.stars") }.tag(SettingsTab.filters)
             Group { if let box = app.box { LabelSettings(box: box) } else { signedOut } }
                 .tabItem { Label("Libellés", systemImage: "tag") }.tag(SettingsTab.labels)
@@ -47,7 +54,7 @@ private struct SettingsTabs: View {
             do {
                 let settings = try await box.settings()
                 try Task.checkCancellation()
-                edits = MailEdits(settings)
+                (edits, rulesError) = (MailEdits(settings), settings.rulesFailure.map(explain))
             } catch {
                 if !Task.isCancelled { self.error = explain(error) }
             }
@@ -59,7 +66,14 @@ private struct SettingsTabs: View {
         guard needsMail, edits?.isUntouched == true, let box = app.box, let settings = try? await box.settings(), edits?.isUntouched == true else { return }
         let fresh = MailEdits(settings)
         if let at = edits?.selected, fresh.signatures.indices.contains(at) { fresh.selected = at }
-        edits = fresh
+        (edits, rulesError) = (fresh, settings.rulesFailure.map(explain))
+    }
+    private func rereadRules(_ box: Mailbox) {
+        readsRules = true
+        Task {
+            do { try await box.loadRules(); rulesError = nil } catch { rulesError = explain(error) }
+            readsRules = false
+        }
     }
 
     private func online(@ViewBuilder _ content: (Mailbox, MailEdits) -> some View) -> some View {
