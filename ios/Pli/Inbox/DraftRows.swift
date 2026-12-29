@@ -14,11 +14,7 @@ struct DraftRows: View {
         if drafts.isEmpty { if box.draftsStatus == .loading { Section { RowSkeletons().cardRow() } } else { empty.plainRow() } }
         Section { ForEach(drafts) { draft in
             let isPicked = app.pickedDrafts?.contains(draft.id)
-            Button { if isPicked == nil { open(draft) } else { pick(draft) } } label: { row(draft, isPicked) }.buttonStyle(.row)
-                .background { if isPicked == true { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.selection.opacity(0.6)).padding(.horizontal, 6).padding(.vertical, 1.5) } }
-                // Toucher l'avatar commence une sélection, comme dans Inbox.
-                .overlay(alignment: .topLeading) { Button { pick(draft) } label: { Color.clear.frame(width: 62, height: 68).contentShape(.rect) }.buttonStyle(.plain).accessibilityHidden(true) }
-                .accessibilityActions { Button("Sélectionner") { pick(draft) } }.accessibilityAddTraits(isPicked == true ? .isSelected : [])
+            Button { if isPicked == nil { open(draft) } else { pick(draft) } } label: { row(draft, isPicked) }.buttonStyle(.row).pickable(isPicked) { pick(draft) }
                 .cardRow(isFirst: draft.id == drafts.first?.id, isLast: draft.id == drafts.last?.id)
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button("Supprimer", systemImage: "trash") { delete(draft) }.tint(Theme.swipeDanger) }
                 .contextMenu {

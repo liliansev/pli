@@ -24,10 +24,7 @@ struct ConversationList: View {
                 Section { ForEach(box.shown) { conversation in
                     let isPicked = app.picked.map { $0[conversation.key] != nil }
                     Button { if app.picked == nil { app.open(conversation.key) } else { pick(conversation) } } label: { ConversationRow(box: box, conversation: conversation, isPicked: isPicked) }
-                        .buttonStyle(.row).background { if isPicked == true { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.selection.opacity(0.6)).padding(.horizontal, 6).padding(.vertical, 1.5) } }
-                        // Toucher l'avatar commence une sélection : la suite se coche d'un doigt.
-                        .overlay(alignment: .topLeading) { Button { pick(conversation) } label: { Color.clear.frame(width: 62, height: 68).contentShape(.rect) }.buttonStyle(.plain).accessibilityHidden(true).allowsHitTesting(app.canPick) }
-                        .accessibilityActions { if app.canPick { Button("Sélectionner") { pick(conversation) } } }.accessibilityAddTraits(isPicked == true ? .isSelected : [])
+                        .buttonStyle(.row).pickable(isPicked, isOn: app.canPick) { pick(conversation) }
                         .cardRow(isFirst: conversation.key == box.shown.first?.key, isLast: conversation.key == box.shown.last?.key)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) { trailing(conversation) }
                         .swipeActions(edge: .leading, allowsFullSwipe: true) { leading(conversation) }

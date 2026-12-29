@@ -94,3 +94,12 @@ struct PickMark: View {
             .frame(width: size * 0.62, height: size * 0.62).frame(width: size, height: size).accessibilityHidden(true)
     }
 }
+
+extension View {
+    /// Une ligne qui se coche : teintée une fois choisie. Toucher son avatar commence une sélection, la suite se coche d'un doigt.
+    func pickable(_ isPicked: Bool?, isOn: Bool = true, _ pick: @escaping () -> Void) -> some View {
+        background { if isPicked == true { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.selection.opacity(0.6)).padding(.horizontal, 6).padding(.vertical, 1.5) } }
+            .overlay(alignment: .topLeading) { Button(action: pick) { Color.clear.frame(width: 62, height: 68).contentShape(.rect) }.buttonStyle(.plain).accessibilityHidden(true).allowsHitTesting(isOn) }
+            .accessibilityActions { if isOn { Button("Sélectionner", action: pick) } }.accessibilityAddTraits(isPicked == true ? .isSelected : [])
+    }
+}

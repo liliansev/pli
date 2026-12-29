@@ -2,55 +2,6 @@ import PliKit
 import SwiftUI
 import UIKit
 
-private struct Fills: LayoutValueKey { static let defaultValue = false }
-private struct Trailing: LayoutValueKey { static let defaultValue = false }
-extension View {
-    /// Prend toute la largeur de la bulle, sans la forcer à s'élargir.
-    fileprivate func fillsBubble() -> some View { layoutValue(key: Fills.self, value: true) }
-    fileprivate func trailingInBubble() -> some View { layoutValue(key: Trailing.self, value: true) }
-}
-
-/// Empile le contenu d'une bulle, aussi étroite que son texte le permet.
-private struct BubbleLayout: Layout {
-    var most: CGFloat
-    private func width(_ proposal: ProposedViewSize, _ views: Subviews) -> CGFloat {
-        let most = min(proposal.width ?? most, most)
-        return min(most, views.map { $0.sizeThatFits($0[Fills.self] ? .init(width: 0, height: nil) : .init(width: most, height: nil)).width }.max() ?? 0).rounded(.up)
-    }
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = width(proposal, subviews)
-        return CGSize(width: width, height: subviews.reduce(0) { $0 + $1.sizeThatFits(.init(width: width, height: nil)).height })
-    }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for view in subviews {
-            let inside = ProposedViewSize(width: bounds.width, height: nil)
-            let size = view.sizeThatFits(inside)
-            view.place(at: CGPoint(x: view[Trailing.self] ? bounds.maxX - size.width : bounds.minX, y: y), proposal: inside)
-            y += size.height
-        }
-    }
-}
-
-struct BubbleShape: Shape {
-    var fromMe: Bool
-    var tail: Bool
-    static let radius: CGFloat = 18
-    /// La dernière bulle d'une suite a sa pointe, du côté de qui parle.
-    func path(in rect: CGRect) -> Path {
-        let body = RoundedRectangle(cornerRadius: Self.radius, style: .continuous).path(in: rect)
-        guard tail, rect.height > 30 else { return body }
-        let (edge, side): (CGFloat, CGFloat) = fromMe ? (rect.maxX, 1) : (rect.minX, -1)
-        let point = Path { path in
-            path.move(to: CGPoint(x: edge, y: rect.maxY - 17))
-            path.addQuadCurve(to: CGPoint(x: edge + side * 6, y: rect.maxY), control: CGPoint(x: edge, y: rect.maxY - 4))
-            path.addQuadCurve(to: CGPoint(x: edge - side * 12, y: rect.maxY - 3), control: CGPoint(x: edge - side * 4, y: rect.maxY + 1))
-            path.closeSubpath()
-        }
-        return body.union(point)
-    }
-}
-
 private let reactionEmojis = ["👍", "❤️", "😂", "😮", "🙏", "🎉"]
 
 /// Un message. Un appui long donne ce qu'on peut en faire.
@@ -123,7 +74,24 @@ struct Bubble: View {
 
     /* --- Contenu --- */
 
-    @ViewBuilder private func bubble(_ parsed: MessageBody?, _ pieces: Pieces) -> some View {
+    /// Ce qu'il faut savoir d'un message avant de dessiner sa bulle.
+    private struct Plan {
+        var isRich: Bool
+        /// Rien que des émojis : ils se montrent en grand, sans bulle.
+        var bare: String?
+        /// Sa plus grande largeur.
+        var most: CGFloat
+        var sign: [Segment]
+        var crop: Crop
+        /// Un message écrit, trop long pour se montrer en entier.
+        var isCut: Bool
+        /// Ses images attendent mon accord.
+        var waits: Bool
+        var hasTail: Bool
+        /// L'heure se pose au bout de sa dernière ligne.
+        var endsWithTime: Bool
+    }
+    private func plan(_ parsed: MessageBody?, _ pieces: Pieces) -> Plan {
         let isRich = parsed == .rich, plain: MessageBody.Plain? = if case .text(let text) = parsed { text } else { nil }
         let bare = plain.flatMap { $0.emojiOnly && pieces.isEmpty && item.quoted == nil ? $0.plain : nil }
         let most = isRich ? min(room, 620) : Self.share(room)
@@ -131,32 +99,37 @@ struct Bubble: View {
         let sign = fromMe ? [] : item.message.map(Reader.signature) ?? []
         let crop = crop(pieces, most, isRich ? 0 : 40)
         let isCut = bare == nil && plain.map { crop.isExceeded(by: $0.plain, item.id, width: most - 24) } == true
-        // Ses images attendent mon accord.
-        let waits = isRich && item.message.map { ShowImages.isNeeded(for: $0, box, app) } == true
-        // Une carte n'est pas une parole : pas de pointe.
-        let tail = item.tail && pieces.isEmpty && !isRich
-        let ends = plain.map { !$0.plain.isEmpty && !$0.forwarded } == true && bare == nil && !isCut && sign.isEmpty && !isPrivate
-        BubbleLayout(most: most) {
+        return Plan(
+            isRich: isRich, bare: bare, most: most, sign: sign, crop: crop, isCut: isCut,
+            waits: isRich && item.message.map { ShowImages.isNeeded(for: $0, box, app) } == true,
+            // Une carte n'est pas une parole : pas de pointe.
+            hasTail: item.tail && pieces.isEmpty && !isRich,
+            endsWithTime: plain.map { !$0.plain.isEmpty && !$0.forwarded } == true && bare == nil && !isCut && sign.isEmpty && !isPrivate)
+    }
+
+    private func bubble(_ parsed: MessageBody?, _ pieces: Pieces) -> some View {
+        let plan = plan(parsed, pieces), hasPaper = plan.bare == nil, shape = BubbleShape(fromMe: fromMe, tail: plan.hasTail)
+        return BubbleLayout(most: plan.most) {
             if isNamed { Text(displayName(item.meta.from)).font(.pli(13, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 9) }
             if box.mine.usurped(item.meta) { Label("Porte ton adresse, mais ne vient pas de ton compte", systemImage: "exclamationmark.shield").font(.pli(13, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 12).padding(.top, 10) }
             if let quoted = item.quoted { quote(quoted) }
-            if let message = item.message, let parsed { content(message, parsed, bare, isCut && !isOpen ? crop.kept : nil, ends ? StampSize.width(Dates.timeOf(item.meta.date), checked: fromMe, starred: starred) : 0, crop, most, pieces) }
+            if let message = item.message, let parsed { content(message, parsed, plan, pieces) }
             else { Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet).font(.pli(16)).lineLimit(3).padding(.horizontal, 12).padding(.top, 10) }
-            if isOpen, !sign.isEmpty { SignatureText(id: item.id, segments: sign).padding(.horizontal, 12).padding(.top, 12) }
-            if isRich, let message = item.message, isTall || waits { foot { wide in
+            if isOpen, !plan.sign.isEmpty { SignatureText(id: item.id, segments: plan.sign).padding(.horizontal, 12).padding(.top, 12) }
+            if plan.isRich, let message = item.message, isTall || plan.waits { foot { wide in
                 if isTall { Button("Lire en entier") { app.reading = message } }
-                if waits { ShowImages(box: box, message: message, isShort: !wide).foregroundStyle(isTall ? Theme.muted : Theme.primary) }
+                if plan.waits { ShowImages(box: box, message: message, isShort: !wide).foregroundStyle(isTall ? Theme.muted : Theme.primary) }
             }.fillsBubble() }
-            else if isCut { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus") { hold(isOpen); isOpen.toggle() } }.fillsBubble() }
-            else if !sign.isEmpty { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus") { holdFoot(); isOpen.toggle() } }.fillsBubble() }
-            else if !ends { stamp.foregroundStyle(bare != nil ? Theme.muted : inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, isRich ? MailWeb.inset : 12).padding(.top, 3).padding(.bottom, 9).trailingInBubble() }
+            else if plan.isCut { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus") { hold(isOpen); isOpen.toggle() } }.fillsBubble() }
+            else if !plan.sign.isEmpty { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus") { holdFoot(); isOpen.toggle() } }.fillsBubble() }
+            else if !plan.endsWithTime { stamp.foregroundStyle(hasPaper && inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, plan.isRich ? MailWeb.inset : 12).padding(.top, 3).padding(.bottom, 9).trailingInBubble() }
         }
         .fixedSize(horizontal: false, vertical: true)
         // L'heure au bout de la dernière ligne, dans le coin : une réponse courte tient sur une seule ligne.
-        .overlay(alignment: .bottomTrailing) { if ends { stamp.foregroundStyle(inked ? Theme.mineMuted : Theme.muted).padding(.trailing, 12).padding(.bottom, 6) } }
-        .foregroundStyle(inked && bare == nil ? Theme.onMine : Theme.foreground).onPaper(inked && bare == nil)
-        .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: tail).fill(inked ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
-        .contentShape(.contextMenuPreview, BubbleShape(fromMe: fromMe, tail: tail))
+        .overlay(alignment: .bottomTrailing) { if plan.endsWithTime { stamp.foregroundStyle(inked ? Theme.mineMuted : Theme.muted).padding(.trailing, 12).padding(.bottom, 6) } }
+        .foregroundStyle(inked && hasPaper ? Theme.onMine : Theme.foreground).onPaper(inked && hasPaper)
+        .background { if hasPaper { shape.fill(inked ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
+        .contentShape(.contextMenuPreview, shape)
         .contextMenu { if let message = item.message { menu(message) } }
         .accessibilityActions { if let message = item.message { deeds(message) } }
         .onChange(of: space, initial: true) { if let space { stays = space } }
@@ -172,16 +145,17 @@ struct Bubble: View {
         }.buttonStyle(.plain).frame(minWidth: 190).padding([.horizontal, .top], 6).fillsBubble().accessibilityLabel("Répond à \(displayName(quoted.from)) : \(quoted.snippet)")
     }
 
-    /// `kept` : la hauteur gardée quand le message est coupé.
-    @ViewBuilder private func content(_ message: Message, _ parsed: MessageBody, _ bare: String?, _ kept: CGFloat?, _ tail: CGFloat, _ crop: Crop, _ most: CGFloat, _ pieces: Pieces) -> some View {
+    @ViewBuilder private func content(_ message: Message, _ parsed: MessageBody, _ plan: Plan, _ pieces: Pieces) -> some View {
         switch parsed {
         case .rich:
             // L'e-mail est la bulle : il va d'un bord à l'autre.
             let first = item.quoted == nil && !isNamed && !box.mine.usurped(item.meta)
-            MailWeb(box: box, message: message, width: most, crop: crop, isTall: $isTall, sheet: $sheet, rounding: first ? BubbleShape.radius : 0) { app.reading = message }.frame(width: most)
+            MailWeb(box: box, message: message, width: plan.most, crop: plan.crop, isTall: $isTall, sheet: $sheet, rounding: first ? BubbleShape.radius : 0) { app.reading = message }.frame(width: plan.most)
         case .text(let text):
-            if let bare { Text(bare).font(.system(size: 52)).padding(.horizontal, 4) }
+            if let bare = plan.bare { Text(bare).font(.system(size: 52)).padding(.horizontal, 4) }
             else if !text.plain.isEmpty {
+                // Coupé, il garde cette hauteur. Et l'heure veut sa place au bout de la dernière ligne.
+                let kept = plan.isCut && !isOpen ? plan.crop.kept : nil, tail = plan.endsWithTime ? StampSize.width(Dates.timeOf(item.meta.date), checked: fromMe, starred: starred) : 0
                 BubbleText(id: item.id, segments: text.segments, ink: inked ? Theme.onMine : Theme.foreground, link: inked ? Theme.onMine : Theme.link, tail: tail)
                     .frame(height: kept, alignment: .top).clipped()
                     .overlay(alignment: .bottom) { if kept != nil { Veil(color: inked ? Theme.mine : Theme.bubble).environment(\.colorScheme, scheme).allowsHitTesting(false) } }
@@ -273,17 +247,6 @@ struct Bubble: View {
     }
 }
 
-/// Ce que l'heure prend au bout d'une ligne, avec ce qui l'accompagne. Calculé, pour que la bulle ait sa taille du premier coup.
-enum StampSize {
-    @MainActor private static var known: [String: CGFloat] = [:]
-    @MainActor static func width(_ time: String, checked: Bool, starred: Bool = false) -> CGFloat {
-        let size = UIFontMetrics(forTextStyle: .caption1).scaledValue(for: 12), key = "\(time.count)/\(size)"
-        let text = known[key] ?? (String(repeating: "0", count: max(0, time.count - 1)) + ":" as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: size)]).width
-        known[key] = text
-        return (text + (checked ? 17 : 0) + (starred ? 18 : 0) + 12).rounded(.up)
-    }
-}
-
 /// La signature, sous un petit trait : elle se lit après le message, sans s'y mêler.
 struct SignatureText: View {
     var id: String
@@ -294,82 +257,4 @@ struct SignatureText: View {
             BubbleText(id: "\(id)/signature", segments: segments, size: 15, ink: Theme.muted)
         }.accessibilityElement(children: .contain).accessibilityLabel("Signature")
     }
-}
-
-/// Message en partance : on peut encore l'arrêter, ou le relancer s'il n'est pas passé.
-struct PendingBubble: View {
-    @Environment(\.colorScheme) private var scheme
-    var box: Mailbox
-    var pending: Pending
-    var room: CGFloat
-    /// Ce que la discussion montre d'un coup.
-    var space: CGFloat
-    /// La bulle va changer de hauteur ; vrai quand elle se replie.
-    var hold: (Bool) -> Void
-    var recall: () -> Void
-    @Environment(\.dynamicTypeSize) private var size
-    @State private var isOpen = false
-
-    var body: some View {
-        VStack(alignment: .trailing, spacing: 6) {
-            let text = pending.input.text, speaks = !text.isEmpty || pending.files.isEmpty
-            if speaks {
-                let most = Bubble.share(room), segments = Reader.written(text)
-                // Déjà à la taille qu'il aura une fois parti.
-                let crop = Crop.roomy(space - min(LeavingCard<EmptyView>.height(pending.files, most), 230) - 40)
-                let isCut = crop.isExceeded(by: segments.map(\.text).joined(), "\(pending.id)", width: most - 24)
-                BubbleLayout(most: most) {
-                    if !text.isEmpty {
-                        BubbleText(id: "\(pending.id)", segments: segments, ink: Theme.onMine, link: Theme.onMine, tail: isCut ? 0 : StampSize.width(Dates.timeOf(pending.createdAt), checked: true)).frame(height: isCut && !isOpen ? crop.kept : nil, alignment: .top).clipped()
-                            .overlay(alignment: .bottom) { if isCut, !isOpen { Veil(color: Theme.mine).environment(\.colorScheme, scheme).allowsHitTesting(false) } }
-                            .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, isCut ? 0 : 8)
-                    }
-                    if isCut {
-                        HStack { Button(isOpen ? "Voir moins" : "Voir plus") { hold(isOpen); isOpen.toggle() }.buttonStyle(.word).font(.pli(14, 650)); Spacer(minLength: 14); stamp }.padding(.horizontal, 12).fillsBubble()
-                    } else if text.isEmpty { stamp.padding(.horizontal, 12).padding(.top, 3).padding(.bottom, 9).trailingInBubble() }
-                }
-                .fixedSize(horizontal: false, vertical: true).overlay(alignment: .bottomTrailing) { if !isCut, !text.isEmpty { stamp.fixedSize().padding(.trailing, 12).padding(.bottom, 6) } }.foregroundStyle(Theme.onMine).onPaper()
-                .background { BubbleShape(fromMe: true, tail: pending.files.isEmpty).fill(Theme.mine).bubbleShadow() }
-            }
-            if !pending.files.isEmpty { LeavingCard(files: pending.files, most: Bubble.share(room)) { if !speaks { stamp.padding(.horizontal, 9).padding(.vertical, 2) } } }
-            Group {
-                // Écrit dans sa feuille, rien d'autre ne dit qu'il est suivi.
-                if !isFailed, let day = FollowButton.day(pending.follow, now: box.clock()) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 16) { bell(day); state }
-                        VStack(alignment: .leading, spacing: 0) { bell(day).padding(.top, 10); state }
-                    }
-                } else { state }
-            }.buttonStyle(.word).font(.pli(14, 500)).padding(.horizontal, 12).background(Theme.bubble, in: .rect(cornerRadius: 22, style: .continuous)).bubbleShadow()
-        }.frame(maxWidth: .infinity, alignment: .trailing)
-    }
-
-    private var state: some View {
-        // Une erreur en très grand texte ne laissait qu'une syllabe par ligne à côté de ses boutons.
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))
-        return layout {
-            switch pending.status {
-            case .failed(let message):
-                Text(message).foregroundStyle(Theme.destructive).padding(.vertical, 10)
-                Button("Réessayer") { box.sendNow(pending.id) }.fontWeight(.bold)
-                Button("Modifier", action: recall)
-            case .offline:
-                Text("Partira au retour du réseau").foregroundStyle(Theme.muted).padding(.vertical, 10)
-                Button("Modifier", action: recall).fontWeight(.bold)
-            case .waiting: Button("Annuler l’envoi", systemImage: "arrow.uturn.backward", action: recall).fontWeight(.bold)
-            case .sending: Text("Envoi…").foregroundStyle(Theme.muted).frame(minHeight: 44)
-            }
-        }
-    }
-    private func bell(_ day: Date) -> some View {
-        HStack(spacing: 5) { Image(systemName: "bell.fill"); Text(Dates.dueDay(day, now: box.clock())).fontWeight(.semibold) }.foregroundStyle(Theme.primary).fixedSize()
-            .accessibilityElement(children: .ignore).accessibilityLabel("Suivi : il revient \(Dates.moment(day, now: box.clock())) si personne ne répond")
-    }
-    private var stamp: some View {
-        HStack(spacing: 5) {
-            Text(Dates.timeOf(pending.createdAt)).font(.pli(12)).monospacedDigit()
-            Image(systemName: isFailed ? "exclamationmark.triangle" : "clock").font(.system(size: 11)).accessibilityLabel(pending.isDoubtful ? "Peut-être pas parti" : isFailed ? "Pas parti" : "Pas encore parti")
-        }.foregroundStyle(pending.input.text.isEmpty && !pending.files.isEmpty ? (pending.files.allSatisfy(\.isPicture) ? .white : Theme.muted) : Theme.mineMuted)
-    }
-    private var isFailed: Bool { pending.failure != nil }
 }
