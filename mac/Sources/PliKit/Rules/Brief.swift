@@ -70,14 +70,14 @@ public struct Brief: Equatable, Sendable {
     private static let breaks: Set<Unicode.Scalar> = ["\u{0b}", "\u{0c}", "\u{85}", "\u{2028}", "\u{2029}"]
     /// Un message ne peut pas refermer l'échange lui-même. Le signe se remplace, il ne se retire pas : retirer un bout pourrait en former un autre.
     /// Les caractères invisibles s'en vont : une IA les lit, la personne non. Ceux qui joignent restent, des écritures et des émojis en ont besoin.
-    private static func sealed(_ text: some StringProtocol) -> String {
+    static func sealed(_ text: some StringProtocol) -> String {
         var out = String.UnicodeScalarView()
         for scalar in String(text).precomposedStringWithCanonicalMapping.unicodeScalars {
             if breaks.contains(scalar) { out.append("\n") } else if scalar.properties.generalCategory != .format || scalar == "\u{200c}" || scalar == "\u{200d}" { out.append(scalar) }
         }
         return edge.replace(String(out), "‹")
     }
-    private static func oneLine(_ text: String, _ most: Int) -> String {
+    static func oneLine(_ text: String, _ most: Int) -> String {
         let line = sealed(text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return line.count > most ? line.prefix(most) + "…" : line
     }

@@ -120,7 +120,7 @@ extension Mailbox {
         Reader.own(Reader.plain(message), before: before(message.meta))
     }
     /// Le début des messages des autres, juste avant celui-ci : de quoi reconnaître une copie que rien ne marque.
-    private func before(_ message: MessageMeta) -> [String] {
+    func before(_ message: MessageMeta) -> [String] {
         let before = summaries[message.threadId]?.messages.filter { $0.id != message.id && $0.date < message.date && $0.from.email != message.from.email } ?? []
         return before.suffix(6).map(\.snippet)
     }
