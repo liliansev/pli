@@ -31,10 +31,12 @@ struct Question: Identifiable {
 
     var place = Place.inbox { didSet {
         guard place != oldValue else { return }
-        picked = nil
+        (picked, left) = (nil, oldValue)
         if oldValue == .search { sought = box?.searchText ?? "" }
         if !isFollowing { opened = nil; turn() }
     } }
+    /// L'onglet qu'on vient de quitter, jusqu'à ce que le dock du nouveau l'ait vu.
+    @ObservationIgnored var left: Place?
     @ObservationIgnored private var isFollowing = false
     /// La dernière recherche : elle attend dans son onglet.
     @ObservationIgnored private var sought = ""
@@ -55,8 +57,10 @@ struct Question: Identifiable {
     var reading: Message?
     var isSorting = false
     var showsSettings = false
-    /// Les dossiers et les libellés, sous le pouce.
-    var showsFolders = false
+    /// La barre latérale est ouverte.
+    var showsSide = false
+    /// On tape dans un champ de recherche : le clavier a la place du dock.
+    var isSeeking = false
     var panel: Panel?
     /// Les discussions cochées dans la liste, telles qu'on les a vues : un sujet arrivé depuis ne part pas avec elles. `nil` : on ne choisit rien.
     var picked: [String: Conversation]?
@@ -131,12 +135,12 @@ struct Question: Identifiable {
         if session.preferences.copiesTodos, let mirror = mirror(for: box) { box.mirror(in: mirror) }
         // La démo redonne les mêmes numéros à ses messages : ceux d'hier passeraient pour déjà annoncés.
         if box.me.demo { alerts.forget() }
-        turn()
-        // La boîte s'affiche juste après cet appel.
+        // La boîte s'affiche juste après cet appel : jusque-là, seul son nom la désigne.
+        turn(box)
         Task { if let waiting { run(waiting) } }
     }
     private func forget() {
-        (opened, composing, planning, reading, isSorting, showsSettings, showsFolders, panel, picked) = (nil, nil, nil, nil, false, false, false, nil, nil)
+        (opened, composing, planning, reading, isSorting, showsSettings, showsSide, panel, picked) = (nil, nil, nil, nil, false, false, false, nil, nil)
         (plainMails, shownImages, waiting, answering, postpones) = ([], [], nil, nil, false)
         (jotting, plans, sought, holds) = ("", [:], "", [])
         place = .inbox
@@ -144,8 +148,8 @@ struct Question: Identifiable {
     }
 
     /// Le moteur tient une seule liste à la fois : elle suit l'onglet.
-    func turn() {
-        guard let box else { return }
+    func turn(_ opening: Mailbox? = nil) {
+        guard let box = opening ?? box else { return }
         switch place {
         case .home: box.goHome()
         case .inbox: box.setView(Folder.inbox.rawValue)
@@ -171,7 +175,8 @@ struct Question: Identifiable {
         isFollowing = true
         place = shelf(of: box)
         isFollowing = false
-        opened = key
+        // « Voir » se touche aussi dans la barre latérale : l'écran passe devant.
+        (opened, showsSide) = (key, false)
     }
     /// Une notification touchée : sa discussion passe devant tout. Un message en cours d'écriture se range en brouillon.
     func run(_ errand: Errand) {
@@ -180,11 +185,11 @@ struct Question: Identifiable {
         if errand == .sort, isSorting { return waiting = nil }
         // Un formulaire commencé ne se jette pas : ce qu'on demande vient juste après.
         guard holds.isEmpty else { waiting = errand; return box.say(Self.first) }
-        let isCovered = composing != nil || planning != nil || reading != nil || showsSettings || showsFolders || isSorting || panel != nil || postpones
+        let isCovered = composing != nil || planning != nil || reading != nil || showsSettings || isSorting || panel != nil || postpones
         // Une feuille n'en ouvre pas une autre tant qu'elle n'est pas partie.
         func next(_ run: @escaping @MainActor () -> Void) { if isCovered { after(run) } else { run() } }
         postpones = false
-        (waiting, composing, planning, reading, question, showsSettings, showsFolders, isSorting, panel, picked) = (nil, nil, nil, nil, nil, false, false, false, nil, nil)
+        (waiting, composing, planning, reading, question, showsSettings, showsSide, isSorting, panel, picked) = (nil, nil, nil, nil, nil, false, false, false, nil, nil)
         box.stopSorting()
         switch errand {
         case .see(let key): reveal(key, in: box)
@@ -515,7 +520,7 @@ struct Question: Identifiable {
         if let key = defaults.string(forKey: "mesure"), let box { Task { await Meter().run(box, self, key) } }
         if defaults.bool(forKey: "tri") { sort() }
         if defaults.bool(forKey: "reglages") { showsSettings = true }
-        if defaults.bool(forKey: "dossiers") { showsFolders = true }
+        if defaults.bool(forKey: "dossiers") { showsSide = true }
         switch defaults.string(forKey: "panneau") { case "filtres": panel = .filters; case "menage": panel = .clutter; case "neuf": panel = .fresh; case "infos": panel = .info; default: break }
     }
     #endif

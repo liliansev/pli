@@ -2,17 +2,14 @@ import PliKit
 import SwiftUI
 
 /// Les discussions de la liste en cours, avec leurs gestes. Sert à Inbox, à ses dossiers et à la recherche.
-struct ConversationList<Header: View>: View {
+struct ConversationList: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
-    /// Ce qui défile au-dessus des discussions.
-    @ViewBuilder var header: Header
     /// Une ligne qui part ou arrive se voit bouger ; une autre liste, elle, se pose d'un coup.
     @State private var settled = ""
 
     var body: some View {
         List {
-            header.plainRow()
             if box.isDraftList { DraftRows(box: box) } else if box.shown.isEmpty { empty.plainRow() } else {
                 ForEach(box.shown) { conversation in
                     let isPicked = app.picked.map { $0[conversation.key] != nil }

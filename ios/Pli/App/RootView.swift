@@ -61,12 +61,15 @@ struct MainView: View {
 
     var body: some View {
         @Bindable var app = app
-        TabView(selection: $app.place) {
-            Tab("Accueil", systemImage: "house", value: Place.home) { Shelfed(place: .home, box: box) { HomeView(box: box) } }
-            Tab("Inbox", systemImage: "tray", value: Place.inbox) { Shelfed(place: .inbox, box: box) { InboxView(box: box) } }.badge(box.unread(Folder.inbox.rawValue))
-            Tab("À faire", systemImage: "checklist", value: Place.todos) { Shelfed(place: .todos, box: box) { TodosView(box: box) } }.badge(box.dueTodos.count)
-            Tab("Contacts", systemImage: "person.2", value: Place.people) { Shelfed(place: .people, box: box) { PeopleView(box: box) } }
-            Tab("Recherche", systemImage: "magnifyingglass", value: Place.search) { Shelfed(place: .search, box: box) { SearchView(box: box) } }
+        Drawer(isOpen: $app.showsSide, canOpen: app.opened == nil && app.picked == nil) { SideBar(box: box) } page: {
+            // Le système garde chaque écran où on l'a laissé ; sa barre est cachée, `Dock` la remplace.
+            TabView(selection: $app.place) {
+                Tab(Place.inbox.title, systemImage: "tray", value: Place.inbox) { Shelfed(place: .inbox, box: box) { InboxView(box: box) } }
+                Tab(Place.home.title, systemImage: "square.grid.2x2", value: Place.home) { Shelfed(place: .home, box: box) { HomeView(box: box) } }
+                Tab(Place.todos.title, systemImage: "checklist", value: Place.todos) { Shelfed(place: .todos, box: box) { TodosView(box: box) } }
+                Tab(Place.people.title, systemImage: "person.2", value: Place.people) { Shelfed(place: .people, box: box) { PeopleView(box: box) } }
+                Tab(Place.search.title, systemImage: "magnifyingglass", value: Place.search) { Shelfed(place: .search, box: box) { SearchView(box: box) } }
+            }
         }
         .modifier(Desk(box: box, level: .main))
         #if DEBUG
@@ -162,9 +165,8 @@ struct Desk: ViewModifier {
             .background { Color.clear.sheet(item: Binding { isTurn ? app.planning : nil } set: { app.planning = $0 }) { TodoSheet(box: box, request: $0).modifier(Asks(isTurn: true)).modifier(Dress()) } }
             .background { Color.clear.sheet(item: Binding { isTurn ? app.reading : nil } set: { app.reading = $0 }) { FullEmail(box: box, message: $0).modifier(Asks(isTurn: true)).modifier(Dress()) } }
             .background { Color.clear.sheet(isPresented: Binding { isTurn && app.showsSettings } set: { app.showsSettings = $0 }) { SettingsView(box: box).modifier(Asks(isTurn: true)).modifier(Dress()) } }
-            .background { Color.clear.sheet(isPresented: Binding { isTurn && app.showsFolders } set: { app.showsFolders = $0 }) { FolderSheet(box: box).modifier(Asks(isTurn: true)).modifier(Dress()) } }
             .background { Color.clear.sheet(item: Binding { isTurn ? app.panel : nil } set: { app.panel = $0 }) { PanelView(box: box, panel: $0).modifier(Asks(isTurn: true)).modifier(Dress()) } }
-            .modifier(Asks(isTurn: isTurn && app.panel == nil && app.reading == nil && !app.showsSettings && !app.showsFolders && app.composing == nil && app.planning == nil))
+            .modifier(Asks(isTurn: isTurn && app.panel == nil && app.reading == nil && !app.showsSettings && app.composing == nil && app.planning == nil))
     }
 }
 

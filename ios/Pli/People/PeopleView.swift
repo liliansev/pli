@@ -26,7 +26,7 @@ struct PeopleView: View {
         }
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .scrollDismissesKeyboard(.immediately)
-        .navigationTitle("Contacts").toolbar { tools }
+        .toolbar { tools }
     }
 
     /* --- Tous nos échanges --- */
@@ -39,12 +39,12 @@ struct PeopleView: View {
     @ToolbarContentBuilder private var tools: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Button { box.askUnread(!box.asksUnread) } label: { TopIcon("Non lus", box.asksUnread ? "envelope.badge.fill" : "envelope.badge") }.accessibilityAddTraits(box.asksUnread ? .isSelected : [])
-        }.sharedBackgroundVisibility(.hidden)
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Picker("Ranger par", selection: Binding { box.contactOrder } set: { box.contactOrder = $0 }) { ForEach(ContactOrder.allCases, id: \.self) { Text($0.title).tag($0) } }
             } label: { TopIcon("Ranger par", "arrow.up.arrow.down") }.accessibilityValue(box.contactOrder.title)
-        }.sharedBackgroundVisibility(.hidden)
+        }
     }
 
     private func row(_ contact: Contact) -> some View {

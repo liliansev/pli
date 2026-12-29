@@ -15,7 +15,7 @@ struct HomeView: View {
         let home = box.home, todos = box.urgentTodos, count = box.openTodos.count { todo in !home.chases.contains { $0.todo?.id == todo.id } }
         List {
             // Tout contre le titre : les deux se lisent ensemble.
-            Text(summary(home)).font(.pli(13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.top, -7).padding(.bottom, 2).plainRow()
+            Text(summary(home)).font(.pli(13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 2).plainRow()
             people("À répondre", home.answers)
             people("À relancer", home.chases)
             if !todos.isEmpty {
@@ -33,11 +33,7 @@ struct HomeView: View {
         .animation(moves ? .snappy(duration: 0.25) : nil, value: home).animation(moves ? .snappy(duration: 0.25) : nil, value: todos.map(\.id))
         .task(id: home.isReady) { if home.isReady { try? await Task.sleep(for: .milliseconds(400)); moves = true } }
         .refreshable { await box.refresh() }
-        .navigationTitle(hello)
-        .toolbar {
-            if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } }
-            ToolbarItem(placement: .topBarTrailing) { Button { app.showsSettings = true } label: { TopIcon("Réglages", "gearshape") } }.sharedBackgroundVisibility(.hidden)
-        }
+        .toolbar { if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } } }
         .onAppear { box.lookHome(true) }.onDisappear { box.lookHome(false) }
     }
 
@@ -82,7 +78,8 @@ struct HomeView: View {
             return home.isReady ? "Rien ne t’attend pour l’instant." : "Je regarde ce qui t’attend."
         }
         // Une liste incomplète le dit : « À répondre » manquerait sans raison.
-        return Dates.today(box.now) + (isCut && !box.isOffline ? "\nGmail ne répond pas : la suite arrivera à son retour." : "")
+        let day = Dates.today(box.now)
+        return "\(hello). \(day)" + (isCut && !box.isOffline ? "\nGmail ne répond pas : la suite arrivera à son retour." : "")
     }
 }
 

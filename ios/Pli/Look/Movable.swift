@@ -1,7 +1,7 @@
 import PliKit
 import SwiftUI
 
-/// Une liste dont un appui long prend les lignes pour les poser ailleurs : Dossiers, et la page Libellés des réglages.
+/// Une liste dont un appui long prend les lignes pour les poser ailleurs : la barre latérale, et la page Libellés des réglages.
 struct MovableList<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
@@ -32,7 +32,7 @@ struct MovableList<Content: View>: View {
         case .began:
             let y = finger.y - drag.top
             // Un bouton répond un peu au-delà de ses bords : la ligne éclairée est bien celle qu'on prend.
-            // Au-dessus de la première, rien ne bouge : Inbox, dans Dossiers.
+            // Au-dessus de la première, rien ne bouge : les écrans de Pli, dans la barre latérale.
             guard y >= drag.rows.values.map(\.frame.minY).min() ?? 0, let (item, row) = drag.rows.min(by: { Self.away($0.value.frame, y) < Self.away($1.value.frame, y) }), Self.away(row.frame, y) < 16 else { return }
             (drag.item, drag.title, drag.finger, drag.start) = (item, row.title, finger, finger.y)
             drag.scrolling = Task { while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(16)); scroll() } }

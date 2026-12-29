@@ -121,7 +121,7 @@ struct SettingsView: View {
     private var figures: some View {
         @Bindable var preferences = box.preferences
         return SettingsForm(title: "Mes chiffres") {
-            Section { Toggle("Montrer mes chiffres", isOn: $preferences.countsWeek) } footer: { Hint("La courbe de tes mails et ta semaine, en bas de l’Accueil. Rien que des nombres, gardés sur cet iPhone.") }
+            Section { Toggle("Montrer mes chiffres", isOn: $preferences.countsWeek) } footer: { Hint("La courbe de tes mails et ta semaine, en bas du Dashboard. Rien que des nombres, gardés sur cet iPhone.") }
             if !box.journal.isEmpty { Section { FormAction("Repartir de zéro…") { app.ask("Repartir de zéro ?", "Les nombres de ta semaine s’effacent. Tes e-mails ne changent pas.", "Effacer") { box.clearJournal() } } } }
         }
     }

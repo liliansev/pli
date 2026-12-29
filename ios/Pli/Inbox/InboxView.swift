@@ -6,29 +6,24 @@ struct InboxView: View {
     var box: Mailbox
 
     var body: some View {
-        ConversationList(box: box) { VStack(alignment: .leading, spacing: 0) { shelves; FilterChips(box: box) } }
-            // Le titre ouvre les dossiers : il se pose lui-même, celui du système ne se touche pas.
-            .navigationTitle(title).toolbar(removing: .title)
+        ConversationList(box: box)
+            // Les catégories restent en haut, en verre : la liste passe dessous.
+            .safeAreaBar(edge: .top, spacing: 0) { VStack(alignment: .leading, spacing: 0) { if isInbox { shelves }; FilterChips(box: box) } }
+            .sensoryFeedback(.selection, trigger: box.shelf)
             .onChange(of: "\(box.view) \(box.shelf)") { app.picked = nil }.onChange(of: box.criteria) { app.picked = nil }
             // Un nouveau message en tête : ses fichiers se demandent avec lui.
             .task(id: "\(box.shown.first?.last.id ?? "") \(box.isConfirmed) \(box.preferences.ignoresInvitations)") { if isInbox { await box.lookFiles() } }
             .toolbar { if let picked = app.picked {
-                ToolbarItem(placement: .topBarLeading) { TopTitle(title: title) }.sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) { let isAll = box.shown.allSatisfy { picked[$0.key] != nil }; Button(isAll ? "Aucune" : "Toutes") { app.picked = isAll ? [:] : Dictionary(box.shown.map { ($0.key, picked[$0.key] ?? $0) }) { old, _ in old } }.font(.pli(15, 600)) }
                 ToolbarItem(placement: .topBarTrailing) { Button("OK") { app.picked = nil }.font(.pli(15, 700)) }
             } else {
-                ToolbarItem(placement: .topBarLeading) { TopTitle(title: title) { app.showsFolders = true } }.sharedBackgroundVisibility(.hidden)
                 if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } }
                 else if box.isElsewhere, !box.shown.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("Vider", action: empty).font(.pli(15, 600)) } }
                 if box.canFilter {
                     let isOn = box.saved == nil ? !box.criteria.isEmpty : box.isChanged
-                    ToolbarItem(placement: .topBarTrailing) { Button { app.panel = .filters } label: { TopIcon("Filtrer", isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") }.accessibilityValue(isOn ? "Un filtre est en place" : "") }.sharedBackgroundVisibility(.hidden)
+                    ToolbarItem(placement: .topBarTrailing) { Button { app.panel = .filters } label: { TopIcon("Filtrer", isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") }.accessibilityValue(isOn ? "Un filtre est en place" : "") }
                 }
             } }
-    }
-    private var title: String {
-        if let picked = app.picked { let count = box.shown.count { picked[$0.key] != nil }; return count == 0 ? "Sélectionner" : plural(count, "choisie") }
-        return isInbox ? "Inbox" : box.title
     }
     /// La corbeille ou les spams, effacés de Gmail pour de bon : c'est dit avant.
     private func empty() {
@@ -37,27 +32,48 @@ struct InboxView: View {
     }
     private var isInbox: Bool { box.view == Folder.inbox.rawValue }
 
-    /// Tout Inbox, puis ses catégories. Le reste de Gmail est derrière le titre.
+    /// Tout Inbox, puis ses catégories. Un point dit qu'un message y attend ; le nombre est pour VoiceOver.
     private var shelves: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                if box.preferences.splitsInbox {
-                    ForEach([.people] + box.sideShelves, id: \.self) { side in
-                        choice(side == .people ? "Tous les mails" : side.title, count: box.unread(Folder.inbox.rawValue, side), isOn: isInbox && box.shelf == side) { box.setView(Folder.inbox.rawValue, side) }
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                GlassEffectContainer(spacing: 8) {
+                    HStack(spacing: 8) {
+                        ForEach(box.preferences.splitsInbox ? [.people] + box.sideShelves : [.people], id: \.self) { side in
+                            ShelfPill(side: side, count: box.unread(Folder.inbox.rawValue, side), isOn: box.shelf == side) { box.setView(Folder.inbox.rawValue, side) }.id(side)
+                        }
                     }
-                } else { choice("Tous les mails", count: box.unread(Folder.inbox.rawValue), isOn: isInbox) { box.setView(Folder.inbox.rawValue) } }
-            }.padding(.bottom, 2)
-        }.scrollIndicators(.hidden).contentMargins(.horizontal, 16, for: .scrollContent)
+                }.padding(.top, 2).padding(.bottom, 6)
+            }
+            .scrollIndicators(.hidden).scrollClipDisabled().contentMargins(.horizontal, 16, for: .scrollContent)
+            .onChange(of: box.shelf) { _, side in withAnimation(.snappy(duration: 0.3)) { reader.scrollTo(side, anchor: .center) } }
+        }.animation(.snappy(duration: 0.25), value: box.shelf)
     }
-    private func choice(_ title: String, count: Int, isOn: Bool, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { pill(title, count: isOn ? 0 : count, isOn: isOn) }.buttonStyle(.word).accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-    private func pill(_ title: String, count: Int, isOn: Bool) -> some View {
-        HStack(spacing: 6) {
-            Text(title).font(.pli(14, 600))
-            if count > 0 { Text(count > 99 ? "99+" : "\(count)").font(.pli(13, 600)).monospacedDigit().foregroundStyle(Theme.muted) }
+}
+
+/// Une catégorie d'Inbox : son dessin, son nom, en verre. Celle qu'on regarde prend la couleur du thème.
+private struct ShelfPill: View {
+    var side: Shelf
+    var count: Int
+    var isOn: Bool
+    var run: () -> Void
+    var body: some View {
+        Button(action: run) {
+            HStack(spacing: 7) {
+                Image(systemName: side.symbol).font(.system(size: 14, weight: .semibold))
+                    .overlay(alignment: .topTrailing) { if count > 0, !isOn { Circle().fill(Theme.signal).strokeBorder(Theme.signalEdge, lineWidth: 0.5).frame(width: 8, height: 8).offset(x: 4, y: -3) } }
+                Text(side == .people ? "Tous les mails" : side.title).font(.pli(14, 650)).lineLimit(1).fixedSize()
+            }
+            .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground.opacity(0.82)).padding(.horizontal, 14).frame(minHeight: 38)
+            .glassEffect(isOn ? .regular.tint(Theme.primary).interactive() : .regular.interactive(), in: .capsule)
+            .padding(.vertical, 3).contentShape(.rect)
         }
-        .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground).padding(.horizontal, 13).padding(.vertical, 4).frame(minHeight: 32).pill(isOn ? Theme.primary : Theme.accent).frame(minHeight: 44).contentShape(.rect)
+        .buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.accessibility2).accessibilityValue(count == 0 ? "" : plural(count, "non lu", "non lus")).accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+extension Shelf {
+    var symbol: String {
+        switch self { case .people: "tray.fill"; case .news: "bell.fill"; case .social: "bubble.left.and.bubble.right.fill"; case .promotions: "megaphone.fill"; case .newsletters: "newspaper.fill" }
     }
 }
 

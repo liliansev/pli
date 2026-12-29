@@ -74,7 +74,7 @@ struct FilterSheet: View {
             TextField("Nom", text: $name, prompt: Text(suggestion))
             Button("Garder") { settle(); var view = box.draftView; view.name = name.allSatisfy(\.isWhitespace) ? suggestion : name; box.save(view); criteria = view.criteria; dismiss() }
             Button("Annuler", role: .cancel) {}
-        } message: { Text("Il se retrouvera dans Dossiers, sous « Vues ».") }
+        } message: { Text("Il se retrouvera dans la barre latérale, sous « Vues ».") }
         .alert("Renommer la vue", isPresented: $isRenaming) {
             TextField("Nom", text: $name)
             Button("Renommer") { if var view = box.saved, !name.allSatisfy(\.isWhitespace) { view.name = name; box.save(view) } }

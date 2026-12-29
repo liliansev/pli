@@ -170,7 +170,7 @@ private struct Absence: View {
 
 /* --- Libellés --- */
 
-/// Toucher modifie ; appuyer longuement prend le libellé pour le ranger ailleurs, comme dans Dossiers.
+/// Toucher modifie ; appuyer longuement prend le libellé pour le ranger ailleurs, comme dans la barre latérale.
 /// La carte est faite ici : un formulaire sait changer l'ordre de ses lignes, pas en ranger une dans une autre.
 struct LabelsPage: View {
     var box: Mailbox

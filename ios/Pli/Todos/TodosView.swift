@@ -24,7 +24,6 @@ struct TodosView: View {
         }
         .listStyle(.plain).environment(\.defaultMinListRowHeight, 0).scrollContentBackground(.hidden).background(Theme.background)
         .animation(.snappy(duration: 0.25), value: box.todos)
-        .navigationTitle("À faire")
         .sheet(isPresented: Bindable(app).postpones) {
             DateSheet(box: box, moment: nil, title: "Replanifier", allowsNone: false) { if let date = $0 { box.replan(box.openTodos.filter(box.isLate), date) } }.modifier(Dress())
         }
