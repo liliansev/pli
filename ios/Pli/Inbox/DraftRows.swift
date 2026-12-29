@@ -59,9 +59,9 @@ struct DraftRows: View {
             }.padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
                 RowHead { Text(people.isEmpty ? "Sans destinataire" : people.map(displayName).joined(separator: ", ")).font(.pli(15, 600)) } detail: {
-                    // Gmail met parfois une seconde à rendre le texte : la ligne touchée le dit.
-                    if opening == draft.id { ProgressView().controlSize(.small) }
-                    else { Text(Dates.list(message.date)).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted) }
+                    // Gmail met parfois une seconde à rendre le texte : la ligne touchée le dit, à la place de la date et sans grandir.
+                    Text(Dates.list(message.date)).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted).opacity(opening == draft.id ? 0 : 1)
+                        .overlay(alignment: .trailing) { if opening == draft.id { ProgressView().controlSize(.small) } }
                 }
                 Text(bare.isEmpty ? "Sans objet" : bare).font(.pli(14))
                 Text(message.snippet.isEmpty ? "Rien d’écrit" : message.snippet).font(.pli(14)).foregroundStyle(Theme.muted)
