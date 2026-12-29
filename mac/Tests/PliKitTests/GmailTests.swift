@@ -75,6 +75,25 @@ private let lea = Address(name: "Léa Marchand", email: "lea.marchand@courriel.e
         await #expect(throws: GmailError.self) { _ = try await api.send(Outgoing(), files: []) }
     }
 
+    /// L'image d'un e-mail qu'on cite repart avec la réponse : sans elle, la citation montrerait un cadre vide.
+    @Test func quotedPicturesFollow() async throws {
+        let api = demo(), logo = LocalFile(name: "logo.png", mime: "image/png", data: Data([1, 2, 3]))
+        let carried = [Compose.Carried(file: logo, cid: "logo@x")]
+        var first = Outgoing()
+        (first.to, first.subject, first.below) = ([lea], "Plan", "<div>Voir <img src=\"cid:logo@x\"></div>")
+        struct Sent: Decodable { var id: String }
+        let envelope = Compose.build(first, files: [LocalFile(name: "plan.pdf", mime: "application/pdf", data: Data([4]))], sender: nil, fallbackName: "", origin: nil, forward: nil, carried: carried)
+        let sent = try JSONDecoder().decode(Sent.self, from: try await api.transport.send(GmailRequest(.post, "messages", "send").with(envelope)))
+        let origin = try await api.messages([sent.id], priority: .action)[0]
+        #expect(origin.attachments.map(\.name).sorted() == ["logo.png", "plan.pdf"])
+        var answer = Outgoing()
+        (answer.to, answer.text, answer.replyToId, answer.quote) = ([lea], "Merci", origin.id, true)
+        let back = try await api.messages([try await api.send(answer, files: []).id], priority: .action)[0]
+        let picture = try #require(back.attachments.first)
+        #expect(back.attachments.count == 1 && picture.isShown(in: back.html))
+        #expect(try await api.attachment(picture) == logo.data)
+    }
+
     /// Un e-mail reçu ne doit jamais pouvoir ajouter un destinataire caché à ma réponse.
     @Test func headersCannotBeInjected() {
         var out = Outgoing()

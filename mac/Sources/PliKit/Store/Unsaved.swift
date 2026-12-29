@@ -65,7 +65,7 @@ extension Mailbox {
         defer { storing.remove(item.id) }
         var files: [LocalFile] = []
         // Gmail remplace le brouillon entier à chaque enregistrement : ses fichiers sont relus d'abord.
-        for file in item.kept { files.append(LocalFile(name: file.name, mime: file.mime, data: try await content(file))) }
+        for file in item.kept { files.append(LocalFile(name: file.name, mime: file.mime, data: try await content(file, draft: item.input.draftId))) }
         files += item.files
         let id: String
         var input = item.input
@@ -110,7 +110,10 @@ extension Mailbox {
                 guard !isClosed, !storing.contains(id), let item = unsaved.first(where: { $0.id == id }) else { continue }
                 if (try? await store(item)) != nil { done += 1 }
             }
-            guard done > 0, !isClosed else { return }
+            guard !isClosed else { return }
+            let left = unsaved.contains { waiting.contains($0.id) }
+            storePause = left ? (clock().addingTimeInterval(storePause.wait), min(3600, storePause.wait * 2)) : (.distantPast, 60)
+            guard done > 0 else { return }
             await loadLabels()
             await loadDrafts()
             show(done > 1 ? "\(done) brouillons enregistrés" : "Brouillon enregistré")

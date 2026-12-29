@@ -173,6 +173,21 @@ import Testing
         #expect(other.selection == [one])
     }
 
+    /// La dernière page arrivait déjà, en faisant défiler : elle compte aussi.
+    @Test func thePageAlreadyOnItsWay() async throws {
+        let transport = Flaky(answerAfter: 60)
+        for i in 0..<60 { await transport.demo.put("n\(i)", "tn\(i)", from: "n\(i)@foule.example", to: "camille@atelier-roche.example", days: 0.001 + Double(i) * 0.0001, ["INBOX"]) }
+        let box = try await open(transport)
+        try await quiet(box)
+        while box.hasMore, box.shown.count < 50 { await box.loadMore(asked: true) }
+        box.selection = Set(box.shown.map(\.key))
+        let scroll = Task { while box.hasMore { await box.loadMore(asked: true) } }
+        await Task.yield()
+        #expect(await box.selectThrough())
+        await scroll.value
+        #expect(!box.hasMore && box.selection == Set(box.shown.map(\.key)) && box.selection.count >= 60)
+    }
+
     /// Le réseau tombe : ce qui était choisi le reste, et on sait qu'il en manque.
     @Test func cutHalfway() async throws {
         let transport = Flaky()

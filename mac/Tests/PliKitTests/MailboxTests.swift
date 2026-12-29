@@ -14,6 +14,8 @@ final class Flaky: GmailTransport, @unchecked Sendable {
     var failsSending = false
     /// Tout le réseau est coupé.
     var isCut = false
+    /// Google ne donne plus d'accès aux envois, un instant : ce n'est pas une coupure.
+    var refusesWrites = false
     /// Gmail ne répond ni oui ni non.
     var hangs: GmailRequest.Method?
     var isHanging: Bool { lock.withLock { hung } }
@@ -33,6 +35,7 @@ final class Flaky: GmailTransport, @unchecked Sendable {
     let fallbackName = "Camille Roche"
     func send(_ request: GmailRequest) async throws -> Data {
         if isCut { throw GmailError.offline }
+        if refusesWrites, request.method != .get { throw SignInError("Google ne répond pas.") }
         if failsSending, request.path.last == "send" { failsSending = false; throw GmailError.cut }
         if request.method == hangs { lock.withLock { hung = true }; try await Task.sleep(for: .seconds(60)) }
         if request.method == fails {
@@ -349,7 +352,8 @@ private let lea = "p:lea.marchand@courriel.example"
     }
 
     @Test func recallAndFail() async throws {
-        let transport = Flaky()
+        // Sa réponse passerait après « Surprise ».
+        let transport = Flaky(answerAfter: 600)
         let box = try await open(transport)
         box.preferences.undoSeconds = 30
         box.open(lea)
@@ -383,8 +387,12 @@ private let lea = "p:lea.marchand@courriel.example"
         try await wait { box.timeline.first?.message != nil }
         box.react(box.timeline[0].message!, "😂")
         #expect(box.timeline[0].reactions == [ReactionGroup(emoji: "😂", names: ["Toi"], pending: true)])
+        box.react(box.timeline[0].message!, "😂")
+        #expect(box.outbox.count == 1)
         try await wait { box.outbox.isEmpty }
         #expect(box.timeline[0].reactions == [ReactionGroup(emoji: "😂", names: ["Toi"])] && box.timeline.count == 3)
+        box.react(box.timeline[0].message!, "😂")
+        #expect(box.outbox.isEmpty)
     }
 
     @Test func search() async throws {

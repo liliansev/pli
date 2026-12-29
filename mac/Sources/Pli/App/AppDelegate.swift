@@ -28,7 +28,7 @@ import UserNotifications
         Updates.shared.start()
         let session = app.session
         session.onOpen = { [weak self] box in self?.wire(box) }
-        session.onClose = { [weak self] in
+        session.onClose = { [weak self] _ in
             self?.app.closeAll()
             self?.badge(0)
             // Après une déconnexion, plus rien de cette boîte ne doit s'annoncer.

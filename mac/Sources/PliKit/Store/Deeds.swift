@@ -295,6 +295,7 @@ extension Mailbox {
         let tidied = outbox.flatMap { $0.tidied?.threads ?? [] }
         if !tidied.isEmpty { meet(await library.take(ThreadSummary.self, from: .summaries, tidied).values) }
         unsaved = await library.unsaved().filter { item in !unsaved.contains { $0.id == item.id } && composers[item.id] == nil } + unsaved
+        eraseLater(await library.state([String].self, "discarded") ?? [])
     }
 
     /* --- Le réseau --- */
@@ -316,6 +317,11 @@ extension Mailbox {
         if !deeds.isEmpty { push() }
         for pending in outbox where pending.status == .offline { sendNow(pending.id) }
         storeUnsaved()
+    }
+    /// Gmail vient de répondre. Un envoi que Google avait refusé un instant, sans coupure de réseau, n'attend pas la prochaine coupure pour repartir.
+    func retry() {
+        for pending in outbox where pending.status == .offline { sendNow(pending.id) }
+        if clock() >= storePause.until { storeUnsaved() }
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import Testing
 @testable import PliKit
 
@@ -416,6 +417,56 @@ private struct SomeoneElse: GmailTransport {
         #expect(await place.library.deeds().isEmpty)
     }
 
+    /// Une adresse d'envoi ajoutée chez Gmail : la réponse commencée garde ses fichiers et son destinataire.
+    @Test func aNewAliasKeepsWhatWasBegun() async throws {
+        let (transport, place, defaults) = (Flaky(), Place(), MemoryDefaults())
+        let session = Session(client: nil, defaults: defaults)
+        await session.open(transport, place.library)
+        let box = try #require(session.mailbox)
+        var reply = Reply()
+        reply.target = Message(meta: try #require(box.shown.first { $0.key == lea }?.last))
+        (reply.toAll, reply.files) = (false, [LocalFile(name: "a.txt", mime: "text/plain", data: Data("a".utf8))])
+        box.setReply(reply, lea)
+        await box.saved()
+        box.stop()
+        var me = box.me
+        me.aliases.append("autre@atelier-roche.example")
+        await place.library.setState(me, "me")
+        let next = Session(client: nil, defaults: defaults)
+        await next.open(transport, place.library)
+        let again = try #require(next.mailbox)
+        #expect(again.isConfirmed && again.me.aliases == box.me.aliases && again.reply(lea).files.map(\.name) == ["a.txt"] && !again.reply(lea).toAll)
+    }
+    /// Après une nouvelle connexion, la copie d'un autre compte n'apparaît jamais, même un instant.
+    @Test func anotherAccountNeverSeesTheCopy() async throws {
+        let (transport, place, defaults) = (Flaky(), Place(), MemoryDefaults())
+        let first = Session(client: nil, defaults: defaults)
+        await first.open(transport, place.library)
+        first.mailbox?.stop()
+        let next = Session(client: nil, defaults: defaults)
+        var seen: [String] = []
+        next.onOpen = { seen.append($0.me.email) }
+        await next.open(SomeoneElse(inner: transport), place.library, showsCopy: false)
+        #expect(seen == ["autre@atelier-roche.example"])
+    }
+    /// Une copie d'une version à venir se refait, mais garde à qui elle est et ce qui attend.
+    @Test func anotherVersionKeepsTheOwner() async throws {
+        let place = Place(), first = place.library
+        _ = await first.claim("camille@atelier-roche.example")
+        await first.setState(["a"], "replies")
+        await first.setState("12", "history")
+        await first.save(Deed(messages: ["m"], add: ["STARRED"]))
+        var db: OpaquePointer?
+        sqlite3_open(place.folder.appending(path: "boite.sqlite").path, &db)
+        #expect(sqlite3_exec(db, "PRAGMA user_version = 99", nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(db)
+        let next = place.library
+        #expect(await !next.claim("camille@atelier-roche.example"))
+        #expect(await next.deeds().count == 1)
+        #expect(await next.state([String].self, "replies") == ["a"])
+        #expect(await next.state(String.self, "history") == nil)
+    }
+
     /// Google ne répond jamais à une première ouverture : la suivante n'attend pas derrière elle.
     @Test func aSilentStartDoesNotBlockTheNext() async throws {
         let (mute, transport) = (Flaky(), Flaky())
@@ -578,5 +629,28 @@ private struct SomeoneElse: GmailTransport {
         box.filter(Criteria { $0.unread = true })
         try await wait { box.status != .loading }
         #expect(!box.shown.isEmpty && box.shown.allSatisfy { $0.unread > 0 })
+    }
+
+    /// Le dernier message d'un groupe n'était que pour moi : la réponse n'ira qu'à cette personne, et on le dit. Viser un message du groupe le règle.
+    @Test func aPrivateAsideInAGroup() async throws {
+        let me = "camille@atelier-roche.example"
+        let (box, _) = try await mailbox { server, _ in
+            await server.put("g1", "tg", from: "Zoé <zoe@x.example>", to: "\(me), marc@x.example", days: 0.02, ["INBOX"])
+            await server.put("g2", "tg", from: "Marc <marc@x.example>", to: me, days: 0.01, ["INBOX"])
+        }
+        try await quiet(box)
+        let row = try #require(box.shown.first { $0.threads.contains { $0.id == "tg" } })
+        box.open(row.key)
+        try await wait("lu") { box.timeline.contains { $0.message?.id == "g2" } }
+        #expect(row.kind == .group && box.onlyReader(row.key)?.email == "marc@x.example")
+        #expect(box.lastArrival == row.last.date || box.lastArrival! > row.last.date)
+        var reply = box.reply(row.key)
+        (reply.target, reply.toAll) = (try #require(box.timeline.first { $0.message?.id == "g1" }?.message), false)
+        box.setReply(reply, row.key)
+        #expect(box.onlyReader(row.key) == nil && !box.reply(row.key).toAll)
+        // La croix enlève le message visé : « en privé » part avec lui.
+        reply.target = nil
+        box.setReply(reply, row.key)
+        #expect(box.reply(row.key).toAll)
     }
 }

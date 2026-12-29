@@ -16,8 +16,9 @@ extension Mailbox {
         let hunt = (more ? listing.hunt : nil) ?? Hunt(key.criteria.plan(in: key.view, labels, search: key.search, skipsInvitations: preferences.ignoresInvitations), api)
         // Relire la liste garde ce qu'on avait déjà fait défiler : ce qui est connu ne coûte rien.
         let size = more ? Self.page : min(max(Self.page, listing.ids.count - listing.here.count), 200)
+        var refs: [ThreadRef] = []
         do {
-            let refs = try await hunt.next(size, priority)
+            refs = try await hunt.next(size, priority)
             let read = try await loader.read(refs, priority)
             receive(read, since: started)
             var ids = refs.map(\.id)
@@ -39,7 +40,10 @@ extension Mailbox {
             if !more { now.doubtful = [] }
             lists[key] = now
             if !doubts.isEmpty { Task { await verify(doubts) } }
-        } catch { failed(key, request, more, error) }
+        } catch {
+            hunt.giveBack(refs)
+            failed(key, request, more, error)
+        }
         rebuild()
     }
 

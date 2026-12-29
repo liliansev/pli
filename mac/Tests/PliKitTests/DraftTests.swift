@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import PliKit
 
@@ -107,10 +108,9 @@ import Testing
         let rows = box.shownDrafts
         box.pickedDrafts = [rows[0].id]
         try await ready(box).text = "Vite"
-        nonisolated(unsafe) var isBack = false
+        let isBack = OSAllocatedUnfairLock(initialState: false)
         transport.meanwhile = { request in
-            guard !isBack, request.method == .put else { return }
-            isBack = true
+            guard request.method == .put, isBack.withLock({ was in defer { was = true }; return !was }) else { return }
             await MainActor.run {
                 box.step(-1)
                 // Il se relit déjà pendant que Gmail le reçoit.
@@ -119,7 +119,7 @@ import Testing
             }
         }
         box.step(1)
-        try await wait("revenu") { isBack && box.storing.isEmpty }
+        try await wait("revenu") { isBack.withLock { $0 } && box.storing.isEmpty }
         #expect(try await ready(box).text == "Vite")
         #expect(box.composers.count == 1 && Set(box.shownDrafts.map(\.id)).count == rows.count && box.shownDrafts.count == rows.count)
     }

@@ -91,6 +91,9 @@ struct Plan: Equatable, Sendable {
         return found
     }
 
+    /// Leur lecture a échoué : « Réessayer » doit les retrouver.
+    func giveBack(_ refs: [ThreadRef]) { taken.subtract(refs.map(\.id)) }
+
     /// Les fils de ces personnes, dans le dossier et avec tous les autres critères.
     func threads(with people: [Address], _ priority: Pace.Priority) async throws -> [ThreadRef] {
         let strict = plan.groups.filter { !$0.local }
