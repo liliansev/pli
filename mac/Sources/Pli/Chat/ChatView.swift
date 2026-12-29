@@ -125,7 +125,7 @@ struct ChatView: View {
     }
     private func drop(_ providers: [NSItemProvider]) -> Bool {
         let key = conversationKey
-        LocalFile.drop(providers) { [box] in box.attach($0, key) }
+        LocalFile.drop(providers, for: key) { [box] in box.attach($0, key) }
         write()
         return true
     }

@@ -33,9 +33,9 @@ extension LocalFile {
     }
     static let refused = "Ce fichier ne peut pas être joint. Un dossier doit d’abord être compressé."
     /// Ce que contient le presse-papiers : des fichiers copiés, ou une image. `false` : du texte, ou rien. Les fichiers se lisent à côté, l'app ne s'arrête pas.
-    @MainActor static func take(_ board: NSPasteboard, _ give: @escaping @MainActor (Read) -> Void) -> Bool {
+    @MainActor static func take(_ board: NSPasteboard, for owner: String, _ give: @escaping @MainActor (Read) -> Void) -> Bool {
         if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
-            Task { give(await load(urls)) }
+            Task { give(await load(urls, owner)) }
             return true
         }
         guard let image = pastedImage(board) else { return false }
@@ -47,29 +47,29 @@ extension LocalFile {
         return LocalFile(name: "Image collée.png", mime: "image/png", data: png)
     }
     /// Les fichiers choisis, et ce qu'il faut dire si l'un d'eux n'a pas pu être lu.
-    @MainActor static func choose() async -> Read {
+    @MainActor static func choose(for owner: String) async -> Read {
         let panel = NSOpenPanel()
         (panel.allowsMultipleSelection, panel.canChooseDirectories, panel.prompt) = (true, false, "Joindre")
         guard await panel.ask() else { return Read() }
-        return await load(panel.urls)
+        return await load(panel.urls, owner)
     }
-    /// Les fichiers en cours de lecture, à l'envoi près : un message ne part pas sans la pièce jointe qu'on vient de lui donner.
-    @MainActor private static var reading = 0
+    /// Les fichiers en cours de lecture, message par message : aucun ne part sans la pièce jointe qu'on vient de lui donner, et les autres n'attendent pas.
+    @MainActor private static var reading: [String: Int] = [:]
     /// Ce qu'il faut dire à qui envoie trop tôt.
-    @MainActor static var stillReading: String? { reading > 0 ? early : nil }
+    @MainActor static func stillReading(for owner: String) -> String? { reading[owner, default: 0] > 0 ? early : nil }
     static let early = "La pièce jointe se prépare encore. Envoie dans un instant."
-    @MainActor private static func load(_ urls: [URL]) async -> Read {
-        reading += 1
-        defer { reading -= 1 }
+    @MainActor private static func load(_ urls: [URL], _ owner: String) async -> Read {
+        reading[owner, default: 0] += 1
+        defer { reading[owner, default: 1] -= 1 }
         return await Task.detached { read(urls) }.value
     }
     /// Des fichiers déposés sur une fenêtre.
-    @MainActor static func drop(_ providers: [NSItemProvider], _ give: @escaping @MainActor (Read) -> Void) {
+    @MainActor static func drop(_ providers: [NSItemProvider], for owner: String, _ give: @escaping @MainActor (Read) -> Void) {
         for provider in providers {
-            reading += 1
+            reading[owner, default: 0] += 1
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
                 let read = url.map { LocalFile.read([$0]) } ?? Read(problem: refused)
-                Task { @MainActor in reading -= 1; give(read) }
+                Task { @MainActor in reading[owner, default: 1] -= 1; give(read) }
             }
         }
     }

@@ -17,6 +17,8 @@ struct WritingField: NSViewRepresentable {
     var enterSends = false
     var focus = 0
     var label: String
+    /// Le message qui s'écrit ici : ses pièces jointes n'attendent que lui.
+    var owner: String
     /// Ce qui suivra le texte dans l'e-mail : montré à sa suite, sans pouvoir s'y écrire.
     var tail: AnyView?
     var onFiles: @MainActor (LocalFile.Read) -> Void
@@ -37,6 +39,7 @@ struct WritingField: NSViewRepresentable {
         var size: CGFloat = 14
         var inset = NSSize.zero
         var maxLine = CGFloat.infinity { didSet { if maxLine != oldValue { fitLine() } } }
+        var owner = ""
         var onFiles: @MainActor (LocalFile.Read) -> Void = { _ in }
         /// ⌘↩, avec ou sans Maj.
         var onSend: (_ shift: Bool) -> Void = { _ in }
@@ -54,7 +57,7 @@ struct WritingField: NSViewRepresentable {
             (placeholder as NSString).draw(at: textContainerOrigin, withAttributes: [.font: Typeface.font(size), .foregroundColor: Theme.Ink.muted])
         }
         override func paste(_ sender: Any?) {
-            if LocalFile.take(.general, onFiles) { return }
+            if LocalFile.take(.general, for: owner, onFiles) { return }
             // Une adresse collée sur un mot en fait un lien.
             let (range, picked) = (selectedRange(), (string as NSString).substring(with: selectedRange()))
             if let address = Self.copiedAddress, range.length > 0, !picked.contains("\n"), Markdown.address(picked) == nil {
@@ -192,7 +195,7 @@ struct WritingField: NSViewRepresentable {
 
         // Un fichier déposé devient une pièce jointe, pas son chemin écrit dans le texte.
         override func performDragOperation(_ info: any NSDraggingInfo) -> Bool {
-            LocalFile.take(info.draggingPasteboard, onFiles) || super.performDragOperation(info)
+            LocalFile.take(info.draggingPasteboard, for: owner, onFiles) || super.performDragOperation(info)
         }
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
             if event.keyCode == 36, event.modifierFlags.contains(.command), window?.firstResponder === self { if !event.isARepeat { onSend(event.modifierFlags.contains(.shift)) }; return true }
@@ -232,7 +235,7 @@ struct WritingField: NSViewRepresentable {
     func updateNSView(_ scroller: NSScrollView, context: Context) {
         guard let field = scroller.documentView as? Field else { return }
         context.coordinator.parent = self
-        (field.placeholder, field.onFiles, field.onSend, field.maxLine, field.onKeys) = (placeholder, onFiles, { [enterSends, onSend] in onSend(enterSends || $0) }, maxLine, onKeys)
+        (field.placeholder, field.owner, field.onFiles, field.onSend, field.maxLine, field.onKeys) = (placeholder, owner, onFiles, { [enterSends, onSend] in onSend(enterSends || $0) }, maxLine, onKeys)
         field.isBehind = context.environment.cover?.isBehind == true
         if field.isEditable != context.environment.isEnabled { field.isEditable = context.environment.isEnabled }
         let ink = Theme.Ink.bubble

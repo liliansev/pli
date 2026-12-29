@@ -32,7 +32,7 @@ struct ReplyBar: View {
         VStack(alignment: .leading, spacing: 0) {
             if let target = reply.target { quoted(target, all: reply.toAll) } else if isNew(reply) { heading }
             detour
-            WritingField(text: text, placeholder: reply.target == nil && isNew(reply) ? "Écrire ton message…" : "Répondre…", size: size, maxHeight: 190, minLines: 3, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: turn, label: "Écrire un message") {
+            WritingField(text: text, placeholder: reply.target == nil && isNew(reply) ? "Écrire ton message…" : "Répondre…", size: size, maxHeight: 190, minLines: 3, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: turn, label: "Écrire un message", owner: key) {
                 box.attach($0, key)
             } onSend: { other in send(archiving: !other) } onEscape: { leave() } onReady: { ready in Task { field = ready } } onKeys: { isTyping = $0 }
             .padding(.horizontal, 15).padding(.top, 3)
@@ -70,7 +70,7 @@ struct ReplyBar: View {
         let begun = hasBegun(reply) || app.justSent == key, open = isSorting || begun || box.openKey != key ? nil : box.current
         let plans = open.map { box.todos(of: $0).isEmpty } == true, shelves = open != nil && box.canArchive
         return HStack(spacing: 2) {
-            IconButton(title: "Joindre un fichier", symbol: "paperclip", size: 32) { Task { box.attach(await LocalFile.choose(), key) } }
+            IconButton(title: "Joindre un fichier", symbol: "paperclip", size: 32) { Task { box.attach(await LocalFile.choose(for: key), key) } }
             EmojiButton(size: 32) { field }
             // Il faut un message pour en attendre la réponse, et quelqu'un d'autre pour la donner.
             if key != "self", hasBegun(reply) || reply.follow != nil { FollowButton(box: box, date: follow, picks: $picksDay, isBare: room.isBare) }
@@ -138,7 +138,7 @@ struct ReplyBar: View {
     }
     private func send(archiving: Bool) {
         guard box.canSend(key) else { return }
-        if let early = LocalFile.stillReading { box.say(early); return }
+        if let early = LocalFile.stillReading(for: key) { box.say(early); return }
         app.sent(from: key)
         Task {
             await box.sendReply(key, archiving: archiving)

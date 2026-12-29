@@ -136,7 +136,7 @@ private struct AnswerBox: View {
         return HStack(alignment: .bottom, spacing: 6) {
             HStack(alignment: .bottom, spacing: 2) {
                 WritingField(text: text, placeholder: isChase ? "Relancer \(name)…" : "Répondre à \(name)…", size: 14, maxHeight: 128, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: focus,
-                             label: isChase ? "Relancer \(name)" : "Répondre à \(name)") {
+                             label: isChase ? "Relancer \(name)" : "Répondre à \(name)", owner: key) {
                     // Un fichier se joint là où on le voit : dans la discussion, avec ce qui est déjà écrit.
                     box.attach($0, key)
                     if !$0.files.isEmpty { open() }
@@ -156,7 +156,7 @@ private struct AnswerBox: View {
 
     private func send(archiving: Bool) {
         guard box.hasAnswer(item) else { return }
-        if let early = LocalFile.stillReading { box.say(early); return }
+        if let early = LocalFile.stillReading(for: item.id) { box.say(early); return }
         Task { await box.answer(item, archiving: archiving); if box.replyText(item.id).isEmpty { onSent() } }
     }
     private func open() {

@@ -79,14 +79,14 @@ struct ComposeForm: View {
                 .prompt("Objet", when: model.subject.isEmpty).font(.pli(17, 700)).accessibilityLabel("Objet")
                 .onSubmit { focus += 1 }.padding(.horizontal, margin).padding(.top, 16).padding(.bottom, 6)
             if let error = model.error { Label(error, systemImage: "exclamationmark.circle").font(.pli(12.5, 500)).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, margin).padding(.top, 3).padding(.bottom, 6) }
-            WritingField(text: $model.text, placeholder: "Écris ton message", size: Look.shared.textSize, inset: NSSize(width: margin, height: 8), maxLine: 54 * Look.shared.textSize, focus: focus, label: "Message", tail: tail) { add($0) } onSend: { other in send(archiving: !other) } onEscape: { beside?.leave() } onReady: { ready in Task { field = ready; if takesKeys, !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
+            WritingField(text: $model.text, placeholder: "Écris ton message", size: Look.shared.textSize, inset: NSSize(width: margin, height: 8), maxLine: 54 * Look.shared.textSize, focus: focus, label: "Message", owner: owner, tail: tail) { add($0) } onSend: { other in send(archiving: !other) } onEscape: { beside?.leave() } onReady: { ready in Task { field = ready; if takesKeys, !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
                 // Le texte qui défile s'arrête à un filet, au lieu de buter contre l'objet.
                 .overlay(alignment: .top) { Theme.border.frame(height: 1).opacity(scrolled ? 1 : 0) }
             if !model.kept.isEmpty || !model.files.isEmpty { chips }
             HStack(spacing: 2) {
                 FormatBar(active: formats) { field?.perform($0) }
                 Theme.border.frame(width: 1, height: 16).padding(.horizontal, 6)
-                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30) { Task { add(await LocalFile.choose()) } }
+                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30) { Task { add(await LocalFile.choose(for: owner)) } }
                 EmojiButton(size: 30) { field }
                 if let box = model.box, model.canFollow { FollowButton(box: box, date: $model.follow, picks: $picksDay, size: 30) }
                 Spacer(minLength: 8)
@@ -111,7 +111,7 @@ struct ComposeForm: View {
         .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(5)); model.backUp() } }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
             guard !waits, cover?.isBehind != true else { return false }
-            LocalFile.drop(providers) { add($0) }
+            LocalFile.drop(providers, for: owner) { add($0) }
             return true
         }
         .overlay { if dropping, !waits, cover?.isBehind != true { DropVeil() } }
@@ -119,12 +119,13 @@ struct ComposeForm: View {
         .picksFollow(model.box, $picksDay, $model.follow) { focus += 1 }
     }
 
+    private var owner: String { model.id.uuidString }
     private func add(_ read: LocalFile.Read) {
         if !read.files.isEmpty { model.add(read.files) }
         if let problem = read.problem { model.error = problem } else if model.error == LocalFile.early { model.error = nil }
     }
     private func send(archiving: Bool) {
-        if let early = LocalFile.stillReading { model.error = early; return }
+        if let early = LocalFile.stillReading(for: owner) { model.error = early; return }
         Task {
             guard await model.send(archiving: archiving) else { return }
             // On écrit peut-être déjà le suivant : le clavier n'est plus à prendre.
