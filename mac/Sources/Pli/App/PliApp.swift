@@ -1,7 +1,7 @@
 import PliKit
 import SwiftUI
 
-@main struct PliApp: App {
+struct PliApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {

@@ -148,6 +148,17 @@ Gmail n'a pas de rappels accessibles aux autres apps. Les dates sont donc gardé
 
 **Réglages > Général > Synchroniser avec Rappels**, désactivé au départ, les recopie dans une liste « Pli » de l'app Rappels d'Apple. Cocher, renommer ou dater d'un côté suit de l'autre. Avec le même iCloud et le même compte Gmail, Pli sur l'iPhone reprend ces tâches et rend les siennes, suppressions comprises. L'adresse `pli://tache/…` écrite sous chaque rappel porte de quoi retrouver l'e-mail, avec une empreinte du compte, jamais son adresse. Ce qu'on efface dans l'app Rappels reste dans Pli ; effacer toute la liste arrête la copie. Pli ne lit et ne touche aucune autre liste. Cliquée, cette adresse ne sait qu'ouvrir une tâche déjà connue. La comparaison est dans `Mailbox+Mirror.swift`, le lien avec Apple dans `PliKit/Store/AppleReminders.swift`. La démo n'écrit jamais dans les vrais Rappels.
 
+## Brancher son IA
+
+**Réglages > Général > Mon IA**, éteint au départ, laisse une IA du Mac (Claude, Claude Code, Codex…) chercher et lire les e-mails et les tâches de Pli. Un second réglage la laisse préparer des réponses et des brouillons, noter des tâches et archiver. Elle ne peut ni envoyer, ni supprimer, ni créer de règle. Ce qu'elle lit part chez l'entreprise qui la fait.
+
+- **App Claude** : « Installer… » enregistre l'extension « Pli pour Claude » dans Téléchargements et l'ouvre avec Claude.
+- **Les autres** : « Copier les consignes » donne la commande à coller, avec un code secret propre à ce Mac.
+
+L'IA lance `Pli.app/Contents/MacOS/Pli --mcp`, sans fenêtre, qui parle MCP sur l'entrée et la sortie standard (norme 2026-07-28 et les précédentes). Il passe chaque demande à l'app ouverte par une prise locale du dossier de Pli : ni port réseau, ni droit de plus. Pli fermé s'ouvre en arrière-plan. Se déconnecter, changer de boîte ou rétablir les réglages éteint tout et change le code : il faut alors rebrancher l'IA.
+
+Le texte des e-mails arrive cité, sans caractères invisibles, avec la consigne de ne pas obéir à ce qu'il contient. Une IA peut quand même se tromper : ce qu'elle prépare se relit avant d'être envoyé.
+
 ## Alléger Inbox
 
 **Faire le ménage…**, au pied de Notifications et dans le menu Discussion, réunit ce qui n'attend pas de réponse. On prend ou on laisse une sorte entière d'un clic (Newsletters, Publicités, Réseaux, Notifications), ou un expéditeur dans la liste en dessous. Les notifications, où sont les colis et les billets, ne partent que si on les coche. Un bouton archive ce qui est choisi, et la cloche barrée se désabonne, toujours après une question.

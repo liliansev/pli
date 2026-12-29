@@ -8,6 +8,8 @@ import UserNotifications
     let app: AppModel
     /// Hors d'une app assemblée, le centre de notifications n'existe pas.
     private let center = Bundle.main.bundleIdentifier == nil ? nil : UNUserNotificationCenter.current()
+    /// Là où passent les demandes d'une IA. Fermée, il n'y a rien à trouver.
+    private var door: AIDoor?
 
     override init() {
         Typeface.register()
@@ -42,6 +44,7 @@ import UserNotifications
         Task { await session.start(); app.openWaitingMail() }
         watchBadge()
         watchReminders()
+        watchDoor()
         #if DEBUG
         Pilot.shared.start(app)
         #endif
@@ -55,6 +58,16 @@ import UserNotifications
         app.resumeCopy(box)
         // La boîte s'affiche juste après cet appel.
         Task { app.openWaitingKey() }
+    }
+
+    /* --- Mon IA --- */
+
+    private func watchDoor() {
+        let opens = withObservationTracking { app.session.preferences.opensToAI } onChange: { [weak self] in Task { @MainActor in self?.watchDoor() } }
+        guard opens != (door != nil) else { return }
+        door?.shut()
+        let session = app.session
+        door = opens ? AIDoor { await session.serve($0) } : nil
     }
 
     /* --- Pastille du Dock --- */

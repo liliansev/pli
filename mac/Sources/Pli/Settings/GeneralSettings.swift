@@ -71,6 +71,8 @@ struct GeneralSettings: View {
                 if let trouble = trouble ?? app.box?.mirrorTrouble { copyTrouble(trouble).padding(.bottom, 10) }
             }
 
+            AISettings(preferences: preferences)
+
             SettingsGroup(title: "Confidentialité et alertes") {
                 SettingsToggle(title: "Bloquer les images distantes", detail: "Limite le suivi des ouvertures par les expéditeurs.", isOn: $preferences.blockImages)
                 Divider()
