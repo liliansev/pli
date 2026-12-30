@@ -16,6 +16,11 @@ import Testing
         #expect(!session.canConnect && session.isPresentation)
         #expect(box.isHome && box.me.demo && box.isConfirmed)
         #expect(box.todos.count == 3)
+        let paper = try #require(box.bodies.values.first { $0.subject.hasPrefix("Trois refuges") })
+        #expect(Reader.body(paper) == .rich)
+        let cover = try #require(paper.embedded.first?.file)
+        #expect(box.files[cover]?.isEmpty == false)
+        #expect(box.bodies.values.allSatisfy { !$0.has("DRAFT") })
         let before = Set(box.summaries.keys)
         let phrases = box.quickPhrases
         let key = try #require(box.shown.first?.id)

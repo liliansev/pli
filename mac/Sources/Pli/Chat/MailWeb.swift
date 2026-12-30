@@ -3,7 +3,7 @@ import SwiftUI
 import WebKit
 
 /// La hauteur de la page, et le vide qu'on peut rogner en haut et en bas.
-private struct MailSize: Equatable {
+struct MailSize: Equatable {
     var height: CGFloat = 0
     var top: CGFloat = 0
     var bottom: CGFloat = 0
@@ -33,12 +33,24 @@ private struct MailSize: Equatable {
         let size: MailSize
     }
     @ObservationIgnored private var recent: [Saved] = []
+    /// Même durée de vie que la boîte ouverte. Aucune vignette ne traverse un changement de compte.
+    @ObservationIgnored let thumbnails: NSCache<NSString, CGImage> = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.totalCostLimit = 12 * 1024 * 1024
+        return cache
+    }()
     // Garder les dimensions indépendamment de WebKit. Même une page réutilisée
     // ne rend sa taille à SwiftUI qu'après la première mise en page.
-    @ObservationIgnored private var heights: [(id: String, width: CGFloat, height: CGFloat)] = []
+    @ObservationIgnored private var heights: [(id: String, width: CGFloat, size: MailSize)] = []
 
-    fileprivate func height(_ id: String, width: CGFloat) -> CGFloat? {
-        heights.last { $0.id == id && abs(width - $0.width) < 1 }?.height
+    fileprivate func layout(_ id: String, width: CGFloat) -> MailSize? {
+        heights.last { $0.id == id && abs(width - $0.width) < 1 }?.size
+    }
+
+    /// Seules les pages encore en mémoire peuvent être affichées dès la première image.
+    /// La vérification complète du contenu et des droits d’images reste dans take.
+    func readySize(_ id: String, width: CGFloat) -> MailSize? {
+        recent.first { $0.content.id == id && $0.page.superview == nil && abs(width - $0.page.frame.width) < 1 }?.size
     }
 
     fileprivate func take(_ content: WebPage.Coordinator.Page) -> Saved? {
@@ -50,7 +62,7 @@ private struct MailSize: Equatable {
 
     fileprivate func keep(_ saved: Saved) {
         heights.removeAll { $0.id == saved.content.id }
-        heights.append((saved.content.id, saved.page.frame.width, saved.size.shown))
+        heights.append((saved.content.id, saved.page.frame.width, saved.size))
         if heights.count > 48 { heights.removeFirst() }
         guard saved.content.html.utf8.count <= 4_000_000 else { return }
         saved.page.navigationDelegate = self
@@ -98,6 +110,7 @@ private struct WebPage: NSViewRepresentable {
     /// Ce que la bulle laisse voir de la page, en hauteur.
     var shown: Range<CGFloat>
     @Binding var size: MailSize
+    var previewed: (() -> Void)?
     /// Un lien cliqué, et le texte qu'il affichait.
     var follow: (URL, String) -> Void
     /// Le menu du clic droit.
@@ -137,6 +150,27 @@ private struct WebPage: NSViewRepresentable {
         }
         var onWidth: () -> Void = {}
         var onReady: () -> Void = {}
+
+        // Quand une WKWebView revient dans la fenêtre, WebKit remet ses calques
+        // une image plus tard. Garder le début de la page avec elle, seulement en mémoire.
+        var preview: NSImage?
+        private final class Cover: NSImageView {
+            override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        }
+        private weak var cover: NSImageView?
+        func uncover() { cover?.removeFromSuperview() }
+        func coverUntilPainted() {
+            guard let preview, abs(preview.size.width - bounds.width) < 1 else { return }
+            let image = Cover(frame: CGRect(origin: .zero, size: preview.size))
+            image.image = preview
+            image.setAccessibilityElement(false)
+            addSubview(image, positioned: .above, relativeTo: nil)
+            cover = image
+            Task { [weak image] in
+                try? await Task.sleep(for: .milliseconds(90))
+                image?.removeFromSuperview()
+            }
+        }
 
         /// Toutes les pages partagent la même mémoire : les images déjà vues reviennent aussitôt, et leur moteur est déjà lancé.
         /// Elle disparaît avec l'app, et aucun cookie n'y entre.
@@ -194,6 +228,7 @@ private struct WebPage: NSViewRepresentable {
             #endif
             let coordinator = context.coordinator
             let previousWidth = page.frame.width
+            page.coverUntilPainted()
             coordinator.loaded = saved.content
             coordinator.isReady = true
             Task {
@@ -215,6 +250,9 @@ private struct WebPage: NSViewRepresentable {
         page.isBehind = context.environment.cover?.isBehind == true
         let wanted = content
         guard context.coordinator.loaded != wanted else { return context.coordinator.fill() }
+        page.uncover()
+        page.preview = nil
+        context.coordinator.previewTask?.cancel()
         context.coordinator.loaded = wanted
         (context.coordinator.isReady, context.coordinator.filled) = (false, [])
         context.coordinator.revived = 0
@@ -228,6 +266,8 @@ private struct WebPage: NSViewRepresentable {
     }
     static func dismantleNSView(_ page: Page, coordinator: Coordinator) {
         coordinator.task?.cancel()
+        coordinator.previewTask?.cancel()
+        page.uncover()
         page.onWidth = {}
         page.onReady = {}
         page.actions = { [] }
@@ -254,6 +294,7 @@ private struct WebPage: NSViewRepresentable {
         var filled: Set<Int> = []
         weak var page: WebPage.Page?
         var task: Task<Void, Never>?
+        var previewTask: Task<Void, Never>?
         init(_ parent: WebPage) { self.parent = parent }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
@@ -283,6 +324,9 @@ private struct WebPage: NSViewRepresentable {
             // tout de suite, puis en laissant souffler le Mac, et pas en boucle si c'est la page qui échoue.
             // Sa hauteur ne vaut plus rien : sans elle, la page n'est pas gardée pour plus tard, vide.
             measured = MailSize()
+            previewTask?.cancel()
+            page?.preview = nil
+            parent.size = MailSize()
             guard let loaded, revived < 5 else { return }
             let pause = revived == 0 ? 0 : 5
             revived += 1
@@ -328,6 +372,21 @@ private struct WebPage: NSViewRepresentable {
                 }
             }
         }
+        private func savePreview() {
+            guard parent.cache != nil, let page else { return }
+            previewTask?.cancel()
+            previewTask = Task { [weak page, weak self] in
+                do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
+                guard let page, page.window != nil, !Task.isCancelled,
+                      page.bounds.width > 10, page.bounds.width <= 700 else { return }
+                let config = WKSnapshotConfiguration()
+                config.rect = CGRect(x: 0, y: 0, width: page.bounds.width, height: min(page.bounds.height, 620))
+                guard let preview = try? await page.takeSnapshot(configuration: config), !Task.isCancelled else { return }
+                page.preview = preview
+                self?.parent.previewed?()
+            }
+        }
+
         /// Prépare la page une fois lue, puis donne sa hauteur. Les newsletters ont une largeur fixe : on les réduit au lieu de les couper.
         func measure(late: Bool = false) {
             guard let page, page.frame.width > 10, loaded != nil else { return }
@@ -367,6 +426,7 @@ private struct WebPage: NSViewRepresentable {
                 #if DEBUG
                 if measured.height == 0 { Pilot.shared.note("e-mail visible") }
                 #endif
+                if measured != size || page.preview == nil { savePreview() }
                 measured = size
                 if abs(parent.size.height - size.height) > 1 || abs(parent.size.shown - size.shown) > 1 || parent.size.paper != size.paper || parent.size.lines != size.lines { parent.size = size }
             }
@@ -412,12 +472,16 @@ struct MailWeb: View {
     /// Ce que propose le clic droit, comme la petite flèche à côté du message.
     var entries: [[Entry]] = []
     var react: ((String) -> Void)?
-    @State private var size = MailSize()
+    @State var size = MailSize()
+    var previewed: (() -> Void)? = nil
     @State private var pictures: [Int: String] = [:]
     @State private var showsImages = false
+    @State private var fallback = false
+    @State private var attempt = 0
 
     private var sender: String { message.from.email }
-    private var images: Bool { showsImages || box.loadsImages(of: message) }
+    // Même avec WebKit actif, seuls les fichiers locaux peuvent illustrer la présentation.
+    private var images: Bool { !Start.isPresentation && (showsImages || box.loadsImages(of: message)) }
     private var hasRemote: Bool { Reader.page(message, images: images, own: !full).hasRemote }
     private var paint: MailPaint? {
         guard scheme == .dark, Look.shared.darkensMail, !app.plainMails.contains(message.id) else { return nil }
@@ -443,40 +507,60 @@ struct MailWeb: View {
     }
 
     var body: some View {
-        let top = full ? 0 : size.top
-        let estimate = pages?.height(message.id, width: previewWidth) ?? crop.kept
-        let height = full ? size.height : (size.height > 0 ? size.shown : estimate)
+        let drawn = size.height > 0
+        // Une page réutilisée retrouve sa coupe exacte dès le premier tracé.
+        let layout = !drawn && !full ? pages?.layout(message.id, width: previewWidth) ?? size : size
+        let top = full ? 0 : layout.top
+        let height = full ? size.height : (layout.height > 0 ? layout.shown : crop.kept)
         let tall = !full && height > crop.most, long = tall && !isOpen
         let paint = paint
         let sheet = full || paint != nil ? nil : self.sheet
-        let paper = paint == nil ? sheet ?? .white : full ? Theme.background : Theme.bubble
+        let paper = !drawn || paint != nil ? (full ? Theme.background : Theme.bubble) : sheet ?? .white
         // Une page blanche posée dans la bulle a ses coins ; une page de la couleur de la bulle n'en montre pas.
         let foot: CGFloat = !full && paint == nil && sheet == nil ? 12 : 0
-        let shown = long ? size.cut(crop.kept).rounded() : max(height, full ? 120 : 40)
+        let shown = long ? layout.cut(crop.kept).rounded() : max(height, full || fallback ? 150 : 40)
         VStack(spacing: 0) {
             VStack(spacing: 0) {
-                if !images, hasRemote { blocked }
+                if !Start.isPresentation, !images, hasRemote { blocked }
                 ZStack(alignment: .top) {
                     paper
                     // Ni la lecture en grand ni une autorisation d'images ponctuelle ne survivent à la fermeture.
-                    WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, shown: top..<(top + shown), size: $size, follow: app.follow) {
+                    WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, shown: top..<(top + shown), size: $size, previewed: previewed, follow: app.follow) {
                         (react.map { [.reactions($0), .separator()] } ?? []) + EntryItem.items(entries)
                     }
-                        .frame(height: max(size.height, 60)).offset(y: -top).opacity(size.height > 0 ? 1 : 0)
-                    if size.height == 0 { ProgressView().controlSize(.small).environment(\.colorScheme, paint == nil ? .light : .dark).frame(height: shown) }
+                        .id(attempt)
+                        // WebKit dessine toute la zone visible tout de suite, même pendant sa première mesure.
+                        .frame(height: max(layout.height, shown, 60)).offset(y: -top)
+                        .opacity(drawn ? 1 : 0).allowsHitTesting(drawn).accessibilityHidden(!drawn)
+                    if !drawn, fallback { plainPreview.frame(height: shown) }
+                    else if !drawn, full { ChatLoading().frame(height: shown) }
                 }
                 .frame(height: shown, alignment: .top).clipped()
-                .overlay(alignment: .bottom) { if long { Veil(color: paper, height: 44).contentShape(.rect).onTapGesture(perform: open) } }
+                .overlay(alignment: .bottom) { if long, drawn { Veil(color: paper, height: 44).contentShape(.rect).onTapGesture(perform: open) } }
                 .overlay(alignment: .topTrailing) { if !full, size.height > 0 { tools(tall: tall) } }
             }
             .clipShape(.rect(topLeadingRadius: rounding, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: rounding, style: .continuous))
         }
-        .preference(key: MailMeasured.self, value: size.height > 0)
+        .task(id: drawn ? nil : attempt) {
+            guard !drawn else { fallback = false; return }
+            do { try await Task.sleep(for: .milliseconds(1200)) } catch { return }
+            if !Task.isCancelled, size.height == 0 { fallback = true }
+        }
+        .preference(key: MailMeasured.self, value: drawn || fallback)
         .preference(key: MailPaper.self, value: sheet)
         .preference(key: MailTall.self, value: tall && size.height > 0)
         // De retour en ligne, celles qui manquaient sont redemandées.
         .task(id: box.isOffline) { await readPictures() }
         .accessibilityElement(children: .contain).accessibilityLabel("E-mail : \(message.subject.isEmpty ? "sans objet" : message.subject)")
+    }
+
+    /// Si le moteur de rendu est indisponible, laisser au moins le texte et une issue.
+    private var plainPreview: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(message.text.isEmpty ? message.snippet : message.text)
+                .font(.pli(14)).lineLimit(full ? 3 : 7).textSelection(.enabled)
+            Button("Réessayer la mise en page") { attempt += 1 }.buttonStyle(.pliWord)
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Theme.foreground)
     }
 
     /// Seulement un fond très clair : l'heure, écrite par-dessus, garde un contraste de 4,5.
@@ -521,5 +605,37 @@ struct MailWeb: View {
             Button("Afficher") { showsImages = true }.fixedSize()
             if let always { Button(always) { box.trustImages(sender) }.fixedSize().tip("Toujours afficher les images de \(sender)") }
         }.buttonStyle(.pliWord).padding(.horizontal, gap)
+    }
+}
+
+/// Les pages locales de la présentation se préparent à la largeur réelle de la colonne.
+/// Seuls les exemples locaux de la démo sont concernés.
+struct DemoPreviews: View {
+    @Environment(MailPages.self) private var pages
+    let box: Mailbox
+    let width: CGFloat
+    @State private var examples: [Message] = []
+
+    var body: some View {
+        ZStack {
+            ForEach(examples) { example in
+                MailWeb(box: box, message: example, previewWidth: width, previewed: {
+                    examples.removeAll { $0.id == example.id }
+                }).frame(width: width)
+            }
+        }
+        .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+        .task(id: Int(width)) {
+            examples = []
+            guard Start.isPresentation, box.me.demo, width > 100 else { return }
+            do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            guard !Task.isCancelled, box.openKey == nil else { return }
+            examples = Array(box.bodies.values.filter {
+                !box.mine.wrote($0.meta) && $0.from.email.hasSuffix(".example") && Reader.body($0) == .rich &&
+                    pages.readySize($0.id, width: width) == nil
+            }.sorted { $0.date > $1.date }.prefix(4))
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            examples = []
+        }
     }
 }
