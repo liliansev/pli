@@ -130,7 +130,8 @@ public struct Notice: Identifiable, Sendable {
     /// La ligne ouverte montrait autre chose que la fin de la discussion : on se cale sur ce message, pas sur le dernier.
     public private(set) var aim: String?
     /// La recherche en cours, une fois la frappe posée.
-    public private(set) var search = ""
+    public var search: String { searchRequest.text }
+    private var searchRequest = NaturalSearch("")
     public internal(set) var drafts: [DraftSummary] = []
     public internal(set) var draftsStatus = LoadStatus.loading
     public internal(set) var draftsNext: String?
@@ -329,6 +330,8 @@ public struct Notice: Identifiable, Sendable {
     @ObservationIgnored var seekTask: Task<Void, Never>?
     /// Le tri qu'on vient de quitter, et celui dont on a effacé les chiffres.
     @ObservationIgnored var lastSorting: Sorting?
+    /// Le dernier message de chaque ligne à son entrée dans le tri, avant un éventuel archivage.
+    @ObservationIgnored var sortingTokens: [String: String] = [:]
     @ObservationIgnored var forgottenSorting: UUID?
     @ObservationIgnored var homeTask: Task<Void, Never>?
     @ObservationIgnored var askTask: Task<Void, Never>?
@@ -401,6 +404,7 @@ public struct Notice: Identifiable, Sendable {
     nonisolated static let pageOfThreads = 6
 
     init(me: Me, api: GmailAPI, library: Library, preferences: Preferences, opened: OpenedFiles = .standard) {
+        preferences.bind(me)
         self.opened = opened
         let api = api.watched(link)
         (self.me, self.api, self.library, self.preferences) = (me, api, library, preferences)
@@ -448,7 +452,7 @@ public struct Notice: Identifiable, Sendable {
         resume()
         async let list: Void = load(listKey, replace: true)
         async let names: Void = loadLabels()
-        async let past: Void = catchUp()
+        async let past: Void = catchUpIndex()
         _ = await (list, names, past)
         guard !isClosed else { return }
         tellDoubts()
@@ -473,7 +477,7 @@ public struct Notice: Identifiable, Sendable {
     }
 
     /// Ce que d'autres appareils ont changé depuis la dernière fois : ces résumés ne sont plus dignes de confiance.
-    private func catchUp() async {
+    private func catchUpIndex() async {
         let (began, marker) = (Date(), historyId)
         do {
             // Mes adresses décident avec qui se passe chaque fil.
@@ -492,7 +496,7 @@ public struct Notice: Identifiable, Sendable {
 
     /* --- Naviguer --- */
 
-    public var title: String { isHome ? "Dashboard" : isSearching ? "Recherche" : saved?.name ?? (splits ? shelf.title : Folder.title(of: view, labels: labels)) }
+    public var title: String { isHome ? "Aujourd’hui" : isSearching ? "Recherche" : saved?.name ?? (splits ? shelf.title : Folder.title(of: view, labels: labels)) }
     /// La liste affichée est une catégorie de la boîte.
     public var splits: Bool { preferences.splitsInbox && view == Folder.inbox.rawValue && !isSearching && !(preferences.gathersInbox && shelf == .people) }
     /// Inbox ne contient que les personnes : le reste a sa propre liste.
@@ -519,7 +523,7 @@ public struct Notice: Identifiable, Sendable {
         searchTask?.cancel()
         pickedDrafts = []
         shelf = side
-        (view, searchText, search, roams, selection, contactText, pickedTodo) = (next, "", "", false, [], "", nil)
+        (view, searchText, searchRequest, roams, selection, contactText, pickedTodo) = (next, "", NaturalSearch(""), false, [], "", nil)
         contactLimit = Self.pageOfContacts
         if asksUnread { asksUnread = false; arrangeContacts() }
         criteria = saved?.criteria ?? Criteria()
@@ -742,7 +746,7 @@ public struct Notice: Identifiable, Sendable {
     /// Gmail a montré cette liste jusqu'au bout depuis l'ouverture. Ce que ce Mac avait gardé ne suffit pas à le dire.
     var isReadThrough: Bool { !hasMore && (lists[listKey]?.pages ?? 0) > 0 }
 
-    private var listKey: ListKey { ListKey(view: folder, search: search, criteria: criteria.tidy) }
+    private var listKey: ListKey { ListKey(view: folder, search: searchRequest.query, criteria: criteria.tidy) }
 
     private func refreshIfOld() {
         if isDraftList { return arriveInDrafts() }
@@ -773,7 +777,7 @@ public struct Notice: Identifiable, Sendable {
         if text.isEmpty {
             guard isSearching else { return }
             lists = lists.filter { $0.key.search.isEmpty }
-            (search, roams, hits, echoes, selection, criteria, needsGmail) = ("", false, [], [], [], underlyingView?.criteria ?? Criteria(), false)
+            (searchRequest, roams, hits, echoes, selection, criteria, needsGmail) = (NaturalSearch(""), false, [], [], [], underlyingView?.criteria ?? Criteria(), false)
             rebuild()
             return refreshIfOld()
         }
@@ -785,28 +789,30 @@ public struct Notice: Identifiable, Sendable {
             guard !isStale else { return }
             // La recherche fouille toute la boîte : elle ne garde pas le filtre du dossier d'où elle part.
             let kept = isSearching ? criteria : Criteria()
-            let near = await near(ListKey(view: "ALL", search: text, criteria: kept.tidy))
+            let request = NaturalSearch(text, contacts: directory, now: now)
+            let near = await near(ListKey(view: "ALL", search: request.query, criteria: kept.tidy))
             guard !isStale else { return }
-            if let near { begin(text, kept, near) }
+            if let near { begin(request, kept, near) }
             try? await Task.sleep(for: .milliseconds(320))
             guard !isStale else { return }
-            if near == nil { begin(text, kept, nil) }
+            if near == nil { begin(request, kept, nil) }
             await askGmail(text)
         }
     }
 
     /// Remplace la recherche précédente d'un coup : les lignes ne disparaissent pas entre deux lettres.
-    private func begin(_ text: String, _ kept: Criteria, _ near: Near?) {
+    private func begin(_ request: NaturalSearch, _ kept: Criteria, _ near: Near?) {
         lists = lists.filter { $0.key.search.isEmpty }
         pickedDrafts = []
-        (search, roams, criteria, hits, echoes, selection, needsGmail) = (text, false, kept, Set(near?.hits ?? []), [], [], near == nil)
+        (searchRequest, roams, criteria, hits, echoes, selection, needsGmail) = (request, false, kept, Set(near?.hits ?? []), [], [], near == nil)
         lists[listKey] = Listing(ids: near?.threads ?? [], here: near?.threads ?? [], hereNext: near?.next, askedHere: true, isHereOver: near?.next == nil, doubtful: near?.doubtful ?? [])
         rebuild()
     }
 
     private func askGmail(_ text: String) async {
-        async let list: Void = load(listKey)
-        async let found = try? api.matches(text)
+        let key = listKey
+        async let list: Void = load(key)
+        async let found = try? api.matches(key.search)
         let ids = await found ?? []
         let read = await library.readInFull(ids)
         await list
@@ -1408,6 +1414,9 @@ public struct Notice: Identifiable, Sendable {
                 func latest(_ ids: Set<String>) -> MessageMeta? { messages.filter { ids.contains($0.id) }.max { $0.date < $1.date } }
                 groups[i].hit = latest(hits) ?? latest(echoes)
             }
+            if searchRequest.latest {
+                groups.sort { ($0.hit?.date ?? .distantPast) > ($1.hit?.date ?? .distantPast) }
+            }
         }
         let visible = groups.compactMap { inCurrentShelf($0) }.filter { fits($0, key.criteria, held: frozen[$0.key] != nil) }
         freeze(visible)
@@ -1625,6 +1634,17 @@ public struct Notice: Identifiable, Sendable {
         return ready.count == timeline.count ? ready : Timeline.chapters(ready)
     }
 
+    /// La démo tient en mémoire. La palette peut trouver un fichier même avant la première lecture.
+    public func prepareDemoFiles() async {
+        guard me.demo, api.transport.isDemo, !isClosed, !isOffline,
+              let matches = try? await api.index("has:attachment", priority: .background) else { return }
+        let missing = matches.map(\.id).filter { bodies[$0] == nil }
+        guard !missing.isEmpty, !isClosed, !Task.isCancelled,
+              let loaded = try? await loader.messages(missing, .background),
+              !isClosed, !Task.isCancelled else { return }
+        remember(loaded.filter { bodies[$0.id] == nil })
+    }
+
     /// Le contenu d'un message trouvé, pour montrer le passage quand l'aperçu ne suffit pas.
     public func loadFound(_ id: String) async {
         guard bodies[id] == nil, let message = try? await loader.messages([id], .background).first else { return }
@@ -1679,7 +1699,7 @@ public struct Notice: Identifiable, Sendable {
             if result.reset {
                 areRemindersRead = false
                 (historyId, syncedSince, completeSince) = (result.historyId, Date(), [:])
-                await catchUp()
+                await catchUpIndex()
                 extraUnread = []
                 (histories, recalledWhole) = ([:], [])
                 for key in lists.keys { lists[key]?.readAt = .distantPast }
@@ -1693,7 +1713,7 @@ public struct Notice: Identifiable, Sendable {
             let threads = try await loader.summaries(result.changed, .reading)
             // Le repère n'avance qu'une fois les changements lus : un raté se rattrape au passage suivant.
             historyId = result.historyId
-            if !caughtUp { await catchUp() } else if !result.changed.isEmpty { await library.setState(historyId, "history") }
+            if !caughtUp { await catchUpIndex() } else if !result.changed.isEmpty { await library.setState(historyId, "history") }
             guard !result.changed.isEmpty else { return true }
             let before = summaries
             receive(threads, since: started)

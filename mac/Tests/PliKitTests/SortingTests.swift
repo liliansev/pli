@@ -217,6 +217,25 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         #expect(box.isSortingClear && box.sorting?.steps.count == total)
     }
 
+    @Test func keepingAnAnsweredConversationDuringSortIsUndoable() async throws {
+        let (box, server) = try await three(answerAfter: 60)
+        box.preferences.undoSeconds = 5
+        box.startSorting()
+        for _ in 0..<200 where box.bodies["m0"] == nil { try await Task.sleep(for: .milliseconds(5)) }
+        box.setReplyText("Je regarde vendredi.", key(0))
+        await box.sendKeepingDuringSort(key(1))
+        #expect(box.outbox.isEmpty)
+        await box.sendKeepingDuringSort(key(0))
+        #expect(box.openKey == key(1) && box.outbox.count == 1)
+        #expect(box.sorting?.passed == [key(0)] && box.sorting?.steps.isEmpty == true)
+        #expect(box.shown.contains { $0.key == key(0) })
+        box.undoLast()
+        #expect(box.openKey == key(0) && box.outbox.isEmpty && box.replyText(key(0)) == "Je regarde vendredi.")
+        #expect(box.sorting?.passed.isEmpty == true)
+        try await quiet(box)
+        #expect(await has(server, "m0", "INBOX"))
+    }
+
     @Test func aReplyArchivesAndStaysUndoable() async throws {
         let (box, server) = try await three(answerAfter: 60)
         box.preferences.undoSeconds = 5

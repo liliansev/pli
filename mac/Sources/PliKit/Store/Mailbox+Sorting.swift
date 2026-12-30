@@ -12,9 +12,11 @@ extension Mailbox {
         let all = shown.map(\.key), kept = spared(in: shown), fresh = all.filter { !kept.contains($0) }
         var next = Sorting(some(fresh.isEmpty ? all : fresh, of: Sorting.batch), now: clock())
         next.passed = kept.subtracting(next.queue)
+        next.at = next.queue.first
+        resumeSorting(&next, kept: kept)
         // Rien ici, mais Gmail en a peut-être plus loin.
         guard !next.queue.isEmpty || canSeek else { return atHome ? goHome() : () }
-        (next.at, next.isFromHome) = (next.queue.first, atHome)
+        next.isFromHome = atHome
         sorting = next
         selection = next.at.map { [$0] } ?? []
         warmNext()
@@ -302,11 +304,49 @@ extension Mailbox {
     }
     /// Quitté de n'importe quelle façon : on le garde de côté, une annulation peut encore corriger ma semaine.
     func sortingChanged(from old: Sorting?) {
+        if let sorting, sorting.id != old?.id || sorting.at != old?.at || sorting.queue != old?.queue {
+            rememberPosition(sorting, starting: sorting.id != old?.id)
+        }
         guard sorting == nil, let old else { return }
         sprintTask?.cancel()
         seekTask?.cancel()
         seekTask = nil
         lastSorting = old
+    }
+
+    /// Le tri importé attend une action explicite. On ne déplace ni n’ouvre rien à l’import.
+    /// Les échanges qui ne sont plus là sortent de la file. Un nouveau message attend son tour.
+    private func resumeSorting(_ next: inout Sorting, kept: Set<String>) {
+        guard me.demo, let history = preferences.continuity, history.resume,
+              let date = history.sortDate, Calendar.current.isDate(date, inSameDayAs: clock()),
+              let mark = history.sorting, mark.grouping == preferences.grouping,
+              let at = mark.queue.firstIndex(of: mark.at) else { return }
+        let rows = Dictionary(shown.map { (SortingBookmark.token($0), $0.key) }, uniquingKeysWith: { first, _ in first })
+        let passed = Set(mark.passed.compactMap { rows[$0] }).union(kept)
+        let queue = mark.queue.compactMap { rows[$0] }
+        let rest = (mark.queue[at...] + mark.queue[..<at]).compactMap { rows[$0] }.filter { !passed.contains($0) }
+        let fresh = next.queue.filter { !queue.contains($0) && !passed.contains($0) }
+        guard let first = rest.first ?? fresh.first else { return }
+        next.queue = queue + fresh
+        next.goal = max(next.goal, next.queue.count)
+        next.passed = passed
+        next.at = first
+    }
+
+    private func rememberPosition(_ now: Sorting, starting: Bool) {
+        guard me.demo, !isClosed, preferences.belongs(to: me) else { return }
+        if starting { sortingTokens = [:] }
+        for row in shown where sortingTokens[row.key] == nil { sortingTokens[row.key] = SortingBookmark.token(row) }
+        var history = preferences.continuity ?? ContinuityHistory()
+        history.resume = false
+        history.sortDate = clock()
+        if let key = now.at, let token = sortingTokens[key] {
+            let passed = now.passed.union(now.steps.map(\.key)).subtracting([key])
+            history.sorting = SortingBookmark(grouping: preferences.grouping,
+                                               queue: now.queue.compactMap { sortingTokens[$0] },
+                                               passed: now.queue.filter(passed.contains).compactMap { sortingTokens[$0] }, at: token)
+        } else { history.sorting = nil }
+        preferences.continuity = history
     }
     /// Tout est vu, et Gmail n'a rien de plus ancien à montrer.
     public var isSortingClear: Bool { sorting.map { $0.at == nil && $0.end == .clear } ?? false }
