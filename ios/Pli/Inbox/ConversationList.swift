@@ -167,15 +167,33 @@ struct ConversationList: View {
     @ViewBuilder private func trailing(_ conversation: Conversation) -> some View {
         if box.isElsewhere {
             Button(box.rescueTitle, systemImage: "arrow.uturn.backward") { box.rescue(box.scope(conversation)) }.tint(Theme.swipe)
+        } else if isInbox {
+            swipe(app.inboxSwipes.left, conversation)
+            if let extra = app.inboxSwipes.leftExtra { swipe(extra, conversation) }
         } else {
-            if conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.tint(Theme.swipe) }
-            Button("Corbeille", systemImage: "trash") { box.dismiss([conversation], .trash) }.tint(Theme.swipeDanger)
+            if conversation.inInbox { swipe(.archive, conversation) }
+            swipe(.trash, conversation)
         }
     }
     @ViewBuilder private func leading(_ conversation: Conversation) -> some View {
-        if !box.isElsewhere {
+        if isInbox {
+            swipe(app.inboxSwipes.right, conversation)
+            if let extra = app.inboxSwipes.rightExtra { swipe(extra, conversation) }
+        } else if !box.isElsewhere {
+            swipe(.todo, conversation)
+            swipe(.read, conversation)
+        }
+    }
+    @ViewBuilder private func swipe(_ action: InboxSwipes.Action, _ conversation: Conversation) -> some View {
+        switch action {
+        case .archive:
+            Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.tint(Theme.swipe)
+        case .todo:
             Button("À faire", systemImage: "checklist") { app.plan(conversation) }.tint(Theme.swipe)
+        case .read:
             Button(conversation.unread > 0 ? "Lu" : "Non lu", systemImage: conversation.unread > 0 ? "envelope.open" : "envelope.badge") { box.mark([conversation], read: conversation.unread > 0) }.tint(Theme.swipeQuiet)
+        case .trash:
+            Button("Corbeille", systemImage: "trash") { box.dismiss([conversation], .trash) }.tint(Theme.swipeDanger)
         }
     }
 }

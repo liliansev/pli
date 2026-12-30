@@ -114,7 +114,7 @@ private struct SortStep: View {
     /// Une réponse lente à partir finit parfois quand on écrit déjà à la suivante.
     private func rest() { if writingIn == key { writingIn = nil } }
 
-    /* --- Au doigt : vers la gauche, archiver ; vers la droite, à faire. Comme dans la liste. --- */
+    // Le mode Trier garde ses propres gestes, indépendants de ceux de la liste d’Inbox.
 
     private func drag(_ move: SideDrag.Move, _ page: SortPage) {
         guard !page.isLeaving else { return }

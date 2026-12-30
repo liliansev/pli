@@ -21,6 +21,7 @@ enum Panel: Identifiable, Hashable {
 @MainActor @Observable final class AppModel {
     let session: Session
     let pages = MailPages()
+    private(set) var inboxSwipes = InboxSwipes()
 
     var place = Place.inbox { didSet {
         guard place != oldValue else { return }
@@ -177,6 +178,7 @@ enum Panel: Identifiable, Hashable {
 
     private func adopt(_ box: Mailbox) {
         subscriptions.removeAll()
+        inboxSwipes = InboxSwipes(scope: session.isPresentation ? nil : box.preferenceScope)
         #if !PLI_PRESENTATION
         sharesHandoff = UserDefaults.standard.object(forKey: box.handoffKey) as? Bool ?? box.me.demo
         #if DEBUG
@@ -220,7 +222,7 @@ enum Panel: Identifiable, Hashable {
         #else
         place = .inbox
         #endif
-        if !expired { forget() }
+        if !expired { inboxSwipes.reset(); forget() }
     }
     /// Plus rien de ce compte ne reste sur l'iPhone.
     private func forget() {

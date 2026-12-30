@@ -31,7 +31,7 @@ struct TodosView: View {
     @ViewBuilder private func empty(_ done: [Todo]) -> some View {
         let today = box.doneToday
         Group {
-            if done.isEmpty { EmptyState(title: "Rien à faire", text: "Écris une tâche ici, ou balaye un e-mail vers la droite pour qu’il en devienne une.", isDone: true) }
+            if done.isEmpty { EmptyState(title: "Rien à faire", text: "Écris une tâche ici ou, dans Inbox, appuie longtemps sur une discussion et choisis « À faire ».", isDone: true) }
             else { EmptyState(title: "Tout est fait", text: today == 0 ? "Tu peux souffler." : today == 1 ? "Une tâche terminée aujourd’hui.\nTu peux souffler." : "\(today) tâches terminées aujourd’hui.\nTu peux souffler.", isDone: true) }
         }.padding(.top, 90)
     }

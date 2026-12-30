@@ -70,8 +70,16 @@ struct SettingsView: View {
 
     private var inbox: some View {
         @Bindable var preferences = box.preferences
+        @Bindable var swipes = app.inboxSwipes
+        let actions = InboxSwipes.Action.allCases.map { ($0, $0.title) }
         return SettingsForm(title: "Inbox") {
             Section { FormPicker("Regrouper", Binding { preferences.grouping } set: { box.regroup($0) }, [(.person, "Par personne"), (.subject, "Par sujet")]) }
+            Section {
+                FormPicker("Vers la droite", $swipes.right, actions)
+                FormPicker("Vers la gauche", $swipes.left, actions)
+            } header: { Text("Balayage des discussions") } footer: {
+                Hint("Glisse jusqu’au bout pour lancer l’action. Un geste plus court affiche les boutons.")
+            }
             Section {
                 Toggle("Prioriser des catégories", isOn: Binding { preferences.splitsInbox } set: { box.split($0) })
                 if preferences.splitsInbox { ForEach(Shelf.optional, id: \.self) { side in Toggle(side.title, isOn: Binding { preferences.extraShelves.contains(side) } set: { box.separate(side, $0) }) } }
@@ -157,9 +165,10 @@ struct SettingsView: View {
     private func reset() {
         let details = app.session.isPresentation
             ? "L’apparence et les réglages de la démo reviennent comme au premier jour. Tes messages et tes tâches ne changent pas."
-            : "L’apparence, l’adresse par défaut, le temps pour annuler un envoi, les images, les logos, tes chiffres, le rangement d’Inbox et l’ordre des dossiers reviennent comme au premier jour.\n\nTes e-mails, tes tâches, tes libellés, tes règles, tes vues, ta signature, les notifications et ce que tu gardes hors connexion ne changent pas."
+            : "L’apparence, l’adresse par défaut, le temps pour annuler un envoi, les images, les logos, tes chiffres, les gestes de balayage, le rangement d’Inbox et l’ordre des dossiers reviennent comme au premier jour.\n\nTes e-mails, tes tâches, tes libellés, tes règles, tes vues, ta signature, les notifications et ce que tu gardes hors connexion ne changent pas."
         app.ask("Rétablir les réglages par défaut ?", details, "Rétablir") {
             box.resetSettings()
+            app.inboxSwipes.reset()
             box.preferences.showsLogos = true
             Look.shared.reset()
         }
