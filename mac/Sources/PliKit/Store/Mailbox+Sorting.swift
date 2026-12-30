@@ -317,11 +317,13 @@ extension Mailbox {
     /// Le tri importé attend une action explicite. On ne déplace ni n’ouvre rien à l’import.
     /// Les échanges qui ne sont plus là sortent de la file. Un nouveau message attend son tour.
     private func resumeSorting(_ next: inout Sorting, kept: Set<String>) {
-        guard me.demo, let history = preferences.continuity, history.resume,
+        guard preferences.belongs(to: me), !isClosed, me.demo || isConfirmed,
+              let history = preferences.continuity, history.resume,
               let date = history.sortDate, Calendar.current.isDate(date, inSameDayAs: clock()),
               let mark = history.sorting, mark.grouping == preferences.grouping,
               let at = mark.queue.firstIndex(of: mark.at) else { return }
-        let rows = Dictionary(shown.map { (SortingBookmark.token($0), $0.key) }, uniquingKeysWith: { first, _ in first })
+        let account = me.demo ? "" : preferenceScope
+        let rows = Dictionary(shown.map { (SortingBookmark.token($0, account: account), $0.key) }, uniquingKeysWith: { first, _ in first })
         let passed = Set(mark.passed.compactMap { rows[$0] }).union(kept)
         let queue = mark.queue.compactMap { rows[$0] }
         let rest = (mark.queue[at...] + mark.queue[..<at]).compactMap { rows[$0] }.filter { !passed.contains($0) }
@@ -334,17 +336,23 @@ extension Mailbox {
     }
 
     private func rememberPosition(_ now: Sorting, starting: Bool) {
-        guard me.demo, !isClosed, preferences.belongs(to: me) else { return }
+        guard me.demo || isConfirmed, !isClosed, preferences.belongs(to: me) else { return }
         if starting { sortingTokens = [:] }
-        for row in shown where sortingTokens[row.key] == nil { sortingTokens[row.key] = SortingBookmark.token(row) }
+        let account = me.demo ? "" : preferenceScope
+        let start = me.demo ? 0 : max(0, now.place - 24)
+        let queue = now.queue.dropFirst(start).prefix(me.demo ? now.queue.count : 64)
+        let wanted = Set(queue)
+        for row in shown where wanted.contains(row.key) && sortingTokens[row.key] == nil {
+            sortingTokens[row.key] = SortingBookmark.token(row, account: account)
+        }
         var history = preferences.continuity ?? ContinuityHistory()
         history.resume = false
         history.sortDate = clock()
         if let key = now.at, let token = sortingTokens[key] {
             let passed = now.passed.union(now.steps.map(\.key)).subtracting([key])
             history.sorting = SortingBookmark(grouping: preferences.grouping,
-                                               queue: now.queue.compactMap { sortingTokens[$0] },
-                                               passed: now.queue.filter(passed.contains).compactMap { sortingTokens[$0] }, at: token)
+                                               queue: queue.compactMap { sortingTokens[$0] },
+                                               passed: queue.filter(passed.contains).compactMap { sortingTokens[$0] }, at: token)
         } else { history.sorting = nil }
         preferences.continuity = history
     }

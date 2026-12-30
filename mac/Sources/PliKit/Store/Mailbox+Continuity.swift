@@ -9,10 +9,11 @@ extension Mailbox {
         return "pli2." + Data(SHA256.hash(data: Data(name.utf8))).base64url
     }
 
-    /// Le fichier contient les filtres et les réponses commencées dans la démo, en clair.
-    /// La démo n’a ni serveur commun, ni besoin d’un compte iCloud.
+    /// La démo accepte un fichier local. Pour une boîte réelle, seule l’interface
+    /// Handoff activée par la personne doit demander cet état, sans texte de message.
     public func continuityData() throws -> Data {
         let owner = try continuityOwner()
+        if !me.demo { return try handoffData(owner: owner) }
         let now = clock(), options = ContinuityFile.Options(preferences)
         var history = preferences.continuity ?? ContinuityHistory()
         // L’ouverture de l’app avant le premier Handoff n’est pas un changement de réglages.
@@ -46,11 +47,13 @@ extension Mailbox {
     /// n’envoie rien. La suite du tri attend le prochain appui sur « Faire le tri ».
     public func resumeContinuity(_ data: Data) throws -> String {
         let owner = try continuityOwner()
+        if !me.demo, data.count > ContinuityFile.handoffLimit { throw ContinuityFile.Problem.tooLarge }
         guard data.count <= ContinuityFile.limit else { throw ContinuityFile.Problem.size }
         guard let file = try? JSONDecoder().decode(ContinuityFile.self, from: data) else { throw ContinuityFile.Problem.invalid }
         let now = clock()
-        try file.check(for: owner, now: now)
+        try file.check(for: owner, now: now, live: !me.demo)
         guard sorting == nil else { throw ContinuityFile.Problem.busy }
+        if !me.demo { return try resumeHandoff(file, now: now) }
 
         var history = preferences.continuity ?? ContinuityHistory()
         var byID = Dictionary(views.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -109,8 +112,12 @@ extension Mailbox {
     }
 
     private func continuityOwner() throws -> String {
-        guard isConfirmed, !isClosed, api.transport.isDemo, me.demo, me.email == ContinuityFile.demoEmail,
-              preferences.belongs(to: me) else { throw ContinuityFile.Problem.demo }
+        guard api.transport.isDemo == me.demo else { throw ContinuityFile.Problem.demo }
+        guard isConfirmed, !isClosed, preferences.belongs(to: me), !me.email.isEmpty else {
+            throw me.demo ? ContinuityFile.Problem.demo : ContinuityFile.Problem.pending
+        }
+        if !me.demo { return preferenceScope }
+        guard me.email == ContinuityFile.demoEmail else { throw ContinuityFile.Problem.demo }
         return Data(SHA256.hash(data: Data("\(ContinuityFile.format)/\(me.email)".utf8))).base64url
     }
 
@@ -178,4 +185,169 @@ extension Mailbox {
 
 private extension Reply {
     var localOnly: Bool { target != nil || !toAll || !files.isEmpty || topic == .new || !subject.isEmpty || follow != nil }
+}
+
+// MARK: - Handoff d’une boîte réelle
+
+private extension Mailbox {
+    typealias Transfer = ContinuityFile
+
+    /// La même personne et le même dernier message doivent exister des deux côtés.
+    /// Un simple annuaire d’adresses ne permet pas de retrouver ces repères.
+    func handoffRows(_ owner: String) -> [String: String] {
+        let rows = conversations.prefix(96) + shown.prefix(96)
+        var result: [String: String] = [:]
+        for row in rows where !row.people.isEmpty {
+            let name = Shelf.name(row)
+            result[name] = Self.fingerprint(owner, "shelf", row.last.id + "\n" + name)
+        }
+        return result
+    }
+
+    static func fingerprint(_ owner: String, _ field: String, _ value: String) -> String {
+        Data(SHA256.hash(data: Data("\(owner)/\(field)/\(value)".utf8))).base64url
+    }
+
+    func isDefault(_ value: Transfer.Options) -> Bool {
+        value.grouping == .person && value.split && preferences.extraShelves == preferences.firstShelves &&
+            value.order == ContactOrder.recent.rawValue && value.ignoresInvitations && value.undoSeconds == 5
+    }
+
+    func handoffData(owner: String) throws -> Data {
+        let now = clock(), options = Transfer.Options(preferences)
+        var history = preferences.continuity ?? ContinuityHistory()
+        var stamp = try ContinuityHistory.stamp(options, at: history.options == nil && isDefault(options) ? Date(timeIntervalSince1970: 0) : now)
+        if history.options?.digest != stamp.digest {
+            stamp.base = history.options?.base
+            history.options = stamp
+        }
+        // Une page non chargée ou un filtre devenu privé ne valent jamais suppression.
+        let knownViews = Dictionary(views.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let allowed = knownViews.filter { Transfer.portable($0.value) }
+        let viewIDs = Set(allowed.keys).union(history.views.keys.filter { knownViews[$0] == nil })
+        let portable = try Transfer.changes(allowed, since: &history.views, at: now, only: viewIDs).recent(16)
+        let rows = handoffRows(owner)
+        let keys = Set(rows.keys.filter { preferences.shelves[$0] != nil || history.shelves[$0] != nil })
+        let choices = try Transfer.changes(preferences.shelves, since: &history.shelves, at: now, only: keys).recent(64)
+        // Les dates des gestes, jamais l’heure à laquelle le téléphone a proposé Handoff.
+        func decisions(_ items: [String: Date], _ stamps: inout [String: ContinuityHistory.Stamp]) throws -> [String: Transfer.Change<Date>] {
+            let recent = items.sorted { ($0.value, $0.key) > ($1.value, $1.key) }.prefix(64)
+            let keys = Set(recent.map(\.key)).union(stamps.keys.filter { items[$0] == nil })
+            var changes = try Transfer.changes(items, since: &stamps, at: now, only: keys)
+            for (id, date) in recent where changes[id]?.value != nil {
+                if stamps[id]?.date == now, stamps[id]?.base == nil { stamps[id]?.date = date; changes[id]?.date = date }
+            }
+            return changes.recent(64).mapped { Self.fingerprint(owner, "message", $0) }
+        }
+        let done = try decisions(preferences.settled[me.email] ?? [:], &history.settled)
+        let kept = try decisions(preferences.kept[me.email] ?? [:], &history.kept)
+        var file = Transfer(
+            kind: Transfer.handoff, account: owner, date: history.latest,
+            options: .init(date: history.options?.date ?? now, value: options, base: history.options?.base),
+            views: portable, order: views.map(\.id).unique.filter { portable[$0]?.value != nil },
+            shelves: choices.mapped { rows[$0] }, settled: done, kept: kept, replies: [:], omitted: 0,
+            sorting: history.sortDate.map { .init(date: $0, value: history.sorting) })
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        // Si tous les gestes sont datés et annotés, garder en priorité la position du tri.
+        try file.check(for: owner, now: now, live: true)
+        var data = try encoder.encode(file)
+        if data.count > Transfer.handoffLimit {
+            file.shelves = file.shelves.recent(24)
+            file.kept = file.kept.recent(24)
+            file.settled = file.settled.recent(24)
+            data = try encoder.encode(file)
+        }
+        guard data.count <= Transfer.handoffLimit else { throw Transfer.Problem.tooLarge }
+        if preferences.continuity != history { preferences.continuity = history }
+        return data
+    }
+
+    func resumeHandoff(_ file: Transfer, now: Date) throws -> String {
+        // Aucune ouverture, recherche, relève ou relecture d’une discussion n’est déclenchée ici.
+        guard selection.isEmpty, !isDirectory, !isSearching, underlyingView == nil,
+              shelf == .people, criteria.isEmpty else { throw Transfer.Problem.reading }
+        var history = preferences.continuity ?? ContinuityHistory()
+        var byID = Dictionary(views.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var categories = preferences.shelves, done = preferences.settled[me.email] ?? [:], kept = preferences.kept[me.email] ?? [:]
+        let rows = Dictionary(handoffRows(file.account).map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+        let wanted = Set(file.settled.keys).union(file.kept.keys)
+        var local: [String: String] = [:]
+        if !wanted.isEmpty {
+            func match(_ id: String) {
+                let token = Self.fingerprint(file.account, "message", id)
+                if wanted.contains(token) { local[token] = id }
+            }
+            for id in Set(done.keys).union(kept.keys) { match(id) }
+            for thread in summaries.values {
+                if local.count == wanted.count { break }
+                for message in thread.messages { match(message.id) }
+            }
+        }
+        let safeViews = file.views.filter { id, _ in byID[id].map(Transfer.portable) ?? true }
+        try Transfer.merge(safeViews, into: &byID, since: &history.views, protect: true)
+        try Transfer.merge(file.shelves.mapped { rows[$0] }, into: &categories, since: &history.shelves, protect: true)
+        try Transfer.merge(file.settled.mapped { local[$0] }, into: &done, since: &history.settled, protect: true)
+        try Transfer.merge(file.kept.mapped { local[$0] }, into: &kept, since: &history.kept, protect: true)
+        let nextViews = (views.map(\.id) + file.order).unique.compactMap { byID[$0] }
+        let settings = Transfer.Options(preferences)
+        let current = try ContinuityHistory.stamp(settings, at: now)
+        var incoming = try ContinuityHistory.stamp(file.options.value, at: file.options.date)
+        let useOptions = history.options.map { prior in
+            current.digest == prior.digest && file.options.date > prior.date &&
+                (prior.date.timeIntervalSince1970 == 0 || prior.base == current.digest ||
+                 file.options.base == current.digest || incoming.digest == current.digest)
+        } ?? (isDefault(settings) || current.digest == incoming.digest)
+        if useOptions { incoming.base = incoming.digest; history.options = incoming }
+        if let position = file.sorting, position.date > (history.sortDate ?? .distantPast) {
+            history.sortDate = position.date
+            history.sorting = position.value
+            history.resume = position.value != nil && Calendar.current.isDate(position.date, inSameDayAs: now)
+        }
+        // Les méthodes de navigation changent la sélection et peuvent demander Gmail.
+        // Appliquer les seuls réglages admis ici, puis rafraîchir la liste locale.
+        if useOptions, let options = file.options.value {
+            preferences.grouping = options.grouping
+            preferences.splitsInbox = options.split
+            preferences.extraShelves = Set(options.extra.compactMap(Shelf.init(rawValue:)))
+            if let order = ContactOrder(rawValue: options.order) { contactOrder = order }
+            if options.ignoresInvitations != preferences.ignoresInvitations {
+                preferences.ignoresInvitations = options.ignoresInvitations
+                enclosedAt = .distantPast
+                for (key, old) in lists where key.criteria.files {
+                    var fresh = Listing()
+                    fresh.request = old.request + 1
+                    lists[key] = fresh
+                }
+            }
+            preferences.undoSeconds = options.undoSeconds
+        }
+        if history.sorting?.grouping != preferences.grouping { history.resume = false }
+        if preferences.shelves != categories { preferences.shelves = categories }
+        if views != nextViews { views = nextViews }
+        preferences.settled[me.email] = done.filter { $0.value > now.addingTimeInterval(-40 * 86_400) }
+        preferences.kept[me.email] = kept.filter { Calendar.current.isDate($0.value, inSameDayAs: now) }
+        preferences.continuity = history
+        if showsHome {
+            // arrangeHome demanderait les corps manquants au serveur. Les questions
+            // redevenues visibles réapparaîtront à la prochaine relève normale.
+            home.answers.removeAll { done[$0.message.id] != nil }
+        } else { rebuild() }
+        let extra = history.resume ? " « Faire le tri » reprendra ta session." : ""
+        return "Reprise terminée. Les choix locaux en conflit ont été conservés." + extra
+    }
+}
+
+private extension Dictionary where Key == String {
+    func mapped(_ key: (String) -> String?) -> Self {
+        var result: Self = [:]
+        for (id, value) in self { if let match = key(id) { result[match] = value } }
+        return result
+    }
+
+    func recent<T>(_ limit: Int) -> Self where Value == ContinuityFile.Change<T> {
+        guard count > limit else { return self }
+        let changes = sorted { ($0.value.date, $0.key) > ($1.value.date, $1.key) }.prefix(limit)
+        return Self(uniqueKeysWithValues: changes.map { ($0.key, $0.value) })
+    }
 }

@@ -47,8 +47,8 @@ struct SortingBookmark: Codable, Equatable {
     var passed: [String]
     var at: String
 
-    static func token(_ row: Conversation) -> String {
-        Data(SHA256.hash(data: Data("\(row.key)\n\(row.last.id)".utf8))).base64url
+    static func token(_ row: Conversation, account: String = "") -> String {
+        Data(SHA256.hash(data: Data("\(account)\(row.key)\n\(row.last.id)".utf8))).base64url
     }
 }
 
@@ -57,6 +57,9 @@ struct SortingBookmark: Codable, Equatable {
 struct ContinuityFile: Codable {
     static let limit = 2 * 1024 * 1024
     static let format = "app.pli.v2.demo"
+    static let handoff = "app.pli.v2.handoff"
+    // Marge pour le dictionnaire userInfo de NSUserActivity.
+    static let handoffLimit = 60 * 1024
     static let demoEmail = Seed.load().me.email
     var kind = format
     var version = 1
@@ -96,11 +99,14 @@ struct ContinuityFile: Codable {
     var sorting: Change<SortingBookmark>?
 
     enum Problem: LocalizedError {
-        case demo, wrongAccount, invalid, size, busy
+        case demo, wrongAccount, invalid, size, busy, pending, reading, tooLarge
         var errorDescription: String? {
             switch self {
             case .demo: "Ouvre la démo de Pli 2 et attends que la boîte soit prête."
-            case .wrongAccount: "Ce fichier vient d’une autre boîte."
+            case .wrongAccount: "Cette reprise vient d’une autre boîte."
+            case .pending: "Attends que Pli ait confirmé le compte ouvert."
+            case .reading: "Reviens à l’accueil avant de reprendre le tri d’un autre appareil."
+            case .tooLarge: "La reprise dépasse la taille permise par Pli pour Handoff."
             case .invalid: "Ce fichier de continuité est incomplet ou incompatible avec Pli 2."
             case .size: "Ce fichier de continuité dépasse 2 Mo."
             case .busy: "Quitte le tri en cours avant de reprendre celui d’un autre appareil."
@@ -109,8 +115,8 @@ struct ContinuityFile: Codable {
     }
 
     /// Contrôler tout le fichier avant de modifier le premier réglage.
-    func check(for owner: String, now: Date) throws {
-        guard kind == Self.format, version == 1 else { throw Problem.invalid }
+    func check(for owner: String, now: Date, live: Bool = false) throws {
+        guard kind == (live ? Self.handoff : Self.format), version == 1 else { throw Problem.invalid }
         guard account == owner else { throw Problem.wrongAccount }
         func valid(_ d: Date) -> Bool { d >= Date(timeIntervalSince1970: 0) && d <= date }
         func label(_ id: String) -> Bool { id.hasPrefix("Label_") && id.utf8.count < 128 }
@@ -121,9 +127,16 @@ struct ContinuityFile: Codable {
               views.count <= 500, order.count == Set(order).count, Set(order) == Set(views.compactMapValues(\.value).keys),
               shelves.count <= 2_000, kept.count <= 5_000, settled.count <= 5_000, replies.count <= 500, (0...500).contains(omitted)
         else { throw Problem.invalid }
+        if live {
+            guard omitted == 0, replies.isEmpty, views.count <= 16,
+                  [shelves.count, settled.count, kept.count].allSatisfy({ $0 <= 64 }),
+                  (sorting?.value?.queue.count ?? 0) <= 64 else { throw Problem.invalid }
+        }
         for (id, change) in views {
             guard valid(change.date), id.hasPrefix("vue-"), identifier(id) else { throw Problem.invalid }
+            if live, UUID(uuidString: String(id.dropFirst(4))) == nil { throw Problem.invalid }
             guard let view = change.value else { continue }
+            if live, !Self.portable(view) { throw Problem.invalid }
             let c = view.criteria
             guard id == view.id, !view.name.trimmed.isEmpty, view.name.utf8.count <= 512,
                   SavedView.scopes.contains(view.scope) || label(view.scope), !c.isEmpty,
@@ -131,10 +144,13 @@ struct ContinuityFile: Codable {
                   [c.words, c.who, c.without].allSatisfy({ $0.utf8.count <= 8192 }) else { throw Problem.invalid }
         }
         for (key, change) in shelves {
-            guard valid(change.date), Self.example(key), change.value.map({ Shelf(rawValue: $0) != nil }) != false else { throw Problem.invalid }
+            guard valid(change.date), live ? Self.token(key) : Self.example(key),
+                  change.value.map({ Shelf(rawValue: $0) != nil }) != false else { throw Problem.invalid }
         }
         for entries in [settled, kept] {
-            for (id, change) in entries where !valid(change.date) || !identifier(id) || change.value.map(valid) == false { throw Problem.invalid }
+            for (id, change) in entries {
+                guard valid(change.date), live ? Self.token(id) : identifier(id), change.value.map(valid) != false else { throw Problem.invalid }
+            }
         }
         for (token, change) in replies {
             guard token.utf8.count == 43, valid(change.date), change.base.map({ $0.utf8.count == 43 }) != false,
@@ -146,10 +162,25 @@ struct ContinuityFile: Codable {
             if let mark = sorting.value {
                 let queue = Set(mark.queue)
                 guard queue.count <= 2000, queue.count == mark.queue.count, queue.contains(mark.at),
-                      queue.allSatisfy({ $0.utf8.count == 43 }), mark.passed.count <= queue.count,
+                      queue.allSatisfy(Self.token), mark.passed.count == Set(mark.passed).count, mark.passed.count <= queue.count,
                       Set(mark.passed).isSubset(of: queue), !mark.passed.contains(mark.at) else { throw Problem.invalid }
             }
         }
+    }
+
+    static func token(_ value: String) -> Bool {
+        value.utf8.count == 43 && value.utf8.allSatisfy { byte in
+            (65...90).contains(byte) || (97...122).contains(byte) || (48...57).contains(byte) || byte == 45 || byte == 95
+        }
+    }
+
+    /// Conserver le filtre entier ou le laisser sur place. Retirer un critère privé élargirait la vue.
+    static func portable(_ view: SavedView) -> Bool {
+        let c = view.criteria
+        return view.id.hasPrefix("vue-") && UUID(uuidString: String(view.id.dropFirst(4))) != nil &&
+            SavedView.scopes.contains(view.scope) && !c.isEmpty && c.labels.isEmpty &&
+            c.who.isEmpty && c.words.isEmpty && c.without.isEmpty && !view.name.trimmed.isEmpty &&
+            view.name.utf8.count <= 96 && !view.name.contains("@") && view.name.rangeOfCharacter(from: .controlCharacters) == nil
     }
 
     static func example(_ key: String) -> Bool {
@@ -166,9 +197,9 @@ struct ContinuityFile: Codable {
 extension ContinuityFile {
     typealias Stamp = ContinuityHistory.Stamp
 
-    static func changes<T: Codable>(_ values: [String: T], since stamps: inout [String: Stamp], at now: Date) throws -> [String: Change<T>] {
+    static func changes<T: Codable>(_ values: [String: T], since stamps: inout [String: Stamp], at now: Date, only keys: Set<String>? = nil) throws -> [String: Change<T>] {
         var changes: [String: Change<T>] = [:]
-        for key in Set(values.keys).union(stamps.keys) {
+        for key in keys ?? Set(values.keys).union(stamps.keys) {
             let value = values[key], stamp = try ContinuityHistory.stamp(value, at: now)
             if stamps[key]?.digest != stamp.digest {
                 stamps[key] = Stamp(date: now, digest: stamp.digest, base: stamps[key]?.base)
@@ -178,14 +209,17 @@ extension ContinuityFile {
         return changes
     }
 
-    static func merge<T: Codable>(_ changes: [String: Change<T>], into local: inout [String: T], since stamps: inout [String: Stamp]) throws {
+    static func merge<T: Codable>(_ changes: [String: Change<T>], into local: inout [String: T], since stamps: inout [String: Stamp], protect: Bool = false) throws {
         for (key, change) in changes {
             let current = try ContinuityHistory.stamp(local[key], at: change.date)
+            var incoming = try ContinuityHistory.stamp(change.value, at: change.date)
             if let prior = stamps[key] {
                 guard change.date > prior.date, current.digest == prior.digest else { continue }
-            } else if local[key] != nil && change.value == nil { continue }
+                if protect, current.digest != incoming.digest, prior.base != current.digest, change.base != current.digest { continue }
+            } else if local[key] != nil && (change.value == nil || (protect && current.digest != incoming.digest)) { continue }
             local[key] = change.value
-            stamps[key] = try ContinuityHistory.stamp(change.value, at: change.date)
+            if protect { incoming.base = incoming.digest }
+            stamps[key] = incoming
         }
     }
 }
