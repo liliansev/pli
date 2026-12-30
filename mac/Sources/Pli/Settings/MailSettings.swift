@@ -159,7 +159,9 @@ struct SignatureSettings: View {
             Text(draft.text).font(.pli(13.5)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
         }
         Text((draft.text.isEmpty ? "Cette adresse n’a pas de signature. " : "") + "Gmail ne laisse la changer que sur son site.").settingsHint()
-        Link("Ouvrir dans Gmail…", destination: URL(string: "https://mail.google.com/mail/#settings/general")!)
+        if !Start.isPresentation {
+            Link("Ouvrir dans Gmail…", destination: URL(string: "https://mail.google.com/mail/#settings/general")!)
+        }
     }
 
     private func save() {

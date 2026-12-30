@@ -7,7 +7,7 @@ import UserNotifications
     private(set) static weak var shared: AppDelegate?
     let app: AppModel
     /// Hors d'une app assemblée, le centre de notifications n'existe pas.
-    private let center = Bundle.main.bundleIdentifier == nil ? nil : UNUserNotificationCenter.current()
+    private let center: UNUserNotificationCenter?
     /// Là où passent les demandes d'une IA. Fermée, il n'y a rien à trouver.
     private var door: AIDoor?
 
@@ -15,7 +15,8 @@ import UserNotifications
         let defaults = UserDefaults.standard
         // Quitter fenêtre fermée ne doit pas rouvrir Pli sans fenêtre. Sa taille et sa place sont gardées à part.
         defaults.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
-        app = AppModel(Session(readsOnly: defaults.bool(forKey: "lectureSeule")))
+        center = Start.isPresentation || Bundle.main.bundleIdentifier == nil ? nil : UNUserNotificationCenter.current()
+        app = AppModel(Start.isPresentation ? .forPresentation() : Session(readsOnly: defaults.bool(forKey: "lectureSeule")))
         super.init()
         Self.shared = self
     }
@@ -27,8 +28,8 @@ import UserNotifications
         TabKey.install()
         SideButtons.install(app)
         RowKeys.install(app)
-        Updates.shared.start()
         let session = app.session
+        if !session.isPresentation { Updates.shared.start() }
         session.onOpen = { [weak self] box in self?.wire(box) }
         session.onClose = { [weak self] _ in
             self?.app.closeAll()
@@ -42,9 +43,11 @@ import UserNotifications
         if let key = UserDefaults.standard.string(forKey: "notification") { app.reveal(key) }
         #endif
         Task { await session.start(); app.openWaitingMail() }
-        watchBadge()
-        watchReminders()
-        watchDoor()
+        if !session.isPresentation {
+            watchBadge()
+            watchReminders()
+            watchDoor()
+        }
         #if DEBUG
         Pilot.shared.start(app)
         #endif
@@ -195,7 +198,7 @@ import UserNotifications
         if !hasVisibleWindows { app.showMain() }
         return true
     }
-    func application(_ application: NSApplication, open urls: [URL]) { app.open(urls) }
+    func application(_ application: NSApplication, open urls: [URL]) { if !app.session.isPresentation { app.open(urls) } }
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         guard app.box != nil else { return nil }
@@ -206,7 +209,7 @@ import UserNotifications
 
     /// Quitter ne perd rien : ce qui attend part, ce qui est commencé devient un brouillon, l'iPhone sait ce qui vient d'être coché.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let box = app.box, box.hasUnsent || !box.composers.isEmpty || app.session.preferences.copiesTodos else { return .terminateNow }
+        guard !app.session.isPresentation, let box = app.box, box.hasUnsent || !box.composers.isEmpty || app.session.preferences.copiesTodos else { return .terminateNow }
         Task {
             var (isOver, isMatched) = (false, false)
             Task { await box.matchNow(); isMatched = true }

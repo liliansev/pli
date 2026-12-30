@@ -22,7 +22,7 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 460, minHeight: 480)
-        .modifier(ResumeActivity(account: app.box))
+        .modifier(ResumeActivity(account: app.session.isPresentation ? nil : app.box))
         .quickLookPreview($app.paletteFile)
         .background { Color.clear.ignoresSafeArea().onGeometryChange(for: CGSize.self) { $0.size } action: { app.windowSize = $0 } }
         .font(.pli(13)).foregroundStyle(Theme.foreground)

@@ -259,7 +259,9 @@ private struct RuleForm: View {
 
     @ViewBuilder private var forwarding: some View {
         let known = forwards + (draft.forward.isEmpty || forwards.contains(draft.forward) ? [] : [draft.forward])
-        if known.isEmpty {
+        if known.isEmpty && Start.isPresentation {
+            Text("Aucune adresse de transfert").settingsHint()
+        } else if known.isEmpty {
             Link("Ajouter dans Gmail…", destination: URL(string: "https://mail.google.com/mail/#settings/fwdandpop")!)
                 .tip("Google demande de valider l’adresse sur le site de Gmail.")
         } else {

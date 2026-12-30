@@ -19,7 +19,6 @@ extension SendButton {
 
 struct PhraseMenu: View {
     var box: Mailbox
-    private var key: String { box.preferenceScope + ".quickPhrases" }
     @Binding var text: String
     @State private var edits = false
     @AppStorage("pli.v2.phrasesRevision") private var revision = 0
@@ -27,7 +26,7 @@ struct PhraseMenu: View {
     var body: some View {
         let _ = revision
         Menu {
-            ForEach(QuickPhrases.read(from: .standard, key: key), id: \.self) { phrase in
+            ForEach(box.quickPhrases, id: \.self) { phrase in
                 Button(String(phrase.prefix(85)) + (phrase.count > 85 ? "…" : "")) {
                     text += (text.isEmpty || text.hasSuffix("\n") ? "" : "\n") + phrase
                 }
@@ -39,20 +38,20 @@ struct PhraseMenu: View {
         }
         .menuStyle(.button).buttonStyle(.pliTouch(12)).menuIndicator(.hidden).fixedSize()
         .tip("Réponses rapides").accessibilityLabel("Réponses rapides")
-        .sheet(isPresented: $edits) { PhraseEditor(key: key) { revision += 1 }.inFront() }
+        .sheet(isPresented: $edits) { PhraseEditor(box: box) { revision += 1 }.inFront() }
     }
 }
 
 private struct PhraseEditor: View {
     @Environment(\.dismiss) private var dismiss
-    let key: String
+    let box: Mailbox
     @State private var text: String
     var saved: () -> Void
 
-    init(key: String, saved: @escaping () -> Void) {
-        self.key = key
+    init(box: Mailbox, saved: @escaping () -> Void) {
+        self.box = box
         self.saved = saved
-        _text = State(initialValue: QuickPhrases.read(from: .standard, key: key).joined(separator: "\n"))
+        _text = State(initialValue: box.quickPhrases.joined(separator: "\n"))
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -64,7 +63,7 @@ private struct PhraseEditor: View {
                 Spacer()
                 Button("Annuler") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Enregistrer") {
-                    QuickPhrases.save(text.components(separatedBy: .newlines), in: .standard, key: key)
+                    box.quickPhrases = text.components(separatedBy: .newlines)
                     saved()
                     dismiss()
                 }.keyboardShortcut(.defaultAction)

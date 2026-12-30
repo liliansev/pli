@@ -110,20 +110,22 @@ private struct AccountSettings: View {
                         Spacer(minLength: 0)
                     }.padding(.vertical, 16)
                     Divider()
-                    Text(me.demo ? "Les personnes et les messages sont fictifs. Tu peux tout essayer sans modifier ta boîte Gmail." : "Pli se connecte directement à Gmail, sans passer par un autre serveur. Le Trousseau du Mac conserve ton accès.")
+                    Text(app.session.isPresentation ? "Aucun e-mail ne quitte cette app. Le menu Démo permet de recevoir un message ou de recommencer. La boîte repart de zéro à chaque lancement." : me.demo ? "Les personnes et les messages sont fictifs. Tu peux tout essayer sans modifier ta boîte Gmail." : "Pli se connecte directement à Gmail, sans passer par un autre serveur. Le Trousseau du Mac conserve ton accès.")
                         .settingsHint().padding(.vertical, 13)
                 }
-                if !me.demo || showsFacesInDemo { FaceSettings(preferences: app.session.preferences, faces: app.session.faces) }
-                if let box = app.box { KeptMessages(box: box, preferences: app.session.preferences) }
-                HStack {
-                    Spacer()
-                    if leaving { ProgressView().controlSize(.small) }
-                    if me.demo {
-                        Button("Quitter la démo…") { asks = true }
-                    } else {
-                        Button("Se déconnecter…", role: .destructive) { asks = true }
-                    }
-                }.buttonStyle(.pli).disabled(leaving)
+                if !app.session.isPresentation {
+                    if !me.demo || showsFacesInDemo { FaceSettings(preferences: app.session.preferences, faces: app.session.faces) }
+                    if let box = app.box { KeptMessages(box: box, preferences: app.session.preferences) }
+                    HStack {
+                        Spacer()
+                        if leaving { ProgressView().controlSize(.small) }
+                        if me.demo {
+                            Button("Quitter la démo…") { asks = true }
+                        } else {
+                            Button("Se déconnecter…", role: .destructive) { asks = true }
+                        }
+                    }.buttonStyle(.pli).disabled(leaving)
+                }
             }
             .alert(me.demo ? "Quitter la démo ?" : "Se déconnecter de Gmail ?", isPresented: $asks) {
                 Button("Annuler", role: .cancel) {}

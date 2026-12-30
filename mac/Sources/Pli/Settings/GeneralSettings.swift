@@ -14,7 +14,7 @@ struct GeneralSettings: View {
 
     var body: some View {
         SettingsPage {
-            if let box = app.box { ContinuitySettings(box: box).id(box.preferenceScope) }
+            if !app.session.isPresentation, let box = app.box { ContinuitySettings(box: box).id(box.preferenceScope) }
             SettingsGroup(title: "Inbox") {
                 SettingsToggle(title: "Masquer les dossiers pendant la lecture", detail: "La barre latérale revient à la fermeture de la discussion.", isOn: $focusReading)
                 Divider()
@@ -68,23 +68,25 @@ struct GeneralSettings: View {
                 }
             }
 
-            SettingsGroup(title: "À faire") {
-                SettingsToggle(title: "Synchroniser avec Rappels", detail: copyDetail,
-                               isOn: Binding { preferences.copiesTodos && app.canCopyTodos } set: { copyTodos($0) })
-                    .disabled(asking || !app.canCopyTodos)
-                if let trouble = trouble ?? app.box?.mirrorTrouble { copyTrouble(trouble).padding(.bottom, 10) }
-            }
+            if !app.session.isPresentation {
+                SettingsGroup(title: "À faire") {
+                    SettingsToggle(title: "Synchroniser avec Rappels", detail: copyDetail,
+                                   isOn: Binding { preferences.copiesTodos && app.canCopyTodos } set: { copyTodos($0) })
+                        .disabled(asking || !app.canCopyTodos)
+                    if let trouble = trouble ?? app.box?.mirrorTrouble { copyTrouble(trouble).padding(.bottom, 10) }
+                }
 
-            AISettings(preferences: preferences)
+                AISettings(preferences: preferences)
 
-            SettingsGroup(title: "Confidentialité et alertes") {
-                SettingsToggle(title: "Bloquer les images distantes", detail: "Limite le suivi des ouvertures par les expéditeurs.", isOn: $preferences.blockImages)
-                Divider()
-                SettingsToggle(title: "Notifications du Mac", detail: "Pour les nouveaux messages, tant que Pli est ouvert, même sans fenêtre. Tes tâches datées s’annoncent toujours, même Pli fermé.",
-                               isOn: Binding { preferences.notifications } set: { setNotifications($0) })
-                    .disabled(asking)
-                if refused {
-                    NotificationsRefused().padding(.bottom, 10)
+                SettingsGroup(title: "Confidentialité et alertes") {
+                    SettingsToggle(title: "Bloquer les images distantes", detail: "Limite le suivi des ouvertures par les expéditeurs.", isOn: $preferences.blockImages)
+                    Divider()
+                    SettingsToggle(title: "Notifications du Mac", detail: "Pour les nouveaux messages, tant que Pli est ouvert, même sans fenêtre. Tes tâches datées s’annoncent toujours, même Pli fermé.",
+                                   isOn: Binding { preferences.notifications } set: { setNotifications($0) })
+                        .disabled(asking)
+                    if refused {
+                        NotificationsRefused().padding(.bottom, 10)
+                    }
                 }
             }
 

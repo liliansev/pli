@@ -5,14 +5,17 @@
 #   pilote.sh photo fichier.png [numéro de fenêtre]
 #   pilote.sh stop
 cd "$(dirname "$0")/.." || exit 1
-dir=.build/pilote; mkdir -p "$dir"
+app=build/debug/Pli.app
+dir=.build/pilote
+if [ "$PLI_DEMO" = 1 ]; then app=build/demo-debug/Pli.app; dir=.build/pilote-demo; fi
+mkdir -p "$dir"
 case $1 in
   lance) shift
     "$0" stop; rm -f "$dir/in" "$dir/out" "$dir/fin"; mkfifo "$dir/in"; : > "$dir/out"
     # Un écrivain garde le tuyau ouvert tant que l'app tourne.
     (exec 3<>"$dir/in"; while [ ! -f "$dir/fin" ]; do sleep 1; done) >/dev/null 2>&1 & echo $! > "$dir/tuyau"
-    open -g -n -a "$PWD/build/debug/Pli.app" --stdin "$dir/in" --stdout "$dir/out" --stderr "$dir/err" --args -pilote YES -NSAppSleepDisabled YES "$@"
-    sleep 2; pgrep -f "$PWD/build/debug/Pli.app/Contents/MacOS/Pli" > "$dir/pid"; echo "lancé $(cat "$dir/pid")" ;;
+    open -g -n -a "$PWD/$app" --stdin "$dir/in" --stdout "$dir/out" --stderr "$dir/err" --args -pilote YES -NSAppSleepDisabled YES "$@"
+    sleep 2; pgrep -f "$PWD/$app/Contents/MacOS/Pli" > "$dir/pid"; echo "lancé $(cat "$dir/pid")" ;;
   dis) shift
     for line in "$@"; do
       before=$(grep -c '^—$' "$dir/out"); start=$(wc -l < "$dir/out")

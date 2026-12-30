@@ -177,8 +177,20 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         question = Question(title: title, text: text, action: action, destructive: destructive, run: run)
     }
 
+    func restartDemo() {
+        guard session.isPresentation, let box, box.me.demo, question == nil else { return }
+        showMain()
+        ask("Recommencer la démo ?", "Les messages, les brouillons et les tâches retrouveront leur état de départ. Tes essais seront effacés.", "Recommencer") {
+            guard self.box === box else { return }
+            self.keepsFolders = false
+            UserDefaults.standard.set(true, forKey: "showsSidebar")
+            Task { await self.session.restartPresentation() }
+        }
+    }
+
     /// Ouvre un lien d'e-mail. S'il affiche une adresse et en ouvre une autre, on le dit avant.
     func follow(_ url: URL, shown text: String) {
+        if session.isPresentation { box?.say("Les liens externes sont désactivés dans la démo."); return }
         guard let safe = safeHref(url.absoluteString), let target = URL(string: safe) else { return }
         guard let lie = LinkCheck.lie(text, target) else { NSWorkspace.shared.open(target); return }
         ask("Ce lien mène ailleurs", "Il affiche « \(lie.shown) », mais il ouvre « \(lie.real) ». Si tu attends un mot de passe ou un paiement, passe plutôt par le site que tu connais.", "Ouvrir \(lie.real)", destructive: false) { NSWorkspace.shared.open(target) }

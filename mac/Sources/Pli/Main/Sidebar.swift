@@ -224,7 +224,25 @@ struct Sidebar: View {
         VStack(spacing: 10) {
             // La seule chose qui appelle, toujours à l'écran : les libellés défilent au-dessus. Alignée sur les lignes de la liste.
             SortCall(box: box).padding(.horizontal, -2)
-            if box.me.demo {
+            if app.session.isPresentation {
+                Menu {
+                    Button("Recevoir un message", systemImage: "envelope.badge") {
+                        app.showsDrawer = false
+                        Task { await app.session.receiveExample() }
+                    }.disabled(!box.isConfirmed)
+                    Divider()
+                    Button("Recommencer la démo…", systemImage: "arrow.counterclockwise") { app.restartDemo() }
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "play.circle.fill").foregroundStyle(Theme.signal)
+                        Text("Mode démo").font(.pli(12.5, 600))
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
+                    }.foregroundStyle(.white).padding(.horizontal, 10).frame(height: 32)
+                        .background(.white.opacity(0.08), in: .rect(cornerRadius: 9)).contentShape(.rect)
+                }.menuStyle(.button).buttonStyle(.pliTouch(9)).menuIndicator(.hidden)
+                    .tip("Recevoir un message (⇧⌘M) ou recommencer la démo (⇧⌘R)")
+            } else if box.me.demo {
                 Button { app.settings(.general) } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Démonstration").font(.pli(12, 600)).foregroundStyle(.white)

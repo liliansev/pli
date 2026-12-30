@@ -11,8 +11,10 @@ extension NSPasteboard {
 
 /// Pli lancé par une IA, sans fenêtre : il parle avec elle, et passe ses demandes à l'app ouverte. Il ne lit aucun e-mail lui-même.
 @main enum Start {
+    static let isPresentation = ["app.pli.mac.demo", "app.pli.mac.demo.test"].contains(Bundle.main.bundleIdentifier ?? "")
+
     @MainActor static func main() {
-        guard CommandLine.arguments.contains(AISetup.flag) else { return PliApp.main() }
+        guard !isPresentation, CommandLine.arguments.contains(AISetup.flag) else { return PliApp.main() }
         Bridge.run()
     }
 }
