@@ -63,9 +63,9 @@ extension MailSize {
     fileprivate struct Saved { let content: WebPage.Coordinator.Page; let page: WebPage.Page; let size: MailSize }
     @ObservationIgnored private var recent: [Saved] = []
     // Les dimensions survivent à la page : la place d'un e-mail est la bonne dès la première image.
-    @ObservationIgnored private var heights: [(id: String, width: CGFloat, height: CGFloat)] = []
+    @ObservationIgnored private var sizes: [(id: String, width: CGFloat, size: MailSize)] = []
 
-    func height(_ id: String, width: CGFloat) -> CGFloat? { heights.last { $0.id == id && abs(width - $0.width) < 1 }?.height }
+    func size(_ id: String, width: CGFloat) -> MailSize? { sizes.last { $0.id == id && abs(width - $0.width) < 1 }?.size }
 
     fileprivate func take(_ content: WebPage.Coordinator.Page) -> Saved? {
         guard let i = recent.firstIndex(where: { $0.content.id == content.id }) else { return nil }
@@ -74,9 +74,9 @@ extension MailSize {
         return saved
     }
     fileprivate func keep(_ saved: Saved) {
-        heights.removeAll { $0.id == saved.content.id }
-        heights.append((saved.content.id, saved.page.frame.width, saved.size.shown))
-        if heights.count > 80 { heights.removeFirst() }
+        sizes.removeAll { $0.id == saved.content.id }
+        sizes.append((saved.content.id, saved.page.frame.width, saved.size))
+        if sizes.count > 80 { sizes.removeFirst() }
         guard saved.content.html.utf8.count <= 2_000_000 else { return }
         saved.page.navigationDelegate = self
         recent.removeAll { $0.content.id == saved.content.id }
@@ -180,7 +180,8 @@ struct WebPage: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> Page {
-        let saved = cache?.take(content)
+        // En grand, profiter d’une page vierge déjà lancée, sans toucher à l’aperçu.
+        let saved = isFree ? nil : cache?.take(content)
         let page = saved?.page ?? cache?.fresh() ?? .make()
         page.navigationDelegate = context.coordinator
         // Dans la discussion, l'appui long appartient à la bulle. En grand, il copie un lien ou une image.
@@ -222,7 +223,7 @@ struct WebPage: UIViewRepresentable {
         page.onWidth = {}
         page.onReady = {}
         (page.navigationDelegate, page.uiDelegate) = (nil, nil)
-        if let cache = coordinator.parent.cache, let content = coordinator.loaded, !page.isLoading, coordinator.measured.height > 0 {
+        if !coordinator.parent.isFree, let cache = coordinator.parent.cache, let content = coordinator.loaded, !page.isLoading, coordinator.measured.height > 0 {
             page.removeFromSuperview()
             cache.keep(.init(content: content, page: page, size: coordinator.measured))
         } else { page.stopLoading() }
@@ -299,13 +300,21 @@ struct WebPage: UIViewRepresentable {
             guard isReady, !new.isEmpty, let page else { return }
             filled.formUnion(new.keys)
             let script = """
+                // Décoder hors de la page : le texte ne disparaît plus derrière
+                // un cadre vide entre le changement de source et sa première image.
+                if (visible) await Promise.all(Object.values(pictures).map(async source => {
+                    const image = new Image();
+                    image.src = source;
+                    try { await image.decode(); } catch {}
+                }));
                 const put = text => text.replace(/data:image\\/gif;base64,[^#"')]*#pli-(\\d+)-/g, (mark, n) => pictures[n] ?? mark);
                 for (const name of ['src', 'background', 'style'])
                     for (const one of document.querySelectorAll(`[${name}*="#pli-"]`)) one.setAttribute(name, put(one.getAttribute(name)));
                 for (const sheet of document.querySelectorAll('style')) if (sheet.textContent.includes('#pli-')) sheet.textContent = put(sheet.textContent);
                 """
             let pictures = Dictionary(uniqueKeysWithValues: new.map { (String($0.key), $0.value) })
-            Task { _ = try? await page.callAsyncJavaScript(script, arguments: ["pictures": pictures], contentWorld: .defaultClient) }
+            let visible = measured.height > 0
+            Task { _ = try? await page.callAsyncJavaScript(script, arguments: ["pictures": pictures, "visible": visible], contentWorld: .defaultClient) }
         }
 
         /// La page dit elle-même quand son texte et ses images sont là. Au bout d'une demi-seconde, il se montre sans attendre celles qui manquent.
@@ -356,8 +365,8 @@ struct WebPage: UIViewRepresentable {
                 const height = Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight * zoom));
                 \(MailPaint.hollow)
                 // Ne pas réduire l'aperçu tant que les images peuvent encore le remplir.
-                if (!late && [...document.images].some(img => !img.complete || img.src.includes('#pli-'))
-                    && height * (1 - hollow[0] - hollow[1]) <= \(Crop.small.most)) return 0;
+                const short = height * (1 - hollow[0] - hollow[1]) <= \(Crop.small.most);
+                if (!late && [...document.images].some(img => img.src.includes('#pli-') || (!img.complete && (short || img.src.startsWith('data:'))))) return 0;
                 \(MailPaint.sheet)
                 \(MailPaint.lines)
                 return [height, hollow[0] * height - (flush[0] ? 0 : 18), hollow[1] * height - (flush[1] ? 0 : 18), ...sheet, pictures.length, ...pictures, ...lines];

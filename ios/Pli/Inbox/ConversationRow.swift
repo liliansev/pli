@@ -105,22 +105,3 @@ struct LabelDot: View {
     var size: CGFloat = 12
     var body: some View { Circle().fill(Color(uiColor: UIColor(hex: label.shownColor.backgroundColor) ?? .systemGray)).frame(width: size, height: size) }
 }
-
-/// La liste attend sa première page : des formes à la place exacte des lignes.
-struct RowSkeletons: View {
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(0..<8, id: \.self) { i in
-                HStack(spacing: 12) {
-                    Circle().frame(width: 42, height: 42)
-                    VStack(alignment: .leading, spacing: 9) {
-                        Capsule().frame(width: 110 + CGFloat(i * 37 % 60), height: 11)
-                        Capsule().frame(width: 190 + CGFloat(i * 53 % 80), height: 10)
-                    }
-                    Spacer()
-                }.frame(height: 76).padding(.horizontal, 14)
-            }
-            Spacer(minLength: 0)
-        }.foregroundStyle(Theme.accent).accessibilityElement(children: .ignore).accessibilityLabel("Chargement des discussions")
-    }
-}

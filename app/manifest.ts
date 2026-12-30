@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next"
-import { APP_PATH, SITE_DESCRIPTION, SITE_NAME } from "@/lib/site"
+import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site"
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -7,9 +7,10 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: SITE_NAME,
     description: SITE_DESCRIPTION,
     lang: "fr",
-    id: APP_PATH,
-    start_url: APP_PATH,
-    display: "standalone",
+    id: "/",
+    start_url: "/",
+    // « browser » : le navigateur ne propose pas d'installer la version web, en pause. « standalone » la rend de nouveau installable.
+    display: "browser",
     background_color: "#fcfdff",
     theme_color: "#fcfdff",
     icons: [

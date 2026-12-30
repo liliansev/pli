@@ -23,6 +23,15 @@ struct PliCommands: Commands {
     private var typing: UndoManager? { (NSApp.keyWindow?.firstResponder as? NSTextView).flatMap { $0.isEditable ? $0.undoManager : nil } }
 
     var body: some Commands {
+        if app.session.isPresentation {
+            CommandMenu("Démo") { Live {
+                Button("Recevoir un message") { Task { await app.session.receiveExample() } }
+                    .keyboardShortcut("m", modifiers: [.command, .shift]).disabled(box?.isConfirmed != true)
+                Divider()
+                Button("Réinitialiser la démo…") { app.restartDemo() }
+                    .keyboardShortcut("r", modifiers: [.command, .shift]).disabled(isHeld || app.question != nil)
+            } }
+        }
         CommandGroup(after: .appInfo) { Live {
             if Updates.shared.isOn { Button(Updates.shared.isReady ? "Mettre à jour et relancer" : "Rechercher les mises à jour…") { Updates.shared.act() } }
         } }
@@ -111,6 +120,8 @@ struct PliCommands: Commands {
             Button("À faire…") { app.plan(list) }.keyboardShortcut("t", modifiers: [.command, .control]).disabled(!canSort)
             Button("À faire plus tard…") { app.plan(list, dated: true) }.keyboardShortcut("r", modifiers: [.command, .control]).disabled(!canSort)
             Button("Libellés…") { app.label(list) }.keyboardShortcut("l").disabled(disabled)
+            if let rule = app.ruleEntry(rows) { EntryList(groups: [[rule]]) }
+            else { Button("Créer une règle…") {}.disabled(true) }
             Button(threads.contains(where: \.isUnread) ? "Marquer comme lu" : "Marquer comme non lu") {
                 box?.toggleRead(list)
             }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(disabled)

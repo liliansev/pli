@@ -37,6 +37,7 @@ function ComposeWindow({ state, onClose, reopen }: { state: ComposeState; onClos
   const [bcc, setBcc] = useState<Address[]>(state.bcc ?? draft?.message.bcc ?? [])
   const [typed, setTyped] = useState({ to: "", cc: "", bcc: "" })
   const [copies, setCopies] = useState(cc.length + bcc.length > 0)
+  const [asked, setAsked] = useState(false)
   const [subject, setSubject] = useState(request.subject ?? draft?.message.subject ?? (forward ? `Tr: ${stripSubjectPrefix(forward.subject)}` : ""))
   const [text, setText] = useState(() => {
     if (request.text !== undefined) return request.text
@@ -48,7 +49,7 @@ function ComposeWindow({ state, onClose, reopen }: { state: ComposeState; onClos
   const [kept, setKept] = useState(draft?.message.attachments.filter((a) => !a.inline) ?? [])
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
-  // Une fenêtre rouverte par « Annuler » contient déjà du texte jamais enregistré.
+  // Une fenêtre rouverte par « Annuler » contient déjà du texte jamais enregistré.
   const initial = useRef(state.files ? "" : JSON.stringify([to, cc, bcc, subject, text]))
   const picker = useRef<HTMLInputElement>(null)
   // Un brouillon enregistré porte déjà sa signature dans le texte.
@@ -76,7 +77,7 @@ function ComposeWindow({ state, onClose, reopen }: { state: ComposeState; onClos
     const previous = await Promise.all(
       kept.map(async (a) => {
         const response = await fetch(attachmentUrl(a))
-        if (!response.ok) throw new Error(`Impossible de relire « ${a.name} ».`)
+        if (!response.ok) throw new Error(`Impossible de relire « ${a.name} ».`)
         return new File([await response.blob()], a.name, { type: a.mime })
       }),
     )
@@ -88,7 +89,7 @@ function ComposeWindow({ state, onClose, reopen }: { state: ComposeState; onClos
   async function send() {
     const all = everyone()
     const wrong = [all.to.rest, all.cc.rest, all.bcc.rest].find(Boolean)
-    if (wrong) return setError(`« ${wrong} » n'est pas une adresse e-mail.`)
+    if (wrong) return setError(`« ${wrong} » n'est pas une adresse e-mail.`)
     if (!all.to.list.length && !all.cc.list.length && !all.bcc.list.length) return setError("Ajoute au moins un destinataire.")
     if (!text.trim() && !files.length && !kept.length && !forward) {
       toast("Écris un message avant de l'envoyer.")
@@ -200,21 +201,21 @@ function ComposeWindow({ state, onClose, reopen }: { state: ComposeState; onClos
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send()
         }}
-        className="full-screen-mobile flex flex-col gap-0 p-0 sm:max-w-2xl md:h-[min(40rem,86dvh)]"
+        className="full-screen-mobile flex flex-col gap-0 p-0 flat:overflow-y-auto sm:max-w-2xl duo:h-[min(40rem,86dvh)]"
       >
-        <div className="flex h-14 shrink-0 items-center gap-1 border-b pr-2 pl-2 md:pl-3">
+        <div className="flex h-14 shrink-0 items-center gap-1 border-b pr-2 pl-2 flat:sticky flat:top-0 flat:z-30 flat:h-13 flat:bg-popover duo:pl-3">
           <Button variant="ghost" size="icon-touch" aria-label="Fermer et garder en brouillon" onClick={() => void dismiss()}><XIcon /></Button>
-          <DialogTitle className="flex-1 text-base font-bold">{title}</DialogTitle>
+          <DialogTitle className="min-w-0 flex-1 truncate text-base font-bold">{title}</DialogTitle>
           <Button onClick={() => void send()} disabled={busy} size="touch" className="bg-signal text-signal-foreground hover:bg-signal hover:brightness-95">
-            Envoyer <SendHorizontalIcon aria-hidden />
+            Envoyer <SendHorizontalIcon aria-hidden className="max-[22.5rem]:hidden" />
           </Button>
         </div>
         <Recipients label="À" value={to} onChange={(v) => { setTo(v); setError("") }} text={typed.to} onText={(v) => setTyped((t) => ({ ...t, to: v }))} autoFocus={!to.length} error={error}>
-          {copies ? null : <Button variant="ghost" className="h-9 text-muted-foreground md:h-8" onClick={() => setCopies(true)}>Cc / Cci</Button>}
+          {copies ? null : <Button variant="ghost" className="relative h-9 text-muted-foreground before:absolute before:-inset-y-[5px] before:inset-x-0 mouse:h-8" onClick={(e) => { e.stopPropagation(); setAsked(true); setCopies(true) }}>Cc / Cci</Button>}
         </Recipients>
         {copies ? (
           <>
-            <Recipients label="Cc" value={cc} onChange={setCc} text={typed.cc} onText={(v) => setTyped((t) => ({ ...t, cc: v }))} />
+            <Recipients label="Cc" autoFocus={asked} value={cc} onChange={setCc} text={typed.cc} onText={(v) => setTyped((t) => ({ ...t, cc: v }))} />
             <Recipients label="Cci" value={bcc} onChange={setBcc} text={typed.bcc} onText={(v) => setTyped((t) => ({ ...t, bcc: v }))} />
           </>
         ) : null}
@@ -223,7 +224,7 @@ function ComposeWindow({ state, onClose, reopen }: { state: ComposeState; onClos
           placeholder="Objet"
           value={subject}
           onChange={(e) => setSubject(e.target.value)}
-          className="h-12 shrink-0 border-b bg-transparent px-4 text-base font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground md:px-5 md:text-[0.9375rem]"
+          className="h-12 shrink-0 border-b bg-transparent px-4 text-base font-semibold outline-none placeholder:font-normal placeholder:text-muted-foreground duo:px-5 mouse:text-[0.9375rem]"
         />
         <Textarea
           ref={body}
@@ -242,15 +243,15 @@ function ComposeWindow({ state, onClose, reopen }: { state: ComposeState; onClos
             e.preventDefault()
             setFiles((c) => mergeFiles(c, e.clipboardData.files))
           }}
-          className="min-h-32 flex-1 resize-none [field-sizing:fixed] rounded-none border-0 bg-transparent px-4 py-3 text-base leading-relaxed focus-visible:ring-0 md:px-5 md:text-[0.9375rem] dark:bg-transparent"
+          className="min-h-32 flex-1 resize-none [field-sizing:fixed] flat:min-h-28 flat:flex-none flat:[field-sizing:content] rounded-none border-0 bg-transparent px-4 py-3 text-base leading-relaxed focus-visible:ring-0 duo:px-5 mouse:text-[0.9375rem] dark:bg-transparent"
         />
         {signature && !draft ? (
-          <div className="shrink-0 px-4 pb-3 text-sm text-muted-foreground md:px-5">
+          <div className="shrink-0 px-4 pb-3 text-sm text-muted-foreground duo:px-5">
             <p className="sr-only">Ta signature sera ajoutée :</p>
             <p className="line-clamp-3 whitespace-pre-line">{signature}</p>
           </div>
         ) : null}
-        <div className="flex max-h-40 shrink-0 flex-col gap-2 overflow-y-auto px-4 empty:hidden md:px-5">
+        <div className="flex max-h-40 shrink-0 flex-col gap-2 overflow-y-auto px-4 empty:hidden duo:px-5">
           {forward ? (
             <p className="flex items-center gap-2 rounded-xl bg-muted px-3 py-2 text-sm">
               <ForwardIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -262,14 +263,14 @@ function ComposeWindow({ state, onClose, reopen }: { state: ComposeState; onClos
               {kept.map((a) => (
                 <li key={a.id} className="flex max-w-full items-center gap-2 rounded-lg bg-secondary pl-2.5 text-sm">
                   <PaperclipIcon aria-hidden className="size-4 shrink-0" /><span className="truncate">{a.name}</span>
-                  <Button variant="ghost" size="icon" className="size-11 md:size-8" aria-label={`Retirer ${a.name}`} onClick={() => setKept((k) => k.filter((x) => x.id !== a.id))}><XIcon /></Button>
+                  <Button variant="ghost" size="icon" className="size-11 mouse:size-8" aria-label={`Retirer ${a.name}`} onClick={() => setKept((k) => k.filter((x) => x.id !== a.id))}><XIcon /></Button>
                 </li>
               ))}
             </ul>
           ) : null}
           <FileChips files={files} onRemove={(i) => setFiles((c) => c.filter((_, j) => j !== i))} />
         </div>
-        <div className="flex shrink-0 items-center gap-1 px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] md:px-3">
+        <div className="flex shrink-0 items-center gap-1 px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] duo:px-3 duo:pb-2">
           <input ref={picker} type="file" multiple hidden onChange={(e) => { const added = [...(e.target.files ?? [])]; setFiles((c) => mergeFiles(c, added)); e.target.value = "" }} />
           <Button variant="ghost" size="icon-touch" aria-label="Joindre un fichier" onClick={() => picker.current?.click()}><PaperclipIcon /></Button>
           <EmojiButton onPick={(emoji) => setText((t) => t + emoji)} />

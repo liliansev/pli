@@ -5,7 +5,7 @@ private let betweenTags = Pattern(">[^<]+<")
 private let tokens = Pattern(#"-?\w+:"[^"]*"|-?\w+:\S+|-?"[^"]*"|[^\s]+"#)
 private let fieldTerm = Pattern(#"^(\w+):(.+)$"#)
 private let group = Pattern(#"(-?)\{([^}]*)\}"#)
-private let brackets = Pattern(#"\(([^()]*)\)"#)
+private let brackets = Pattern(#"(?:(from|to|cc|subject):)?\(([^()]*)\)"#, [.caseInsensitive])
 private let elsewhere = Pattern(#"\bin:(anywhere|spam|trash)\b"#)
 private let age = Pattern(#"^(\d+)([dmy])$"#)
 private let weight = Pattern(#"^(\d+)([km]?)b?$"#)
@@ -33,7 +33,7 @@ actor DemoServer: GmailTransport {
     nonisolated let isDemo = true
     nonisolated let fallbackName = "Camille Roche"
 
-    private let seed = Seed.load()
+    private let seed: Seed
     private let latency: Double
     private let answerAfter: Double
     var messages: [RawMessage] = []
@@ -48,9 +48,11 @@ actor DemoServer: GmailTransport {
     private var historyId = 1000
     private var nextId = 1
     private var replies = 0
+    private var example = 0
 
     /// `latency` : durée d'une lecture. Un vrai réseau n'est jamais instantané, les états de chargement restent honnêtes.
-    init(latency: Double = 0.07, answerAfter: Double = 7) {
+    init(latency: Double = 0.07, answerAfter: Double = 7, presentation: Bool = false) {
+        seed = Seed.load(presentation: presentation)
         (self.latency, self.answerAfter) = (latency, answerAfter)
         let me = seed.me
         sendAs = [SendAs(sendAsEmail: me.email, displayName: me.name, signature: "<b>Camille Roche</b><br>Atelier Roche, design et web", isPrimary: true, isDefault: true),
@@ -170,6 +172,29 @@ actor DemoServer: GmailTransport {
         return message
     }
 
+    /// Les exemples sont déjà tous ici. La présentation peut les préparer d’un coup,
+    /// sans rejouer la latence de Gmail à chaque clic.
+    func examples() -> (messages: [Message], files: [String: Data]) {
+        (messages.filter { !$0.has("DRAFT") }.map(Parse.message), files)
+    }
+
+    /// Le présentateur choisit le moment où un nouvel e-mail arrive. Un nouveau sujet
+    /// de la même personne rejoint sa discussion, comme dans la vraie boîte.
+    func receiveExample() {
+        let examples = [
+            ("Karim Benali", "Mise en ligne", "On vient de valider la page d’accueil ! Tu peux me montrer la version mobile avant 16 h ?"),
+            ("Léa Marchand", "Trajet vers le lac", "J’ai trouvé deux places dans le train de 8 h 12. Est-ce que ça te va ?"),
+            ("Sofia Nunes", "Photos de l’atelier", "Le photographe passe jeudi. Tu préfères des photos sur fond blanc ou dans l’atelier ?")
+        ]
+        let (name, subject, text) = examples[example % examples.count]
+        guard let sender = seed.threads.lazy.flatMap(\.messages).compactMap(\.from).first(where: { $0.name == name }) else { return }
+        example += 1
+        let mail = Seed.Mail(from: sender, ago: 0, text: text)
+        let (message, _) = Self.write(mail, subject: subject, me: seed.me, thread: nil,
+                                      labels: ["INBOX", "UNREAD"], previous: [], number: &nextId, now: Date())
+        deliverIncoming(message)
+    }
+
     /// Le correspondant répond quelques secondes plus tard, pour voir arriver un message.
     private func answerLater(_ sent: RawMessage) {
         guard let person = Parse.addresses(sent.header("To")).first, person.email != seed.me.email, !silent.test(person.email),
@@ -188,9 +213,27 @@ actor DemoServer: GmailTransport {
         let me = Parse.addresses(sent.header("From")).first ?? seed.me
         let (message, _) = Self.write(Seed.Mail(from: known ?? person, to: [me], ago: 0, text: text), subject: stripSubjectPrefix(sent.header("Subject")), me: seed.me,
                                       thread: sent.threadId, labels: ["INBOX", "UNREAD"], previous: thread, number: &nextId, now: Date())
+        deliverIncoming(message)
+    }
+
+    /// La même recherche sert à compter les anciens e-mails et à ranger les nouveaux.
+    /// Chaque règle voit le message à son arrivée, avant les actions des autres règles.
+    private func deliverIncoming(_ message: RawMessage) {
         nextId += 1
-        messages.append(message)
-        touch(sent.threadId)
+        var assigned = message.labelIds ?? []
+        for rule in filters {
+            guard let query = rule.criteria.search, matches(message, query: query) else { continue }
+            let add = rule.action.addLabelIds ?? []
+            let remove = rule.action.removeLabelIds ?? []
+            assigned.removeAll { remove.contains($0) }
+            if add.contains(where: { $0.hasPrefix("CATEGORY_") }) { assigned.removeAll { $0.hasPrefix("CATEGORY_") } }
+            assigned += add.filter { id in labels.contains { $0.id == id } || id.hasPrefix("CATEGORY_") }
+        }
+        if assigned.contains("TRASH") { assigned.removeAll { $0 == "INBOX" } }
+        var delivered = message
+        delivered.labelIds = assigned.unique
+        messages.append(delivered)
+        touch(delivered.threadId)
     }
 
     /* --- Recherche : le sous-ensemble utile de la syntaxe Gmail --- */
@@ -238,11 +281,15 @@ actor DemoServer: GmailTransport {
     }
 
     private func matches(_ message: RawMessage, query: String) -> Bool {
-        // « (devis OR facture) » se lit comme « {devis facture} », et des parenthèses seules ne changent rien.
-        let query = brackets.matches(query).reversed().reduce(into: query) { text, found in
-            text.replaceSubrange(found.range, with: found[1].contains(" OR ") ? "{\(found[1].replacingOccurrences(of: " OR ", with: " "))}" : found[1])
-        }
         func terms(_ text: String) -> [String] { tokens.matches(text).map { $0[0] } }
+        // « from:(Léa OR Karim) » devient « {from:Léa from:Karim} ».
+        // Sans répéter le champ, un nom cité dans le texte suffirait à déclencher la règle.
+        let query = brackets.matches(query).reversed().reduce(into: query) { text, found in
+            let field = found[1].isEmpty ? "" : found[1] + ":"
+            let words = terms(found[2].replacingOccurrences(of: "|", with: " OR "))
+            let joined = words.filter { $0 != "OR" }.map { field + $0 }.joined(separator: " ")
+            text.replaceSubrange(found.range, with: words.contains("OR") ? "{\(joined)}" : joined)
+        }
         return terms(group.replace(query, " ")).allSatisfy { matches(message, term: $0) }
             && group.matches(query).allSatisfy { found in terms(found[2]).contains { matches(message, term: $0) } != (found[1] == "-") }
     }

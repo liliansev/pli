@@ -106,13 +106,13 @@ export function Recipients({ label, value, onChange, text, onText, autoFocus, er
 
   return (
     <div className="relative border-b">
-      <div className="flex min-h-12 items-start gap-2 px-4 py-1.5 md:px-5" onClick={() => input.current?.focus()}>
+      <div className="flex min-h-12 items-start gap-2 px-4 py-1.5 duo:px-5" onClick={() => input.current?.focus()}>
         <label htmlFor={id} className="w-7 shrink-0 pt-2 text-sm text-muted-foreground">{label}</label>
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
           {value.map((a) => (
-            <span key={a.email} title={a.email} className="flex h-9 max-w-full items-center rounded-full bg-secondary pl-3 text-sm font-medium text-secondary-foreground md:h-8">
+            <span key={a.email} title={a.email} className="flex h-9 max-w-full items-center rounded-full bg-secondary pl-3 text-sm font-medium text-secondary-foreground mouse:h-8">
               <span className="truncate">{displayName(a)}</span>
-              <Button type="button" variant="ghost" size="icon" className="size-9 rounded-full md:size-8" aria-label={`Retirer ${displayName(a)}`} onClick={() => onChange(value.filter((v) => v.email !== a.email))}><XIcon className="size-3.5" /></Button>
+              <Button type="button" variant="ghost" size="icon" className="relative size-9 rounded-full before:absolute before:-inset-[5px] mouse:size-8" aria-label={`Retirer ${displayName(a)}`} onClick={() => onChange(value.filter((v) => v.email !== a.email))}><XIcon className="size-3.5" /></Button>
             </span>
           ))}
           <input
@@ -166,14 +166,14 @@ export function Recipients({ label, value, onChange, text, onText, autoFocus, er
                 } else if (e.key === "Enter") e.preventDefault()
               } else if (e.key === "Backspace" && !text && value.length) onChange(value.slice(0, -1))
             }}
-            className={cn("h-9 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:h-8 md:text-sm", value.length ? "min-w-12" : "min-w-32")}
+            className={cn("relative h-9 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground mouse:h-8 mouse:text-sm", value.length ? "min-w-12" : "min-w-32")}
           />
         </div>
         {children}
       </div>
-      {error ? <p id={`${id}-error`} role="alert" className="px-4 pb-2 text-sm text-destructive md:px-5">{error}</p> : null}
+      {error ? <p id={`${id}-error`} role="alert" className="px-4 pb-2 text-sm text-destructive duo:px-5">{error}</p> : null}
       {open ? (
-        <ul id={`${id}-list`} role="listbox" aria-label="Suggestions" className="absolute inset-x-2 top-full z-20 -mt-px overflow-hidden rounded-xl bg-popover p-1 shadow-lg ring-1 ring-foreground/10 md:inset-x-4">
+        <ul id={`${id}-list`} role="listbox" aria-label="Suggestions" className="absolute inset-x-2 top-full z-20 -mt-px overflow-hidden rounded-xl bg-popover p-1 shadow-lg ring-1 ring-foreground/10 duo:inset-x-4">
           {options.map((a, i) => (
             <li
               key={a.email}

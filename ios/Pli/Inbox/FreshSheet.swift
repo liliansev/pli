@@ -32,7 +32,13 @@ struct FreshSheet: View {
             }
             if let record = box.freshRecord { undo(record) }
         } foot: {
-            Button(failed ? "Réessayer" : "Archiver") { if failed { attempt += 1 } else if let plan { dismiss(); box.start(plan) } }.buttonStyle(.pli(failed ? .glass : .strong, wide: true)).disabled(!failed && (plan?.topics ?? 0) == 0 || isRestoring).padding(.horizontal, 16).padding(.top, 14)
+            // Le changement de durée invalide le calcul avant même le démarrage de la tâche.
+            let current = plan?.age == age ? plan : nil
+            Button(failed ? "Réessayer" : "Archiver") {
+                if failed { attempt += 1 }
+                else if let current { dismiss(); box.start(current) }
+            }.buttonStyle(.pli(failed ? .glass : .strong, wide: true))
+                .disabled(!failed && (current?.topics ?? 0) == 0 || isRestoring).padding(.horizontal, 16).padding(.top, 14)
         }
         .sensoryFeedback(.selection, trigger: age)
         .task { await box.recallFresh() }
@@ -68,8 +74,7 @@ struct FreshSheet: View {
                     Text(plan.topics == 1 ? "sujet quitte Inbox, sans être supprimé" : "sujets quittent Inbox, sans être supprimés").font(.pli(14)).foregroundStyle(Theme.muted)
                 }
             } else {
-                ProgressView().controlSize(.large).frame(height: 46)
-                Text("Je compte, et je cherche les questions sans réponse").font(.pli(14)).foregroundStyle(Theme.muted)
+                ReadingProgress(delay: .milliseconds(420), label: "Je compte et je cherche les questions sans réponse")
             }
         }.multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
     }

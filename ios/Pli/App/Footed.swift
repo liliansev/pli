@@ -14,7 +14,7 @@ struct Footed: ViewModifier {
         content.fadesUnderTop(place == .inbox ? .clear : Theme.chat)
             .safeAreaBar(edge: .bottom, spacing: 0) {
                 VStack(spacing: 10) {
-                    if !app.showsSide { NoticeBar(box: box).frame(maxWidth: .infinity).opacity(isUnderGlass ? 0 : 1) }
+                    if !app.showsSide && !app.isSorting { NoticeBar(box: box).frame(maxWidth: .infinity).opacity(isUnderGlass ? 0 : 1) }
                     if isPicking { ReachBar(box: box); PickBar(box: box) }
                     // Le clavier prend sa place le temps de chercher.
                     else if !app.isSeeking {

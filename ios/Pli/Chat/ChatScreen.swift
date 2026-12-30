@@ -70,7 +70,10 @@ struct ChatScreen: View {
                     if box.isOffline { offline }
                     let todos = box.todos(of: conversation)
                     if !todos.isEmpty { TodoStrip(box: box, list: todos) }
-                    if showsField { ReplyBar(box: box, key: key, scroll: scroll, focus: focus, onSent: sent) { app.file(conversation, .archive) } }
+                    if showsField {
+                        ReplyBar(box: box, key: key, scroll: scroll, focus: focus, onSent: sent,
+                                 onArchive: { app.file(conversation, .archive) }, onRest: { isWriting = false })
+                    }
                     else { channel(conversation, hasTodo: !todos.isEmpty) }
                 }
             } else if showsField { ReplyBar(box: box, key: key, scroll: scroll, focus: focus, onSent: sent) }
@@ -104,7 +107,7 @@ struct ChatScreen: View {
         HStack(spacing: 10) {
             Button(box.rescueTitle) { let threads = box.scope(conversation); app.opened = nil; box.close(); box.rescue(threads) }.buttonStyle(.pli(.chat, wide: true))
             Button("Supprimer") {
-                app.ask("Supprimer définitivement ?", "« \(conversation.title) » sera effacé de Gmail. On ne pourra pas revenir en arrière.", "Supprimer") { let threads = box.scope(conversation); app.opened = nil; box.close(); box.destroy(threads) }
+                app.ask("Supprimer définitivement ?", app.session.isPresentation ? "« \(conversation.title) » sera effacé de la démo." : "« \(conversation.title) » sera effacé de Gmail. On ne pourra pas revenir en arrière.", "Supprimer") { let threads = box.scope(conversation); app.opened = nil; box.close(); box.destroy(threads) }
             }.buttonStyle(.pli(.chatDanger, wide: true))
         }.padding(.horizontal, 16).padding(.vertical, 10).dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }

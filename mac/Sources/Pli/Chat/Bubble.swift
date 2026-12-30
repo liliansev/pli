@@ -55,6 +55,7 @@ struct Bubble: View {
     var flash: Flash
     /// Cet e-mail porte lui-même le titre de son sujet : aucune étiquette au-dessus.
     var isTitled = false
+    var prepared: MailSize?
     var reply: (Message, Bool) -> Void
     var jump: (String) -> Void
     /// La bulle va changer de hauteur ; vrai quand elle se replie.
@@ -65,7 +66,7 @@ struct Bubble: View {
     /// « Voir plus » a été choisi.
     @State private var isOpen = false
     /// Un e-mail mis en page dit lui-même s'il dépasse : seule sa page connaît sa hauteur.
-    @State private var isTall = false
+    @State private var isTall: Bool?
     /// Le dernier à l'ouverture : l'arrivée d'une réponse ne le replie pas sous les yeux.
     @State private var stays = false
     /// Tab est arrivé sur l'un de ses boutons : ils se montrent comme sous la souris. Un clic dans le texte n'y change rien.
@@ -76,6 +77,7 @@ struct Bubble: View {
     @Environment(\.colorScheme) private var scheme
 
     /// La plus grande largeur d'un message. Dans une discussion étroite, il prend presque toute la place.
+    static func mailWidth(_ room: CGFloat) -> CGFloat { min(room * 0.94, 660) }
     static func share(_ room: CGFloat) -> CGFloat { room * (room < 420 ? 0.92 : 0.8) }
 
     private var fromMe: Bool { box.mine.wrote(item.meta) }
@@ -122,7 +124,8 @@ struct Bubble: View {
     @ViewBuilder private func bubble(_ parsed: MessageBody?, _ pieces: Pieces) -> some View {
         let isRich = parsed == .rich
         let bare: String? = if case .text(let text) = parsed, text.emojiOnly, pieces.isEmpty, item.quoted == nil { text.plain } else { nil }
-        let most = isRich ? min(room * 0.94, 660) : min(Self.share(room), 560)
+        let most = isRich ? Self.mailWidth(room) : min(Self.share(room), 560)
+        let tall = isTall ?? ((prepared?.shown ?? 0) > crop(below(pieces, most)).most)
         let words = words(parsed)
         // La mienne, je la connais.
         let sign = fromMe ? [] : item.message.map(Reader.signature) ?? []
@@ -141,7 +144,7 @@ struct Bubble: View {
                     .font(.pli(size)).lineLimit(3).padding(.horizontal, 12).padding(.top, 8)
             }
             if isOpen, !sign.isEmpty, let message = item.message { SignatureText(segments: sign, size: size - 1.5, entries: entries(message)).padding(.horizontal, 12).padding(.top, 10) }
-            if cut != nil || isRich && isTall, let message = item.message { FoldBar(isOpen: isOpen, inked: inked, unfold: unfold, enlarge: { app.view(message) }) { stamp }.fillsBubble() }
+            if cut != nil || isRich && tall, let message = item.message { FoldBar(isOpen: isOpen, inked: inked, unfold: unfold, enlarge: { app.view(message) }) { stamp }.fillsBubble() }
             else if sign.isEmpty { footer(parsed, bare != nil).trailingInBubble() }
             else { footer(parsed, bare != nil, signs: true).fillsBubble() }
         }
@@ -178,7 +181,7 @@ struct Bubble: View {
             // L'e-mail est la bulle : il va d'un bord à l'autre.
             let first = item.quoted == nil && !(isGroup && !fromMe && item.head)
             MailWeb(box: box, message: message, previewWidth: most, over: over, crop: crop(below(pieces, most)), isOpen: isOpen, open: unfold, rounding: first ? 18 : 0,
-                    entries: entries(message), react: canReact(message) ? { box.react(message, $0) } : nil).frame(width: most)
+                    entries: entries(message), react: canReact(message) ? { box.react(message, $0) } : nil, size: prepared ?? MailSize()).frame(width: most)
         case .text(let text):
             if let bare { Text(bare).font(.system(size: 44)).padding(.horizontal, 4) }
             else if let words {

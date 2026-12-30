@@ -181,6 +181,7 @@ struct Sidebar: View {
     private func heading(_ group: SideGroup, _ title: String, folds: Bool, @ViewBuilder _ action: () -> some View = { EmptyView() }) -> some View {
         HStack(spacing: 0) {
             SideTitle(title: title, isFolded: box.isFolded(group), folds: folds) { box.toggle(group) }
+                .buttonStyle(group == .views ? .pliTouch(8) : .pliTouch(8, veil: 0))
             action()
         }.foregroundStyle(side.text.opacity(Sheer.isOn ? 0.92 : 0.75)).modifier(moves(.group, group.rawValue, title)).padding(.vertical, -3).padding(.trailing, 8)
     }
@@ -224,7 +225,25 @@ struct Sidebar: View {
         VStack(spacing: 10) {
             // La seule chose qui appelle, toujours à l'écran : les libellés défilent au-dessus. Alignée sur les lignes de la liste.
             SortCall(box: box).padding(.horizontal, -2)
-            if box.me.demo {
+            if app.session.isPresentation {
+                Menu {
+                    Button("Recevoir un message", systemImage: "envelope.badge") {
+                        app.showsDrawer = false
+                        Task { await app.session.receiveExample() }
+                    }.disabled(!box.isConfirmed)
+                    Divider()
+                    Button("Réinitialiser la démo…", systemImage: "arrow.counterclockwise") { app.restartDemo() }
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "play.circle.fill").foregroundStyle(Theme.signal)
+                        Text("Mode démo").font(.pli(12.5, 600))
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
+                    }.foregroundStyle(.white).padding(.horizontal, 10).frame(height: 32)
+                        .background(.white.opacity(0.08), in: .rect(cornerRadius: 9)).contentShape(.rect)
+                }.menuStyle(.button).buttonStyle(.pliTouch(9)).menuIndicator(.hidden)
+                    .tip("Recevoir un message (⇧⌘M) ou recommencer la démo (⇧⌘R)")
+            } else if box.me.demo {
                 Button { app.settings(.general) } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Démonstration").font(.pli(12, 600)).foregroundStyle(.white)
@@ -277,8 +296,7 @@ private struct SideTitle: View {
     var body: some View {
         if folds {
             Button(action: toggle) { face.overlay(alignment: .trailing) { SideChevron(isFolded: isFolded).opacity(isFolded || over ? 1 : 0).offset(x: 17).accessibilityHidden(true) }.padding(.leading, 4).row }
-                // Le voile a la largeur des lignes, le mot garde sa marge.
-                .buttonStyle(.pliTouch(8)).padding(.leading, -4).pointed { over = $0 }
+                .padding(.leading, -4).pointed { over = $0 }
                 .animation(still ? nil : .easeOut(duration: 0.14), value: over).animation(still ? nil : .snappy(duration: 0.18), value: isFolded)
                 .tip(isFolded ? "Déplier \(title)" : "Replier \(title)").accessibilityLabel(title).accessibilityValue(isFolded ? "replié" : "déplié").accessibilityAddTraits(.isHeader)
         } else { face.row.accessibilityAddTraits(.isHeader) }

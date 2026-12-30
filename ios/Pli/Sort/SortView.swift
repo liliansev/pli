@@ -66,7 +66,14 @@ private struct SortStep: View {
     @State private var timedIn: String?
     private var isWriting: Bool { writingIn == key }
     private var isTimed: Bool { timedIn == key && sorting.sprint?.key == key && !isWriting }
-    private static let reach: CGFloat = 104
+    private static let reach: CGFloat = 88
+
+    /// Une synchro ou « Laisser » peut changer la discussion avant que le doigt se lève.
+    private var current: Conversation? {
+        guard box.sorting?.id == sorting.id, box.sorting?.at == key, box.openKey == key,
+              let conversation = box.current, conversation.key == key else { return nil }
+        return conversation
+    }
 
     var body: some View {
         let page = pages.page(key)
@@ -74,7 +81,8 @@ private struct SortStep: View {
             // Le haut et le bas ne bougent pas : seule la discussion s'en va, et la suivante était dessous.
             ZStack {
                 Theme.chat.ignoresSafeArea()
-                SortHint(page: page, reach: Self.reach).id(key).transition(.identity)
+                SortHint(page: page, reach: Self.reach, checks: current.map(box.endsTodo) == true, planned: box.sortingTodo != nil)
+                    .id(key).transition(.identity)
                 ChatMessages(box: box, key: key, isOpen: box.openKey == key, scroll: page.scroll, canWrite: true, write: write)
                     .modifier(Shifted(page: page)).modifier(Arriving())
                     // En dernier : la suivante arrive à sa place, au lieu de revenir de là où l'autre est sortie.
@@ -82,7 +90,7 @@ private struct SortStep: View {
                 if isTimed, let sprint = sorting.sprint { SprintStage(box: box, sprint: sprint) { timedIn = nil }.transition(still ? .opacity : .scale(scale: 0.94).combined(with: .opacity)) }
             }
             .animation(.snappy(duration: 0.3), value: isTimed)
-            .gesture(SideDrag(isOn: !isWriting && !page.isLeaving && !isTimed) { drag($0, page) })
+            .gesture(SideDrag(isOn: !isWriting && !page.isLeaving && !isTimed && current != nil) { drag($0, page) })
             .sensoryFeedback(.impact(weight: .medium), trigger: page.isArmed) { _, now in now }
             .safeAreaBar(edge: .bottom, spacing: 0) { bottom(page).chatFloor() }
             .navigationBarTitleDisplayMode(.inline)
@@ -109,33 +117,45 @@ private struct SortStep: View {
     /* --- Au doigt : vers la gauche, archiver ; vers la droite, à faire. Comme dans la liste. --- */
 
     private func drag(_ move: SideDrag.Move, _ page: SortPage) {
-        // Déjà dans mes tâches : la ranger se fait en cochant, et elle n'est pas à noter deux fois.
-        let isFree = box.sortingTodo == nil && box.openKey == key && box.current != nil
+        guard !page.isLeaving else { return }
+        guard let current else { return reset(page) }
         switch move {
         case .moved(let x):
-            page.shift = isFree ? x : x * 0.2
-            let armed = isFree && abs(x) > Self.reach
+            page.shift = x
+            let armed = abs(x) >= Self.reach
             if armed != page.isArmed { page.isArmed = armed }
         case .ended(let x, let speed):
             let flicked = abs(x) > 44 && abs(speed) > 900 && (speed > 0) == (x > 0)
-            let isDone = isFree && (abs(x) > Self.reach && (speed == 0 || (speed > 0) == (x > 0) || abs(speed) < 200) || flicked)
-            page.isArmed = false
-            guard isDone, let conversation = box.current else { return withAnimation(.snappy(duration: 0.3)) { page.shift = 0 } }
-            if x < 0 { archive(conversation, page) } else {
-                withAnimation(.snappy(duration: 0.3)) { page.shift = 0 }
-                app.plan(conversation)
+            guard abs(x) >= Self.reach || flicked else { return reset(page) }
+            if x < 0 {
+                archive(current, page)
+            } else {
+                reset(page)
+                plan(current)
             }
         }
     }
-    /// La discussion sort par la gauche, la suivante prend sa place.
+
+    private func reset(_ page: SortPage) {
+        page.isArmed = false
+        withMotion(.snappy(duration: 0.3)) { page.shift = 0 }
+    }
+
+    /// Rouvrir la tâche visible, même si d’autres sujets de la personne en ont aussi.
+    private func plan(_ conversation: Conversation) {
+        if let todo = box.sortingTodo { app.decide(todo) }
+        else { app.plan(conversation) }
+    }
+
+    /// Comme dans Inbox, une relance revenue se coche avec l’archivage. « Annuler » rétablit les deux.
     private func archive(_ conversation: Conversation, _ page: SortPage) {
-        guard !page.isLeaving else { return }
+        guard !page.isLeaving, current != nil else { return }
+        page.isArmed = false
         guard !still else { return box.dismiss([conversation], .archive) }
         page.isLeaving = true
         withAnimation(.easeIn(duration: 0.16)) { page.shift = -520 } completion: {
-            box.dismiss([conversation], .archive)
-            // Elle est restée : un refus de Gmail, ou la seule de la file.
-            if box.sorting?.at == page.key { page.isLeaving = false; withAnimation(.snappy(duration: 0.3)) { page.shift = 0 } }
+            if current != nil { box.dismiss([conversation], .archive) }
+            if box.sorting?.at == page.key { page.isLeaving = false; reset(page) }
         }
     }
 
@@ -163,6 +183,7 @@ private struct SortStep: View {
         }
         Button("Garder non lu", systemImage: "envelope.badge") { box.leaveUnread() }
         if let conversation = box.current {
+            RuleMenu(people: conversation.people)
             Button("Signaler comme spam", systemImage: "exclamationmark.shield") { box.dismiss([conversation], .spam) }
             Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { box.dismiss([conversation], .trash) }.tint(.red)
         }
@@ -171,7 +192,7 @@ private struct SortStep: View {
     private func bottom(_ page: SortPage) -> some View {
         VStack(spacing: 0) {
             NoticeBar(box: box).padding(.top, box.notice == nil ? 0 : 8)
-            if let conversation = box.current, box.openKey == key {
+            if let conversation = current {
                 let todos = box.todos(of: conversation)
                 if !todos.isEmpty { TodoStrip(box: box, list: todos) }
                 if isWriting { ReplyBar(box: box, key: key, scroll: page.scroll, focus: focus, onSent: { _ in rest() }, onRest: rest).id(key) } else { actions(conversation, page) }
@@ -180,16 +201,17 @@ private struct SortStep: View {
     }
 
     /// Le geste le plus probable est mis en avant : répondre si on me demande quelque chose, archiver sinon.
-    /// Déjà dans mes tâches : la ranger se fait en cochant, juste au-dessus. Il reste à répondre, ou à laisser.
     private func actions(_ conversation: Conversation, _ page: SortPage) -> some View {
         let todo = box.sortingTodo, asks = box.question(in: conversation) != nil && todo.map(box.isAnswered) != true
+        let checks = box.endsTodo(conversation)
         let begun = box.hasReplyText(key) || !box.reply(key).files.isEmpty
         return GlassEffectContainer(spacing: 0) { HStack(spacing: 6) {
             action("Laisser", "arrow.right") { box.passSorting() }
-            if todo == nil { action("À faire", "checklist") { app.plan(conversation) } }
+            action(todo == nil ? "À faire" : "Reporter", todo == nil ? "checklist" : "calendar") { plan(conversation) }
             action(begun ? "Continuer" : "Répondre", "arrowshape.turn.up.left", leads: asks || begun) { write() }
-            if todo == nil { action("Archiver", "archivebox", leads: !asks && !begun) { archive(conversation, page) } }
-        } }.padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 6).frame(maxWidth: 560)
+            action(checks ? "C’est fait" : "Archiver", checks ? "checkmark.circle" : "archivebox", leads: !asks && !begun) { archive(conversation, page) }
+                .accessibilityLabel(checks ? "Cocher et archiver" : "Archiver")
+        } }.disabled(page.isLeaving).padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 6).frame(maxWidth: 560)
     }
     private func action(_ title: String, _ symbol: String, leads: Bool = false, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { tile(title) { Image(systemName: symbol).font(.system(size: 18, weight: .medium)) }.foregroundStyle(leads ? Theme.onPrimary : Theme.foreground) }.modifier(Tile(leads: leads))
@@ -219,12 +241,13 @@ private struct Shifted: ViewModifier {
     func body(content: Content) -> some View { content.offset(x: page.shift).opacity(page.isLeaving ? 0.6 : 1) }
 }
 
-/// La suivante se pose. Fait à la main : une transition de SwiftUI, interrompue, laissait parfois la discussion invisible.
+/// La discussion gère déjà son apparition. Un second fondu au changement de carte
+/// assombrirait aussi les messages qui viennent de se poser.
 private struct Arriving: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var isHere = false
     func body(content: Content) -> some View {
-        content.scaleEffect(isHere || still ? 1 : 0.96).opacity(isHere ? 1 : 0.2)
+        content.scaleEffect(isHere || still ? 1 : 0.96)
             .onAppear { withAnimation(.snappy(duration: 0.24)) { isHere = true } }
     }
 }
@@ -233,18 +256,22 @@ private struct Arriving: ViewModifier {
 private struct SortHint: View {
     var page: SortPage
     var reach: CGFloat
+    var checks: Bool
+    var planned: Bool
 
     var body: some View {
         let shift = page.shift, archives = shift < 0, isReady = page.isArmed || page.isLeaving
         let near = min(1, abs(shift) / reach)
+        let icon = archives ? (checks ? "checkmark.circle.fill" : "archivebox.fill") : (planned ? "calendar" : "checklist")
+        let title = archives ? (checks ? "Cocher et\narchiver" : "Archiver") : (planned ? "Reporter" : "À faire")
         VStack(spacing: 8) {
-            Image(systemName: archives ? "archivebox.fill" : "checklist").font(.system(size: 21, weight: .semibold)).foregroundStyle(isReady ? Theme.onPrimary : Theme.primary)
+            Image(systemName: icon).font(.system(size: 21, weight: .semibold)).foregroundStyle(isReady ? Theme.onPrimary : Theme.primary)
                 .frame(width: 54, height: 54).background(isReady ? Theme.primary : Theme.bubble, in: .circle)
-            Text(archives ? "Archiver" : "À faire").font(.pli(13, 650)).foregroundStyle(Theme.foreground)
+            Text(title).font(.pli(13, 650)).multilineTextAlignment(.center).foregroundStyle(Theme.foreground)
         }
         .scaleEffect(isReady ? 1.08 : 0.7 + 0.3 * near).opacity(abs(shift) < 12 ? 0 : near)
-        .animation(.snappy(duration: 0.18), value: isReady)
-        .padding(.horizontal, 20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: archives ? .trailing : .leading)
+        .motion(.snappy(duration: 0.18), value: isReady)
+        .padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: archives ? .trailing : .leading)
         .accessibilityHidden(true).allowsHitTesting(false)
     }
 }
@@ -256,10 +283,27 @@ private struct SideDrag: UIGestureRecognizerRepresentable {
     var run: (Move) -> Void
 
     final class Judge: NSObject, UIGestureRecognizerDelegate {
+        // Si la discussion change sous le doigt, la suivante ne reçoit pas la fin de ce geste.
+        var active: ((Move) -> Void)?
+        // UIKit remet la translation à zéro quand il reconnaît le geste, parfois
+        // bien après le premier contact. Garder la distance réelle dans la fenêtre.
+        private var origin = CGPoint.zero
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard gesture.numberOfTouches == 0 else { return false }
+            origin = touch.location(in: nil)
+            return true
+        }
+
+        func distance(_ pan: UIPanGestureRecognizer) -> CGPoint {
+            let at = pan.location(in: nil)
+            return CGPoint(x: at.x - origin.x, y: at.y - origin.y)
+        }
+
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
             guard let pan = gesture as? UIPanGestureRecognizer else { return false }
-            let speed = pan.velocity(in: pan.view)
-            return abs(speed.x) > abs(speed.y) * 1.5
+            let delta = distance(pan)
+            return abs(delta.x) > abs(delta.y) * 1.5
         }
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { other is UIPanGestureRecognizer && other.view is UIScrollView }
     }
@@ -272,11 +316,18 @@ private struct SideDrag: UIGestureRecognizerRepresentable {
     }
     func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) { pan.isEnabled = isOn }
     func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
-        let x = pan.translation(in: pan.view).x
+        let judge = context.coordinator
+        let x = judge.distance(pan).x
         switch pan.state {
-        case .began, .changed: run(.moved(x))
-        case .ended: run(.ended(x, speed: pan.velocity(in: pan.view).x))
-        case .cancelled, .failed: run(.ended(0, speed: 0))
+        case .began:
+            judge.active = run
+            run(.moved(x))
+        case .changed:
+            judge.active?(.moved(x))
+        case .ended, .cancelled, .failed:
+            let finish = judge.active
+            judge.active = nil
+            finish?(pan.state == .ended ? .ended(x, speed: pan.velocity(in: nil).x) : .ended(0, speed: 0))
         default: break
         }
     }
@@ -298,7 +349,7 @@ private struct SortEnd: View {
             if !text.isEmpty { Text(text).font(.pli(15)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 8) }
             Spacer(minLength: 24)
             NoticeBar(box: box).padding(.horizontal, -16).padding(.bottom, 12)
-            if sorting.end == .looking { ProgressView().frame(height: 44) }
+            if sorting.end == .looking { ReadingProgress().frame(height: 44) }
             else {
                 VStack(spacing: 10) {
                     if let next { Button(next) { box.continueSorting() }.buttonStyle(.pli(.strong, wide: true)) }

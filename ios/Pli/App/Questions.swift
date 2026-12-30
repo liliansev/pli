@@ -20,7 +20,7 @@ extension AppModel {
             let what = count == 1 ? "ton seul sujet" : "tes \(count) sujets"
             let many = shared == 0 ? "" : count == 1 ? " D’autres personnes y participent." : " \(shared) \(shared == 1 ? "réunit" : "réunissent") aussi d’autres personnes."
             ask("Mettre \(what) avec \(contact.name) à la corbeille ?",
-                "Reçus, envoyés et archivés.\(many)\(found.isWhole ? "" : " Gmail ne répond pas : seuls ceux que cet iPhone connaît partiront.") Gmail les efface pour de bon au bout de 30 jours.",
+                session.isPresentation ? "Reçus, envoyés et archivés.\(many)" : "Reçus, envoyés et archivés.\(many)\(found.isWhole ? "" : " Gmail ne répond pas : seuls ceux que cet iPhone connaît partiront.") Gmail les efface pour de bon au bout de 30 jours.",
                 "Mettre à la corbeille") { box.trashAll(contact, found) }
         }
     }
@@ -35,7 +35,7 @@ extension AppModel {
             guard let ids = await box.unreadArchives(), self.box === box else { return }
             guard !ids.isEmpty else { return box.say("Tout ce qui est archivé est déjà lu") }
             ask(ids.count == 1 ? "Marquer comme lu ton e-mail archivé ?" : "Marquer comme lus tes \(ids.count.formatted(.number.locale(Locale(identifier: "fr_FR")))) e-mails archivés ?",
-                "Dans toute ta boîte Gmail, avec ceux que tes règles rangent sans passer par Inbox. Aucun ne change de place.", ids.count == 1 ? "Marquer comme lu" : "Marquer comme lus", destructive: false) { box.readArchives(ids) }
+                session.isPresentation ? "Tous les messages resteront à leur place." : "Dans toute ta boîte Gmail, avec ceux que tes règles rangent sans passer par Inbox. Aucun ne change de place.", ids.count == 1 ? "Marquer comme lu" : "Marquer comme lus", destructive: false) { box.readArchives(ids) }
         }
     }
 

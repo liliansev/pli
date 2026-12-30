@@ -1,8 +1,10 @@
-# Connecter Pli à ton Gmail
+# Version web de Pli : la connecter à Gmail
 
-Pli tourne chez toi, avec ta propre clé Google. Personne d'autre n'y a accès. Compte une dizaine de minutes la première fois.
+> **Cette version est en pause.** Pli est maintenant une [app Mac](../README.md). Le code de la version web reste public, mais il n'avance plus et rien n'est prévu pour l'instant. Ce guide reste là pour qui voudrait l'étudier.
 
-Commence par [lancer Pli et essayer la démo](../README.md#essayer-sans-connecter-ton-gmail).
+La version web tourne chez toi, avec ta propre clé Google. Compte une dizaine de minutes la première fois.
+
+Commence par [lancer le site](../README.md#ce-dépôt).
 
 ## 1. Créer un projet Google
 
@@ -77,11 +79,12 @@ Pli a besoin de Node.js 20 ou plus récent et d'une adresse en `https`. Il n'y a
 
 Seules les adresses que tu as ajoutées comme utilisateurs test, ou les membres de ton entreprise avec une cible interne, peuvent se connecter.
 
-Trois variables facultatives changent les liens et les mentions du site. Elles sont lues au moment du `pnpm build` :
+Quatre variables facultatives changent les liens et les mentions du site. Elles sont lues au moment du `pnpm build` :
 
 - `NEXT_PUBLIC_REPO_URL` : l'adresse de ton dépôt, si tu publies une version modifiée ;
 - `NEXT_PUBLIC_CONTACT_EMAIL` : l'adresse de contact à afficher. Sans elle, les liens de contact mènent aux tickets GitHub ;
-- `NEXT_PUBLIC_PUBLISHER` : ton nom ou celui de ta société, affiché dans les conditions et en bas de page.
+- `NEXT_PUBLIC_PUBLISHER` : ton nom ou celui de ta société, affiché dans les mentions légales et en bas de page ;
+- `NEXT_PUBLIC_HOST` : le nom et l'adresse de ton hébergeur, affichés dans les mentions légales.
 
 ## En cas de problème
 

@@ -8,16 +8,22 @@
 
 /* Begin PBXBuildFile section */
 		A10000000000000000000001 /* PliKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000002 /* PliKit */; };
+		D10000000000000000000001 /* PliKit in Frameworks */ = {isa = PBXBuildFile; productRef = D10000000000000000000002 /* PliKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A10000000000000000000003 /* Pli.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pli.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000004 /* Pli.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Pli.xcconfig; sourceTree = "<group>"; };
 		A10000000000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D10000000000000000000003 /* DemoPli.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DemoPli.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D10000000000000000000004 /* Demo.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Demo.xcconfig; sourceTree = "<group>"; };
+		D10000000000000000000005 /* Demo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Demo.plist; sourceTree = "<group>"; };
+		A10000000000000000000016 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000000000000000000006 /* Pli */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Pli; sourceTree = "<group>"; };
+		D10000000000000000000006 /* Demo */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Demo; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -29,6 +35,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D10000000000000000000007 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D10000000000000000000001 /* PliKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -36,6 +50,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000006 /* Pli */,
+				D10000000000000000000006 /* Demo */,
 				A10000000000000000000009 /* Config */,
 				A1000000000000000000000A /* Products */,
 			);
@@ -46,6 +61,9 @@
 			children = (
 				A10000000000000000000005 /* Info.plist */,
 				A10000000000000000000004 /* Pli.xcconfig */,
+				D10000000000000000000004 /* Demo.xcconfig */,
+				D10000000000000000000005 /* Demo.plist */,
+				A10000000000000000000016 /* Shared.xcconfig */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -54,6 +72,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000003 /* Pli.app */,
+				D10000000000000000000003 /* DemoPli.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -84,6 +103,30 @@
 			productReference = A10000000000000000000003 /* Pli.app */;
 			productType = "com.apple.product-type.application";
 		};
+		D1000000000000000000000B /* DemoPli */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D1000000000000000000000C /* Build configuration list for PBXNativeTarget "DemoPli" */;
+			buildPhases = (
+				D1000000000000000000000D /* Sources */,
+				D10000000000000000000007 /* Frameworks */,
+				D1000000000000000000000E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000006 /* Pli */,
+				D10000000000000000000006 /* Demo */,
+			);
+			name = DemoPli;
+			packageProductDependencies = (
+				D10000000000000000000002 /* PliKit */,
+			);
+			productName = DemoPli;
+			productReference = D10000000000000000000003 /* DemoPli.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -111,12 +154,20 @@
 			projectRoot = "";
 			targets = (
 				A1000000000000000000000B /* PliPhone */,
+				D1000000000000000000000B /* DemoPli */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		A1000000000000000000000E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D1000000000000000000000E /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -133,12 +184,19 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D1000000000000000000000D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
 		A10000000000000000000012 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A10000000000000000000004 /* Pli.xcconfig */;
+			baseConfigurationReference = A10000000000000000000016 /* Shared.xcconfig */;
 			buildSettings = {
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_TESTABILITY = YES;
@@ -151,7 +209,7 @@
 		};
 		A10000000000000000000013 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A10000000000000000000004 /* Pli.xcconfig */;
+			baseConfigurationReference = A10000000000000000000016 /* Shared.xcconfig */;
 			buildSettings = {
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -162,12 +220,28 @@
 		};
 		A10000000000000000000014 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000004 /* Pli.xcconfig */;
 			buildSettings = {
 			};
 			name = Debug;
 		};
 		A10000000000000000000015 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000004 /* Pli.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		D10000000000000000000014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D10000000000000000000004 /* Demo.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		D10000000000000000000015 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D10000000000000000000004 /* Demo.xcconfig */;
 			buildSettings = {
 			};
 			name = Release;
@@ -193,6 +267,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		D1000000000000000000000C /* Build configuration list for PBXNativeTarget "DemoPli" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D10000000000000000000014 /* Debug */,
+				D10000000000000000000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -204,6 +287,10 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		A10000000000000000000002 /* PliKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PliKit;
+		};
+		D10000000000000000000002 /* PliKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PliKit;
 		};

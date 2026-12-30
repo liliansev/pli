@@ -43,7 +43,7 @@ struct InboxView: View {
     /// La corbeille ou les spams, effacés de Gmail pour de bon : c'est dit avant.
     private func empty() {
         let isTrash = box.view == Folder.trash.rawValue
-        app.ask(isTrash ? "Vider la corbeille ?" : "Supprimer tous les spams ?", "Tous les messages de ce dossier seront effacés de Gmail. Impossible de revenir en arrière.", isTrash ? "Vider la corbeille" : "Supprimer les spams") { Task { await box.emptyFolder() } }
+        app.ask(isTrash ? "Vider la corbeille ?" : "Supprimer tous les spams ?", app.session.isPresentation ? "Tous les messages de ce dossier seront effacés." : "Tous les messages de ce dossier seront effacés de Gmail. Impossible de revenir en arrière.", isTrash ? "Vider la corbeille" : "Supprimer les spams") { Task { await box.emptyFolder() } }
     }
     private var isInbox: Bool { box.view == Folder.inbox.rawValue }
 

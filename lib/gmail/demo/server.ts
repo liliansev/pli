@@ -171,6 +171,9 @@ function textOf(message: RawMessage) {
 
 const fold = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\u00a0/g, " ").toLowerCase()
 
+/** Gmail compare les libellés sans majuscules, espaces ni barres. */
+const dashed = (value: string) => fold(value).replace(/[\s/&|(){}"]/g, "-")
+
 const AGES: Record<string, number> = { d: 1, m: 30, y: 365 }
 const SIZES: Record<string, number> = { k: 1024, m: 1024 ** 2 }
 
@@ -206,7 +209,7 @@ function matchTerm(box: Box, message: RawMessage, raw: string): boolean {
     case "larger": return weight(message) > bytes(value)
     case "smaller": return weight(message) < bytes(value)
     case "filename": return Boolean(message.payload?.parts?.some((p) => fold(p.filename ?? "").includes(value)))
-    case "label": return labels.some((id) => fold(box.labels.get(id)?.name ?? id) === value)
+    case "label": return labels.some((id) => dashed(box.labels.get(id)?.name ?? id) === dashed(value))
     default:
       return [head("From"), head("To"), head("Subject"), fold(textOf(message))].some((t) => t.includes(value))
   }

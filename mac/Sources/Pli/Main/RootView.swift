@@ -22,7 +22,7 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 460, minHeight: 480)
-        .modifier(ResumeActivity(account: app.box))
+        .modifier(ResumeActivity(account: app.session.isPresentation ? nil : app.box))
         .quickLookPreview($app.paletteFile)
         .background { Color.clear.ignoresSafeArea().onGeometryChange(for: CGSize.self) { $0.size } action: { app.windowSize = $0 } }
         .font(.pli(13)).foregroundStyle(Theme.foreground)
@@ -132,7 +132,8 @@ struct MailboxView: View {
                 if now.steps.count > old.steps.count || isEnd && waited { Sounds.play(isEnd: isEnd) }
             }
             .task(id: box.isConfirmed && !box.isOffline) {
-                if box.isConfirmed, box.me.demo { await box.prepareDemoFiles() }
+                if app.session.isPresentation { await mailPages.preparePhotos(box) }
+                else if box.isConfirmed, box.me.demo { await box.prepareDemoFiles() }
             }
             .behind(app.showsDrawer)
             .overlay(alignment: .leading) { drawer }
@@ -236,7 +237,13 @@ struct MailboxView: View {
             let wide = beside || area.size.width >= SideView.width + 180 ? SideView.width : area.size.width
             // Les messages prennent leur largeur d'un coup, une seule fois : l'ancienne image s'efface pendant que le volet entre.
             detail(inset).behind(panel != nil && !beside || filtering).padding(.trailing, inset).melts(at: app.panel == nil ? "seule" : "volet")
-                .background { if panel != nil, let key = box.openKey { Backdrop.Shared(seed: key) } }
+                .background {
+                    if panel != nil, let key = box.openKey { Backdrop.Shared(seed: key) }
+                    if app.session.isPresentation, !box.isHome, !app.isSingle {
+                        DemoPreviews(box: box, width: Bubble.mailWidth(ChatView.room(for: area.size.width)))
+                            .environment(mailPages)
+                    }
+                }
                 .onChange(of: area.size.width >= 680, initial: true) { app.fitsSide = $1 }
                 .overlay(alignment: .trailing) {
                     ZStack(alignment: .trailing) {

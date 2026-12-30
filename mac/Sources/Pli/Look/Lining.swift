@@ -154,6 +154,22 @@ extension EmptyState where Extra == EmptyView {
     init(title: String, text: String, seed: String? = nil, plain: Bool = false) { self.init(title: title, text: text, seed: seed, plain: plain) { EmptyView() } }
 }
 
+/// Seul l’indicateur attend. Les données disponibles s’affichent dès la première image.
+struct ReadingProgress: View {
+    var delay: Duration = .milliseconds(260)
+    @State private var visible = false
+
+    var body: some View {
+        ProgressView().controlSize(.small)
+            .opacity(visible ? 1 : 0).accessibilityHidden(!visible)
+            .task {
+                do { try await Task.sleep(for: delay) } catch { return }
+                if !Task.isCancelled { visible = true }
+            }
+            .onDisappear { visible = false }
+    }
+}
+
 struct LoadError: View {
     var message: String
     var retry: () -> Void

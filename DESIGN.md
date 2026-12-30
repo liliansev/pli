@@ -219,13 +219,13 @@ Pli lit Gmail comme une messagerie, et sa matière est le courrier papier. Chaqu
 
 L'interface est dense et calme. Les commandes restent dans des bleus froids et neutres, avec une encre bleu nuit pour la colonne et les actions courantes. Le jaune postal est la seule couleur vive de la structure et il garde toujours le même sens. Les autres couleurs viennent du contenu : avatars, libellés Gmail, photos.
 
-Le téléphone et l'ordinateur montrent les mêmes objets. La hauteur des lignes ne change pas, seules les cibles tactiles grandissent. Le mode sombre suit le système, sauf choix contraire dans les réglages : la nuit bleue remplace le papier, les bulles jaunes deviennent ocre foncé, et le motif reste visible.
+Le téléphone et l'ordinateur montrent les mêmes objets. La hauteur des lignes suit l'affichage choisi, pas l'appareil ; seules les cibles tactiles grandissent. Le mode sombre suit le système, sauf choix contraire dans les réglages : la nuit bleue remplace le papier, les bulles jaunes deviennent ocre foncé, et le motif reste visible.
 
 **Key Characteristics:**
 - Une doublure imprimée derrière chaque discussion, jamais un aplat nu.
 - Un jaune à sens unique : moi, non lu, écrire, envoyer, la marque.
 - Une seule famille de caractères, où la graisse fait la hiérarchie.
-- Une forme d'avatar par type de correspondant : rond, carré arrondi, deux pastilles.
+- Des avatars toujours ronds : logo, initiales, ou deux pastilles pour un groupe.
 - Des surfaces plates, séparées par la teinte et le filet ; l'ombre va aux bulles et aux objets flottants.
 
 ## Colors
@@ -233,7 +233,7 @@ Le téléphone et l'ordinateur montrent les mêmes objets. La hauteur des lignes
 Une palette d'encre et de papier : des bleus froids autour de la teinte 262, réveillés par un seul jaune chaud autour de la teinte 92. Les valeurs sont en OKLCH, comme dans le code. Chaque couleur a sa version sombre, au même nom suivi de `-dark` dans l'en-tête.
 
 ### Primary
-- **Jaune postal** (`signal`) : pastille de non-lus, repère « Nouveaux messages », bouton d'envoi, bouton flottant pour écrire. Le texte posé dessus est toujours l'encre bleu nuit (`signal-foreground`), jamais du blanc.
+- **Jaune postal** (`signal`) : pastille de non-lus, repère « Nouveaux messages », bouton d'envoi, bouton pour écrire. Le texte posé dessus est toujours l'encre bleu nuit (`signal-foreground`), jamais du blanc.
 - **Jaune de colonne** (`sidebar-primary`) : le même jaune, réglé pour le fond bleu nuit. Il porte le nom Pli, le bouton « Nouveau message » et le nombre de non-lus.
 - **Papier jaune** (`mine`) : le fond de mes bulles et la lettre dans l'enveloppe des états vides. Texte brun (`mine-foreground`), heure et coche en brun pâli (`mine-muted`).
 
@@ -255,7 +255,7 @@ Une palette d'encre et de papier : des bleus froids autour de la teinte 262, ré
 - **Bleu de sélection** (`accent`) : discussion ouverte, onglet actif, entrée de menu visée.
 - **Filet** (`border`) et **Filet de champ** (`input`) : séparations d'un pixel et contours de champ.
 
-Les avatars tirent leur teinte de l'adresse, parmi dix : 20, 50, 85, 130, 165, 200, 235, 265, 300, 340. En clair, le fond est `oklch(0.87 0.075 teinte)` et le texte `oklch(0.36 0.1 teinte)`. En sombre, `oklch(0.4 0.075 teinte)` et `oklch(0.92 0.05 teinte)`. Le nom d'un auteur dans un groupe reprend cette teinte. Les libellés gardent leur couleur Gmail.
+Les avatars tirent leur teinte de l'adresse, parmi dix : 20, 50, 85, 130, 165, 200, 235, 265, 300, 340. En clair, le fond est `oklch(0.87 0.075 teinte)` et le texte `oklch(0.36 0.1 teinte)`. En sombre, `oklch(0.4 0.075 teinte)` et `oklch(0.92 0.05 teinte)`. Le nom d'un auteur dans un groupe reprend cette teinte, de même que les messages cités dans un e-mail complet. Les libellés gardent leur couleur Gmail.
 
 ### Named Rules
 **Règle du jaune.** Le jaune sert seulement à mes bulles, au non-lu, à l'action d'écrire ou d'envoyer et à la marque. Test : si un élément jaune ne répond à aucun de ces quatre sens, il change de couleur.
@@ -291,18 +291,25 @@ Les avatars tirent leur teinte de l'adresse, parmi dix : 20, 50, 85, 130, 165, 2
 
 Trois colonnes sur ordinateur : dossiers, liste, discussion. La page ne défile pas ; chaque colonne défile seule.
 
-- **Moins de 768 px :** la liste prend tout l'écran avec quatre onglets en bas (60 px). La discussion la remplace. Les dossiers s'ouvrent dans un tiroir du bas, les réglages et l'écriture en plein écran.
-- **À partir de 768 px :** colonne d'icônes de 72 px, liste de 320 px, discussion. Dans la colonne étroite, un libellé s'affiche en trois lettres sur sa couleur.
+La mise en page suit la place disponible, en largeur et en hauteur. Trois variantes la portent dans `app/globals.css` ; `SOLO`, dans `hooks/use-media.ts`, doit rester en accord avec elles.
+
+- **Un seul panneau (`solo`) :** moins de 768 px de large, ou moins de 1024 px de large sur moins de 480 px de haut. La liste prend tout l'écran avec quatre onglets et le bouton Écrire en bas (60 px). La discussion la remplace. Dossiers, vues et libellés s'ouvrent dans un menu qui glisse depuis la gauche ; les filtres, les vues, les réglages et l'écriture en plein écran.
+- **Téléphone couché (`flat`) :** entre 576 et 1024 px de large, moins de 480 px de haut. Un seul panneau, resserré en hauteur : l'en-tête de la discussion passe de 64 à 52 px. Clavier ouvert, cet en-tête disparaît pour laisser voir le champ, et revient quand le clavier se ferme.
+- **Deux panneaux (`duo`) :** à partir de 768 px de large et 480 px de haut, ou de 1024 px de large. Colonne d'icônes de 72 px, liste de 320 px, discussion. Dans la colonne étroite, un libellé s'affiche en trois lettres sur sa couleur.
 - **À partir de 1024 px :** la liste passe à 360 px.
 - **À partir de 1280 px :** la colonne passe à 240 px et affiche les noms.
 - **À partir de 1400 px :** le panneau d'infos (320 px) se range à droite de la discussion ; avant, il s'ouvre par-dessus.
 
-Les en-têtes font 64 px. Une ligne de discussion fait 84 px partout : avatar de 48 px, puis nom, sujet et extrait sur trois lignes tronquées. La gouttière de liste est de 12 px. Le fil est centré dans 64rem. Deux bulles de suite du même auteur sont à 2 px, un changement d'auteur ouvre 10 px.
+Les en-têtes font 64 px. Une ligne de discussion suit l'un des trois affichages, les mêmes que dans l'app Mac : Confort, par défaut (84 px, avatar de 48 px, puis nom, sujet et extrait sur trois lignes tronquées) ; Compact (56 px, avatar de 36 px, sujet et extrait sur la même ligne) ; Zen (44 px au doigt, 36 px à la souris, une ligne sans avatar, un point jaune pour le non-lu). Le choix se fait sur une image dans les réglages, ou dans le menu de la liste. La gouttière de liste est de 12 px. Le fil est centré dans 64rem. Deux bulles de suite du même auteur sont à 2 px, un changement d'auteur ouvre 10 px.
 
-Les squelettes de chargement reprennent la ligne de 84 px, l'avatar de 48 px et les largeurs des colonnes. Les photos réservent leur place en 4:3 avant d'arriver. Le haut et le bas respectent les zones sûres du téléphone.
+Les squelettes de chargement reprennent la hauteur de ligne et l'avatar de l'affichage choisi, et les largeurs des colonnes. Les photos réservent leur place en 4:3 avant d'arriver.
+
+Les quatre bords respectent les zones sûres : `pt-safe` en haut, `pb-safe` en bas, `edge-*` sur les côtés pour l'encoche d'un téléphone couché. Les fonds vont jusqu'au bord, seul le contenu se retire. Quand le clavier s'ouvre, la hauteur de l'app suit la partie visible de l'écran (`--app-height`), et la marge du bas disparaît.
 
 ### Named Rules
-**Règle du pouce.** Au doigt, une cible fait au moins 44 px. Quand le dessin est plus petit, la zone sensible déborde du dessin. À la souris, les mêmes commandes descendent à 36 ou 32 px. Un nouveau composant choisit sa taille selon le pointeur (`pointer: coarse`), comme les menus, et pas seulement selon la largeur : une tablette se touche aussi.
+**Règle du pouce.** Au doigt, une cible fait au moins 44 px. Quand le dessin est plus petit, la zone sensible déborde du dessin. À la souris, les mêmes commandes descendent à 36 ou 32 px. Un nouveau composant choisit sa taille selon le pointeur (`pointer: coarse`), comme les menus, et pas seulement selon la largeur : une tablette se touche aussi. La variante `mouse` porte cette règle : la taille du doigt est la valeur par défaut, la petite taille se demande.
+
+**Règle de l'appui long.** L'appui long ouvre le menu d'une discussion ou d'un message. Il tolère 10 px de tremblement ; à partir de 12 px, le geste devient un glissement. Le menu tient en entier dans l'écran, et le doigt qui se lève ne choisit rien.
 
 ## Elevation & Depth
 
@@ -311,7 +318,6 @@ Le système est plat. La profondeur vient d'abord de la teinte (bleu de doublure
 ### Shadow Vocabulary
 - **Papier posé** (`box-shadow: 0 1px 1px oklch(0.3 0.06 264 / 0.08), 0 2px 6px -2px oklch(0.3 0.06 264 / 0.1)`) : bulles, repères de jour et de sujet, réactions, barre d'annulation.
 - **Menu** (`box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)`) : menus, sélecteur d'emoji, bouton de retour en bas. Les menus ajoutent un contour à 10 % de l'encre.
-- **Bouton flottant** (`box-shadow: 0 10px 15px -3px, 0 4px 6px -4px`, encre bleu nuit à 25 %) : le bouton jaune du téléphone ; noir à 40 % en sombre.
 
 Les fenêtres n'ont pas d'ombre : un contour à 10 % et un voile bleu nuit (`oklch(0.2 0.05 264 / 0.32)`) suffisent.
 
@@ -320,11 +326,11 @@ Les fenêtres n'ont pas d'ombre : un contour à 10 % et un voile bleu nuit (`okl
 
 ## Shapes
 
-Des coins doux dérivés d'un rayon de base de 12 px. Plus l'objet est grand, plus le coin s'ouvre : menu et bouton (12 px), dossier et pièce jointe (16.8 px), bulle (18 px), bouton flottant (21.6 px), carte d'accueil (26.4 px). Filtres, recherche, pastilles et boutons d'icône tactiles sont entièrement ronds.
+Des coins doux dérivés d'un rayon de base de 12 px. Plus l'objet est grand, plus le coin s'ouvre : menu et bouton (12 px), dossier et pièce jointe (16.8 px), bulle (18 px), bouton Écrire du téléphone (21.6 px), carte d'accueil (26.4 px). Filtres, recherche, pastilles et boutons d'icône tactiles sont entièrement ronds.
 
 La dernière bulle d'une suite porte une pointe : son coin bas, du côté de l'auteur, se resserre à 4.8 px. Les autres gardent quatre coins égaux.
 
-L'avatar dit qui parle. Rond pour une personne, carré arrondi (28 % du côté) pour un canal ou une newsletter, deux pastilles superposées pour un groupe, marque-page pour mes notes. Un libellé est un petit carré de couleur aux coins de 4 px, pour ne pas ressembler à la pastille ronde de non-lu.
+L'avatar dit qui parle. Toujours rond (choix de Lilian, 29/12/2026) : logo pour un service, initiales pour une personne, deux pastilles superposées pour un groupe, marque-page pour mes notes. Un libellé est un petit carré de couleur aux coins de 4 px, pour ne pas ressembler à la pastille ronde de non-lu.
 
 Les icônes sont des traits Lucide de 16 à 24 px, un peu affinés dans la navigation (1.8). L'icône active du téléphone s'épaissit à 2.2.
 
@@ -333,15 +339,19 @@ Les icônes sont des traits Lucide de 16 à 24 px, un peu affinés dans la navig
 ### Buttons
 Discrets et précis : une seule action jaune par zone, le reste en contour ou sans fond.
 - **Forme :** coins doux (12 px à la souris, 16.8 px au téléphone) ; icônes seules en cercle.
-- **Écrire et envoyer :** fond jaune, encre bleu nuit. « Nouveau message » fait 44 px de haut dans la colonne ; le bouton flottant 56 px ; l'envoi est un cercle de 44 px. Sans contenu, l'envoi devient gris de champ, à pleine opacité.
+- **Écrire et envoyer :** fond jaune, encre bleu nuit. « Nouveau message » fait 44 px de haut dans la colonne ; au téléphone, le bouton est au milieu de la barre d'onglets (56 × 44 px), jamais posé sur la liste, où il cacherait la fin des lignes ; l'envoi est un cercle de 44 px. Sans contenu, l'envoi devient gris de champ, à pleine opacité.
 - **Courant :** encre bleu nuit et texte blanc en clair, pour enregistrer ou restaurer.
 - **Contour et sans fond :** Archiver, Écrire depuis les infos, Réessayer ; actions d'en-tête en icônes seules.
 - **Survol et focus :** le jaune s'assombrit de 5 %, les autres prennent le gris de champ. L'appui descend le bouton d'un pixel. L'anneau de clavier n'apparaît qu'avec un pointeur fin.
 
 ### Chips
-- **Filtres :** pastilles rondes de 36 px au téléphone et 32 px à l'ordinateur, sur gris de champ. L'actif suit la règle de l'état neutre.
+- **Filtres :** pastilles rondes de 36 px au téléphone et 32 px à l'ordinateur, sur gris de champ. L'actif suit la règle de l'état neutre. Dans une fenêtre, une pastille au repos prend un contour, car le gris de champ s'y perd. Un critère en cours porte une croix qui le retire.
+- **Vue modifiée :** le titre dit « modifiée » et une pastille en contour, « Rétablir », vient en premier.
 - **Non-lu :** pastille jaune de 20 px, chiffre en 700.
 - **Repères de discussion :** jour en pastille ronde ; sujet d'e-mail en étiquette à coins de 12 px, avec une petite enveloppe, qui ouvre un menu.
+
+### Filtres et vues
+Un filtre réunit tous ses critères dans un panneau : plein écran au téléphone, avec un bouton qui annonce le nombre de discussions, fenêtre de 400 px à côté de la liste sur ordinateur. Une vue est un filtre gardé, avec un nom. Elle est rangée entre les dossiers et les libellés, toujours à jour, et reste sur l'appareil. Tant qu'il n'y en a pas, trois exemples s'ajoutent d'un geste. On voit combien de discussions une vue donnera avant de la créer. Dans les réglages, les filtres de Gmail s'appellent « Règles ».
 
 ### Cards / Containers
 - **Coins :** fenêtres à 16.8 px, plein écran sans arrondi au téléphone pour l'écriture et les réglages.
@@ -356,8 +366,9 @@ Discrets et précis : une seule action jaune par zone, le reste en contour ou sa
 - **Erreur et désactivé :** rouge de rature, avec une phrase sous le champ ; désactivé à 50 %.
 
 ### Navigation
-- **Colonne :** lignes de 40 px (44 px dans le tiroir), texte clair sur encre. L'actif prend un fond bleu plus clair et la graisse 600. Seul le compteur de Discussions est jaune, car il compte du non-lu ; les autres restent pâles.
-- **Téléphone :** quatre onglets. L'actif a une capsule bleu de sélection, une icône épaissie et un texte en encre.
+- **Colonne :** lignes de 40 px (44 px dans le menu du téléphone), texte clair sur encre. L'actif prend un fond bleu plus clair et la graisse 600. Seul le compteur de Discussions est jaune, car il compte du non-lu ; les autres restent pâles.
+- **Menu du téléphone :** la même colonne, encre bleu nuit, 84 % de la largeur et 320 px au plus. Pli en jaune en haut, le compte en bas. Un geste vers la gauche la referme.
+- **Téléphone :** quatre onglets (Menu, Discussions, Favoris, Réglages), et Écrire en jaune au milieu. L'actif a une capsule bleu de sélection, une icône épaissie et un texte en encre.
 - **Réglages :** onglets sur deux rangées de trois au téléphone, tous visibles, en colonne à l'ordinateur ; l'actif est bleu de sélection.
 
 ### Ligne de discussion
@@ -366,6 +377,9 @@ Nom, sujet et extrait à gauche ; heure, libellés, étoile et non-lu à droite.
 ### Bulle de message
 Mes messages à droite sur papier jaune, les autres à gauche sur papier blanc. L'heure est en bas à droite, avec une coche une fois parti et une horloge en attente. Les photos ont 4 px de marge et des coins de 16.8 px. Un vrai e-mail mis en forme garde son fond blanc et s'élargit. Les réactions chevauchent le bas de la bulle. Un message en partance entre en 200 ms par le bas et propose « Annuler l'envoi ».
 
+### E-mail complet et historique
+Dans un e-mail ouvert en entier, les messages cités restent repliés, puis se lisent comme une discussion : les miens en jaune à droite, signés « Toi », ceux des autres en blanc à gauche. Le nom de chaque auteur prend la teinte de son avatar, la même partout dans l'app. La couleur aide à suivre qui répond, mais le nom et le côté le disent aussi. Déplié, l'historique vient de lui-même dans la vue.
+
 ### Doublure d'enveloppe
 Six motifs au trait : croisillons, vagues, anneaux, chevrons, tirets, écailles, sur des carreaux de 18 à 28 px. Le motif est choisi par calcul sur la clé de la discussion : une personne garde toujours le sien, mais deux personnes peuvent partager le même. Il sert de masque à un aplat d'encre à 42 %, ce qui le fait suivre le thème. Il est décoratif, ne capte aucun clic et n'est pas lu à voix haute.
 
@@ -373,7 +387,29 @@ Six motifs au trait : croisillons, vagues, anneaux, chevrons, tirets, écailles,
 Encre de colonne, coins de 14 px, action en jaune à droite. Sur ordinateur, elle se pose au pied de la liste ; au téléphone, en haut. Elle ne couvre jamais le champ où l'on écrit.
 
 ### Site public
-La page d'accueil est une conversation : les questions sont des bulles jaunes, les réponses occupent la page. Elle reste en clair, même quand la messagerie est en sombre. Fonds pleins : jaune postal pour l'ouverture et la fin, encre de colonne pour les données, bleu de doublure ailleurs, toujours avec leur motif. Les prix sont imprimés sur des timbres dentelés (`stamp`). Textes à 1.0625rem, prix à 2.75rem.
+La page d'accueil est une conversation : le visiteur demande dans une bulle jaune, à droite, et le site répond en grand à gauche (`Exchange`, taille `answer`). Elle ne présente qu'une chose, l'app Mac, vendue à prix unique. Elle reste en clair, même quand la version web est en sombre. Textes à 1.0625rem.
+
+Le site a sa propre palette, dans le bloc `[data-site]` de `app/globals.css` : l'encre bleu nuit y devient un anthracite neutre et la doublure un gris. Le jaune ne change pas. La version web, en pause, garde les couleurs décrites plus haut. Les fonds alternent : jaune postal pour l'ouverture et la fin, blanc pour les fonctions et le prix, gris de doublure pour l'accueil de l'app, les captures et les questions, anthracite pour les données.
+
+Sur le site, les bulles ont quatre coins égaux : pas de pointe. Aucun titre ne finit par un point.
+
+Le logo (`Mark`) est l'icône de l'app à plat : une enveloppe, son rabat et le point jaune qui la ferme. `app/icon.svg` en garde le relief.
+
+- **Ouverture** : titre sur deux lignes, une phrase, un seul bouton (`Actions`), puis la fenêtre de l'app Mac en pleine largeur, filmée (`Film`, `lead`) : on ouvre une personne, on lui répond. Elle dépasse sur la section blanche, comme une lettre qui sort de son enveloppe.
+- **Pli** (`Fold`) : l'échange en morceaux se replie en une seule discussion. Il s'adapte à sa boîte, pas à l'écran. Dessous, la vraie fenêtre (`Window`) et trois points courts (`Points`) : le sujet en haut, la signature repliée, les longs messages.
+- **Faire le tri** (`Film`) : une scène de l'app, en pleine largeur : trois discussions passent, l'enveloppe se ferme. C'est le premier argument de la page après « Une personne, pas un fil ». Elle se joue une fois, quand elle est presque entière à l'écran, et s'arrête sur sa dernière image. Un bouton la met en pause ou la relance. Sans animation, on voit la fin. Au téléphone, un cadrage en 4:5 la remplace. La légende dit que la scène est montée, avec une boîte inventée.
+- **Et tu y prends goût** : la moitié « avec plaisir » de la promesse. `Sprint` joue le compteur de deux minutes une fois, quand on le regarde, et s'arrête sur « Réglé en 1 min 12 » ; « Revoir » le relance. `Week` reprend « Ta semaine » du Dashboard : les barres poussent une fois. Sans animation, on voit la fin. Jamais de classement entre personnes, ni de records.
+- **Par où je commence** (`Film`) : le Dashboard de l'app, filmé en pleine largeur : on répond sur place, la suivante s'ouvre. Dessous, trois points : à répondre, à relancer, les deux courbes.
+- **À faire** (`Window`, `NewTask`, `ForMyAI`) : la liste de l'app, puis la vraie carte d'une nouvelle tâche, avec le titre qui s'écrit tout seul et l'e-mail qui revient. « Copier pour mon IA » copie vraiment un exemple, avec les mots de l'app : le visiteur l'essaie dans la sienne.
+- **Contacts et fichiers** (`Film`) : on choisit une personne, ses sujets s'affichent, puis ses pièces jointes. La scène tient à côté du texte, pas en pleine largeur.
+- **Fonctions** (`Gestures`) : chaque geste est montré avec les pièces de Pli (annuler, chercher, filtrer), jamais avec une icône seule. Les fonds varient.
+- **Apparence** (`Taste`) : thème, liste et lumière se choisissent, et la vraie capture correspondante s'affiche. Départ en Sapin, Compact, clair.
+- **Captures** : toujours l'app Mac avec la boîte de démonstration, jamais le navigateur. Le texte alternatif le dit. Au téléphone, on recadre sur la partie utile au lieu de réduire toute la fenêtre. Une carte de l'app se montre détourée, sans la fenêtre autour (`Card`), et garde son arrondi à toutes les tailles. Les captures sont en sombre, sauf dans « Apparence ». Films et photos montrent la version 196 de l'app : à chaque changement visible de l'app, on les refait ensemble, avec les mêmes personnes.
+- **Questions courtes** (`Answers`) : tout est lisible sans clic, bulle jaune puis bulle blanche.
+- **Prix** (`Offer`) : une seule carte anthracite, le montant en très grand, ce qui est compris, puis à côté ce qui se passe après un an. Tous les chiffres viennent de `lib/offer.ts`.
+- **Pas encore en vente** : écrit en toutes lettres, sous le bouton du haut et dans la carte du prix. Jamais un bouton grisé ni une fausse date.
+- **Fin de page** (`Closing`) : l'offre en une phrase sur le jaune, et le même bouton qu'en haut.
+- **Choix** (`Choices`) : le même groupe de boutons pour le pli et l'apparence, 44 px de haut au moins.
 
 ### Mouvement
 Des mouvements courts qui expliquent un déplacement : 100 ms pour menus et fenêtres, 150 à 200 ms pour les apparitions, 220 ms avec `cubic-bezier(0.22, 1, 0.36, 1)` pour le retour d'un glissement. La discussion entre par la droite au téléphone. Avec « réduire les animations », tout devient immédiat.

@@ -7,7 +7,7 @@ export function Letter({ title, intro, date, children }: { title: string; intro:
     <main id="contenu" className="relative bg-chat">
       <Lining seed={title} />
       <div className="relative bg-signal text-signal-foreground"><SiteHeader /></div>
-      <article className="relative mx-auto max-w-3xl px-3 py-10 md:px-8 md:py-16">
+      <article className="relative mx-auto max-w-3xl edge-3 py-10 md:edge-8 md:py-16">
         <div className="rounded-3xl bg-bubble px-5 py-9 shadow-bubble md:px-12 md:py-14">
           <h1 className="font-display text-[length:var(--text-question)] leading-tight font-extrabold tracking-tight">{title}</h1>
           <p className="mt-4 text-[length:var(--text-lead)] text-pretty">{intro}</p>

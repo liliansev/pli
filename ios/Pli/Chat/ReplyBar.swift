@@ -17,6 +17,7 @@ struct ReplyBar: View {
     /// Le clavier s'est refermé.
     var onRest: () -> Void = {}
     @FocusState private var part: Part?
+    @State private var reduced = false
     @State private var isSending = false
     @AppStorage("pli.sendHintSeen") private var hintSeen = false
     @AppStorage("pli.demo.sendHintSeen") private var demoHintSeen = false
@@ -26,15 +27,27 @@ struct ReplyBar: View {
     private var isAttaching: Bool { app.attaching.contains(key) }
 
     var body: some View {
-        let reply = box.reply(key), begun = hasBegun(reply), writes = begun || part != nil || isPicking || isAttaching
+        let reply = box.reply(key), begun = hasBegun(reply)
+        let writes = part != nil || isPicking || isAttaching || isSending || (begun && !reduced)
         let card = RoundedRectangle(cornerRadius: 26, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
-            if let target = reply.target { quoted(target, all: reply.toAll) } else if isNew(reply) { heading }
-            detour
+            if writes {
+                if let target = reply.target { quoted(target, all: reply.toAll) } else if isNew(reply) { heading }
+                detour
+            }
             HStack(alignment: .bottom, spacing: 8) {
                 field(reply, writes).glassEffect(writes ? .identity : .overChat.interactive(), in: .rect(cornerRadius: 22, style: .continuous))
-                if !writes { resting }
+                if writes {
+                    Button(action: reduce) {
+                        Image(systemName: "chevron.down").font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.muted).frame(width: 44, height: 44).contentShape(.rect)
+                    }
+                    .buttonStyle(.press).accessibilityLabel("Réduire la réponse")
+                    .accessibilityHint("Revenir à la discussion en gardant la réponse en cours")
+                    .disabled(isSending || isAttaching).frame(maxHeight: .infinity, alignment: .top)
+                } else { resting }
             }
+            .fixedSize(horizontal: false, vertical: true)
             if writes {
                 if !reply.files.isEmpty {
                     FileChips(names: reply.files.map { ($0.id.uuidString, $0.name, $0.mime, $0.data.count) }, local: reply.files) { id in update { $0.files.removeAll { $0.id.uuidString == id } } }.padding(.top, 8)
@@ -50,21 +63,34 @@ struct ReplyBar: View {
             }
         }
         .padding(writes ? 8 : 0).glassEffect(writes ? .overChat : .identity, in: card)
+        .simultaneousGesture(DragGesture(minimumDistance: 16, coordinateSpace: .global).onEnded { value in
+            let delta = value.translation
+            if delta.height > max(32, abs(delta.width)) { reduce() }
+        }, isEnabled: writes)
         .padding(.horizontal, writes ? 8 : 14).padding(.top, 10).padding(.bottom, 8).frame(maxWidth: 760).frame(maxWidth: .infinity)
         .motion(.snappy(duration: 0.2), value: writes)
-        .onChange(of: focus) { part = isNew(box.reply(key)) && box.reply(key).target == nil && box.reply(key).subject.isEmpty ? .subject : .text }
+        .onChange(of: focus) { reduced = false; part = isNew(box.reply(key)) && box.reply(key).target == nil && box.reply(key).subject.isEmpty ? .subject : .text }
         .onChange(of: part) { _, now in
-            if now != nil { return scroll.stay() }
+            if now != nil { reduced = false; return scroll.stay() }
             guard !isSending, !isPicking else { return }
-            // Refermé sans rien écrire : il n'y a rien à suivre.
-            if box.reply(key).follow != nil, !hasBegun(box.reply(key)) { update { $0.follow = nil } }
-            onRest()
+            rest()
         }
         .onChange(of: isPicking) { _, now in if !now { part = .text } }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in scroll.resized() }
     }
 
-    /// Quelque chose est commencé : la suite est d'envoyer, pas de ranger.
+    /// La réponse reste attachée à la discussion, même une fois les outils rangés.
+    private func reduce() {
+        guard !isSending, !isPicking, !isAttaching else { return }
+        if part != nil { part = nil } else { rest() }
+    }
+
+    private func rest() {
+        reduced = true
+        if box.reply(key).follow != nil, !hasBegun(box.reply(key)) { update { $0.follow = nil } }
+        onRest()
+    }
+
     private func hasBegun(_ reply: Reply) -> Bool { !box.replyText(key).allSatisfy(\.isWhitespace) || !reply.files.isEmpty || reply.target != nil || isNew(reply) || isSending }
     /// Rien à quoi répondre, ou l'envie de parler d'autre chose : le message a besoin d'un objet.
     private func isNew(_ reply: Reply) -> Bool { reply.topic == .new || box.openKey == key && threads.isEmpty && !box.isLoadingConversation }
@@ -74,11 +100,16 @@ struct ReplyBar: View {
 
     private func field(_ reply: Reply, _ writes: Bool) -> some View {
         let text = Binding<String> { box.replyText(key) } set: { box.setReplyText($0, key) }
-        let hint = isNew(reply) && reply.target == nil ? "Écrire ton message…" : "Répondre…"
+        let hint = !writes && hasBegun(reply) ? "Reprendre la réponse…" : isNew(reply) && reply.target == nil ? "Écrire ton message…" : "Répondre…"
         let lines: ClosedRange<Int> = writes ? 2...(size.isAccessibilitySize ? 4 : 9) : 1...1
         return TextField("", text: text, prompt: Text(hint).foregroundStyle(Theme.muted), axis: .vertical)
             .font(.pli(16)).lineLimit(lines).focused($part, equals: Part.text).accessibilityLabel("Écrire un message").accessibilityInputLabels(["Répondre", "Écrire un message", "Message"])
-            .padding(.horizontal, writes ? 10 : 17).padding(.vertical, writes ? 8 : 11).frame(minHeight: 44).contentShape(.rect).onTapGesture { part = .text }
+            .padding(.horizontal, writes ? 10 : 17).padding(.vertical, writes ? 8 : 11).frame(minHeight: 44)
+            .overlay(alignment: .trailing) {
+                if !writes, !reply.files.isEmpty { Image(systemName: "paperclip").foregroundStyle(Theme.muted).accessibilityLabel("Pièce jointe") }
+            }
+            .padding(.trailing, !writes && !reply.files.isEmpty ? 12 : 0)
+            .contentShape(.rect).onTapGesture { part = .text }
     }
 
     /* --- Au repos --- */

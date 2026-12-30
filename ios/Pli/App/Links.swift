@@ -7,6 +7,7 @@ extension AppModel {
     func follow(_ url: URL, shown text: String) {
         guard let safe = safeHref(url.absoluteString), let target = URL(string: safe) else { box?.say("Pli n’ouvre pas ce type de lien."); return }
         if target.scheme?.lowercased() == "mailto" { return receive(target) }
+        guard !session.isPresentation else { box?.say("Les liens externes sont désactivés dans la démo."); return }
         guard let lie = LinkCheck.lie(text, target) else { UIApplication.shared.open(target); return }
         ask("Ce lien mène ailleurs", "Il affiche « \(lie.shown) », mais il ouvre « \(lie.real) ». Si tu attends un mot de passe ou un paiement, passe plutôt par le site que tu connais.", "Ouvrir \(lie.real)", destructive: false) { UIApplication.shared.open(target) }
     }

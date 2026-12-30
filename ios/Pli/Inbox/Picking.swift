@@ -38,13 +38,13 @@ struct PickBar: View {
     private func trash(_ chosen: [Conversation]) {
         let run = { @MainActor in box.dismiss(chosen, .trash); app.stopPicking() }
         guard chosen.count >= Self.many else { return run() }
-        app.ask("Mettre ces \(chosen.count) discussions à la corbeille ?", "Gmail les efface au bout de 30 jours. Tu pourras annuler juste après.", "Mettre à la corbeille", run)
+        app.ask("Mettre ces \(chosen.count) discussions à la corbeille ?", app.session.isPresentation ? "Tu pourras annuler juste après." : "Gmail les efface au bout de 30 jours. Tu pourras annuler juste après.", "Mettre à la corbeille", run)
     }
     /// Gmail n'a pas de corbeille pour les brouillons : à partir de deux, on demande.
     private func delete(_ drafts: Set<String>) {
         let run = { @MainActor in box.deleteDrafts(drafts); app.stopPicking() }
         guard drafts.count > 1 else { return run() }
-        app.ask("Supprimer ces \(drafts.count) brouillons ?", "Gmail les efface pour de bon, sans passer par la corbeille. Tu auras 8 secondes pour annuler.", "Supprimer", run)
+        app.ask("Supprimer ces \(drafts.count) brouillons ?", app.session.isPresentation ? "Tu auras 8 secondes pour annuler." : "Gmail les efface pour de bon, sans passer par la corbeille. Tu auras 8 secondes pour annuler.", "Supprimer", run)
     }
     private func action(_ title: String, _ symbol: String, isDanger: Bool = false, ends: Bool = true, _ run: @escaping () -> Void) -> some View {
         Button { run(); if ends { app.stopPicking() } } label: {

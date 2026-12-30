@@ -6,7 +6,7 @@ struct PliApp: App {
 
     var body: some Scene {
         let app = delegate.app
-        Window("Pli", id: "main") {
+        Window(app.session.isPresentation ? "Démo Pli" : "Pli", id: "main") {
             RootView().environment(app).tint(Theme.primary)
                 .followsAppearance()
         }

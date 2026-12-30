@@ -1,50 +1,38 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react"
+import { useEffect, useRef, useState, type RefObject } from "react"
 import {
-  ArchiveIcon, CheckCheckIcon, EllipsisVerticalIcon, KeyboardIcon, ListChecksIcon, MailOpenIcon, PencilLineIcon, RefreshCwIcon, SearchIcon, TagIcon, Trash2Icon, XIcon,
+  ArchiveIcon, BookmarkPlusIcon, CheckCheckIcon, CheckIcon, EllipsisVerticalIcon, KeyboardIcon, ListChecksIcon, MailOpenIcon, PencilIcon, RefreshCwIcon, SearchIcon, TagIcon, Trash2Icon, XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
-import { Skeleton } from "@/components/ui/skeleton"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useMail } from "@/components/mail/context"
+import { AwayStrip } from "@/components/mail/away-strip"
 import { ConversationRow } from "@/components/mail/conversation-row"
+import { FilterBar } from "@/components/mail/filters"
 import { OpenEnvelope } from "@/components/mail/lining"
 import { MenuItems } from "@/components/mail/menu"
-import { ListSkeleton } from "@/components/mail/skeletons"
-import { MailAvatar } from "@/components/mail/avatar"
+import { DENSITIES, ROW_HEIGHT, ROW_PLACE, RowContent } from "@/components/mail/row-content"
+import { ListSkeleton, RowSkeleton } from "@/components/mail/skeletons"
 import { useDrafts } from "@/hooks/use-mailbox"
 import { api } from "@/lib/api"
 import { viewTitle, type Conversation } from "@/lib/mail/conversations"
+import { isEmpty, sameCriteria } from "@/lib/mail/criteria"
 import { listDate } from "@/lib/mail/dates"
 import { displayName } from "@/lib/mail/format"
-import { unsent } from "@/lib/store"
+import { preferences, unsent } from "@/lib/store"
+import type { Criteria } from "@/lib/validations/views"
+import { useTouch } from "@/hooks/use-media"
 import { cn } from "@/lib/utils"
-
-const FILTERS = [
-  { id: "all", title: "Tout" },
-  { id: "unread", title: "Non lus" },
-  { id: "people", title: "Personnes" },
-  { id: "channel", title: "Canaux" },
-] as const
-type Filter = (typeof FILTERS)[number]["id"]
-
-const matches: Record<Filter, (c: Conversation) => boolean> = {
-  all: () => true,
-  unread: (c) => c.unread > 0,
-  people: (c) => c.kind !== "channel",
-  channel: (c) => c.kind === "channel",
-}
 
 /** Recherches toutes prêtes : elles montrent aussi la syntaxe de Gmail. */
 const SEARCHES = [
-  { title: "Avec pièce jointe", q: "has:attachment" },
+  { title: "Pièce jointe", q: "has:attachment" },
   { title: "Non lus", q: "is:unread" },
-  { title: "Ces 7 derniers jours", q: "newer_than:7d" },
+  { title: "7 jours", q: "newer_than:7d" },
   { title: "Envoyés par moi", q: "from:me" },
   { title: "Gros fichiers", q: "larger:5M" },
 ]
@@ -79,8 +67,17 @@ export function LoadError({ message, onRetry }: { message: string; onRetry: () =
   )
 }
 
+/** Pages lues d'affilée avant de demander s'il faut continuer : les critères que Gmail ignore obligent à tout lire. */
+const STRETCH = 6
+
 type Props = {
   conversations: Conversation[]
+  criteria: Criteria
+  onCriteria: (criteria: Criteria | null) => void
+  /** Première réponse tirée de ce qui est déjà chargé : la vraie arrive. */
+  waiting: boolean
+  /** Pages déjà lues quand il faut lire les discussions pour les filtrer, sinon 0. */
+  slowPages: number
   status: "pending" | "error" | "success"
   error: Error | null
   hasMore: boolean
@@ -94,33 +91,37 @@ type Props = {
   onOrder: (keys: string[]) => void
 }
 
-export function ConversationList({ conversations, status, error, hasMore, loadingMore, loadMore, retry, searchText, onSearch, searchRef, onOrder }: Props) {
-  const { actions, view, labels, open, openKey, search, openLabels, openShortcuts, confirm, compose, isMobile, me } = useMail()
+export function ConversationList({ conversations: shown, criteria, onCriteria, waiting, slowPages, status, error, hasMore, loadingMore, loadMore, retry, searchText, onSearch, searchRef, onOrder }: Props) {
+  const { actions, view, place, saved, openView, labels, open, openKey, search, openLabels, openShortcuts, confirm, me } = useMail()
+  const touch = useTouch()
   const client = useQueryClient()
   const texts = unsent.use()
-  const [filter, setFilter] = useState<Filter>("all")
+  const { density } = preferences.use()
   const [selection, setSelection] = useState<Set<string> | null>(null)
   const [focused, setFocused] = useState(false)
-  const [previousView, setPreviousView] = useState(view)
-  if (previousView !== view) {
-    setPreviousView(view)
-    setFilter("all")
+  const [previousPlace, setPreviousPlace] = useState(place)
+  if (previousPlace !== place) {
+    setPreviousPlace(place)
     setSelection(null)
   }
 
   const isDrafts = view === "DRAFT" && !search
   const elsewhere = view === "TRASH" || view === "SPAM"
-  const shown = useMemo(() => conversations.filter(matches[filter]), [conversations, filter])
+  const filtered = !isEmpty(criteria)
+  /** Jusqu'où lire sans redemander, quand presque rien ne passe le filtre. */
+  const [reach, setReach] = useState({ place, pages: STRETCH })
+  const limit = reach.place === place ? reach.pages : STRETCH
+  const paused = hasMore && !waiting && slowPages >= limit && shown.length < slowPages * 3
   useEffect(() => onOrder(shown.map((c) => c.key)), [shown, onOrder])
 
   const sentinel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const element = sentinel.current
-    if (!element || !hasMore || loadingMore) return
+    if (!element || !hasMore || loadingMore || paused) return
     const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && loadMore(), { rootMargin: "400px" })
     observer.observe(element)
     return () => observer.disconnect()
-  }, [hasMore, loadingMore, loadMore, shown.length])
+  }, [hasMore, loadingMore, loadMore, paused, shown.length])
 
   const toggle = (key: string) =>
     setSelection((current) => {
@@ -131,7 +132,10 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
 
   const picked = selection ? shown.filter((c) => selection.has(c.key)).flatMap((c) => c.threads) : []
   const unreadThreads = shown.filter((c) => c.unread).flatMap((c) => c.threads)
-  const title = search ? "Recherche" : viewTitle(view, labels)
+  const title = search ? "Recherche" : (saved?.name ?? viewTitle(view, labels))
+  const count = `${shown.length}${hasMore || waiting ? "+" : ""}`
+  const found = !shown.length ? (hasMore || waiting ? "Recherche en cours…" : "Aucune discussion") : `Voir ${shown.length > 1 ? `les ${count} discussions` : hasMore ? "les discussions" : "1 discussion"}`
+  const modified = Boolean(saved && !search && !sameCriteria(criteria, saved.criteria))
 
   const emptyFolder = () =>
     confirm({
@@ -157,25 +161,37 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
 
   const groups = [
     [
+      saved && !search && { label: "Modifier la vue", icon: PencilIcon, onSelect: () => openView({ ...saved, criteria }) },
+      !saved && filtered && !search && { label: "Créer une vue", icon: BookmarkPlusIcon, onSelect: () => openView({ scope: view, criteria }) },
+    ],
+    [
       unreadThreads.length > 0 && { label: "Tout marquer comme lu", icon: CheckCheckIcon, onSelect: () => actions.markRead(unreadThreads) },
       shown.length > 0 && !isDrafts && { label: "Sélectionner", icon: ListChecksIcon, onSelect: () => setSelection(new Set()) },
       { label: "Actualiser", icon: RefreshCwIcon, onSelect: () => void client.invalidateQueries({ queryKey: isDrafts ? ["drafts"] : ["threads"] }) },
-      !isMobile && { label: "Raccourcis clavier", icon: KeyboardIcon, onSelect: openShortcuts },
+      !touch && { label: "Raccourcis clavier", icon: KeyboardIcon, onSelect: openShortcuts },
     ],
+    DENSITIES.map(({ id, title: name, icon }) => ({
+      label: `Affichage ${name.toLowerCase()}`, icon: density === id ? CheckIcon : icon, current: density === id,
+      onSelect: () => preferences.set((p) => ({ ...p, density: id })),
+    })),
     [
-      elsewhere && !search && conversations.length > 0 && {
+      elsewhere && !search && !filtered && shown.length > 0 && {
         label: view === "TRASH" ? "Vider la corbeille" : "Supprimer tous les spams", icon: Trash2Icon, destructive: true, onSelect: emptyFolder,
       },
     ],
   ]
 
   return (
-    <section aria-label={title} className="relative flex h-full min-h-0 w-full flex-col bg-background pt-safe">
+    <section aria-label={title} className="@container relative flex h-full min-h-0 w-full flex-col bg-background pt-safe">
+      <div className="shrink-0 flat:flex flat:h-14 flat:items-center flat:gap-3 flat:pr-[calc(0.5rem+env(safe-area-inset-right))] flat:pl-[calc(1rem+env(safe-area-inset-left))]">
       {selection ? (
-        <div className="flex h-16 shrink-0 items-center gap-1 bg-accent px-2">
+        <div className="flex h-16 shrink-0 items-center gap-1 bg-accent px-2 flat:h-12 flat:min-w-80 flat:rounded-xl flat:px-0.5">
           <Button variant="ghost" size="icon-touch" aria-label="Quitter la sélection" onClick={() => setSelection(null)}><XIcon /></Button>
-          <p aria-live="polite" className="min-w-0 flex-1 truncate font-semibold">{selection.size ? `${selection.size} sélectionnée${selection.size > 1 ? "s" : ""}` : "Choisis des discussions"}</p>
-          {(elsewhere
+          <p aria-live="polite" className="min-w-0 flex-1 truncate font-semibold">
+            {/* Le chiffre d'abord : dans une colonne étroite, le mot ne tient pas à côté des boutons. */}
+            {selection.size ? <>{selection.size}<span className="sr-only @[25rem]:not-sr-only"> sélectionnée{selection.size > 1 ? "s" : ""}</span></> : "Choisis des discussions"}
+          </p>
+          {(!selection.size ? [] : elsewhere
             ? [{ label: "Restaurer", icon: ArchiveIcon, run: () => (view === "SPAM" ? actions.notSpam(picked) : void actions.untrash(picked)) }]
             : [
                 { label: "Marquer comme lu", icon: MailOpenIcon, run: () => actions.markRead(picked) },
@@ -190,7 +206,6 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
               size="icon-touch"
               aria-label={label}
               title={label}
-              disabled={!picked.length}
               onClick={() => {
                 run()
                 setSelection(null)
@@ -201,19 +216,19 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
           ))}
         </div>
       ) : (
-        <header className="flex h-16 shrink-0 items-center gap-1 pr-2 pl-4">
-          <h1 className="min-w-0 flex-1 truncate text-[1.375rem] font-bold tracking-tight">{title}</h1>
+        <header className="flex h-16 shrink-0 items-center gap-1 pr-2 pl-4 flat:contents">
+          <h1 className="min-w-0 flex-1 truncate text-[1.375rem] font-bold tracking-tight flat:max-w-48 flat:flex-none">{title}{modified ? <span className="text-sm font-normal tracking-normal text-muted-foreground"> · modifiée</span> : null}</h1>
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-touch" aria-label="Autres actions"><EllipsisVerticalIcon /></Button>
+              <Button variant="ghost" size="icon-touch" aria-label="Autres actions" className="flat:order-last"><EllipsisVerticalIcon /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end"><MenuItems groups={groups} kind="dropdown" /></DropdownMenuContent>
           </DropdownMenu>
         </header>
       )}
 
-      <search className="shrink-0 px-3">
-        <InputGroup className="h-11 rounded-full border-transparent bg-muted md:h-10">
+      <search className="shrink-0 px-3 flat:min-w-36 flat:flex-1 flat:px-0">
+        <InputGroup className="h-11 rounded-full border-transparent bg-muted mouse:h-10">
           <InputGroupAddon className="pl-3.5"><SearchIcon aria-hidden /></InputGroupAddon>
           <InputGroupInput
             ref={searchRef}
@@ -230,52 +245,45 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
               onSearch("")
               e.currentTarget.blur()
             }}
-            className="[&::-webkit-search-cancel-button]:hidden"
+            className="h-full [&::-webkit-search-cancel-button]:hidden"
           />
           {searchText ? (
             <InputGroupAddon align="inline-end" className="pr-2">
-              <InputGroupButton size="icon-sm" aria-label="Effacer la recherche" className="rounded-full" onClick={() => onSearch("")}><XIcon /></InputGroupButton>
+              <InputGroupButton size="icon-sm" aria-label="Effacer la recherche" className="relative rounded-full before:absolute before:-inset-1.75" onClick={() => onSearch("")}><XIcon /></InputGroupButton>
             </InputGroupAddon>
           ) : null}
         </InputGroup>
       </search>
 
-      <div className="scrollbar-none flex h-13 shrink-0 empty:h-3 items-center overflow-x-auto pl-3 [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)]">
+      <div className={cn("scrollbar-none flex h-13 shrink-0 empty:h-3 items-center overflow-x-auto pl-3 flat:h-11 flat:min-w-0 flat:shrink flat:pl-0 flat:empty:hidden [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent)]", selection && "flat:hidden")}>
         {focused && !searchText ? (
           <div role="group" aria-label="Recherches rapides" className="flex gap-1.5">
             {SEARCHES.filter(({ q }) => !me.demo || !q.startsWith("larger")).map(({ title: name, q }) => (
-              <Button key={q} variant="outline" className="h-9 rounded-full px-3.5 md:h-8" onMouseDown={(e) => e.preventDefault()} onClick={() => onSearch(q)}>{name}</Button>
+              <Button key={q} variant="outline" className="relative h-9 rounded-full px-3.5 before:absolute before:-inset-y-[5px] before:inset-x-0 mouse:h-8" onMouseDown={(e) => e.preventDefault()} onClick={() => onSearch(q)}>{name}</Button>
             ))}
           </div>
         ) : isDrafts ? null : (
-          <ToggleGroup type="single" value={filter} onValueChange={(v) => v && setFilter(v as Filter)} aria-label="Filtrer les discussions" spacing={1.5}>
-            {FILTERS.map(({ id, title: name }) => (
-              <ToggleGroupItem
-                key={id}
-                value={id}
-                className="relative h-9 rounded-full bg-muted px-3.5 text-muted-foreground before:absolute before:-inset-y-1 before:inset-x-0 md:max-lg:px-2.5 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary data-[state=on]:hover:text-primary-foreground md:h-8 dark:data-[state=on]:bg-foreground dark:data-[state=on]:text-background dark:data-[state=on]:hover:bg-foreground dark:data-[state=on]:hover:text-background"
-              >
-                {name}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <FilterBar criteria={criteria} onChange={onCriteria} found={found} none={!shown.length} />
         )}
         {isDrafts && !focused ? null : <span aria-hidden className="w-5 shrink-0" />}
       </div>
+      </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-24 md:pb-4">
+      {place === "INBOX" && !search ? <AwayStrip /> : null}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">
         {isDrafts ? (
           <DraftList />
-        ) : status === "pending" ? (
+        ) : status === "pending" || (waiting && !shown.length) ? (
           <ListSkeleton />
-        ) : status === "error" && !conversations.length ? (
+        ) : status === "error" && !shown.length ? (
           <LoadError message={error?.message ?? "Impossible de lire ta boîte."} onRetry={retry} />
         ) : shown.length ? (
           <ul>
             {shown.map((conversation) => (
-              <li key={conversation.key} className="[contain-intrinsic-size:auto_84px] [content-visibility:auto]">
+              <li key={conversation.key} className={cn("[content-visibility:auto]", ROW_PLACE[density])}>
                 <ConversationRow
                   conversation={conversation}
+                  density={density}
                   active={openKey === conversation.key}
                   selecting={Boolean(selection)}
                   selected={selection?.has(conversation.key) ?? false}
@@ -286,33 +294,32 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
               </li>
             ))}
           </ul>
-        ) : hasMore ? null : search ? (
-          <EmptyState plain title="Aucun résultat" text="Essaie un nom, un mot du message, ou une recherche Gmail comme from:marie has:attachment." />
-        ) : filter !== "all" ? (
-          <EmptyState title="Rien avec ce filtre" text="Reviens sur Tout pour voir toutes tes discussions.">
-            <Button variant="outline" size="touch" className="mt-5" onClick={() => setFilter("all")}>Tout afficher</Button>
+        ) : hasMore ? null : search && filtered ? (
+          <EmptyState plain title="Aucun résultat avec ces filtres" text="Un message correspond peut-être, mais tes filtres l'écartent.">
+            <Button variant="outline" size="touch" className="mt-5" onClick={() => onCriteria({})}>Chercher sans filtre</Button>
+          </EmptyState>
+        ) : search ? (
+          <EmptyState plain title="Aucun résultat" text="Essaie un autre mot, un nom ou une adresse. Les recherches de Gmail marchent aussi, comme from:marie." />
+        ) : saved ? (
+          <EmptyState title="Rien dans cette vue" text="Dès qu'une discussion répond à ses critères, elle apparaît ici.">
+            <Button variant="outline" size="touch" className="mt-5" onClick={() => openView({ ...saved, criteria })}>Modifier la vue</Button>
+          </EmptyState>
+        ) : filtered ? (
+          <EmptyState title="Rien avec ces filtres" text="Retires-en un, ou affiche tout.">
+            <Button variant="outline" size="touch" className="mt-5" onClick={() => onCriteria({})}>Tout afficher</Button>
           </EmptyState>
         ) : (
           <EmptyState {...(EMPTY[view] ?? { title: "Aucune discussion ici", text: "Ajoute ce libellé à une discussion pour la retrouver ici." })} />
         )}
-        {hasMore ? (
-          <div ref={sentinel} role="status" aria-label="Chargement de la suite" className="flex h-19 items-center gap-3 px-3">
-            <Skeleton className="size-12 shrink-0 rounded-full" />
-            <div className="flex flex-1 flex-col gap-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-3.5 w-4/5" /></div>
+        {paused ? (
+          <div className="flex flex-col items-center gap-3 px-8 py-6 text-center">
+            <p className="max-w-[36ch] text-sm text-pretty text-muted-foreground">{shown.length ? "Rien d'autre" : "Rien"} dans les {slowPages * 25} derniers échanges.</p>
+            <Button variant="outline" size="touch" onClick={() => { setReach({ place, pages: slowPages + STRETCH }); loadMore() }}>Chercher plus loin</Button>
           </div>
+        ) : hasMore ? (
+          <div ref={sentinel} role="status" aria-label="Chargement de la suite" ><RowSkeleton density={density} /></div>
         ) : null}
       </div>
-
-      <Button
-        aria-label="Nouveau message"
-        onClick={() => compose()}
-        className={cn(
-          "absolute right-4 bottom-4 size-14 rounded-2xl bg-signal text-signal-foreground shadow-lg shadow-primary/25 hover:bg-signal md:hidden dark:shadow-black/40",
-          selection && "hidden",
-        )}
-      >
-        <PencilLineIcon aria-hidden className="size-6" />
-      </Button>
     </section>
   )
 }
@@ -320,6 +327,7 @@ export function ConversationList({ conversations, status, error, hasMore, loadin
 function DraftList() {
   const { compose, me } = useMail()
   const drafts = useDrafts()
+  const { density } = preferences.use()
   const [opening, setOpening] = useState("")
   const openDraft = async (id: string) => {
     setOpening(id)
@@ -348,17 +356,17 @@ function DraftList() {
               aria-busy={opening === draft.id}
               disabled={Boolean(opening)}
               onClick={() => void openDraft(draft.id)}
-              className="flex h-21 w-full items-center gap-3 px-3 text-left transition-colors hover:bg-muted focus-visible:-outline-offset-2 aria-busy:animate-pulse aria-busy:bg-muted"
+              className={cn("flex w-full items-center gap-3 edge-3 text-left transition-colors hover:bg-muted focus-visible:-outline-offset-2 aria-busy:animate-pulse aria-busy:bg-muted", ROW_HEIGHT[density], density === "zen" && "gap-2")}
             >
-              <MailAvatar kind={people.length > 1 ? "group" : "person"} people={people.length ? people : [{ name: me.name, email: me.email }]} />
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="flex items-baseline gap-2">
-                  <span className="min-w-0 flex-1 truncate text-[0.9375rem] leading-6 font-semibold">{people.map(displayName).join(", ") || "Sans destinataire"}</span>
-                  <time className="shrink-0 text-xs text-muted-foreground tabular-nums">{listDate(date)}</time>
-                </span>
-                <span className="truncate text-sm leading-5">{subject || "Sans objet"}</span>
-                <span className="truncate text-sm leading-5 text-muted-foreground"><span className="font-medium text-destructive">Brouillon : </span>{snippet || "vide"}</span>
-              </span>
+              <RowContent
+                density={density}
+                kind={people.length > 1 ? "group" : "person"}
+                people={people.length ? people : [{ name: me.name, email: me.email }]}
+                name={people.map(displayName).join(", ") || "Sans destinataire"}
+                date={<time className="shrink-0 text-xs text-muted-foreground tabular-nums">{listDate(date)}</time>}
+                subject={subject || "Sans objet"}
+                preview={<><span className="font-medium text-destructive">Brouillon : </span>{snippet || "vide"}</>}
+              />
             </button>
           </li>
         )

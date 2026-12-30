@@ -4,6 +4,7 @@ import SwiftUI
 /// Toucher modifie ; appuyer longuement prend le libellé pour le ranger ailleurs, comme dans la barre latérale.
 /// La carte est faite ici : un formulaire sait changer l'ordre de ses lignes, pas en ranger une dans une autre.
 struct LabelsPage: View {
+    @Environment(AppModel.self) private var app
     var box: Mailbox
     /// Tenue par la feuille des réglages : le nom pris passe aussi par-dessus la barre du titre.
     var drag: Drag
@@ -20,7 +21,7 @@ struct LabelsPage: View {
                     ForEach(rows) { row in line(row, isLast: row.id == rows.last?.id) }
                 }
                 .background(Color(uiColor: .secondarySystemGroupedBackground)).clipShape(.rect(cornerRadius: 26, style: .continuous))
-                if !rows.isEmpty { Hint(rows.count > 1 ? "Appuie longuement sur un libellé pour le déplacer. Posé sur un autre, il se range dedans, dans Gmail aussi." : "Touche un libellé pour le modifier.").padding(.horizontal, Self.inset) }
+                if !rows.isEmpty { Hint(rows.count > 1 && !app.session.isPresentation ? "Appuie longuement sur un libellé pour le déplacer. Posé sur un autre, il se range dedans, dans Gmail aussi." : "Touche un libellé pour le modifier.").padding(.horizontal, Self.inset) }
             }
             .padding(.horizontal, Self.edge).padding(.top, 10).padding(.bottom, 24)
         }
@@ -47,6 +48,7 @@ struct LabelsPage: View {
 }
 
 private struct LabelEditor: View {
+    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     var box: Mailbox
     @State var draft: LabelDraft
@@ -79,7 +81,7 @@ private struct LabelEditor: View {
                 CancelItem(isOff: saving.isOn) { dismiss() }
                 SaveItem(title: draft.original == nil ? "Créer" : "Enregistrer", isOff: saving.isOn || !draft.changed || problem != nil) { saving.run(closing: dismiss) { if let old = draft.original { try await box.updateLabel(old, name: draft.path, color: draft.color) } else { _ = try await box.createLabel(draft.path, draft.color) } } }
             }
-            .alert("Supprimer « \(draft.original?.name ?? "") » ?", isPresented: $isDeleting) { Button("Supprimer", role: .destructive) { saving.run(closing: dismiss) { if let old = draft.original { try await box.deleteLabel(old) } } }; Button("Annuler", role: .cancel) {} } message: { Text("Le libellé sera retiré de Gmail. Tu gardes tous les messages.") }
+            .alert("Supprimer « \(draft.original?.name ?? "") » ?", isPresented: $isDeleting) { Button("Supprimer", role: .destructive) { saving.run(closing: dismiss) { if let old = draft.original { try await box.deleteLabel(old) } } }; Button("Annuler", role: .cancel) {} } message: { Text(app.session.isPresentation ? "Tu gardes tous les messages." : "Le libellé sera retiré de Gmail. Tu gardes tous les messages.") }
         }.modifier(Holds(isOn: saving.isOn || draft.changed)).overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }
     }
 }

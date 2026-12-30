@@ -11,6 +11,23 @@ open build/Pli.app
 
 Il faut Xcode 27. Sans identifiant Google, l'app propose seulement la boîte de démonstration.
 
+## Démo Pli
+
+Pour une présentation sur ce Mac, construis une app indépendante de Pli.
+
+```sh
+scripts/build-app.sh demo
+open build/demo-pli.app
+```
+
+Elle s’ouvre sur la boîte fictive de Camille, sans connexion Google ni mise à jour automatique. WebKit requiert le droit réseau du Mac, même pour les pages locales. Les ressources distantes sont bloquées dans les e-mails de cette édition. Les envois sont simulés. Le menu **Démo** est aussi disponible au pied de la barre latérale.
+
+- **⇧⌘M** fait arriver un message. Le premier ajoute un sujet dans la discussion de Karim.
+- **⌘K** puis **Facture** retrouve le PDF de Karim.
+- Le bouton **Réinitialiser la démo** sur Aujourd’hui ou **⇧⌘R** demande confirmation avant de remettre la boîte à zéro. Quitter et relancer l’app rétablit aussi les exemples. L’apparence et la taille de fenêtre sont conservées.
+
+Pour les essais automatisés, utilise `scripts/build-app.sh demo-debug` et préfixe chaque appel à `scripts/pilote.sh` par `PLI_DEMO=1`. Cette copie de test a son propre identifiant.
+
 ## Connecter Gmail
 
 L'identifiant Google de l'app reste hors du dépôt. Crée `google-client.json` ici, puis relance l'assemblage :

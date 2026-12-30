@@ -30,6 +30,7 @@ private extension View {
 struct ChatView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.cover) private var cover
+    @Environment(MailPages.self) private var pages: MailPages?
     private var textSize: Double { Look.shared.textSize }
     var box: Mailbox
     var conversationKey: String
@@ -154,10 +155,12 @@ struct ChatView: View {
 
     /* --- Messages --- */
 
+    static func room(for width: CGFloat) -> CGFloat { max(80, min(width, 1016) - 36 - 28) }
+
     private var messages: some View {
         // Mesurer avant de composer le texte, dès la première image de la discussion.
         GeometryReader { area in
-            let room = max(80, min(area.size.width, 1016) - 36 - 28)
+            let room = Self.room(for: area.size.width)
             // Pendant le tri, l'avis du geste d'avant se pose en bas : sa place est gardée, il ne couvre jamais le dernier message.
             let foot: CGFloat = box.sorting == nil ? 12 : NoticeBar.height + 14
             if box.openKey == conversationKey {
@@ -212,6 +215,7 @@ struct ChatView: View {
 
     private func row(_ item: TimelineItem, room: CGFloat, isAlone: Bool, isFirst: Bool, isLast: Bool, height: CGFloat) -> some View {
         let parsed = item.message.map(Reader.body)
+        let prepared = parsed == .rich ? pages?.readySize(item.id, width: Bubble.mailWidth(room)) : nil
         // Un e-mail seul dans son sujet, et qui l'affiche lui-même : son titre n'est pas redit au-dessus. Entre personnes, l'étiquette reste.
         let isTitled = item.opens && item.closes && !item.resumes && (parsed == .rich || box.identity?.isService == true) && item.message.map(Reader.showsSubject) == true
         // Le jour, le sujet et l'heure se lisent avec le début de l'e-mail, sans défiler.
@@ -222,7 +226,7 @@ struct ChatView: View {
                 marks(item)
             }
             if isTitled {} else if item.opens { PlacedTopic(box: box, item: item, scroll: scroll, isAlone: isAlone, onReply: answer(item.thread)) } else { marks(item) }
-            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14, room: room, size: textSize, flash: flash, isTitled: isTitled) { message, all in
+            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14, room: room, size: textSize, flash: flash, isTitled: isTitled, prepared: prepared) { message, all in
                 var reply = box.reply(conversationKey)
                 (reply.target, reply.toAll) = (message, all)
                 box.setReply(reply, conversationKey)
@@ -230,7 +234,7 @@ struct ChatView: View {
             } jump: { id in scroll.show(id); Task { await blink(id) } } hold: { scroll.hold(item.id, folding: $0) } holdFoot: { scroll.holdFoot(item.id) }
                 .padding(.top, isTitled && item.day != nil ? 0 : item.head || item.opens ? 10 : 2)
         }
-        .modifier(ShowMessage(scroll: scroll, id: item.id, rich: parsed == .rich))
+        .modifier(ShowMessage(scroll: scroll, id: item.id, rich: parsed == .rich, ready: prepared != nil))
     }
     /// Le blanc entre deux sujets.
     private static let gap: CGFloat = 32
@@ -343,14 +347,17 @@ private struct ShowMessage: ViewModifier {
     let scroll: ChatScroll
     let id: String
     let rich: Bool
-    @State private var ready = false
+    @State var ready: Bool
 
     @ViewBuilder func body(content: Content) -> some View {
         if rich {
             content.opacity(ready ? 1 : 0).allowsHitTesting(ready).accessibilityHidden(!ready)
                 .background { if ready { ScrollMark(scroll: scroll, id: id) } }
                 .overlay { if !ready { ChatLoading() } }
-                .onPreferenceChange(MailMeasured.self) { if $0 { ready = true } }
+                .onPreferenceChange(MailMeasured.self) { measured in
+                    guard measured, !ready else { return }
+                    withAnimation(Glide.isStill ? nil : .easeOut(duration: 0.1)) { ready = true }
+                }
                 .task(id: ready) {
                     guard !ready else { return }
                     // Si les images tardent, garder l'accès au sujet et aux pièces jointes.
@@ -364,14 +371,17 @@ private struct ShowMessage: ViewModifier {
 }
 
 /// Ne retarder que l'indicateur, jamais le contenu déjà disponible sur le Mac.
-private struct ChatLoading: View {
+struct ChatLoading: View {
     @State private var visible = false
     var body: some View {
-        ProgressView().controlSize(.small).accessibilityLabel("Chargement des messages")
-            .opacity(visible ? 1 : 0)
+        Color.clear.frame(width: 18, height: 18)
+            .overlay {
+                if visible { ProgressView().controlSize(.small).accessibilityLabel("Chargement des messages") }
+            }
             .task {
-                try? await Task.sleep(for: .milliseconds(150))
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
                 if !Task.isCancelled { visible = true }
             }
+            .onDisappear { visible = false }
     }
 }

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import { Wix_Madefor_Display, Wix_Madefor_Text } from "next/font/google"
 import { Providers } from "@/components/providers"
-import { env } from "@/lib/env"
+import { siteUrl } from "@/lib/env"
 import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site"
 import "./globals.css"
 
@@ -9,7 +9,7 @@ const madefor = Wix_Madefor_Text({ subsets: ["latin", "latin-ext"], variable: "-
 const display = Wix_Madefor_Display({ subsets: ["latin", "latin-ext"], variable: "--font-madefor-display", weight: ["700", "800"] })
 
 export const metadata: Metadata = {
-  metadataBase: new URL(env.BETTER_AUTH_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(siteUrl),
   title: SITE_NAME,
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,

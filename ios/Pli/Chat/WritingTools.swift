@@ -1,16 +1,6 @@
 import PliKit
 import SwiftUI
 
-/// Un compte, une liste. Une phrase personnelle ne doit jamais être proposée
-/// dans la démo ou dans la boîte ouverte après une déconnexion.
-extension Mailbox {
-    private var phrasesKey: String { preferenceScope + ".quickPhrases" }
-    var phrases: [String] {
-        get { QuickPhrases.read(from: .standard, key: phrasesKey) }
-        set { QuickPhrases.save(newValue, in: .standard, key: phrasesKey) }
-    }
-}
-
 /// Une phrase complète le texte en cours. Seul le bouton d’envoi peut l’expédier.
 struct PhraseButton: View {
     var box: Mailbox
@@ -35,14 +25,15 @@ struct PhraseButton: View {
                 .frame(width: 44, height: 44).contentShape(.rect)
         }
         .menuOrder(.fixed).accessibilityLabel("Réponses rapides")
-        .onAppear { phrases = box.phrases }
-        .sheet(isPresented: $edits, onDismiss: { phrases = box.phrases }) {
+        .onAppear { phrases = box.quickPhrases }
+        .sheet(isPresented: $edits, onDismiss: { phrases = box.quickPhrases }) {
             NavigationStack { PhraseSettings(box: box).toolbar { CloseItem() } }.modifier(Dress())
         }
     }
 }
 
 struct PhraseSettings: View {
+    @Environment(AppModel.self) private var app
     var box: Mailbox
     @State private var phrases: [String] = []
     @State private var edit: Entry?
@@ -64,16 +55,20 @@ struct PhraseSettings: View {
                         }
                     }
                 }
-                .onDelete { phrases.remove(atOffsets: $0); box.phrases = phrases }
-                .onMove { phrases.move(fromOffsets: $0, toOffset: $1); box.phrases = phrases }
+                .onDelete { phrases.remove(atOffsets: $0); box.quickPhrases = phrases }
+                .onMove { phrases.move(fromOffsets: $0, toOffset: $1); box.quickPhrases = phrases }
                 Button("Ajouter une réponse", systemImage: "plus") { edit = Entry(text: "") }
-            } footer: { Hint("Touche une phrase pour la modifier. Balaye vers la gauche pour la supprimer. Ces réponses restent sur cet iPhone.") }
+            } footer: {
+                Hint(app.session.isPresentation
+                     ? "Touche une phrase pour la modifier. Les réponses d’origine reviennent quand tu recommences la démo."
+                     : "Touche une phrase pour la modifier. Balaye vers la gauche pour la supprimer. Ces réponses restent sur cet iPhone.")
+            }
         }
-        .onAppear { phrases = box.phrases }
+        .onAppear { phrases = box.quickPhrases }
         .sheet(item: $edit) { entry in
             Editor(entry: entry, used: phrases) { text in
                 if let index = entry.index { phrases[index] = text } else { phrases.append(text) }
-                box.phrases = phrases
+                box.quickPhrases = phrases
                 edit = nil
             }
         }

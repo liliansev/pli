@@ -60,7 +60,7 @@ function ReactionBar({ onPick, Item }: { onPick: (emoji: string) => void; Item: 
   return (
     <div role="group" aria-label="Réagir" className="flex justify-between gap-0.5 p-0.5">
       {REACTIONS.map((emoji) => (
-        <Item key={emoji} aria-label={`Réagir avec ${emoji}`} onSelect={() => onPick(emoji)} className="size-11 shrink-0 justify-center rounded-full p-0! text-2xl md:size-9 md:text-xl">{emoji}</Item>
+        <Item key={emoji} aria-label={`Réagir avec ${emoji}`} onSelect={() => onPick(emoji)} className="size-11 shrink-0 justify-center rounded-full p-0! text-2xl mouse:size-9 mouse:text-xl">{emoji}</Item>
       ))}
     </div>
   )
@@ -126,8 +126,8 @@ export const MessageBubble = memo(function MessageBubble({ meta, message, fromMe
             {...swipe.handlers}
             data-message={meta.id}
             className={cn(
-              "max-w-[86%] min-w-0 touch-pan-y [-webkit-touch-callout:none] md:max-w-[min(80%,38rem)]",
-              rich ? "w-full md:w-160 md:max-w-[92%]" : pictures.length || inlinePictures.length ? "w-88 md:max-w-88" : "",
+              "max-w-[86%] min-w-0 touch-pan-y [-webkit-touch-callout:none] duo:max-w-[min(80%,38rem)]",
+              rich ? "w-full duo:w-160 duo:max-w-[92%]" : pictures.length || inlinePictures.length ? "w-88 duo:max-w-88" : "",
               emojiOnly ? "relative" : shape(fromMe, tail),
             )}
           >
@@ -244,7 +244,7 @@ export function PendingBubble({ pending, onRecall }: { pending: Pending; onRecal
   const failed = status === "failed"
   return (
     <div className="flex flex-col items-end gap-1 duration-200 animate-in fade-in-0 slide-in-from-bottom-2">
-      <div className={cn(shape(true, true), "max-w-[86%] md:max-w-[min(80%,38rem)]")}>
+      <div className={cn(shape(true, true), "max-w-[86%] duo:max-w-[min(80%,38rem)]")}>
         {input.text ? <p className="px-3 pt-2 text-[0.9375rem] leading-[1.45] wrap-anywhere whitespace-pre-wrap">{input.text}</p> : null}
         {files.length ? <p className="px-3 pt-2 text-sm font-medium">{files.map((f) => f.name).join(", ")}</p> : null}
         <div className="flex items-center justify-end gap-1 px-3 pt-0.5 pb-1.5 text-[0.6875rem] text-mine-muted tabular-nums">
@@ -256,14 +256,14 @@ export function PendingBubble({ pending, onRecall }: { pending: Pending; onRecal
         {failed ? (
           <>
             <span className="pl-3 text-destructive">{error}</span>
-            <Button variant="ghost" className="h-11 rounded-full font-semibold md:h-8" onClick={() => retry(pending.id)}>Réessayer</Button>
-            <Button variant="ghost" className="h-11 rounded-full md:h-8" onClick={() => { const back = recall(pending.id); if (back) onRecall(back) }}>Modifier</Button>
+            <Button variant="ghost" className="h-11 rounded-full font-semibold mouse:h-8" onClick={() => retry(pending.id)}>Réessayer</Button>
+            <Button variant="ghost" className="h-11 rounded-full mouse:h-8" onClick={() => { const back = recall(pending.id); if (back) onRecall(back) }}>Modifier</Button>
           </>
         ) : status === "waiting" ? (
           <>
             <Button
               variant="ghost"
-              className="h-11 rounded-full font-semibold md:h-8"
+              className="h-11 rounded-full font-semibold mouse:h-8"
               onClick={() => {
                 const back = recall(pending.id)
                 if (back) onRecall(back)
@@ -271,7 +271,7 @@ export function PendingBubble({ pending, onRecall }: { pending: Pending; onRecal
             >
               <UndoIcon aria-hidden /> Annuler l&apos;envoi
             </Button>
-            <Button variant="ghost" className="h-11 rounded-full text-muted-foreground md:h-8" onClick={() => sendNow(pending.id)}>Envoyer maintenant</Button>
+            <Button variant="ghost" className="h-11 rounded-full text-muted-foreground mouse:h-8" onClick={() => sendNow(pending.id)}>Envoyer maintenant</Button>
           </>
         ) : (
           <span className="px-3 py-1.5 text-muted-foreground">Envoi…</span>

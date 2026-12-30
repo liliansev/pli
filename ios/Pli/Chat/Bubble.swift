@@ -15,7 +15,7 @@ struct Bubble: View {
     var space: CGFloat?
     /// Largeur disponible dans la discussion.
     var room: CGFloat
-    var isFlashing: Bool
+    var isMarked: Bool
     /// Cet e-mail porte lui-même le titre de son sujet : aucune étiquette au-dessus, donc ses actions sont ici.
     var isTitled = false
     var reply: (Message, Bool) -> Void
@@ -57,7 +57,12 @@ struct Bubble: View {
             if !pieces.isEmpty { enclosures(pieces, alone: !speaks) }
         }
         .overlay(alignment: fromMe ? .bottomTrailing : .bottomLeading) { reactions }
-        .brightness(isFlashing ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isFlashing)
+        .overlay(alignment: fromMe ? .trailing : .leading) {
+            Capsule().fill(Theme.vivid).frame(width: 3).padding(.vertical, 4)
+                .offset(x: fromMe ? 9 : -9).opacity(isMarked ? 1 : 0)
+                .animation(.easeOut(duration: 0.18), value: isMarked)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
         .frame(maxWidth: .infinity, alignment: fromMe ? .trailing : .leading)
         .padding(.bottom, item.reactions.isEmpty ? 0 : 26)
     }
@@ -237,6 +242,7 @@ struct Bubble: View {
         Section {
             if !box.isElsewhere, let conversation = box.current { Button("À faire…", systemImage: "checklist") { app.plan(conversation, message: item.meta) } }
             Button(starred ? "Retirer des favoris" : "Ajouter aux favoris", systemImage: starred ? "star.slash" : "star") { box.star(id, !starred) }
+            if !fromMe, !box.isElsewhere { RuleMenu(people: [message.from]) }
             if parsed == .rich { OwnColors(id: id) }
         }
         Section {

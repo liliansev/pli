@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Textarea } from "@/components/ui/textarea"
 import { useMail } from "@/components/mail/context"
 import { threadQuery } from "@/hooks/use-mailbox"
-import { useMedia } from "@/hooks/use-media"
+import { useTouch } from "@/hooks/use-media"
 import { EMOJIS } from "@/lib/emojis"
 import type { Address, Message, ThreadSummary } from "@/lib/gmail/types"
 import type { Conversation } from "@/lib/mail/conversations"
@@ -21,6 +21,7 @@ import { displayName, formatSize, stripSubjectPrefix } from "@/lib/mail/format"
 import { enqueue, type Pending } from "@/lib/mail/outbox"
 import { replyRecipients } from "@/lib/mail/reply"
 import { preferences, unsent } from "@/lib/store"
+import { cn } from "@/lib/utils"
 
 export const MAX_BYTES = 25 * 1024 * 1024
 export const subjectOf = (thread: ThreadSummary) => stripSubjectPrefix(thread.messages.at(-1)?.subject ?? "") || "Sans objet"
@@ -31,9 +32,9 @@ export function EmojiButton({ onPick, className }: { onPick: (emoji: string) => 
       <PopoverTrigger asChild>
         <Button variant="ghost" size="icon-touch" aria-label="Ajouter un emoji" className={className}><SmileIcon /></Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="grid max-h-72 w-84 grid-cols-7 gap-0 overflow-y-auto p-2 md:grid-cols-8">
+      <PopoverContent align="end" className="grid max-h-[min(18rem,var(--radix-popover-content-available-height))] w-84 max-w-[calc(100vw-1rem)] grid-cols-[repeat(auto-fill,2.75rem)] justify-center gap-0 overflow-y-auto p-2 mouse:grid-cols-[repeat(auto-fill,2.25rem)]">
         {EMOJIS.map((emoji) => (
-          <Button key={emoji} variant="ghost" aria-label={emoji} className="size-11 p-0 text-2xl md:size-9 md:text-xl" onClick={() => onPick(emoji)}>{emoji}</Button>
+          <Button key={emoji} variant="ghost" aria-label={emoji} className="size-11 p-0 text-2xl mouse:size-9 mouse:text-xl" onClick={() => onPick(emoji)}>{emoji}</Button>
         ))}
       </PopoverContent>
     </Popover>
@@ -49,7 +50,7 @@ export function FileChips({ files, onRemove }: { files: File[]; onRemove: (index
           <FileIcon aria-hidden className="size-4 shrink-0" />
           <span className="max-w-48 truncate">{file.name}</span>
           <span className="shrink-0 text-xs opacity-75">{formatSize(file.size)}</span>
-          <Button variant="ghost" size="icon" className="size-11 md:size-8" aria-label={`Retirer ${file.name}`} onClick={() => onRemove(i)}><XIcon /></Button>
+          <Button variant="ghost" size="icon" className="size-11 mouse:size-8" aria-label={`Retirer ${file.name}`} onClick={() => onRemove(i)}><XIcon /></Button>
         </li>
       ))}
     </ul>
@@ -85,7 +86,7 @@ export function Composer({ conversation, conversationKey, people, bodies, onSent
   const { mine, me, quiet } = useMail()
   const client = useQueryClient()
   const { enterSends, signReplies } = preferences.use()
-  const touch = useMedia("(pointer: coarse)")
+  const touch = useTouch()
   const text = unsent.use()[conversationKey] ?? ""
   const [topic, setTopic] = useState<string | null>(null)
   const [subject, setSubject] = useState("")
@@ -175,10 +176,11 @@ export function Composer({ conversation, conversationKey, people, bodies, onSent
   }
 
   return (
-    <div className="relative z-10 shrink-0 border-t bg-background px-2 pt-1 pb-safe md:px-4">
-      <div className="mx-auto max-w-[62rem]">
+    <div className="relative z-10 shrink-0 border-t bg-background edge-2 pt-1 pb-safe duo:edge-4">
+      {/* Couché, le sujet et le champ partagent une ligne : la discussion garde la hauteur. */}
+      <div className="mx-auto max-w-[62rem] flat:flex flat:flex-wrap flat:items-end flat:gap-x-1">
       {target ? (
-        <div className="flex items-center gap-2 py-1 duration-150 animate-in fade-in-0 slide-in-from-bottom-1">
+        <div className="flex items-center gap-2 py-1 flat:w-full duration-150 animate-in fade-in-0 slide-in-from-bottom-1">
           <div className="min-w-0 flex-1 rounded-xl bg-muted px-3 py-1.5 text-sm">
             <p className="truncate font-semibold">
               Réponse à {mine.has(target.message.from.email) ? "ton message" : displayName(target.message.from)}
@@ -189,16 +191,16 @@ export function Composer({ conversation, conversationKey, people, bodies, onSent
           <Button variant="ghost" size="icon-touch" aria-label="Annuler la réponse" onClick={() => setTarget(null)}><XIcon /></Button>
         </div>
       ) : (
-        <div className="flex min-h-9 items-center gap-1">
+        <div className={cn("flex min-h-9 items-center gap-1 flat:mb-2", isNew ? "flat:w-72" : "flat:max-w-56")}>
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="h-11 max-w-full min-w-0 shrink gap-1 rounded-lg px-2 text-[0.8125rem] font-normal text-muted-foreground md:h-8" disabled={!threads.length}>
+              <Button variant="ghost" className="h-11 max-w-full min-w-0 shrink gap-1 rounded-lg px-2 text-[0.8125rem] font-normal text-muted-foreground mouse:h-8" disabled={!threads.length}>
                 <span className="shrink-0">Sujet :</span>
                 <span className="truncate font-medium text-foreground">{thread ? subjectOf(thread) : "Nouveau sujet"}</span>
                 <ChevronDownIcon aria-hidden className="size-3.5" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-80 w-80">
+            <DropdownMenuContent align="start" className="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] w-80 max-w-[calc(100vw-1rem)]">
               <DropdownMenuLabel>Répondre dans le sujet</DropdownMenuLabel>
               <DropdownMenuRadioGroup value={thread?.id ?? ""} onValueChange={(id) => { setTopic(id); focus() }}>
                 {threads.slice(0, 20).map((t) => (
@@ -216,23 +218,23 @@ export function Composer({ conversation, conversationKey, people, bodies, onSent
               placeholder="Objet"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              className="h-10 min-w-0 flex-1 border-transparent bg-muted md:h-8"
+              className="h-11 min-w-0 flex-1 border-transparent bg-muted mouse:h-8"
             />
           ) : null}
         </div>
       )}
 
-      {files.length ? <div className="py-1"><FileChips files={files} onRemove={(i) => setFiles((c) => c.filter((_, j) => j !== i))} /></div> : null}
+      {files.length ? <div className="py-1 flat:order-first flat:w-full"><FileChips files={files} onRemove={(i) => setFiles((c) => c.filter((_, j) => j !== i))} /></div> : null}
 
       <form
-        className="flex items-end gap-1 pb-2"
+        className="flex items-end gap-1 pb-2 flat:min-w-0 flat:flex-1"
         onSubmit={(e) => {
           e.preventDefault()
           void send()
         }}
       >
         <input ref={picker} type="file" multiple hidden onChange={(e) => { addFiles(e.target.files ?? []); e.target.value = "" }} />
-        <Button type="button" variant="ghost" size="icon-touch" aria-label="Joindre un fichier" className="md:size-11" onClick={() => picker.current?.click()}><PaperclipIcon /></Button>
+        <Button type="button" variant="ghost" size="icon-touch" aria-label="Joindre un fichier" className="mouse:size-11" onClick={() => picker.current?.click()}><PaperclipIcon /></Button>
         <div className="relative min-w-0 flex-1">
           <Textarea
             ref={input}
@@ -253,9 +255,9 @@ export function Composer({ conversation, conversationKey, people, bodies, onSent
               e.preventDefault()
               void send()
             }}
-            className="max-h-44 min-h-11 resize-none rounded-[1.375rem] border-transparent bg-muted py-2.5 pr-12 pl-4 text-base leading-6 focus-visible:border-input focus-visible:ring-0 md:text-[0.9375rem]"
+            className="max-h-44 min-h-11 resize-none flat:max-h-23 rounded-[1.375rem] border-transparent bg-muted py-2.5 pr-12 pl-4 text-base leading-6 focus-visible:border-input focus-visible:ring-0 mouse:text-[0.9375rem]"
           />
-          <EmojiButton onPick={insert} className="absolute right-0 bottom-0 text-muted-foreground md:right-1 md:bottom-1" />
+          <EmojiButton onPick={insert} className="absolute right-0 bottom-0 text-muted-foreground mouse:right-1 mouse:bottom-1" />
         </div>
         <Button
           type="submit"

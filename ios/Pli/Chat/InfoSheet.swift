@@ -16,7 +16,9 @@ struct InfoSheet: View {
                         if let conversation = box.current, !box.isElsewhere {
                             NavigationLink { FilesList(box: box) { jump($0.thread, $0.file.messageId) } } label: { line("Pièces jointes", "paperclip", value: files) }.buttonStyle(.row)
                             NavigationLink { LabelPicker(box: box, list: [conversation]) } label: { line("Libellés", "tag", value: labels(conversation)) }.buttonStyle(.row)
-                            if identity.kind == .person || identity.kind == .channel, let sender = identity.people.first { NavigationLink { RuleForm(box: box, draft: RuleDraft(from: sender.email)) } label: { line("Créer une règle", "arrow.triangle.branch") }.buttonStyle(.row) }
+                            if identity.kind == .person || identity.kind == .channel, let sender = identity.people.first {
+                                NavigationLink { RuleForm(box: box, draft: RuleDraft(from: sender.email)) } label: { line("Créer une règle", "arrow.triangle.branch") }.buttonStyle(.row)
+                            }
                             if box.preferences.splitsInbox, identity.kind != .group, identity.kind != .me { shelf(conversation) }
                         }
                         if identity.kind == .group { title("\(identity.people.count) personnes et toi"); ForEach(identity.people, id: \.email, content: member) }
@@ -44,7 +46,13 @@ struct InfoSheet: View {
         VStack(spacing: 6) {
             Avatar(kind: kind, people: people, isService: isService, size: 68)
             Text(title).font(.pliDisplay(20)).multilineTextAlignment(.center).padding(.top, 10).accessibilityAddTraits(.isHeader)
-            if kind != .group, let email = people.first?.email { Text(email).font(.pli(15)).foregroundStyle(Theme.muted).textSelection(.enabled).multilineTextAlignment(.center) }
+            if kind != .group, let email = people.first?.email, !email.isEmpty {
+                Text(verbatim: email).font(.pli(15)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                    .padding(.horizontal, 12).padding(.vertical, 8).contentShape(.rect)
+                    .contextMenu { Button("Copier") { copy(email) } }
+                    .accessibilityAction(named: "Copier") { copy(email) }
+                    .padding(.vertical, -8)
+            }
             if !people.isEmpty {
                 let actions = Group {
                     Button("Écrire", systemImage: "square.and.pencil") { dismiss(); app.after { app.write(to: people) } }
@@ -54,6 +62,11 @@ struct InfoSheet: View {
             }
         }.frame(maxWidth: .infinity).padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 22)
     }
+    private func copy(_ email: String) {
+        UIPasteboard.general.string = email
+        box.say("Adresse copiée")
+    }
+
     private func line(_ text: String, _ symbol: String, value: String = "", isMenu: Bool = false) -> some View {
         HStack(spacing: 14) {
             Image(systemName: symbol).font(.system(size: 18, weight: .medium)).foregroundStyle(Theme.primary).frame(width: 26).accessibilityHidden(true)
@@ -82,7 +95,7 @@ struct InfoSheet: View {
         }.padding(.horizontal, 20).padding(.vertical, 8).opensMenu("\(displayName(person)), \(person.email)", inset: 10) {
             Button("Écrire", systemImage: "square.and.pencil") { dismiss(); app.after { app.write(to: [person]) } }
             Button("Rechercher ses messages", systemImage: "magnifyingglass") { app.look(for: person) }
-            Button("Copier l’adresse", systemImage: "doc.on.doc") { UIPasteboard.general.string = person.email; box.say("Adresse copiée") }
+            Button("Copier l’adresse") { copy(person.email) }
         }
     }
     private func topic(_ thread: ThreadSummary) -> some View {
@@ -124,7 +137,7 @@ struct FilesList: View {
                 aside
             }.padding(.bottom, 24)
         }
-        .background(Theme.background).navigationTitle("Pièces jointes").navigationBarTitleDisplayMode(.inline).quickLookPreview($preview)
+        .background(Theme.background).navigationTitle("Pièces jointes").navigationBarTitleDisplayMode(.inline).attachmentPreview($preview)
         .modifier(Searching(isOn: all.count >= 8 || !text.isEmpty, text: $text))
         .task(id: box.isOffline) { if !box.isOffline { await box.readPieces() } }
     }
@@ -183,7 +196,7 @@ struct FilesList: View {
         let list = box.pieces
         if let failure = list.failure, !list.isReading { EmptyState(title: "Tout n’a pas pu être lu", text: failure, action: "Réessayer", isOnSheet: true) { Task { await box.readPieces() } }.padding(.top, isEmpty ? 90 : 24) }
         else if box.isOffline { if isEmpty { EmptyState(title: hasAny ? "Rien à ce nom" : "Hors connexion", text: "Pli ne montre ici que ce que cet iPhone a déjà reçu.").padding(.top, 90) } }
-        else if list.isReading || !list.isKnown { ProgressView().frame(maxWidth: .infinity).padding(.top, isEmpty ? 120 : 24).accessibilityLabel("Recherche des pièces jointes") }
+        else if list.isReading || !list.isKnown { ReadingProgress().frame(maxWidth: .infinity).padding(.top, isEmpty ? 120 : 24).accessibilityLabel("Recherche des pièces jointes") }
         else if list.hasMore {
             // Une recherche ne lit pas des années de courrier sans qu'on le demande.
             if !text.isEmpty || list.barren >= 4 { Button("Chercher plus loin") { more() }.buttonStyle(.pli(.soft)).frame(maxWidth: .infinity).padding(.top, 24) } else { Color.clear.frame(height: 24).onAppear(perform: more) }

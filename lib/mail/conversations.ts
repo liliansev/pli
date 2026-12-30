@@ -22,6 +22,7 @@ export function viewTitle(id: string, labels: Label[]) {
 }
 
 export function viewQuery(id: string): { label?: string; q?: string } {
+  if (id === "ALL") return {}
   if (!isSystemView(id)) return { label: id }
   return id === "ARCHIVE" ? { q: SYSTEM_VIEWS.ARCHIVE.q } : { label: id }
 }
@@ -37,7 +38,7 @@ export const shownIn = (viewId: string) => (message: MessageMeta) =>
 export function threadInView(thread: ThreadSummary, viewId: string, searching = false) {
   const messages = thread.messages.filter(shownIn(viewId))
   if (!messages.length) return false
-  if (searching || HIDDEN.includes(viewId)) return true
+  if (searching || viewId === "ALL" || HIDDEN.includes(viewId)) return true
   if (viewId === "ARCHIVE") return !messages.some((m) => has(m, "INBOX")) && messages.some((m) => !has(m, "SENT"))
   return messages.some((m) => has(m, viewId))
 }

@@ -71,7 +71,7 @@ function DialogContent({
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button
               variant="ghost"
-              className="absolute top-2 right-2"
+              className="absolute top-[calc(0.5rem+var(--close-top,0px))] right-[calc(0.5rem+var(--close-right,0px))] bg-popover"
               size="icon-touch"
             >
               <XIcon

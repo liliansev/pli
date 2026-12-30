@@ -31,8 +31,8 @@ const buttonVariants = cva(
         "icon-sm":
           "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
-        touch: "h-11 gap-2 rounded-xl px-4 text-base md:h-9 md:rounded-lg md:px-3.5 md:text-sm",
-        "icon-touch": "size-11 rounded-full md:size-9 [&_svg:not([class*='size-'])]:size-5",
+        touch: "h-11 gap-2 rounded-xl px-4 text-base mouse:h-9 mouse:rounded-lg mouse:px-3.5 mouse:text-sm",
+        "icon-touch": "size-11 rounded-full mouse:size-9 [&_svg:not([class*='size-'])]:size-5",
       },
     },
     defaultVariants: {

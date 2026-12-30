@@ -104,7 +104,7 @@ export const EmailFrame = memo(function EmailFrame({ message, full = false }: { 
       {remote && !images ? (
         <div className="flex items-center justify-between gap-2 bg-muted py-1 pr-1 pl-3 text-sm text-muted-foreground">
           <span className="flex items-center gap-2"><ImageIcon aria-hidden className="size-4 shrink-0" /> Images bloquées</span>
-          <Button variant="ghost" className="h-11 md:h-8" onClick={() => setShowImages(true)}>Afficher</Button>
+          <Button variant="ghost" className="h-11 mouse:h-8" onClick={() => setShowImages(true)}>Afficher</Button>
         </div>
       ) : null}
       <div className={cn("relative", cut && "overflow-hidden")} style={cut ? { height: COLLAPSED } : undefined}>
@@ -124,7 +124,7 @@ export const EmailFrame = memo(function EmailFrame({ message, full = false }: { 
           variant="ghost"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          className="h-11 w-full rounded-none bg-white font-semibold text-[oklch(0.36_0.12_264)] hover:bg-[oklch(0.96_0.01_260)] hover:text-[oklch(0.36_0.12_264)] aria-expanded:bg-white aria-expanded:text-[oklch(0.36_0.12_264)] md:h-10 dark:hover:bg-[oklch(0.96_0.01_260)]"
+          className="h-11 w-full rounded-none bg-white font-semibold text-[oklch(0.36_0.12_264)] hover:bg-[oklch(0.96_0.01_260)] hover:text-[oklch(0.36_0.12_264)] aria-expanded:bg-white aria-expanded:text-[oklch(0.36_0.12_264)] mouse:h-10 dark:hover:bg-[oklch(0.96_0.01_260)]"
         >
           {expanded ? "Réduire" : "Afficher en entier"}
         </Button>

@@ -1639,6 +1639,28 @@ public struct Notice: Identifiable, Sendable {
         return ready.count == timeline.count ? ready : Timeline.chapters(ready)
     }
 
+    /// Réservé au petit jeu de messages de départ de l’app de présentation.
+    func preparePresentation(_ server: DemoServer) async {
+        let examples = await server.examples()
+        await Reader.prepare(examples.messages)
+        guard !isClosed, !Task.isCancelled else { return }
+        remember(examples.messages)
+        // Le même correspondant peut avoir un sujet dans Inbox et un autre déjà archivé.
+        // Les présenter ensemble dès le clic évite de décaler la page après son premier dessin.
+        let threads = Dictionary(grouping: examples.messages, by: \.threadId).map { id, messages in
+            ThreadSummary(id: id, historyId: nil, messages: messages.map(\.meta).sorted { $0.date < $1.date })
+        }.filter { belongs($0, to: "ALL") }
+        meet(threads)
+        for thread in threads {
+            foresee(thread.id, in: Conversations.key(of: thread, mine: mine, grouping: .person))
+        }
+        for message in examples.messages {
+            for file in message.attachments {
+                if let data = examples.files[file.id] { files.keepExample(file, data: data) }
+            }
+        }
+    }
+
     /// La démo tient en mémoire. La palette peut trouver un fichier même avant la première lecture.
     public func prepareDemoFiles() async {
         guard me.demo, api.transport.isDemo, !isClosed, !isOffline,

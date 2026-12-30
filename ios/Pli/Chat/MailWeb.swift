@@ -1,6 +1,12 @@
 import PliKit
 import SwiftUI
 
+/// Les aperçus dont la page a donné sa première mesure, dans cette discussion seulement.
+struct RenderedMail: PreferenceKey {
+    static let defaultValue: Set<String> = []
+    static func reduce(value: inout Set<String>, nextValue: () -> Set<String>) { value.formUnion(nextValue()) }
+}
+
 /// Un e-mail mis en page, dans sa bulle ou en grand.
 struct MailWeb: View {
     @Environment(AppModel.self) private var app
@@ -60,32 +66,40 @@ struct MailWeb: View {
     }
     private var full: some View {
         VStack(spacing: 0) {
-            if !images, Reader.page(message, images: false, own: false).hasRemote { blocked }
-            WebPage(id: message.id, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, isFree: true, size: $size, follow: app.follow)
-                .opacity(size.height > 0 ? 1 : 0).ignoresSafeArea(edges: .bottom)
+            if !app.session.isPresentation, !images, Reader.page(message, images: false, own: false).hasRemote { blocked }
+            WebPage(id: message.id, cache: pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, isFree: true, size: $size, follow: app.follow)
+                .animation(.easeOut(duration: 0.13)) { $0.opacity(size.height > 0 ? 1 : 0) }
+                .ignoresSafeArea(edges: .bottom)
         }
-        .background(paint == nil ? .white : Theme.background).overlay { if size.height == 0 { ProgressView() } }.task(id: box.isOffline) { await readPictures() }
+        .background(size.height == 0 || paint != nil ? Theme.background : .white)
+        .overlay { if size.height == 0 { ReadingProgress() } }
+        .task(id: box.isOffline) { await readPictures() }
     }
     private var preview: some View {
-        let estimate = pages.height(message.id, width: width) ?? crop.kept
-        let height = size.height > 0 ? size.shown : estimate
+        let known = size.height > 0 ? size : pages.size(message.id, width: width)
+        let height = known?.shown ?? crop.kept
         let isLong = height > crop.most
         let paper = paint == nil ? sheet ?? .white : Theme.bubble
         // Une page blanche posée dans la bulle a ses coins ; une page de la couleur de la bulle n'en montre pas.
         let foot: CGFloat = paint == nil && sheet == nil ? 12 : 0
-        let cut = size.cut(crop.kept), shown = isLong ? cut.height.rounded() : max(height, 40)
+        let cut = (known ?? size).cut(crop.kept), shown = isLong ? cut.height.rounded() : max(height, 40)
         return ZStack(alignment: .top) {
-            size.height > 0 ? paper : Theme.bubble
+            size.height > 0 ? paper : Theme.fill
             if isNear {
                 WebPage(id: message.id, cache: showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, shown: size.top..<(size.top + shown), size: $size, follow: app.follow)
-                    .frame(height: max(size.height, 60)).offset(y: -size.top).opacity(size.height > 0 ? 1 : 0).animation(.easeOut(duration: 0.12), value: size.height > 0)
+                    // WebKit dessine dès le début toute la zone visible. À 60 points,
+                    // il ne restait que l’en-tête le temps de repeindre le reste.
+                    .frame(height: max(size.height, shown, 60)).offset(y: -size.top)
+                    .animation(.easeOut(duration: 0.12)) { $0.opacity(size.height > 0 ? 1 : 0) }
+                if size.height == 0 { ReadingProgress(delay: .seconds(1)).frame(maxHeight: .infinity) }
             }
         }
         .frame(height: shown, alignment: .top).clipped()
         .overlay(alignment: .bottom) { if isLong, size.height > 0 { Veil(color: paper).opacity(cut.isClean ? 0 : 1).contentShape(.rect).onTapGesture(perform: open) } }
         .clipShape(.rect(topLeadingRadius: rounding, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: rounding, style: .continuous))
+        .preference(key: RenderedMail.self, value: size.height > 0 ? [message.id] : [])
         .onNearness { isNear = $0 }
-        .onChange(of: isLong && size.height > 0, initial: true) { _, now in if isTall != now { isTall = now } }
+        .onChange(of: isLong && known != nil, initial: true) { _, now in if isTall != now { isTall = now } }
         .onChange(of: tone, initial: true) { _, now in sheet = now }
         // Le réseau est revenu : celles qui manquaient se redemandent.
         .task(id: [isNear, box.isOffline]) { if isNear { await readPictures() } }
@@ -118,11 +132,11 @@ struct ShowImages: View {
     var isShort = false
 
     static func isAllowed(for message: Message, _ box: Mailbox, _ app: AppModel) -> Bool {
-        app.shownImages.contains(message.id) || box.loadsImages(of: message)
+        !app.session.isPresentation && (app.shownImages.contains(message.id) || box.loadsImages(of: message))
     }
     /// Cet e-mail a des images, et elles attendent.
     static func isNeeded(for message: Message, _ box: Mailbox, _ app: AppModel) -> Bool {
-        !isAllowed(for: message, box, app) && Reader.page(message, images: false, own: true).hasRemote
+        !app.session.isPresentation && !isAllowed(for: message, box, app) && Reader.page(message, images: false, own: true).hasRemote
     }
 
     var body: some View {

@@ -86,7 +86,7 @@ extension FileRow where Detail == Text {
 private struct Thumb: Sendable {
     let image: CGImage
     /// Un logo ou une capture au fond transparent : il lui faut un papier, sinon l'encre noire disparaît de nuit.
-    let isClear: Bool
+    var isClear: Bool { ![CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo) }
     var isStretched: Bool { let ratio = Double(image.width) / Double(max(image.height, 1)); return ratio > 2.2 || ratio < 0.45 }
 
     static func make(_ data: Data, side: CGFloat) async -> Thumb? {
@@ -94,8 +94,23 @@ private struct Thumb: Sendable {
             guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
             let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: Int(side * 2)]
             guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-            return Thumb(image: image, isClear: ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo))
+            return Thumb(image: image)
         }.value
+    }
+}
+
+extension MailPages {
+    /// Les photos de la démo sont toutes locales. Une seule taille suffit même pour une mosaïque.
+    func preparePhotos(_ box: Mailbox) async {
+        guard Start.isPresentation, box.me.demo else { return }
+        let files = box.bodies.values.flatMap(\.attachments).filter { $0.isPicture && !$0.inline }
+        for file in files.prefix(10) {
+            guard !Task.isCancelled else { return }
+            if let data = try? await box.content(file), let thumb = await Thumb.make(data, side: EnclosureCard<EmptyView>.width(.infinity)) {
+                let image = thumb.image
+                thumbnails.setObject(image, forKey: file.stableKey as NSString, cost: image.bytesPerRow * image.height)
+            }
+        }
     }
 }
 
@@ -108,7 +123,12 @@ struct Picture: View {
     var aside = false
     var go: (@MainActor () -> Void)?
     var open: () -> Void
-    @State private var thumb: Thumb?
+    @Environment(MailPages.self) private var pages: MailPages?
+    private var cacheKey: NSString {
+        (Start.isPresentation ? file.stableKey : "\(file.stableKey)/\(Int(side * 2))") as NSString
+    }
+    @State private var loaded: Thumb?
+    private var thumb: Thumb? { loaded ?? pages?.thumbnails.object(forKey: cacheKey).map(Thumb.init) }
     @State private var failed = false
     @State private var attempt = 0
     @State private var over = false
@@ -125,7 +145,7 @@ struct Picture: View {
                     // Petite, elle garde de quoi dire ce qui s'est passé et ce qu'un clic fera.
                     if side < 140 { VStack(spacing: 3) { Image(systemName: "photo.badge.exclamationmark").font(.system(size: 14)); Text("Réessayer").font(.pli(11.5, 600)) }.lineLimit(1).minimumScaleFactor(0.8) }
                     else { VStack(spacing: 4) { Image(systemName: "photo.badge.exclamationmark"); Text("Photo non chargée"); Text("Réessayer").fontWeight(.semibold) }.font(.pli(12)) }
-                } else { ProgressView().controlSize(.small) }
+                } else { ChatLoading() }
             }
             .overlay { if over, thumb != nil { Color.black.opacity(0.08) } }
             .foregroundStyle(Theme.muted).clipped().contentShape(.rect)
@@ -137,8 +157,13 @@ struct Picture: View {
             guard thumb == nil else { return }
             failed = false
             do {
-                thumb = await Thumb.make(try await box.content(file), side: side)
-                failed = thumb == nil
+                let picture = await Thumb.make(try await box.content(file), side: side)
+                guard !Task.isCancelled else { return }
+                if let image = picture?.image {
+                    pages?.thumbnails.setObject(image, forKey: cacheKey, cost: image.bytesPerRow * image.height)
+                }
+                loaded = picture
+                failed = picture == nil
             } catch is CancellationError {} catch { failed = true }
         }
         // Le réseau est revenu : inutile de demander à la personne de réessayer.

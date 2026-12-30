@@ -104,12 +104,24 @@ struct AttachButton: View {
 
     var body: some View {
         Menu {
+            #if PLI_PRESENTATION
+            Button("Image du cachet", systemImage: "photo") {
+                guard let image = UIImage(named: "Cachet")?.pngData() else { return fail("Image indisponible") }
+                add([LocalFile(name: "Cachet.png", mime: "image/png", data: image)])
+            }
+            Button("Note de projet", systemImage: "doc.text") {
+                let note = "Atelier Roche\n\nProchaine étape : valider la version mobile de la page d’accueil."
+                add([LocalFile(name: "Projet.txt", mime: "text/plain", data: Data(note.utf8))])
+            }
+            #else
             Button("Photo ou vidéo", systemImage: "photo.on.rectangle") { isPicking.wrappedValue = true; picksPhotos = true }
             Button("Fichier", systemImage: "folder") { isPicking.wrappedValue = true; picksFiles = true }
+            #endif
         } label: {
             Group { if busy { ProgressView() } else { Image(systemName: "paperclip").font(.system(size: 18, weight: .medium)) } }.foregroundStyle(Theme.foreground).frame(width: 44, height: 44).contentShape(.rect)
         }
         .disabled(busy).accessibilityLabel("Joindre un fichier")
+        #if !PLI_PRESENTATION
         .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: 20, preferredItemEncoding: .compatible)
         .fileImporter(isPresented: $picksFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             switch result {
@@ -123,6 +135,7 @@ struct AttachButton: View {
             (photos, busy) = ([], true)
             Task { give(await LocalFile.read(items)); busy = false }
         }
+        #endif
     }
     private func give(_ read: LocalFile.Read) {
         if !read.files.isEmpty { add(read.files) }

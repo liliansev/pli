@@ -23,13 +23,13 @@ struct SettingsView: View {
                 Section {
                     page("Apparence", "circle.lefthalf.filled", 285) { LookPage() }
                     page("Inbox", "tray.fill", 255) { inbox }
-                    page("Notifications", "bell.fill", 25) { notifications }
+                    if !app.session.isPresentation { page("Notifications", "bell.fill", 25) { notifications } }
                 }
                 Section {
                     page("Écrire et envoyer", "paperplane.fill", 235) { sending }
                     page("Réponses rapides", "text.bubble.fill", 225) { PhraseSettings(box: box) }
-                    page("Signature", "signature", 200) { SignaturePage(box: box) }
-                    page("Réponse d’absence", "beach.umbrella.fill", 60) { VacationPage(box: box) }
+                    if !app.session.isPresentation { page("Signature", "signature", 200) { SignaturePage(box: box) } }
+                    if !app.session.isPresentation { page("Réponse d’absence", "beach.umbrella.fill", 60) { VacationPage(box: box) } }
                 }
                 Section {
                     page("Libellés", "tag.fill", 150) { LabelsPage(box: box, drag: drag) }
@@ -38,13 +38,17 @@ struct SettingsView: View {
                 Section {
                     if app.canShareTodos { page("Rappels", "checklist", 40) { todos } }
                     page("Mes chiffres", "chart.bar.fill", 320) { figures }
+                    #if !PLI_PRESENTATION
                     page("Continuité", "iphone.and.arrow.right.inward", 205) { ContinuityPage(box: box) }
-                    page("Confidentialité", "hand.raised.fill", 260) { privacy }
+                    #endif
+                    if !app.session.isPresentation { page("Confidentialité", "hand.raised.fill", 260) { privacy } }
                 }
                 Section { FormAction("Rétablir tous les réglages…", reset) }
+                #if !PLI_PRESENTATION
                 Section { Text(box.me.email).foregroundStyle(Theme.muted); FormAction(box.me.demo ? "Quitter la démo" : "Se déconnecter", isDanger: true, leave) } header: { Text("Compte") }
+                #endif
             }
-            .task(id: phase) { isAsleep = UIApplication.shared.backgroundRefreshStatus != .available; isRefused = await app.alerts.isRefused() }
+            .task(id: phase) { guard !app.session.isPresentation else { return }; isAsleep = UIApplication.shared.backgroundRefreshStatus != .available; isRefused = await app.alerts.isRefused() }
             .toolbar { CloseItem() }
         }
         .overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }
@@ -73,7 +77,9 @@ struct SettingsView: View {
                 if preferences.splitsInbox { ForEach(Shelf.optional, id: \.self) { side in Toggle(side.title, isOn: Binding { preferences.extraShelves.contains(side) } set: { box.separate(side, $0) }) } }
             } header: { Text("Menu Automatiques") } footer: { Hint("Les catégories choisies figurent en tête du menu. « Automatiques » les regroupe toutes.") }
             Section { Toggle("Ignorer les invitations d’agenda", isOn: Binding { preferences.ignoresInvitations } set: { box.ignoreInvitations($0) }) } footer: { Hint("Dans la liste des pièces jointes, elles sont repliées en bas.") }
-            Section { FormPicker("Garder hors connexion", Binding { preferences.offline } set: { box.keepOffline($0) }, Offline.allCases.map { ($0, $0.title) }) } footer: { Hint("Les e-mails gardés sur cet iPhone s’ouvrent sans réseau, et sans attendre.") }
+            if !app.session.isPresentation {
+                Section { FormPicker("Garder hors connexion", Binding { preferences.offline } set: { box.keepOffline($0) }, Offline.allCases.map { ($0, $0.title) }) } footer: { Hint("Les e-mails gardés sur cet iPhone s’ouvrent sans réseau, et sans attendre.") }
+            }
             if box.isRearranged { Section { FormAction("Remettre les dossiers en ordre") { withMotion { box.resetOrder() } } } }
         }
     }
@@ -149,7 +155,10 @@ struct SettingsView: View {
         }
     }
     private func reset() {
-        app.ask("Rétablir les réglages par défaut ?", "L’apparence, l’adresse par défaut, le temps pour annuler un envoi, les images, les logos, tes chiffres, le rangement d’Inbox et l’ordre des dossiers reviennent comme au premier jour.\n\nTes e-mails, tes tâches, tes libellés, tes règles, tes vues, ta signature, les notifications et ce que tu gardes hors connexion ne changent pas.", "Rétablir") {
+        let details = app.session.isPresentation
+            ? "L’apparence et les réglages de la démo reviennent comme au premier jour. Tes messages et tes tâches ne changent pas."
+            : "L’apparence, l’adresse par défaut, le temps pour annuler un envoi, les images, les logos, tes chiffres, le rangement d’Inbox et l’ordre des dossiers reviennent comme au premier jour.\n\nTes e-mails, tes tâches, tes libellés, tes règles, tes vues, ta signature, les notifications et ce que tu gardes hors connexion ne changent pas."
+        app.ask("Rétablir les réglages par défaut ?", details, "Rétablir") {
             box.resetSettings()
             box.preferences.showsLogos = true
             Look.shared.reset()

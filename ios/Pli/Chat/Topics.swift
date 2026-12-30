@@ -104,7 +104,7 @@ struct FloatingTopic: View {
         let stuck = scroll.stuck
         ZStack(alignment: .top) {
             // Un message passé derrière l'étiquette se lisait à moitié : il s'efface avant de l'atteindre.
-            TopicVeil().offset(y: max(stuck?.push ?? 0, -ChatScroll.rest - TopicTag.height)).opacity(stuck == nil ? 0 : 1).animation(.easeOut(duration: 0.15), value: stuck == nil)
+            TopicVeil().offset(y: max(stuck?.push ?? 0, -ChatScroll.rest - TopicTag.height)).opacity(stuck == nil ? 0 : 1).animation(stuck == nil ? .easeOut(duration: 0.15) : nil, value: stuck == nil)
             if let stuck, let item = box.displayTimeline.first(where: { $0.id == stuck.id }) {
                 TopicTag(box: box, thread: item.thread, resumes: item.resumes, onReply: onReply(item.thread))
                     .shadow(color: .black.opacity(0.16), radius: 6, y: 2)

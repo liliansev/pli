@@ -41,7 +41,7 @@ struct RuleSettings: View {
         SettingsList(rows: rows, search: $search, placeholder: "Rechercher une règle", addTitle: "Nouvelle règle",
                      emptyTitle: "Aucune règle", emptyHint: "Crée une règle pour classer les messages d’un expéditeur ou d’un projet.",
                      noResultHint: "Essaie un expéditeur, un mot de l’objet ou un libellé.",
-                     explanation: "Gmail applique ces règles aux nouveaux messages, même quand Pli est fermé.",
+                     explanation: box.me.demo ? "Ces règles s’appliquent aux messages de la démo. Aucun e-mail ne quitte l’app." : "Gmail applique ces règles aux nouveaux messages, même quand Pli est fermé.",
                      editing: editing != nil, reveal: reveal) { row in
             reveal = nil
             if let row { edit(row.rule) } else { editing = Editing(draft: RuleDraft()) }
@@ -162,7 +162,7 @@ private struct RuleForm: View {
                 saving.run("") { try await box.deleteRule(rule); close(nil) }
             }
         } message: { rule in
-            Text("Gmail n’appliquera plus la règle aux prochains messages (\(rule.words(box.labels).when)). Les messages déjà classés resteront à leur place.")
+            Text("La règle ne s’appliquera plus aux prochains messages (\(rule.words(box.labels).when)). Les messages déjà classés resteront à leur place.")
         }
     }
 
@@ -259,7 +259,9 @@ private struct RuleForm: View {
 
     @ViewBuilder private var forwarding: some View {
         let known = forwards + (draft.forward.isEmpty || forwards.contains(draft.forward) ? [] : [draft.forward])
-        if known.isEmpty {
+        if known.isEmpty && Start.isPresentation {
+            Text("Aucune adresse de transfert").settingsHint()
+        } else if known.isEmpty {
             Link("Ajouter dans Gmail…", destination: URL(string: "https://mail.google.com/mail/#settings/fwdandpop")!)
                 .tip("Google demande de valider l’adresse sur le site de Gmail.")
         } else {

@@ -14,4 +14,7 @@ export function useMedia(query: string) {
   return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false)
 }
 
-export const useIsMobile = () => useMedia("(max-width: 767px)")
+/** Une seule colonne à la fois : téléphone, debout ou couché. Même condition que la variante `solo` de globals.css. */
+export const SOLO = "(width < 48rem) or ((width < 64rem) and (height < 30rem))"
+export const useIsMobile = () => useMedia(SOLO)
+export const useTouch = () => useMedia("(pointer: coarse)")

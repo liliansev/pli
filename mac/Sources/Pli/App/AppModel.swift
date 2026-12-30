@@ -177,8 +177,20 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         question = Question(title: title, text: text, action: action, destructive: destructive, run: run)
     }
 
+    func restartDemo() {
+        guard session.isPresentation, let box, box.me.demo, question == nil else { return }
+        showMain()
+        ask("Réinitialiser la démo ?", "Les messages, les brouillons et les tâches retrouveront leur état de départ. Tes essais seront effacés.", "Réinitialiser") {
+            guard self.box === box else { return }
+            self.keepsFolders = false
+            UserDefaults.standard.set(true, forKey: "showsSidebar")
+            Task { await self.session.restartPresentation() }
+        }
+    }
+
     /// Ouvre un lien d'e-mail. S'il affiche une adresse et en ouvre une autre, on le dit avant.
     func follow(_ url: URL, shown text: String) {
+        if session.isPresentation { box?.say("Les liens externes sont désactivés dans la démo."); return }
         guard let safe = safeHref(url.absoluteString), let target = URL(string: safe) else { return }
         guard let lie = LinkCheck.lie(text, target) else { NSWorkspace.shared.open(target); return }
         ask("Ce lien mène ailleurs", "Il affiche « \(lie.shown) », mais il ouvre « \(lie.real) ». Si tu attends un mot de passe ou un paiement, passe plutôt par le site que tu connais.", "Ouvrir \(lie.real)", destructive: false) { NSWorkspace.shared.open(target) }
@@ -420,6 +432,23 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
 
     /* --- Actions d'une discussion, identiques dans la liste, l'en-tête et la barre de menus --- */
 
+    /// La règle vise un expéditeur, indépendamment des catégories visibles dans Inbox.
+    func ruleEntry(_ list: [Conversation]) -> Entry? {
+        guard let box, !box.isElsewhere, list.count == 1, let conversation = list.first else { return nil }
+        let people = conversation.people.filter { !$0.email.isEmpty && !box.mine.contains($0.email) }
+        guard let first = people.first else { return nil }
+        let threads = box.scope(conversation)
+        func entry(_ sender: Address, title: String, icon: String) -> Entry {
+            Entry(title, icon) { [weak self] in self?.ruling = RuleRequest(sender: sender, threads: threads) }
+        }
+        if people.count == 1 { return entry(first, title: "Créer une règle…", icon: "wand.and.stars") }
+        let choices = people.map { person in
+            let title = person.name.isEmpty ? person.email : "\(person.name) (\(person.email))"
+            return entry(person, title: title, icon: "person")
+        }
+        return Entry("Créer une règle…", "wand.and.stars", choices: choices)
+    }
+
     private func filing(_ first: Conversation, in box: Mailbox) -> [Entry] {
         filing(first.kind == .group ? "Ranger ce groupe" : "Ranger cet expéditeur", from: box.shelf(of: first), isCustom: box.hasCustomShelf(first), in: box) { box.sort(first, $0) }
     }
@@ -503,13 +532,14 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         let shelving = sortingTodo(list) != nil ? [] : [
             threads.contains(where: \.inInbox) ? Entry(ends ? "Archiver et cocher la tâche" : "Archiver", "archivebox", shortcut: "E") { [weak self] in self?.dismiss(list, .archive) } : Entry("Remettre dans Inbox", "tray.and.arrow.down") { box.unarchive(threads) },
         ]
+        var filingActions = list.count == 1 && box.preferences.splitsInbox && !first.people.isEmpty ? filing(first, in: box) : []
+        if let rule = ruleEntry(list) { filingActions.append(rule) }
         return [
             !sorts ? tasks(list) : shelving + tasks(list) + [
                 unread ? Entry("Marquer comme lu", "envelope.open", shortcut: "M") { box.markRead(threads) } : Entry("Marquer comme non lu", "envelope.badge", shortcut: "M") { box.markUnread(list) },
                 Entry("Libellés…", "tag", shortcut: "L") { [weak self] in self?.label(list) },
             ],
-            list.count == 1 && box.preferences.splitsInbox && !first.people.isEmpty ? filing(first, in: box)
-                + (first.kind == .group ? [] : first.people.prefix(1).map { sender in Entry("Créer une règle…", "wand.and.stars") { [weak self] in self?.ruling = RuleRequest(sender: sender, threads: threads) } }) : [],
+            filingActions,
             list.count == 1 && first.kind == .person && !box.isDirectory ? first.people.prefix(1).map { person in Entry("Voir tous nos échanges", "person.crop.circle") { box.meet(person) } } : [],
             list.count == 1 && !first.people.isEmpty ? [Entry("Nouveau message à \(first.kind == .group ? "ce groupe" : first.title)", "square.and.pencil") { [weak self] in self?.compose(to: first.people) }] : [],
             !sorts ? [] : [
@@ -536,6 +566,9 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
             [Entry("Ouvrir la discussion", "bubble.left.and.bubble.right") { box.open(item.conversation.key) }],
             (box.isInInbox(item) ? [Entry("Archiver", "archivebox", shortcut: "E") { box.dismiss(item, .archive) }] : [])
                 + [Entry(item.todo == nil ? "À faire…" : "Autre jour…", item.todo == nil ? "checklist" : "clock", shortcut: "T") { [weak self] in self?.plan(item) }, Entry(item.done, "checkmark") { box.settle(item) }],
+            box.mine.contains(item.message.from.email) ? [] : [Entry("Créer une règle…", "wand.and.stars") { [weak self] in
+                self?.ruling = RuleRequest(sender: item.message.from, threads: item.threads)
+            }],
             [Entry("Mettre à la corbeille", "trash", destructive: true, shortcut: "⌫") { box.dismiss(item, .trash) }],
         ]
     }

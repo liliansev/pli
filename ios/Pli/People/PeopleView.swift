@@ -64,14 +64,14 @@ struct PeopleView: View {
         let hidden = box.hiddenContacts, next = min(hidden, Mailbox.pageOfContacts)
         if hidden > 0 { Button(hidden == 1 ? "Afficher le dernier" : hidden <= next ? "Afficher les \(next) derniers" : "Afficher \(next) de plus") { box.showMoreContacts() }.buttonStyle(.pli()).frame(maxWidth: .infinity).padding(.vertical, 18) }
         else if !isSearching, !box.asksUnread, !box.scan.isOver, !box.isOffline {
-            if box.scan.isReading { ProgressView().frame(maxWidth: .infinity).frame(height: 60) }
+            if box.scan.isReading { ReadingProgress().frame(maxWidth: .infinity).frame(height: 60) }
             else { Button(box.scan.hasFailed ? "Réessayer" : "Chercher d’autres contacts") { Task { await box.readContacts(asked: true) } }.buttonStyle(.pli()).frame(maxWidth: .infinity).padding(.vertical, 18) }
         }
     }
     @ViewBuilder private var empty: some View {
         let reads = box.asksUnread ? box.unreadScan.isReading : isSearching ? box.scan.isSeeking : box.directoryStatus == .loading || box.scan.isReading
         Group {
-            if reads { ProgressView().frame(maxWidth: .infinity) }
+            if reads { ReadingProgress().frame(maxWidth: .infinity) }
             else if box.asksUnread, box.isOffline { EmptyState(title: "Rien de non lu ici", text: "Hors connexion, Pli ne connaît que les e-mails déjà sur cet iPhone.", action: "Voir tous les contacts") { box.askUnread(false) } }
             else if box.asksUnread, box.unreadScan.hasFailed { EmptyState(title: "Gmail ne répond pas", text: "Impossible de vérifier ce qui n’est pas lu.", action: "Réessayer") { box.checkUnread() } }
             else if box.asksUnread { EmptyState(title: "Tout est lu", text: isSearching ? "Aucun non lu à ce nom." : "Aucun e-mail de tes contacts n’attend d’être lu.", action: "Voir tous les contacts") { box.askUnread(false) } }
@@ -91,7 +91,8 @@ struct ContactMenu: View {
 
     var body: some View {
         Button("Écrire", systemImage: "square.and.pencil") { app.write(to: [contact.address]) }
-        Button("Copier l’adresse", systemImage: "doc.on.doc") { UIPasteboard.general.string = contact.address.email; box.say("Adresse copiée") }
+        Button("Copier l’adresse") { UIPasteboard.general.string = contact.address.email; box.say("Adresse copiée") }
+        RuleMenu(people: [contact.address])
         Divider()
         if contact.unread > 0 { Button("Tout marquer comme lu", systemImage: "envelope.open") { Task { await box.markAllRead(contact) } } }
         else { Button("Marquer comme non lu", systemImage: "envelope.badge") { Task { await box.markUnread(contact) } } }

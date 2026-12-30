@@ -7,8 +7,18 @@ struct ConversationList: View {
     var box: Mailbox
     var files: [Piece] = []
     @State private var expandsFiles = false
+    /// Les catégories sont calculées sur place à partir de la liste « Tous ».
+    /// Une vérification en cours ne retire pas ce qu’on a déjà lu.
+    @State private var inboxReadThrough = false
     /// Une ligne qui part ou arrive se voit bouger ; une autre liste, elle, se pose d'un coup.
-    @State private var settled = ""
+    private struct ListContext: Equatable {
+        let view: String
+        let shelf: Shelf
+        let search: String
+        let criteria: Criteria
+        let isEmpty: Bool
+    }
+    @State private var settled: ListContext?
     /// Pages lues d'affilée sans rien trouver à montrer. Au bout de quelques-unes, on ne lit pas toute la boîte pour rien : on demande.
     @State private var barren = 0
     private static let patience = 6
@@ -36,10 +46,19 @@ struct ConversationList: View {
             }
             if box.isDraftList { DraftRows(box: box) }
             else if box.shown.isEmpty {
-                if box.status == .loading || box.status == .ready && goesOn { Section { RowSkeletons().cardRow().task(id: "\(box.loaded) \(box.status == .ready)") { if box.status == .ready, goesOn { await seek() } } } }
-                else if files.isEmpty || box.status != .ready { empty.plainRow() }
+                let status = listStatus
+                if status == .loading || status == .ready && goesOn {
+                    // La recherche laisse 320 ms entre la frappe et la requête.
+                    // Laisser aussi le temps d’une réponse rapide évite de montrer la roue entre deux lettres.
+                    ReadingProgress(delay: box.isSearching ? .milliseconds(600) : .milliseconds(260))
+                        .accessibilityLabel("Chargement des discussions")
+                        .frame(maxWidth: .infinity).padding(.top, 90).plainRow()
+                        .task(id: status == .ready ? box.loaded : nil) {
+                            if box.status == .ready, goesOn { await seek() }
+                        }
+                } else if files.isEmpty || status != .ready { empty(status).plainRow() }
             } else {
-                if box.isElsewhere { Section { Text("Gmail efface ces e-mails au bout de 30 jours.").font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, 14).plainRow() } }
+                if box.isElsewhere, !app.session.isPresentation { Section { Text("Gmail efface ces e-mails au bout de 30 jours.").font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, 14).plainRow() } }
                 Section { ForEach(box.shown) { conversation in
                     let isPicked = app.picked.map { $0[conversation.key] != nil }
                     Button { if app.picked == nil { app.open(conversation.key) } else { pick(conversation) } } label: { ConversationRow(box: box, conversation: conversation, isPicked: isPicked) }
@@ -58,23 +77,49 @@ struct ConversationList: View {
         .motion(settled == showing ? .snappy(duration: 0.25) : nil, value: box.isDraftList ? box.shownDrafts.map(\.id) : box.shown.map(\.key))
         // Un brouillon gardé sur l'iPhone faute de réseau change de nom quand Gmail le reçoit : il reste coché.
         .onChange(of: box.isDraftList ? box.shownDrafts.map(\.id) : []) { if let picked = app.pickedDrafts { app.pickedDrafts = Set(picked.map(box.draftName)) } }
-        .onChange(of: "\(box.view) \(box.shelf) \(box.search)") { (barren, asked) = (0, false) }.onChange(of: box.criteria) { (barren, asked) = (0, false) }
+        .onChange(of: showing) { (barren, asked) = (0, false) }
+        .onChange(of: inboxResult, initial: true) { if let inboxResult { inboxReadThrough = inboxResult } }
         .onChange(of: box.searchText) { expandsFiles = false }
-        .task(id: showing) { try? await Task.sleep(for: .milliseconds(300)); if !Task.isCancelled { settled = showing } }
+        .task(id: showing) {
+            settled = nil
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            settled = showing
+        }
         // Relire la première page oublierait les suivantes : ce qu'on vient de cocher jusqu'au bout reste là.
         .refreshable { if app.reach == nil { await box.refresh() } }
     }
     private var goesOn: Bool { box.hasMore && !box.moreFailed && barren < Self.patience }
     private func seek() async {
-        let before = box.shown.count
+        let before = box.shown.count, context = showing
         await box.loadMore(asked: asked)
+        guard context == showing else { return }
         if box.shown.count > before { (barren, asked) = (0, false) } else { barren += 1 }
     }
     private func goOn() {
         (barren, asked) = (0, true)
         if box.moreFailed { Task { await seek() } }
     }
-    private var showing: String { "\(box.view) \(box.shelf) \(box.searchText) \(box.isDraftList ? box.shownDrafts.isEmpty : box.shown.isEmpty)" }
+    private var showing: ListContext {
+        ListContext(view: box.view, shelf: box.shelf, search: box.search, criteria: box.criteria,
+                    isEmpty: box.isDraftList ? box.shownDrafts.isEmpty : box.shown.isEmpty)
+    }
+
+    private var isInbox: Bool { box.view == Folder.inbox.rawValue && !box.isSearching }
+    /// Seule une lecture réussie de « Tous », jusqu’à la dernière page, permet de
+    /// conclure qu’une catégorie est vide avant la réponse du serveur.
+    private var inboxResult: Bool? {
+        guard isInbox, !box.toSort.more else { return false }
+        guard box.criteria.isEmpty, !box.splits, box.status != .loading else { return nil }
+        return box.status == .ready && !box.hasMore
+    }
+    /// Pendant une actualisation, conserver le résultat vide de cette même liste.
+    /// Une nouvelle recherche ou un nouveau dossier repart de zéro.
+    private var listStatus: LoadStatus {
+        guard box.status == .loading, !box.hasMore else { return box.status }
+        if box.loaded > 0 { return .ready }
+        if isInbox, box.visibleCriteria.isEmpty, inboxReadThrough, !box.toSort.more { return .ready }
+        return .loading
+    }
 
     private func pick(_ conversation: Conversation) {
         var picked = app.picked ?? [:]
@@ -82,17 +127,20 @@ struct ConversationList: View {
         app.picked = picked
     }
 
-    @ViewBuilder private var empty: some View {
-        switch box.status {
+    @ViewBuilder private func empty(_ status: LoadStatus) -> some View {
+        switch status {
         case .loading: EmptyView()
         case .failed(let text): EmptyState(title: "La liste ne se charge pas", text: text, action: "Réessayer") { Task { await box.refresh() } }.padding(.top, 90)
         case .ready where box.hasMore:
             // Tout n'est pas lu : on ne peut pas dire qu'il n'y a rien.
             EmptyState(title: box.moreFailed ? "La recherche s’est arrêtée" : "Pas encore trouvé", text: box.moreFailed ? "Gmail n’a pas répondu. Ce qui est déjà lu est gardé." : "Rien dans les messages les plus récents. Pli peut continuer plus loin.", action: box.moreFailed ? "Réessayer" : "Chercher plus loin", run: goOn)
                 .padding(.top, box.criteria.isEmpty ? 90 : 56)
+        case .ready where isInbox && box.visibleCriteria.isEmpty:
+            let title = box.toSort.count > 0 || box.toSort.more ? "Catégorie vide" : "Tout est trié"
+            EmptyState(title: title, text: "Aucune discussion n’attend ici.", isDone: true).padding(.top, 90)
         case .ready:
             let words = emptiness
-            EmptyState(title: words.title, text: words.text, isDone: box.view == Folder.inbox.rawValue && !box.isSearching && box.criteria.isEmpty)
+            EmptyState(title: words.title, text: words.text)
                 // Assez haut pour se lire au-dessus de la feuille des filtres.
                 .padding(.top, box.criteria.isEmpty ? 90 : 56)
         }
@@ -101,7 +149,6 @@ struct ConversationList: View {
         if !box.criteria.isEmpty { return ("Rien ne correspond", "Retire un filtre pour en voir plus.") }
         if box.isSearching { return ("Aucun résultat", "Essaie un nom, un mot du message ou une adresse.") }
         return switch Folder(rawValue: box.view) {
-        case .inbox: box.shelf == .people ? ("Tout est trié", "Aucune discussion n’attend dans Inbox.") : ("Rien ici", "Aucun e-mail automatique n’attend.")
         case .starred: ("Aucun favori", "")
         case .sent: ("Aucun message envoyé", "")
         case .archive: ("Aucune archive", "")
@@ -113,7 +160,7 @@ struct ConversationList: View {
 
     /// La suite arrive en faisant défiler. Si elle n'arrive pas, on la redemande.
     @ViewBuilder private var more: some View {
-        if goesOn { ProgressView().frame(maxWidth: .infinity).frame(height: 64).id(box.loaded).task { await seek() } }
+        if goesOn { ReadingProgress().frame(maxWidth: .infinity).frame(height: 64).task(id: box.loaded) { await seek() } }
         else { Button("Voir la suite", action: goOn).buttonStyle(.pli()).frame(maxWidth: .infinity).padding(.vertical, 20) }
     }
 
@@ -159,7 +206,7 @@ struct ConversationMenu: View {
             }
             Section {
                 Button("Libellés…", systemImage: "tag") { app.panel = .labels([conversation]) }
-                if conversation.kind == .person || conversation.kind == .channel, let sender = conversation.people.first { Button("Créer une règle…", systemImage: "arrow.triangle.branch") { app.panel = .rule(sender) } }
+                RuleMenu(people: conversation.people)
                 if !isOpen, app.canPick { Button("Sélectionner", systemImage: "checkmark.circle") { app.picked = [conversation.key: conversation] } }
             }
             if sorts { Section {

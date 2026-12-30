@@ -12,12 +12,18 @@ struct ContactList: View {
     }
 
     private var isSearching: Bool { !box.contactText.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// Le carnet attend 450 ms après la frappe avant d’interroger Gmail.
+    private var searchProgress: some View {
+        ReadingProgress(delay: isSearching ? .milliseconds(750) : .milliseconds(260))
+            .id(box.contactText)
+    }
+
     /// L'ordre ou le filtre change : la liste repart du haut.
     private struct Page: Hashable { var order: ContactOrder; var unread: Bool }
 
     @ViewBuilder private var empty: some View {
         if box.asksUnread, !box.directory.isEmpty {
-            if box.unreadScan.isReading || isSearching && box.scan.isSeeking { ProgressView().controlSize(.small).accessibilityLabel("Recherche des non lus dans Gmail") }
+            if box.unreadScan.isReading || isSearching && box.scan.isSeeking { searchProgress.accessibilityLabel("Recherche des non lus dans Gmail") }
             else if isSearching {
                 EmptyState(title: "Aucun non lu à ce nom", text: "Le filtre « Non lus » est actif.", plain: true) { Button("Chercher dans tous les contacts") { box.askUnread(false) }.buttonStyle(.pli).padding(.top, 12) }
             } else if box.isOffline { EmptyState(title: "Aucun non lu sur ce Mac", text: "Pli vérifiera dans Gmail au retour du réseau.") }
@@ -25,13 +31,13 @@ struct ContactList: View {
                 EmptyState(title: "Aucun non lu sur ce Mac", text: "Gmail n’a pas répondu : il en reste peut-être.") { Button("Réessayer") { box.checkUnread() }.buttonStyle(.pli).padding(.top, 12) }
             } else { EmptyState(title: "Tout est lu", text: "Aucun e-mail de tes contacts n’attend d’être lu.") { Button("Voir tous les contacts") { box.askUnread(false) }.buttonStyle(.pli).padding(.top, 12) } }
         } else if isSearching {
-            if box.scan.isSeeking { ProgressView().controlSize(.small).accessibilityLabel("Recherche dans Gmail") }
+            if box.scan.isSeeking { searchProgress.accessibilityLabel("Recherche dans Gmail") }
             else {
                 EmptyState(title: "Aucun contact à ce nom", text: "Essaie son adresse, ou cherche ces mots dans tes messages.", plain: true) {
                     Button("Chercher dans les messages") { box.searchText = box.contactText }.buttonStyle(.pli).padding(.top, 12)
                 }
             }
-        } else if box.directoryStatus == .loading || box.scan.isReading { ProgressView().controlSize(.small).accessibilityLabel("Lecture des contacts") }
+        } else if box.directoryStatus == .loading || box.scan.isReading { ReadingProgress().accessibilityLabel("Lecture des contacts") }
         else if box.isOffline { EmptyState(title: "Pas encore de contacts", text: "Ils arriveront au retour du réseau.") }
         else if box.scan.hasFailed {
             EmptyState(title: "Pas encore de contacts", text: "Gmail n’a pas répondu.") { Button("Réessayer") { Task { await box.readContacts(asked: true) } }.buttonStyle(.pli).padding(.top, 12) }
