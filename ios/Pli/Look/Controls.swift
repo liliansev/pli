@@ -1,6 +1,21 @@
 import PliKit
 import SwiftUI
 
+/// Les lectures sur l’iPhone finissent souvent avant que l’écran soit en place.
+/// L’indicateur garde sa place, mais n’apparaît que si la lecture se prolonge.
+struct ReadingProgress: View {
+    var delay: Duration = .milliseconds(260)
+    @State private var visible = false
+
+    var body: some View {
+        ProgressView().opacity(visible ? 1 : 0).accessibilityHidden(!visible)
+            .task {
+                do { try await Task.sleep(for: delay) } catch { return }
+                withAnimation(.easeOut(duration: 0.12)) { visible = true }
+            }
+    }
+}
+
 /// Les boutons de Pli. `call` : celui qu'on attend, un seul par écran. `strong` : la couleur du thème. `quiet` : les autres, posés sur le fond des pages. `soft` : les mêmes, sur une feuille blanche. `glass` : ceux qui flottent au-dessus du contenu, `chat` : au-dessus d'une discussion, et `chatDanger` pour ce qui ne se rattrape pas.
 struct PliButton: ButtonStyle {
     enum Kind { case call, strong, quiet, soft, glass, chat, chatDanger }

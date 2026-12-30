@@ -113,7 +113,7 @@ struct ConversationList: View {
 
     /// La suite arrive en faisant défiler. Si elle n'arrive pas, on la redemande.
     @ViewBuilder private var more: some View {
-        if goesOn { ProgressView().frame(maxWidth: .infinity).frame(height: 64).id(box.loaded).task { await seek() } }
+        if goesOn { ReadingProgress().frame(maxWidth: .infinity).frame(height: 64).id(box.loaded).task { await seek() } }
         else { Button("Voir la suite", action: goOn).buttonStyle(.pli()).frame(maxWidth: .infinity).padding(.vertical, 20) }
     }
 

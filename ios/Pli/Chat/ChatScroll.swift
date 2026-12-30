@@ -67,6 +67,19 @@ import UIKit
     private var room: CGFloat { max(0, whole - seen) }
     private var y: CGFloat { (scroller?.contentOffset.y ?? 0) + inset.top }
 
+    /// Laisser SwiftUI installer les repères, puis calculer la position et le sujet
+    /// flottant avant de montrer la première image de la discussion.
+    func place() async {
+        await withCheckedContinuation { done in
+            RunLoop.main.perform(inModes: [.common]) {
+                MainActor.assumeIsolated {
+                    self.settle()
+                    done.resume()
+                }
+            }
+        }
+    }
+
     /// La place disponible a changé : le clavier s'ouvre, le champ grandit, un message arrive.
     func resized() { settleSoon(); settle() }
     /// Les messages ne prennent leur place définitive qu'après l'annonce du changement de taille : on recale une fois tout posé.

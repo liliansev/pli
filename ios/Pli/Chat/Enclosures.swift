@@ -149,7 +149,7 @@ struct Picture: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity).background(thumb.isClear ? Color(white: 0.97) : .clear)
                 } else if failed {
                     VStack(spacing: 4) { Image(systemName: "photo.badge.exclamationmark"); Text("Réessayer").fontWeight(.semibold) }.font(.pli(13)).lineLimit(1).minimumScaleFactor(0.7)
-                } else { ProgressView() }
+                } else if isNear { ReadingProgress() }
             }.foregroundStyle(Theme.muted).clipped().contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityLabel(failed ? "Photo non chargée, recharger \(file.title)" : "Agrandir \(file.title)")

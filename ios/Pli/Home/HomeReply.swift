@@ -96,7 +96,7 @@ struct HomeReply: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HomeRow(box: box, item: item).padding(.vertical, 6).background(Theme.raised, in: .rect(cornerRadius: 22))
-                    if !loaded { ProgressView().frame(maxWidth: .infinity) }
+                    if !loaded { ReadingProgress().frame(maxWidth: .infinity) }
                     else if let question, !question.readers.isEmpty, !box.isBegunElsewhere(item), current {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(question.readers.map(\.email).joined(separator: ", ")).font(.pli(14, 600))

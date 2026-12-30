@@ -183,7 +183,7 @@ struct FilesList: View {
         let list = box.pieces
         if let failure = list.failure, !list.isReading { EmptyState(title: "Tout n’a pas pu être lu", text: failure, action: "Réessayer", isOnSheet: true) { Task { await box.readPieces() } }.padding(.top, isEmpty ? 90 : 24) }
         else if box.isOffline { if isEmpty { EmptyState(title: hasAny ? "Rien à ce nom" : "Hors connexion", text: "Pli ne montre ici que ce que cet iPhone a déjà reçu.").padding(.top, 90) } }
-        else if list.isReading || !list.isKnown { ProgressView().frame(maxWidth: .infinity).padding(.top, isEmpty ? 120 : 24).accessibilityLabel("Recherche des pièces jointes") }
+        else if list.isReading || !list.isKnown { ReadingProgress().frame(maxWidth: .infinity).padding(.top, isEmpty ? 120 : 24).accessibilityLabel("Recherche des pièces jointes") }
         else if list.hasMore {
             // Une recherche ne lit pas des années de courrier sans qu'on le demande.
             if !text.isEmpty || list.barren >= 4 { Button("Chercher plus loin") { more() }.buttonStyle(.pli(.soft)).frame(maxWidth: .infinity).padding(.top, 24) } else { Color.clear.frame(height: 24).onAppear(perform: more) }

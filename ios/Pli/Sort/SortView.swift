@@ -219,12 +219,13 @@ private struct Shifted: ViewModifier {
     func body(content: Content) -> some View { content.offset(x: page.shift).opacity(page.isLeaving ? 0.6 : 1) }
 }
 
-/// La suivante se pose. Fait à la main : une transition de SwiftUI, interrompue, laissait parfois la discussion invisible.
+/// La discussion gère déjà son apparition. Un second fondu au changement de carte
+/// assombrirait aussi les messages qui viennent de se poser.
 private struct Arriving: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var isHere = false
     func body(content: Content) -> some View {
-        content.scaleEffect(isHere || still ? 1 : 0.96).opacity(isHere ? 1 : 0.2)
+        content.scaleEffect(isHere || still ? 1 : 0.96)
             .onAppear { withAnimation(.snappy(duration: 0.24)) { isHere = true } }
     }
 }
@@ -298,7 +299,7 @@ private struct SortEnd: View {
             if !text.isEmpty { Text(text).font(.pli(15)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 8) }
             Spacer(minLength: 24)
             NoticeBar(box: box).padding(.horizontal, -16).padding(.bottom, 12)
-            if sorting.end == .looking { ProgressView().frame(height: 44) }
+            if sorting.end == .looking { ReadingProgress().frame(height: 44) }
             else {
                 VStack(spacing: 10) {
                     if let next { Button(next) { box.continueSorting() }.buttonStyle(.pli(.strong, wide: true)) }

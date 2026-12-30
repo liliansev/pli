@@ -109,7 +109,7 @@ struct FromGmail<Content: View>: View {
         Group {
             if let settings { content(settings) }
             else if let failure { EmptyState(title: "Cette page ne s’ouvre pas", text: failure, action: "Réessayer") { attempt += 1 }.frame(maxHeight: .infinity) }
-            else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else { ReadingProgress().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .background(Theme.chat).task(id: attempt) { failure = nil; do { let read = try await box.settings(); if needsRules, let error = read.rulesFailure { throw error }; settings = read } catch { if !Task.isCancelled { failure = explain(error) } } }
     }
