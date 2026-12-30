@@ -315,17 +315,20 @@ extension Mailbox {
         rules.append(rule)
         let (add, remove) = ((action.addLabelIds ?? []).filter { $0 != "TRASH" }, action.removeLabelIds ?? [])
         let trashes = action.addLabelIds?.contains("TRASH") == true
-        let messages = threads.flatMap(\.messages).filter { !mine.contains($0.from.email) }
+        // Dans un groupe, même « Appliquer aussi » ne vise que l’expéditeur choisi.
+        let messages = threads.flatMap(\.messages).filter {
+            isShown($0, in: "ALL") && !mine.contains($0.from.email) && rule.aims(at: $0.from.email)
+        }
         let added = add.map { label in (label, messages.filter { !$0.has(label) }.map(\.id)) }.filter { !$0.1.isEmpty }
         let removed = (remove + (trashes ? ["INBOX"] : [])).map { label in (label, messages.filter { $0.has(label) }.map(\.id)) }.filter { !$0.1.isEmpty }
-        let trashed = trashes ? lacking(threads, "TRASH") : []
-        if trashes { move(threads, trashed, .trash) } else {
+        let trashed = trashes ? messages.map(\.id) : []
+        if trashes { move([], trashed, .trash) } else {
             for (label, ids) in added { change(messages: ids, add: [label]) }
             for (label, ids) in removed { change(messages: ids, remove: [label]) }
         }
         show(title) { [weak self] in
             guard let self else { return }
-            move(threads, trashed, .untrash)
+            move([], trashed, .untrash)
             for (label, ids) in added { change(messages: ids, remove: [label]) }
             for (label, ids) in removed { change(messages: ids, add: [label]) }
             Task { do { try await self.deleteRule(rule) } catch { self.showError(error) } }
