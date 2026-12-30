@@ -7,39 +7,74 @@ struct InboxView: View {
 
     var body: some View {
         ConversationList(box: box)
-            // Les catégories restent en haut, en verre : la liste passe dessous.
+            .navigationTitle(title)
             .fadesUnderTop(Theme.chat, full: 0.8)
-            .safeAreaBar(edge: .top, spacing: 0) { VStack(alignment: .leading, spacing: 0) { if isInbox { shelves }; FilterChips(box: box) } }
+            .safeAreaBar(edge: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ListHeader(title: title) {
+                        if !app.isPicking {
+                            Button { app.showsSide = true } label: { MenuIcon().frame(width: 44, height: 44).contentShape(.circle) }
+                        }
+                    } actions: { actions }
+                    if isInbox { shelves }
+                    FilterChips(box: box)
+                }
+            }
             .sensoryFeedback(.selection, trigger: box.criteria.kind)
             .sensoryFeedback(.selection, trigger: box.shelf)
             .onChange(of: "\(box.view) \(box.shelf)") { app.stopPicking() }.onChange(of: box.criteria) { app.stopPicking() }
             // Un nouveau message en tête : ses fichiers se demandent avec lui.
             .task(id: "\(box.shown.first?.last.id ?? "") \(box.isConfirmed) \(box.preferences.ignoresInvitations)") { if isInbox { await box.lookFiles() } }
-            .toolbar { if app.isPicking {
-                ToolbarItem(placement: .topBarTrailing) {
-                    let isAll = app.picksAllShown, isDraft = app.pickedDrafts != nil
-                    Button(isAll ? isDraft ? "Aucun" : "Aucune" : isDraft ? "Tous" : "Toutes") { if isAll { app.pickNone() } else { app.pickShown() } }.font(.pli(15, 600))
-                }
-                ToolbarItem(placement: .topBarTrailing) { Button("OK") { app.stopPicking() }.font(.pli(15, 700)) }
-            } else {
-                if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } }
-                else if box.isElsewhere, !box.shown.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("Vider", action: empty).font(.pli(15, 600)) } }
-                if isInbox, box.toSort.count > 0 {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { app.sort() } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "rectangle.stack").accessibilityHidden(true)
-                                Text("Trier").fixedSize()
-                            }.font(.pli(15, 650))
-                        }.accessibilityValue(box.toSort.more ? "Plus de \(box.toSort.count)" : "\(box.toSort.count)")
-                    }
-                }
-                if box.canFilter {
-                    let isOn = box.saved == nil ? !box.visibleCriteria.isEmpty : box.isChanged
-                    ToolbarItem(placement: .topBarTrailing) { Button { app.panel = .filters } label: { TopIcon("Filtrer", isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") }.accessibilityValue(isOn ? "Un filtre est en place" : "") }
-                }
-            } }
     }
+
+    private var title: String {
+        if let drafts = app.pickedDrafts { return drafts.isEmpty ? "Sélectionner" : plural(drafts.count, "choisi") }
+        if let picked = app.picked { let count = box.shown.count { picked[$0.key] != nil }; return count == 0 ? "Sélectionner" : plural(count, "choisie") }
+        return box.view == Folder.inbox.rawValue ? Place.inbox.title : box.title
+    }
+
+    @ViewBuilder private var actions: some View {
+        if app.isPicking {
+            let isAll = app.picksAllShown, isDraft = app.pickedDrafts != nil
+            Button {
+                if isAll { app.pickNone() } else { app.pickShown() }
+            } label: {
+                Text(isAll ? isDraft ? "Aucun" : "Aucune" : isDraft ? "Tous" : "Toutes")
+                    .font(.pli(15, 600)).padding(.horizontal, 14).frame(minHeight: 44).contentShape(.rect)
+            }
+            Button { app.stopPicking() } label: {
+                Text("OK").font(.pli(15, 700)).frame(minWidth: 50, minHeight: 44).contentShape(.rect)
+            }
+        } else {
+            let canSort = isInbox && box.toSort.count > 0
+            if box.isOffline {
+                if canSort {
+                    Label("Hors connexion", systemImage: "wifi.slash").labelStyle(.iconOnly)
+                        .font(.pli(15, 600)).foregroundStyle(Theme.muted).frame(width: 44, height: 44)
+                } else { OfflineMark().frame(minHeight: 44) }
+            } else if box.isElsewhere, !box.shown.isEmpty {
+                Button(action: empty) {
+                    Text("Vider").font(.pli(15, 600)).padding(.horizontal, 14).frame(minHeight: 44).contentShape(.rect)
+                }
+            }
+            if canSort {
+                Button { app.sort() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "rectangle.stack").accessibilityHidden(true)
+                        Text("Trier")
+                    }.font(.pli(15, 650)).padding(.horizontal, 16).frame(minHeight: 44).contentShape(.rect)
+                }.accessibilityValue(box.toSort.more ? "Plus de \(box.toSort.count)" : "\(box.toSort.count)")
+            }
+            if box.canFilter {
+                let isOn = box.saved == nil ? !box.visibleCriteria.isEmpty : box.isChanged
+                Button { app.panel = .filters } label: {
+                    TopIcon("Filtrer", isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+                        .frame(width: canSort ? 50 : 44, height: 44).contentShape(.rect)
+                }.accessibilityValue(isOn ? "Un filtre est en place" : "")
+            }
+        }
+    }
+
     /// La corbeille ou les spams, effacés de Gmail pour de bon : c'est dit avant.
     private func empty() {
         let isTrash = box.view == Folder.trash.rawValue

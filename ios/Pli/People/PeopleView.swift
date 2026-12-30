@@ -28,7 +28,15 @@ struct PeopleView: View {
             if !contacts.isEmpty { Section { more.plainRow() } }
         }
         .scrollDismissesKeyboard(.immediately)
-        .toolbar { tools }
+        .navigationTitle(Place.people.title)
+        .fadesUnderTop(Theme.chat)
+        .safeAreaBar(edge: .top, spacing: 0) {
+            ListHeader(title: Place.people.title) {
+                Button { app.place = .search } label: {
+                    TopIcon("Retour à la recherche", "chevron.left").frame(width: 44, height: 44).contentShape(.circle)
+                }
+            } actions: { tools }
+        }
     }
 
     /* --- Tous nos échanges --- */
@@ -38,13 +46,15 @@ struct PeopleView: View {
     }
 
     /// Ce qu'on montre, et dans quel ordre : la même icône que dans Inbox, au même endroit.
-    @ToolbarContentBuilder private var tools: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                Toggle("Non lus seulement", isOn: Binding { box.asksUnread } set: { box.askUnread($0) })
-                Section("Ranger par") { ForEach(ContactOrder.allCases, id: \.self) { order in Toggle(order.title, isOn: Binding { box.contactOrder == order } set: { _ in box.contactOrder = order }) } }
-            } label: { TopIcon("Filtrer et ranger", box.asksUnread ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") }.menuOrder(.fixed).accessibilityValue("\(box.asksUnread ? "Non lus, " : "")rangés par \(box.contactOrder.title.lowercased())")
+    private var tools: some View {
+        Menu {
+            Toggle("Non lus seulement", isOn: Binding { box.asksUnread } set: { box.askUnread($0) })
+            Section("Ranger par") { ForEach(ContactOrder.allCases, id: \.self) { order in Toggle(order.title, isOn: Binding { box.contactOrder == order } set: { _ in box.contactOrder = order }) } }
+        } label: {
+            TopIcon("Filtrer et ranger", box.asksUnread ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+                .frame(width: 44, height: 44).contentShape(.circle)
         }
+        .menuOrder(.fixed).accessibilityValue("\(box.asksUnread ? "Non lus, " : "")rangés par \(box.contactOrder.title.lowercased())")
     }
 
     private func row(_ contact: Contact) -> some View {

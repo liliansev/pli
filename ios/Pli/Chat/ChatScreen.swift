@@ -19,6 +19,8 @@ struct ChatScreen: View {
         ChatMessages(box: box, key: key, isOpen: box.openKey == key, scroll: scroll, canWrite: canWrite, write: write).fadesUnderTop(Theme.chat)
             .safeAreaBar(edge: .bottom, spacing: 0) { bottom.chatFloor() }
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.chat, for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     if box.current == nil || box.openKey != key { heading } else { Button { app.panel = .info } label: { heading }.buttonStyle(.press).accessibilityHint("Fichiers, sujets et libellés") }

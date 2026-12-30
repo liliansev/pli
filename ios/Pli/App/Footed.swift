@@ -10,8 +10,7 @@ struct Footed: ViewModifier {
     @State private var hasRoom = true
 
     func body(content: Content) -> some View {
-        // Inbox pose le sien sous ses pastilles.
-        content.fadesUnderTop(place == .inbox ? .clear : Theme.chat)
+        page(content)
             .safeAreaBar(edge: .bottom, spacing: 0) {
                 VStack(spacing: 10) {
                     if !app.showsSide && !app.isSorting { NoticeBar(box: box).frame(maxWidth: .infinity).opacity(isUnderGlass ? 0 : 1) }
@@ -25,35 +24,53 @@ struct Footed: ViewModifier {
             }
             .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.bottom > 0 } action: { hasRoom = $0 }
             .toolbarVisibility(.hidden, for: .tabBar)
-            // Le titre du système se recentre en défilant : celui-ci reste à côté du bouton.
-            .navigationTitle(title).navigationBarTitleDisplayMode(.inline).toolbar(removing: .title)
-            .toolbar {
-                if !isPicking {
+    }
+
+    @ViewBuilder private func page(_ content: Content) -> some View {
+        if place == .inbox || place == .people {
+            content.toolbarVisibility(.hidden, for: .navigationBar)
+        } else {
+            content.fadesUnderTop(Theme.chat)
+                .navigationTitle(place.title).navigationBarTitleDisplayMode(.inline).toolbar(removing: .title)
+                .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        if place == .todos || place == .people {
-                            Button { app.place = place == .todos ? .home : .search } label: { TopIcon(place == .todos ? "Retour à Aujourd’hui" : "Retour à la recherche", "chevron.left") }
+                        if place == .todos {
+                            Button { app.place = .home } label: { TopIcon("Retour à Aujourd’hui", "chevron.left") }
                         } else { Button { app.showsSide = true } label: { MenuIcon() } }
                     }
+                    ToolbarItem(placement: .topBarLeading) { TopTitle(title: place.title).fixedSize() }.sharedBackgroundVisibility(.hidden)
                 }
-                ToolbarItem(placement: .topBarLeading) { TopTitle(title: title) }.sharedBackgroundVisibility(.hidden)
-            }
+        }
     }
     private var isUnderGlass: Bool { app.panel?.isGlass == true || app.planning != nil || app.postpones }
-    private var title: String {
-        guard place == .inbox else { return place.title }
-        if let drafts = app.pickedDrafts { return drafts.isEmpty ? "Sélectionner" : plural(drafts.count, "choisi") }
-        if let picked = app.picked { let count = box.shown.count { picked[$0.key] != nil }; return count == 0 ? "Sélectionner" : plural(count, "choisie") }
-        return box.view == Folder.inbox.rawValue ? place.title : box.title
-    }
     private var isPicking: Bool { place == .inbox && app.isPicking }
+}
 
+/// Les boutons restent attachés à la liste pendant le retour d’une discussion.
+/// Dans la barre système, la transition entre les deux jeux d’icônes les effaçait brièvement.
+struct ListHeader<Leading: View, Actions: View>: View {
+    var title: String
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        HStack(spacing: 12) {
+            leading.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle)
+            TopTitle(title: title)
+            Spacer(minLength: 0)
+            HStack(spacing: 0) { actions }
+                .buttonStyle(.press).foregroundStyle(Theme.foreground).lineLimit(1)
+                .glassEffect(in: .capsule).layoutPriority(1)
+        }
+        .padding(.horizontal, 16).padding(.bottom, 10).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
 }
 
 /// Le titre d'un onglet, à gauche. Un nom long se coupe avant les boutons.
 private struct TopTitle: View {
     var title: String
     var body: some View {
-        Text(title).font(Font(UIFont.pliDisplay(20))).foregroundStyle(Theme.foreground).lineLimit(1).frame(maxWidth: 210, alignment: .leading).fixedSize().accessibilityAddTraits(.isHeader)
+        Text(title).font(Font(UIFont.pliDisplay(20))).foregroundStyle(Theme.foreground).lineLimit(1).frame(maxWidth: 210, alignment: .leading).accessibilityAddTraits(.isHeader)
     }
 }
 
