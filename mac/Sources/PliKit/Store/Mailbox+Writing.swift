@@ -54,9 +54,13 @@ public struct Reply: Sendable {
 /// Les pièces jointes déjà téléchargées, le temps de la séance.
 @MainActor final class FileCache {
     private let cache = NSCache<NSString, NSData>()
+    // La démo garde déjà ses fichiers en mémoire sur son serveur. Réutiliser ces données
+    // même lorsque le système vide NSCache évite de recharger les images en pleine présentation.
+    private var examples: [String: Data] = [:]
+    func keepExample(_ file: Attachment, data: Data) { examples[file.stableKey] = data }
     init() { cache.totalCostLimit = 200 * 1024 * 1024 }
     subscript(_ file: Attachment) -> Data? {
-        get { cache.object(forKey: file.stableKey as NSString) as Data? }
+        get { examples[file.stableKey] ?? (cache.object(forKey: file.stableKey as NSString) as Data?) }
         set { if let newValue { cache.setObject(newValue as NSData, forKey: file.stableKey as NSString, cost: newValue.count) } }
     }
 }
