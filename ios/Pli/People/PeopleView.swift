@@ -91,7 +91,8 @@ struct ContactMenu: View {
 
     var body: some View {
         Button("Écrire", systemImage: "square.and.pencil") { app.write(to: [contact.address]) }
-        Button("Copier l’adresse", systemImage: "doc.on.doc") { UIPasteboard.general.string = contact.address.email; box.say("Adresse copiée") }
+        Button("Copier l’adresse") { UIPasteboard.general.string = contact.address.email; box.say("Adresse copiée") }
+        RuleMenu(people: [contact.address])
         Divider()
         if contact.unread > 0 { Button("Tout marquer comme lu", systemImage: "envelope.open") { Task { await box.markAllRead(contact) } } }
         else { Button("Marquer comme non lu", systemImage: "envelope.badge") { Task { await box.markUnread(contact) } } }

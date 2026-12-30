@@ -206,7 +206,7 @@ struct ConversationMenu: View {
             }
             Section {
                 Button("Libellés…", systemImage: "tag") { app.panel = .labels([conversation]) }
-                if !app.session.isPresentation, conversation.kind == .person || conversation.kind == .channel, let sender = conversation.people.first { Button("Créer une règle…", systemImage: "arrow.triangle.branch") { app.panel = .rule(sender) } }
+                RuleMenu(people: conversation.people)
                 if !isOpen, app.canPick { Button("Sélectionner", systemImage: "checkmark.circle") { app.picked = [conversation.key: conversation] } }
             }
             if sorts { Section {

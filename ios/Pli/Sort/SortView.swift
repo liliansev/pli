@@ -183,6 +183,7 @@ private struct SortStep: View {
         }
         Button("Garder non lu", systemImage: "envelope.badge") { box.leaveUnread() }
         if let conversation = box.current {
+            RuleMenu(people: conversation.people)
             Button("Signaler comme spam", systemImage: "exclamationmark.shield") { box.dismiss([conversation], .spam) }
             Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { box.dismiss([conversation], .trash) }.tint(.red)
         }

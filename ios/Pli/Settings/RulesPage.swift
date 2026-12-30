@@ -1,6 +1,27 @@
 import PliKit
 import SwiftUI
 
+/// Dans un groupe, laisser choisir l’expéditeur. Depuis une bulle, on le connaît déjà.
+struct RuleMenu: View {
+    @Environment(AppModel.self) private var app
+    let people: [Address]
+
+    var body: some View {
+        if people.count > 1 {
+            Menu("Créer une règle…", systemImage: "arrow.triangle.branch") {
+                ForEach(people, id: \.email) { person in
+                    Button { app.panel = .rule(person) } label: {
+                        Text(displayName(person))
+                        if !person.name.isEmpty { Text(verbatim: person.email) }
+                    }
+                }
+            }
+        } else if let sender = people.first {
+            Button("Créer une règle…", systemImage: "arrow.triangle.branch") { app.panel = .rule(sender) }
+        }
+    }
+}
+
 struct RulesPage: View {
     private struct Editing: Identifiable { let id = UUID(); var draft: RuleDraft; var rule: FilterRule? }
     var box: Mailbox
@@ -17,7 +38,9 @@ struct RulesPage: View {
                             Spacer(minLength: 0); Chevron()
                         }.contentShape(.rect)
                     }
-                } } footer: { Hint("Gmail applique ces règles aux nouveaux messages, même quand Pli est fermé.") }
+                } } footer: {
+                    Hint(box.me.demo ? "Ces règles restent dans la démo. Elles s’appliquent aux messages fictifs." : "Gmail applique ces règles aux nouveaux messages, même quand Pli est fermé.")
+                }
             }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { editing = Editing(draft: RuleDraft()) } label: { TopIcon("Nouvelle règle", "plus") } } }
             .sheet(item: $editing) { item in NavigationStack { RuleForm(box: box, draft: item.draft, rule: item.rule, forwards: settings.forwards) }.overlay(alignment: .bottom) { NoticeBar(box: box).padding(.bottom, 12) }.modifier(Dress()) }
@@ -63,7 +86,7 @@ struct RuleForm: View {
                     if draft.isSized { LabeledContent("Taille", value: "\(draft.isLarger ? "plus" : "moins") de \(draft.size) \(draft.unit.title)") }
                 }
             } header: { Text("Quand un message arrive") } footer: { if let failure, found == nil, draft.hasCriteria { VStack(alignment: .leading, spacing: 4) { Hint("Impossible de compter les e-mails concernés. \(failure)"); Button("Réessayer") { attempt += 1 }.buttonStyle(.word).font(.pli(14, 650)).foregroundStyle(Theme.primary) } } else { Hint(status) } }
-            Section("Pli demande à Gmail de") {
+            Section(box.me.demo ? "Actions dans la démo" : "Actions dans Gmail") {
                 Toggle("L’archiver", isOn: $draft.archives)
                 Toggle("Le marquer comme lu", isOn: $draft.reads)
                 Toggle("L’ajouter aux favoris", isOn: $draft.stars)
@@ -71,16 +94,17 @@ struct RuleForm: View {
                 FormPicker("Libellé", $draft.label, [("", "Aucun")] + own.map { ($0.id, $0.name) } + (draft.label.isEmpty || own.contains { $0.id == draft.label } ? [] : [(draft.label, "Libellé supprimé")]))
                 if hasMore {
                     Toggle("Ne jamais le mettre en spam", isOn: $draft.sparesSpam)
-                    FormPicker("Important", $draft.importance, RuleDraft.Importance.allCases.map { ($0, $0.title) })
-                    FormPicker("Catégorie Gmail", $draft.category, [("", "Laisser Gmail décider")] + RuleDraft.categories.map { ($0.0, $0.1) })
+                    FormPicker("Important", $draft.importance, RuleDraft.Importance.allCases.map { ($0, $0 == .auto ? "Automatique" : $0.title) })
+                    FormPicker("Catégorie", $draft.category, [("", "Automatique")] + RuleDraft.categories.map { ($0.0, $0.1) })
                     let known = forwards + (draft.forward.isEmpty || forwards.contains(draft.forward) ? [] : [draft.forward])
-                    if !known.isEmpty { FormPicker("Transférer à", $draft.forward, [("", "Personne")] + known.map { ($0, $0) }) }
+                    if !box.me.demo, !known.isEmpty { FormPicker("Transférer à", $draft.forward, [("", "Personne")] + known.map { ($0, $0) }) }
                 }
             }
             if !hasMore { Section { FormAction("Plus d’options") { withMotion { showsMore = true } } } }
-            Section { Toggle("Aussi pour les e-mails déjà reçus", isOn: $everywhere).disabled(!canApply) } footer: { if let error = saving.error { Hint(error, isError: true) } }
+            Section { Toggle("Appliquer aux e-mails déjà reçus", isOn: $everywhere).disabled(!canApply) } footer: { if let error = saving.error { Hint(error, isError: true) } }
             if rule != nil { Section { FormAction("Supprimer la règle…", isDanger: true) { isDeleting = true } } }
         }
+        .navigationBarBackButtonHidden()
         .disabled(saving.isOn).modifier(Holds(isOn: saving.isOn || isTouched)).onChange(of: draft) { isTouched = true }
         .toolbar {
             CancelItem(isOff: saving.isOn) { dismiss() }
@@ -88,7 +112,7 @@ struct RuleForm: View {
         }
         .onChange(of: draft.criteria) { everywhere = false }.onChange(of: draft.action) { everywhere = false }
         .task(id: draft.criteria) { await count() }.onChange(of: attempt) { Task { await count() } }
-        .alert("Supprimer cette règle ?", isPresented: $isDeleting) { Button("Supprimer", role: .destructive) { if let rule { saving.run(closing: dismiss) { try await box.deleteRule(rule) } } }; Button("Annuler", role: .cancel) {} } message: { Text("Gmail ne l’appliquera plus aux prochains messages. Ceux déjà classés restent à leur place.") }
+        .alert("Supprimer cette règle ?", isPresented: $isDeleting) { Button("Supprimer", role: .destructive) { if let rule { saving.run(closing: dismiss) { try await box.deleteRule(rule) } } }; Button("Annuler", role: .cancel) {} } message: { Text("La règle ne s’appliquera plus aux prochains messages. Ceux déjà classés restent à leur place.") }
     }
     private func count() async {
         let criteria = draft.criteria
@@ -107,7 +131,7 @@ struct RuleForm: View {
     }
     private func field(_ title: String, _ text: Binding<String>, _ hint: String, isAddress: Bool = false) -> some View {
         HStack(spacing: 12) {
-            Text(title).frame(minWidth: 76, alignment: .leading).accessibilityHidden(true)
+            Text(title).frame(minWidth: hasMore ? 63 : 44, alignment: .leading).accessibilityHidden(true)
             TextField(title, text: text, prompt: Text(hint).foregroundStyle(Theme.muted)).keyboardType(isAddress ? .emailAddress : .default).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
         }
     }

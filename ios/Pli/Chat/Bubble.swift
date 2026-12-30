@@ -242,6 +242,7 @@ struct Bubble: View {
         Section {
             if !box.isElsewhere, let conversation = box.current { Button("À faire…", systemImage: "checklist") { app.plan(conversation, message: item.meta) } }
             Button(starred ? "Retirer des favoris" : "Ajouter aux favoris", systemImage: starred ? "star.slash" : "star") { box.star(id, !starred) }
+            if !fromMe, !box.isElsewhere { RuleMenu(people: [message.from]) }
             if parsed == .rich { OwnColors(id: id) }
         }
         Section {

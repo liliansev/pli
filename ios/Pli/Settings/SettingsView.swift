@@ -33,7 +33,7 @@ struct SettingsView: View {
                 }
                 Section {
                     page("Libellés", "tag.fill", 150) { LabelsPage(box: box, drag: drag) }
-                    if !app.session.isPresentation { page("Règles", "arrow.triangle.branch", 175) { RulesPage(box: box) } }
+                    page("Règles", "arrow.triangle.branch", 175) { RulesPage(box: box) }
                 }
                 Section {
                     if app.canShareTodos { page("Rappels", "checklist", 40) { todos } }
