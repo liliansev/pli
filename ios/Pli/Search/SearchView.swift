@@ -26,7 +26,12 @@ struct SearchView: View {
         // Une recherche qui a servi, validée ou suivie jusqu'à un message, se retrouve ici.
         .task(id: box.searchText) {
             let query = box.searchText
-            let term = NaturalSearch.query(query) == "filename:pdf" ? "pdf" : query.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Une extension seule se cherche aussi dans les noms indexés. Avec
+            // une date ou une personne, garder tous les critères de la recherche.
+            let parts = NaturalSearch.query(query).split(separator: " ").filter { $0 != "has:attachment" }
+            let term = parts.count == 1 && parts[0].hasPrefix("filename:")
+                ? String(parts[0].dropFirst("filename:".count))
+                : query.trimmingCharacters(in: .whitespacesAndNewlines)
             guard term.count >= 2 else { files = []; foundFor = ""; return }
             do { try await Task.sleep(for: .milliseconds(210)) } catch { return }
             let matches = await box.localFiles(matching: term)
