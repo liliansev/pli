@@ -46,21 +46,17 @@ struct ConversationList: View {
             }
             if box.isDraftList { DraftRows(box: box) }
             else if box.shown.isEmpty {
-                if showsEmptyInbox {
-                    let title = box.toSort.count > 0 || box.toSort.more ? "Catégorie vide" : "Tout est trié"
-                    EmptyState(title: title, text: "Aucune discussion n’attend ici.", isDone: true).padding(.top, 90).plainRow()
-                } else if box.status == .loading || box.status == .ready && goesOn {
-                    Section {
-                        Group {
-                            if isInbox && !box.criteria.isEmpty {
-                                ReadingProgress().frame(maxWidth: .infinity).padding(.top, 90).plainRow()
-                            } else { RowSkeletons().cardRow() }
-                        }
-                        .task(id: box.status == .ready ? box.loaded : nil) {
+                let status = listStatus
+                if status == .loading || status == .ready && goesOn {
+                    // La recherche laisse 320 ms entre la frappe et la requête.
+                    // Laisser aussi le temps d’une réponse rapide évite de montrer la roue entre deux lettres.
+                    ReadingProgress(delay: box.isSearching ? .milliseconds(600) : .milliseconds(260))
+                        .accessibilityLabel("Chargement des discussions")
+                        .frame(maxWidth: .infinity).padding(.top, 90).plainRow()
+                        .task(id: status == .ready ? box.loaded : nil) {
                             if box.status == .ready, goesOn { await seek() }
                         }
-                    }
-                } else if files.isEmpty || box.status != .ready { empty.plainRow() }
+                } else if files.isEmpty || status != .ready { empty(status).plainRow() }
             } else {
                 if box.isElsewhere { Section { Text("Gmail efface ces e-mails au bout de 30 jours.").font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, 14).plainRow() } }
                 Section { ForEach(box.shown) { conversation in
@@ -116,9 +112,13 @@ struct ConversationList: View {
         guard box.criteria.isEmpty, !box.splits, box.status != .loading else { return nil }
         return box.status == .ready && !box.hasMore
     }
-    private var showsEmptyInbox: Bool {
-        guard isInbox, box.visibleCriteria.isEmpty, !box.hasMore else { return false }
-        return box.status == .ready || box.status == .loading && inboxReadThrough && !box.toSort.more
+    /// Pendant une actualisation, conserver le résultat vide de cette même liste.
+    /// Une nouvelle recherche ou un nouveau dossier repart de zéro.
+    private var listStatus: LoadStatus {
+        guard box.status == .loading, !box.hasMore else { return box.status }
+        if box.loaded > 0 { return .ready }
+        if isInbox, box.visibleCriteria.isEmpty, inboxReadThrough, !box.toSort.more { return .ready }
+        return .loading
     }
 
     private func pick(_ conversation: Conversation) {
@@ -127,14 +127,17 @@ struct ConversationList: View {
         app.picked = picked
     }
 
-    @ViewBuilder private var empty: some View {
-        switch box.status {
+    @ViewBuilder private func empty(_ status: LoadStatus) -> some View {
+        switch status {
         case .loading: EmptyView()
         case .failed(let text): EmptyState(title: "La liste ne se charge pas", text: text, action: "Réessayer") { Task { await box.refresh() } }.padding(.top, 90)
         case .ready where box.hasMore:
             // Tout n'est pas lu : on ne peut pas dire qu'il n'y a rien.
             EmptyState(title: box.moreFailed ? "La recherche s’est arrêtée" : "Pas encore trouvé", text: box.moreFailed ? "Gmail n’a pas répondu. Ce qui est déjà lu est gardé." : "Rien dans les messages les plus récents. Pli peut continuer plus loin.", action: box.moreFailed ? "Réessayer" : "Chercher plus loin", run: goOn)
                 .padding(.top, box.criteria.isEmpty ? 90 : 56)
+        case .ready where isInbox && box.visibleCriteria.isEmpty:
+            let title = box.toSort.count > 0 || box.toSort.more ? "Catégorie vide" : "Tout est trié"
+            EmptyState(title: title, text: "Aucune discussion n’attend ici.", isDone: true).padding(.top, 90)
         case .ready:
             let words = emptiness
             EmptyState(title: words.title, text: words.text)
@@ -157,7 +160,7 @@ struct ConversationList: View {
 
     /// La suite arrive en faisant défiler. Si elle n'arrive pas, on la redemande.
     @ViewBuilder private var more: some View {
-        if goesOn { ReadingProgress().frame(maxWidth: .infinity).frame(height: 64).id(box.loaded).task { await seek() } }
+        if goesOn { ReadingProgress().frame(maxWidth: .infinity).frame(height: 64).task(id: box.loaded) { await seek() } }
         else { Button("Voir la suite", action: goOn).buttonStyle(.pli()).frame(maxWidth: .infinity).padding(.vertical, 20) }
     }
 

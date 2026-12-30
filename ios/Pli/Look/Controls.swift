@@ -5,14 +5,20 @@ import SwiftUI
 /// L’indicateur garde sa place, mais n’apparaît que si la lecture se prolonge.
 struct ReadingProgress: View {
     var delay: Duration = .milliseconds(260)
+    var label: String?
     @State private var visible = false
 
     var body: some View {
-        ProgressView().opacity(visible ? 1 : 0).accessibilityHidden(!visible)
-            .task {
-                do { try await Task.sleep(for: delay) } catch { return }
-                withAnimation(.easeOut(duration: 0.12)) { visible = true }
-            }
+        Group {
+            if let label { ProgressView(label).font(.pli(14)).foregroundStyle(Theme.muted) }
+            else { ProgressView() }
+        }
+        .opacity(visible ? 1 : 0).accessibilityHidden(!visible)
+        .task {
+            do { try await Task.sleep(for: delay) } catch { return }
+            withMotion(.easeOut(duration: 0.12)) { visible = true }
+        }
+        .onDisappear { visible = false }
     }
 }
 

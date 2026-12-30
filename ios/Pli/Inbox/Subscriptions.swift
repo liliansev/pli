@@ -106,7 +106,9 @@ struct Subscriptions: View {
         let chosen = available.filter { selected.contains($0.id) }
         NavigationStack {
             SettingsForm(title: "Désabonnement groupé") {
-                if loading { ProgressView("Vérification des newsletters…") }
+                if loading {
+                    ReadingProgress(label: "Vérification des newsletters…").frame(maxWidth: .infinity).padding(.top, 60).plainRow()
+                }
                 else if options.isEmpty { Text("Aucune newsletter vérifiée ne propose un désabonnement par e-mail compatible.") }
                 if !result.isEmpty { Section { Text(result) } }
                 if !loading && !options.isEmpty {

@@ -8,12 +8,16 @@ struct SearchView: View {
     @FocusState private var isTyping: Bool
     @State private var files: [Piece] = []
     @State private var foundFor = ""
+    /// La saisie et le moteur restent immédiats. La première liste attend une courte
+    /// pause pour que les résultats d’une seule lettre ne traversent pas l’écran.
+    @State private var showsResults = false
 
     var body: some View {
         VStack(spacing: 0) {
             SearchField(hint: "Un nom, une demande, une date", text: $box.searchText, isTyping: $isTyping)
-            if box.isSearching { ConversationList(box: box, files: foundFor == box.searchText ? files : []) }
-            else { recent }
+            if box.isSearching, showsResults || !isTyping || box.searchText.isEmpty {
+                ConversationList(box: box, files: foundFor == box.searchText ? files : [])
+            } else { recent }
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -23,7 +27,15 @@ struct SearchView: View {
             }
         }
         .background { Theme.chat.ignoresSafeArea() }.scrollDismissesKeyboard(.immediately)
-        // Une recherche qui a servi, validée ou suivie jusqu'à un message, se retrouve ici.
+        // La première réponse peut arriver quand le champ a déjà changé.
+        .task(id: [box.search, box.searchText]) {
+            let query = box.search
+            guard !query.isEmpty else { showsResults = false; return }
+            guard !showsResults else { return }
+            do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
+            guard !Task.isCancelled, box.searchText.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
+            showsResults = true
+        }
         .task(id: box.searchText) {
             let query = box.searchText
             // Une extension seule se cherche aussi dans les noms indexés. Avec
@@ -39,7 +51,8 @@ struct SearchView: View {
             files = matches
             foundFor = query
         }
-        .onSubmit { app.remember(search: box.searchText) }
+        // Une recherche validée ou suivie jusqu’à un message se retrouve dans les recherches récentes.
+        .onSubmit { showsResults = true; app.remember(search: box.searchText) }
         .onChange(of: app.opened) { _, key in if key != nil, app.place == .search, box.isSearching { app.remember(search: box.searchText) } }
         .onChange(of: app.seeks, initial: true) { _, now in if now { app.seeks = false; type() } }
         // On vient ici pour taper. Une recherche déjà faite se relit d'abord.

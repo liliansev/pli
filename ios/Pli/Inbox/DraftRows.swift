@@ -8,10 +8,11 @@ struct DraftRows: View {
     /// Celui que Gmail est en train de rendre.
     @State private var opening: String?
     @State private var isReadingMore = false
+    @State private var wasEmpty = false
 
     var body: some View {
         let drafts = box.shownDrafts
-        if drafts.isEmpty { if box.draftsStatus == .loading { Section { RowSkeletons().cardRow() } } else { empty.plainRow() } }
+        if drafts.isEmpty { empty.plainRow() }
         Section { ForEach(drafts) { draft in
             let isPicked = app.pickedDrafts?.contains(draft.id)
             Button { if isPicked == nil { open(draft) } else { pick(draft) } } label: { row(draft, isPicked) }.buttonStyle(.row).pickable(isPicked) { pick(draft) }
@@ -30,9 +31,14 @@ struct DraftRows: View {
 
     @ViewBuilder private var empty: some View {
         switch box.draftsStatus {
-        case .loading: EmptyView()
-        case .failed(let text): EmptyState(title: "Les brouillons ne se chargent pas", text: text, action: "Réessayer") { Task { await box.refresh() } }.padding(.top, 90)
-        case .ready: EmptyState(title: "Aucun brouillon", text: "Un message fermé avant d’être envoyé se retrouve ici.").padding(.top, 90)
+        case .loading where !wasEmpty:
+            ReadingProgress().accessibilityLabel("Chargement des brouillons").frame(maxWidth: .infinity).padding(.top, 90)
+        case .failed(let text):
+            EmptyState(title: "Les brouillons ne se chargent pas", text: text, action: "Réessayer") { Task { await box.refresh() } }
+                .padding(.top, 90).onAppear { wasEmpty = false }
+        case .ready, .loading:
+            EmptyState(title: "Aucun brouillon", text: "Un message fermé avant d’être envoyé se retrouve ici.")
+                .padding(.top, 90).onAppear { wasEmpty = true }
         }
     }
 
