@@ -45,14 +45,37 @@ extension AppModel {
         question = Question(title: whole(title), text: whole(text), action: action, destructive: destructive, run: run)
     }
 
-    func askLeave(_ leave: Unsubscribe, _ name: String, from: String? = nil, done: @escaping @MainActor () -> Void = {}) {
+    func askLeave(_ leave: Unsubscribe, _ name: String, from: String? = nil, done: @escaping @MainActor (String) -> Void = { _ in }) {
         guard let box else { return }
-        if let url = leave.url.flatMap(URL.init(string:)) {
-            ask("Se désabonner de \(name) ?", "La page de désabonnement de l’expéditeur va s’ouvrir dans ton navigateur (\(url.host() ?? "")).", "Ouvrir la page", destructive: false) { UIApplication.shared.open(url); done() }
-        } else if let mailto = leave.mailto {
-            // L'expéditeur choisit ce texte, et il part à mon nom : il se lit avant.
-            let mail = Mailbox.unsubscribing(mailto)
-            ask("Se désabonner de \(name) ?", "Cet e-mail partira de \(from ?? "ton adresse") à \(mail?.to.first?.email ?? "l’expéditeur").\n\nObjet : \(mail?.subject ?? "")\nTexte : \((mail?.text ?? "").prefix(300))", "Envoyer", destructive: false) { Task { await box.unsubscribe(mailto: mailto, from: from) }; done() }
+        if !box.me.demo, let url = leave.url.flatMap(URL.init(string:)), url.scheme?.lowercased() == "https",
+           url.user == nil, url.password == nil, let host = url.host(), !host.isEmpty {
+            ask("Se désabonner de \(name) ?", "La page de l’expéditeur va s’ouvrir dans ton navigateur (\(host)).", "Ouvrir la page", destructive: false) {
+                guard self.box === box else { return }
+                UIApplication.shared.open(url) { opened in
+                    guard self.box === box else { return }
+                    if opened { done("Page de désabonnement ouverte.") }
+                    else { box.say("Cette page n’a pas pu être ouverte.") }
+                }
+            }
+            return
+        }
+        guard let link = leave.mailto, let request = SubscriptionRequest(link, title: name, from: from, box: box) else {
+            return box.say("Cet expéditeur ne propose pas de demande par e-mail compatible.")
+        }
+        if let status = subscriptions[request.id] { return box.say(status.label(demo: box.me.demo)) }
+        let action = box.me.demo ? "Simuler" : "Envoyer"
+        let warning = box.me.demo ? "La démo n’enverra rien." : "Cet e-mail partira immédiatement."
+        let details = "\(warning)\nDe \(request.from)\nÀ \(request.id)\n\nObjet : \(request.subject)\nTexte : \(request.text)"
+        question = Question(title: "Se désabonner de \(name) ?", text: details, action: action, destructive: true) {
+            Task {
+                guard let status = await self.submitSubscription(request, in: box) else {
+                    if self.box === box { box.say("Demande non lancée.") }
+                    return
+                }
+                let message = status.label(demo: box.me.demo)
+                box.say(message)
+                done(message)
+            }
         }
     }
 }

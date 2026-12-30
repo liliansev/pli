@@ -26,13 +26,14 @@ struct FileFace: View {
     var mime: String
     var size: Int
     var busy = false
+    var author: String?
 
     var body: some View {
         HStack(spacing: 12) {
             FileBadge(name: name, mime: mime).opacity(busy ? 0.35 : 1).overlay { if busy { ProgressView() } }
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.pli(14, 600)).foregroundStyle(Theme.foreground).truncationMode(.middle)
-                Text(formatSize(size)).font(.pli(12)).foregroundStyle(Theme.muted)
+                Text([author, formatSize(size)].compactMap { $0 }.joined(separator: " · ")).font(.pli(12)).foregroundStyle(Theme.muted)
             }.lineLimit(1)
             Spacer(minLength: 0)
         }.padding(9)
@@ -40,9 +41,10 @@ struct FileFace: View {
 }
 
 /// Un fichier reçu ou envoyé. Toucher l'ouvre : l'aperçu sait ensuite l'enregistrer, le partager ou l'imprimer.
-private struct FileRow: View {
+struct FileRow: View {
     var box: Mailbox
     var file: Attachment
+    var author: String?
     @State private var preview: URL?
     @State private var busy = false
 
@@ -51,9 +53,9 @@ private struct FileRow: View {
             guard !busy else { return }
             busy = true
             Task { do { preview = try await box.open(file) } catch { box.say(explain(error)) }; busy = false }
-        } label: { FileFace(name: file.title, mime: file.mime, size: file.size, busy: busy) }
+        } label: { FileFace(name: file.title, mime: file.mime, size: file.size, busy: busy, author: author) }
             .buttonStyle(.row).clipShape(.rect(cornerRadius: 13, style: .continuous)).quickLookPreview($preview)
-            .accessibilityElement(children: .ignore).accessibilityLabel("Pièce jointe \(file.title), \(formatSize(file.size))").accessibilityAddTraits(.isButton)
+            .accessibilityElement(children: .ignore).accessibilityLabel(["Pièce jointe " + file.title, author, formatSize(file.size)].compactMap { $0 }.joined(separator: ", ")).accessibilityAddTraits(.isButton)
     }
 }
 

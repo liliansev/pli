@@ -8,6 +8,7 @@ struct ClutterSheet: View {
     var box: Mailbox
     @State private var pick = ClutterPick()
     @State private var showsSenders = false
+    @State private var showsSubscriptions = false
     @State private var isLooking = true
     @State private var looks = 0
 
@@ -20,6 +21,10 @@ struct ClutterSheet: View {
                 Text("Ce que tu choisis quitte Inbox, sans être supprimé. Colis, billets et relevés sont dans Notifications.").font(.pli(14)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.bottom, 2)
                 SheetCard {
                     if !clutter.groups.isEmpty { senders(clutter, picked); SheetRule(inset: 14) }
+                    Button { showsSubscriptions = true } label: {
+                        SheetLine(symbol: "bell.slash", title: "Désabonnement groupé") { Image(systemName: "chevron.right").foregroundStyle(Theme.muted) }
+                    }.buttonStyle(.row).disabled(isLooking)
+                    SheetRule()
                     further(clutter)
                 }
             }
@@ -28,6 +33,7 @@ struct ClutterSheet: View {
         }
         .sensoryFeedback(.selection, trigger: pick.flipped)
         .onAppear { box.lookClutter(true) }.onDisappear { box.lookClutter(false) }
+        .sheet(isPresented: $showsSubscriptions) { Subscriptions(box: box).modifier(Dress()) }
         .task(id: looks) { await look() }
     }
     /// Quelques pages d'un coup : assez pour un bon ménage, sans lire toute la boîte.
@@ -114,7 +120,8 @@ struct ClutterSheet: View {
             defer { asking = nil }
             do {
                 guard let found = try await box.unsubscribing(from: row) else { settled.insert(key); return tell(key, "Cet expéditeur ne propose pas de se désabonner.") }
-                app.askLeave(found, row.title, from: box.sender(of: row.last)) { [self] in settled.insert(key); tell(key, found.url == nil ? "Demande de désabonnement envoyée." : "Page de désabonnement ouverte.") }
+                guard app.box === box else { return }
+                app.askLeave(found, row.title, from: box.sender(of: row.last)) { [self] result in settled.insert(key); tell(key, result) }
             } catch { tell(key, box.isOffline ? "Hors connexion : réessaie au retour du réseau." : "Gmail n’a pas répondu. Réessaie.") }
         }
     }

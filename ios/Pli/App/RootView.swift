@@ -63,13 +63,19 @@ struct MainView: View {
     var body: some View {
         @Bindable var app = app
         Drawer(isOpen: $app.showsSide, canOpen: app.opened == nil && !app.isPicking) { SideBar(box: box) } page: {
-            // Le système garde chaque écran où on l'a laissé ; sa barre est cachée, `Dock` la remplace.
-            TabView(selection: $app.place) {
-                Tab(Place.inbox.title, systemImage: "tray", value: Place.inbox) { Shelfed(place: .inbox, box: box) { InboxView(box: box) } }
-                Tab(Place.home.title, systemImage: "square.grid.2x2", value: Place.home) { Shelfed(place: .home, box: box) { HomeView(box: box) } }
-                Tab(Place.todos.title, systemImage: "checklist", value: Place.todos) { Shelfed(place: .todos, box: box) { TodosView(box: box) } }
-                Tab(Place.people.title, systemImage: "person.2", value: Place.people) { Shelfed(place: .people, box: box) { PeopleView(box: box) } }
-                Tab(Place.search.title, systemImage: "magnifyingglass", value: Place.search) { Shelfed(place: .search, box: box) { SearchView(box: box) } }
+            // Deux onglets. Les pages secondaires gardent leur propre pile de lecture.
+            TabView(selection: Binding { app.place.tab ?? .inbox } set: { app.place = $0 }) {
+                Tab(Place.inbox.title, systemImage: Place.inbox.symbol(), value: Place.inbox) {
+                    switch app.place {
+                    case .search: Shelfed(place: .search, box: box) { SearchView(box: box) }
+                    case .people: Shelfed(place: .people, box: box) { PeopleView(box: box) }
+                    default: Shelfed(place: .inbox, box: box) { InboxView(box: box) }
+                    }
+                }
+                Tab(Place.home.title, systemImage: Place.home.symbol(), value: Place.home) {
+                    if app.place == .todos { Shelfed(place: .todos, box: box) { TodosView(box: box) } }
+                    else { Shelfed(place: .home, box: box) { HomeView(box: box) } }
+                }
             }
         }
         .modifier(Desk(box: box, level: .main))

@@ -6,16 +6,34 @@ struct SearchView: View {
     @Environment(AppModel.self) private var app
     @Bindable var box: Mailbox
     @FocusState private var isTyping: Bool
+    @State private var files: [Piece] = []
+    @State private var foundFor = ""
 
     var body: some View {
         VStack(spacing: 0) {
-            SearchField(hint: "Un nom, un mot, une adresse", text: $box.searchText, isTyping: $isTyping)
-            if box.isSearching { ConversationList(box: box) }
-            else if !app.searches.isEmpty { recent }
-            else { EmptyState(title: "Chercher un e-mail", text: "Dans toute ta boîte Gmail, archives comprises.").padding(.top, 90); Spacer(minLength: 0) }
+            SearchField(hint: "Un nom, une demande, une date", text: $box.searchText, isTyping: $isTyping)
+            if box.isSearching { ConversationList(box: box, files: foundFor == box.searchText ? files : []) }
+            else { recent }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { isTyping = false; app.place = .people } label: {
+                    HStack(spacing: 6) { Image(systemName: "person.2").accessibilityHidden(true); Text("Contacts").fixedSize() }.font(.pli(14, 600))
+                }
+            }
         }
         .background { Theme.chat.ignoresSafeArea() }.scrollDismissesKeyboard(.immediately)
         // Une recherche qui a servi, validée ou suivie jusqu'à un message, se retrouve ici.
+        .task(id: box.searchText) {
+            let query = box.searchText
+            let term = NaturalSearch.query(query) == "filename:pdf" ? "pdf" : query.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard term.count >= 2 else { files = []; foundFor = ""; return }
+            do { try await Task.sleep(for: .milliseconds(210)) } catch { return }
+            let matches = await box.localFiles(matching: term)
+            guard !Task.isCancelled, box.searchText == query, app.box === box else { return }
+            files = matches
+            foundFor = query
+        }
         .onSubmit { app.remember(search: box.searchText) }
         .onChange(of: app.opened) { _, key in if key != nil, app.place == .search, box.isSearching { app.remember(search: box.searchText) } }
         .onChange(of: app.seeks, initial: true) { _, now in if now { app.seeks = false; type() } }
@@ -25,11 +43,17 @@ struct SearchView: View {
     private var recent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
+                Text("Essaie une recherche").font(.pli(15, 700)).accessibilityAddTraits(.isHeader).padding(.horizontal, 16).padding(.top, 14)
+                ForEach(["Non lus cette semaine", "Avec pièce jointe", "Les derniers PDF"], id: \.self) { example in
+                    Button { box.searchText = example; isTyping = false } label: {
+                        Label(example, systemImage: "magnifyingglass").font(.pli(15)).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 16)
+                    }.buttonStyle(.row)
+                }
+                if !app.searches.isEmpty { HStack {
                     Text("Recherches récentes").font(.pli(15, 700)).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     Button("Effacer") { app.forgetSearches() }.buttonStyle(.word).font(.pli(14, 600)).foregroundStyle(Theme.primary)
-                }.padding(.horizontal, 16).padding(.top, 8)
+                }.padding(.horizontal, 16).padding(.top, 8) }
                 ForEach(app.searches, id: \.self) { words in
                     Button { isTyping = false; box.searchText = words; app.remember(search: words) } label: {
                         HStack(spacing: 12) {

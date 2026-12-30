@@ -10,6 +10,7 @@ struct InboxView: View {
             // Les catégories restent en haut, en verre : la liste passe dessous.
             .fadesUnderTop(Theme.chat, full: 0.8)
             .safeAreaBar(edge: .top, spacing: 0) { VStack(alignment: .leading, spacing: 0) { if isInbox { shelves }; FilterChips(box: box) } }
+            .sensoryFeedback(.selection, trigger: box.criteria.kind)
             .sensoryFeedback(.selection, trigger: box.shelf)
             .onChange(of: "\(box.view) \(box.shelf)") { app.stopPicking() }.onChange(of: box.criteria) { app.stopPicking() }
             // Un nouveau message en tête : ses fichiers se demandent avec lui.
@@ -23,8 +24,18 @@ struct InboxView: View {
             } else {
                 if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } }
                 else if box.isElsewhere, !box.shown.isEmpty { ToolbarItem(placement: .topBarTrailing) { Button("Vider", action: empty).font(.pli(15, 600)) } }
+                if isInbox, box.toSort.count > 0 {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { app.sort() } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "rectangle.stack").accessibilityHidden(true)
+                                Text("Trier").fixedSize()
+                            }.font(.pli(15, 650))
+                        }.accessibilityValue(box.toSort.more ? "Plus de \(box.toSort.count)" : "\(box.toSort.count)")
+                    }
+                }
                 if box.canFilter {
-                    let isOn = box.saved == nil ? !box.criteria.isEmpty : box.isChanged
+                    let isOn = box.saved == nil ? !box.visibleCriteria.isEmpty : box.isChanged
                     ToolbarItem(placement: .topBarTrailing) { Button { app.panel = .filters } label: { TopIcon("Filtrer", isOn ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease") }.accessibilityValue(isOn ? "Un filtre est en place" : "") }
                 }
             } }
@@ -36,42 +47,67 @@ struct InboxView: View {
     }
     private var isInbox: Bool { box.view == Folder.inbox.rawValue }
 
-    /// Tout Inbox, puis ses catégories. Un point dit qu'un message y attend ; le nombre est pour VoiceOver.
+    /// Dans la boîte unifiée, .people sans filtre correspond à tous les e-mails.
+    /// Les filtres de date, de lecture et de libellé survivent au changement de catégorie.
+    private func show(_ kind: Criteria.Kind? = nil) {
+        let next = box.criteria.with { $0.kind = kind }
+        box.setView(Folder.inbox.rawValue)
+        box.filter(next)
+    }
+
     private var shelves: some View {
-        ScrollViewReader { reader in
-            ScrollView(.horizontal) {
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        ForEach(box.preferences.splitsInbox ? [.people] + box.sideShelves : [.people], id: \.self) { side in
-                            ShelfPill(side: side, count: box.unread(Folder.inbox.rawValue, side), isOn: box.shelf == side) { box.setView(Folder.inbox.rawValue, side) }.id(side)
-                        }
+        let kind = box.criteria.kind
+        let automatic = box.shelf != .people || (kind != nil && kind != .people && kind != .group)
+        return ScrollView(.horizontal) {
+            GlassEffectContainer(spacing: 6) {
+                HStack(spacing: 6) {
+                    pill("Tous", on: !automatic && box.criteria.kind == nil) { show() }
+                    pill("Personnes", on: !automatic && box.criteria.kind == .people) { show(.people) }
+                    HStack(spacing: 0) {
+                        Button { show(.automatic) } label: {
+                            Text(automatic ? box.criteria.kind?.title ?? "Automatiques" : "Automatiques")
+                                .font(.pli(14, 650)).fixedSize().padding(.leading, 14)
+                                .frame(minHeight: 36).contentShape(.rect)
+                        }.accessibilityAddTraits(automatic ? .isSelected : [])
+                        Menu {
+                            Button("Tous les automatiques", systemImage: "tray.full") { show(.automatic) }
+                            let extras = box.preferences.splitsInbox ? box.preferences.extraShelves : []
+                            let ordered = Shelf.optional.filter(extras.contains) + Shelf.optional.filter { !extras.contains($0) }
+                            ForEach(ordered, id: \.self) { side in
+                                Button(side.title, systemImage: side.symbol) { show(Criteria.Kind(side)) }
+                            }
+                            Divider()
+                            Button("Faire le ménage", systemImage: "sparkles") { app.panel = .clutter }
+                        } label: {
+                            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                                .frame(width: 38, height: 36).contentShape(.rect)
+                        }.menuOrder(.fixed).accessibilityLabel("Catégories automatiques")
                     }
-                }.padding(.top, 2).padding(.bottom, 6)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(automatic ? Theme.onPrimary : Theme.foreground.opacity(0.82))
+                    .glassEffect(automatic ? .regular.tint(Theme.primary).interactive() : .regular.interactive(), in: .capsule)
+                    .frame(minHeight: 44)
+                }
             }
-            .scrollIndicators(.hidden).scrollClipDisabled().contentMargins(.horizontal, 16, for: .scrollContent)
-            .onChange(of: box.shelf) { _, side in withMotion(.snappy(duration: 0.3)) { reader.scrollTo(side, anchor: .center) } }
-        }.motion(.snappy(duration: 0.25), value: box.shelf)
+        }
+        .scrollIndicators(.hidden).scrollClipDisabled().contentMargins(.horizontal, 16, for: .scrollContent)
+        .padding(.bottom, 4).dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    private func pill(_ title: String, on: Bool, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Text(title).font(.pli(14, 650)).fixedSize()
+                .foregroundStyle(on ? Theme.onPrimary : Theme.foreground.opacity(0.82)).padding(.horizontal, 14).frame(minHeight: 36)
+                .glassEffect(on ? .regular.tint(Theme.primary).interactive() : .regular.interactive(), in: .capsule)
+                .frame(minHeight: 44).contentShape(.rect)
+        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
-/// Une catégorie d'Inbox : son dessin, son nom, en verre. Celle qu'on regarde prend la couleur du thème.
-private struct ShelfPill: View {
-    var side: Shelf
-    var count: Int
-    var isOn: Bool
-    var run: () -> Void
-    var body: some View {
-        Button(action: run) {
-            HStack(spacing: 7) {
-                Image(systemName: side.symbol).font(.system(size: 14, weight: .semibold))
-                    .overlay(alignment: .topTrailing) { if count > 0, !isOn { Circle().fill(Theme.signal).strokeBorder(Theme.signalEdge, lineWidth: 0.5).frame(width: 8, height: 8).offset(x: 4, y: -3) } }
-                Text(side == .people ? "Tous les mails" : side.title).font(.pli(14, 650)).lineLimit(1).fixedSize()
-            }
-            .foregroundStyle(isOn ? Theme.onPrimary : Theme.foreground.opacity(0.82)).padding(.horizontal, 14).frame(minHeight: 38)
-            .glassEffect(isOn ? .regular.tint(Theme.primary).interactive() : .regular.interactive(), in: .capsule)
-            .padding(.vertical, 3).contentShape(.rect)
-        }
-        .buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.accessibility2).accessibilityValue(count == 0 ? "" : plural(count, "non lu", "non lus")).accessibilityAddTraits(isOn ? .isSelected : [])
+extension Mailbox {
+    /// La catégorie est déjà visible sur sa pastille.
+    var visibleCriteria: Criteria {
+        view == Folder.inbox.rawValue ? criteria.with { $0.kind = nil } : criteria
     }
 }
 

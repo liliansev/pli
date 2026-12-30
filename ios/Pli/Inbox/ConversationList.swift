@@ -5,6 +5,8 @@ import SwiftUI
 struct ConversationList: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
+    var files: [Piece] = []
+    @State private var expandsFiles = false
     /// Une ligne qui part ou arrive se voit bouger ; une autre liste, elle, se pose d'un coup.
     @State private var settled = ""
     /// Pages lues d'affilée sans rien trouver à montrer. Au bout de quelques-unes, on ne lit pas toute la boîte pour rien : on demande.
@@ -15,10 +17,27 @@ struct ConversationList: View {
 
     var body: some View {
         FloatingList {
+            if !files.isEmpty && app.picked == nil {
+                let shownFiles = expandsFiles ? files : Array(files.prefix(3))
+                Section {
+                    HStack {
+                        Text("Pièces jointes").font(.pli(15, 700)).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        if files.count > 3 {
+                            Button(expandsFiles ? "Réduire" : "Tout voir") { expandsFiles.toggle() }.buttonStyle(.word).font(.pli(14, 600))
+                        }
+                    }.frame(minHeight: 40).padding(.horizontal, 14).cardRow()
+                    ForEach(shownFiles) { piece in
+                        FileRow(box: box, file: piece.file, author: displayName(piece.from) + " · " + Dates.list(piece.date))
+                            .padding(.horizontal, 4).accessibilityHint("Ouvrir la pièce jointe")
+                            .cardRow(isLast: piece.id == shownFiles.last?.id)
+                    }
+                }
+            }
             if box.isDraftList { DraftRows(box: box) }
             else if box.shown.isEmpty {
                 if box.status == .loading || box.status == .ready && goesOn { Section { RowSkeletons().cardRow().task(id: "\(box.loaded) \(box.status == .ready)") { if box.status == .ready, goesOn { await seek() } } } }
-                else { empty.plainRow() }
+                else if files.isEmpty || box.status != .ready { empty.plainRow() }
             } else {
                 if box.isElsewhere { Section { Text("Gmail efface ces e-mails au bout de 30 jours.").font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, 14).plainRow() } }
                 Section { ForEach(box.shown) { conversation in
@@ -40,6 +59,7 @@ struct ConversationList: View {
         // Un brouillon gardé sur l'iPhone faute de réseau change de nom quand Gmail le reçoit : il reste coché.
         .onChange(of: box.isDraftList ? box.shownDrafts.map(\.id) : []) { if let picked = app.pickedDrafts { app.pickedDrafts = Set(picked.map(box.draftName)) } }
         .onChange(of: "\(box.view) \(box.shelf) \(box.search)") { (barren, asked) = (0, false) }.onChange(of: box.criteria) { (barren, asked) = (0, false) }
+        .onChange(of: box.searchText) { expandsFiles = false }
         .task(id: showing) { try? await Task.sleep(for: .milliseconds(300)); if !Task.isCancelled { settled = showing } }
         // Relire la première page oublierait les suivantes : ce qu'on vient de cocher jusqu'au bout reste là.
         .refreshable { if app.reach == nil { await box.refresh() } }

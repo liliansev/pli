@@ -23,6 +23,16 @@
 	<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
 	<key>UIBackgroundModes</key><array><string>fetch</string></array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>$(PRODUCT_BUNDLE_IDENTIFIER).releve</string></array>
+	<key>NSUserActivityTypes</key><array><string>app.pli.v2.reprendre</string><string>app.pli.reprendre</string></array>
+	<key>UTExportedTypeDeclarations</key>
+	<array><dict>
+		<key>UTTypeIdentifier</key><string>app.pli.v2.continuity</string>
+		<key>UTTypeDescription</key><string>Continuité de la démo Pli</string>
+		<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+		<key>UTTypeTagSpecification</key><dict>
+			<key>public.filename-extension</key><array><string>pli2</string></array>
+		</dict>
+	</dict></array>
 	<key>CFBundleURLTypes</key>
 	<array><dict><key>CFBundleURLName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string><key>CFBundleURLSchemes</key><array><string>pli</string></array></dict></array>
 	<key>NSRemindersFullAccessUsageDescription</key><string>Pli garde tes tâches dans une liste « Pli » de Rappels, synchronisée entre tes appareils, et suit ce que tu y coches. Il ne touche à aucune autre liste.</string>

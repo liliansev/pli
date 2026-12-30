@@ -10,7 +10,7 @@ import SwiftUI
         Self.shared = self
         app.alerts.start()
         // Appui long sur l'icône.
-        application.shortcutItems = [("trier", "Faire le tri", "rectangle.stack"), ("ecrire", "Nouveau message", "square.and.pencil"), ("noter", "Nouvelle tâche", "checklist"), ("chercher", "Rechercher", "magnifyingglass")].map {
+        application.shortcutItems = [("trier", "Trier", "rectangle.stack"), ("ecrire", "Nouveau message", "square.and.pencil"), ("noter", "Nouvelle tâche", "checklist"), ("chercher", "Rechercher", "magnifyingglass")].map {
             UIApplicationShortcutItem(type: $0.0, localizedTitle: $0.1, localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: $0.2))
         }
         return true
@@ -41,7 +41,7 @@ import SwiftUI
     var body: some Scene {
         let app = delegate.app
         WindowGroup {
-            RootView().environment(app).environment(app.pages).task { await app.start(); app.pages.warm() }
+            RootView().modifier(PliHandoff()).environment(app).environment(app.pages).task { await app.start(); app.pages.warm() }
                 .onOpenURL { app.receive($0) }
         }
         .onChange(of: phase, initial: true) { app.turned(phase) }

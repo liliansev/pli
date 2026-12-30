@@ -9,6 +9,7 @@ struct ComposeView: View {
     @Bindable var model: ComposeModel
     @State private var copies = false
     @State private var isAttaching = false
+    @State private var sending = false
     @FocusState private var part: Part?
     enum Part: Hashable { case to, cc, bcc, subject, text }
 
@@ -156,33 +157,27 @@ struct ComposeView: View {
                     model.files.removeAll { $0.id.uuidString == id }
                 }
             }
+            PromiseHint(box: box, text: model.text)
             HStack(spacing: 6) {
                 AttachButton(busy: $isAttaching) { model.add($0) } fail: { model.error = $0 }.padding(.leading, -6)
+                PhraseButton(box: box, text: $model.text) { part = .text }
                 if model.canFollow { FollowButton(box: box, date: $model.follow) }
                 Spacer(minLength: 0)
-                // Quand les mots ne tiennent plus, l'icône les remplace : d'abord à côté, puis sur le bouton fort.
-                ViewThatFits(in: .horizontal) { sending(); sending(isBrief: true); sending(isBrief: true, isShort: true) }
+                SendButton(ready: canSend, alternative: model.answered != nil, saveDraft: { dismiss() }, send: send)
             }.dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }.padding(.horizontal, 14).padding(.vertical, 8)
         // Le message qui défile s'efface avant d'arriver sous les boutons.
         .background { Theme.background.padding(.top, -14).mask { VStack(spacing: 0) { LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14); Color.black }.padding(.top, -14) }.ignoresSafeArea() }
     }
-    private func sending(isBrief: Bool = false, isShort: Bool = false) -> some View {
-        let ready = !model.isBusy && !isAttaching && !model.isBlank, answers = model.answered != nil, follows = model.canFollow && model.follow != nil
-        let title = model.isBusy ? "Envoi…" : follows ? "Envoyer et suivre" : answers ? "Envoyer et archiver" : "Envoyer"
-        return HStack(spacing: 6) {
-            if answers, !follows {
-                Button { send(archiving: false) } label: { if isBrief { Image(systemName: "paperplane") } else { Text("Envoyer").fixedSize() } }.buttonStyle(.word).font(.pli(15, 600)).padding(.horizontal, isBrief ? 4 : 12).disabled(!ready).accessibilityLabel("Envoyer")
-            }
-            Button { send(archiving: true) } label: {
-                Group { if isShort { Image(systemName: answers && !follows ? "archivebox.fill" : "paperplane.fill") } else { Text(title).fixedSize() } }.font(.pli(15, 700)).padding(.horizontal, 18).frame(minHeight: 40)
-                    .foregroundStyle(ready ? Theme.onSignal : Theme.muted).background(ready ? Theme.signal : Theme.fill, in: .capsule).frame(minHeight: 44).contentShape(.rect)
-            }.buttonStyle(.press).disabled(!ready).accessibilityLabel(title)
-        }
-    }
+    private var canSend: Bool { !sending && !model.isDone && !model.isBusy && !isAttaching && !model.isBlank }
     private func send(archiving: Bool) {
+        guard canSend, !archiving || model.answered != nil else { return }
+        sending = true
         commit(part)
-        Task { _ = await model.send(archiving: archiving) }
+        Task {
+            _ = await model.send(archiving: archiving)
+            sending = false
+        }
     }
     private func row(@ViewBuilder _ content: () -> some View) -> some View {
         HStack(alignment: .top, spacing: 8, content: content).padding(.horizontal, 16).padding(.vertical, 8).overlay(alignment: .bottom) { Theme.border.frame(height: 1).padding(.horizontal, 16) }

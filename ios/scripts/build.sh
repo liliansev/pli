@@ -6,7 +6,7 @@ config=${CONFIG:-Debug}
 place=iphonesimulator; goal='generic/platform=iOS Simulator'; more='ARCHS=arm64'
 [ "$1" = device ] && { place=iphoneos; goal='generic/platform=iOS'; more='-allowProvisioningUpdates -allowProvisioningDeviceRegistration'; [ -n "$PHONE" ] && goal="id=$PHONE"; }
 mkdir -p build
-xcodebuild -project Pli.xcodeproj -scheme Pli -configuration "$config" -destination "$goal" -derivedDataPath build/DerivedData \
+xcodebuild -jobs 3 -project Pli.xcodeproj -scheme Pli -configuration "$config" -destination "$goal" -derivedDataPath build/DerivedData \
   CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" COMPILER_INDEX_STORE_ENABLE=NO $more build > build/build.log 2>&1
 status=$?
 grep -E '(error|warning): ' build/build.log | grep -v 'appintentsmetadataprocessor' | sed "s#$PWD/##g" | cut -c1-300 | sort -u | head -60

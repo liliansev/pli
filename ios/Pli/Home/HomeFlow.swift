@@ -1,7 +1,7 @@
 import PliKit
 import SwiftUI
 
-// Mes chiffres, en bas du Dashboard : les mails qui arrivent, et ma semaine. Les mêmes dessins que sur le Mac, lus au doigt.
+// Mes chiffres, dans la vue secondaire d’Aujourd’hui : les mails qui arrivent, et ma semaine. Les mêmes dessins que sur le Mac, lus au doigt.
 
 /// Un nombre et son nom. Le rond sert de légende : il a la couleur du dessin.
 struct Figure: View {

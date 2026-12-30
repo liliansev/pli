@@ -26,7 +26,7 @@ struct SideBar: View {
             Seal(width: 38)
             VStack(alignment: .leading, spacing: 1) {
                 Text(box.me.name).font(.pli(15, 700))
-                Text(box.me.email).font(.pli(12)).foregroundStyle(Theme.muted).truncationMode(.middle)
+                Text(box.me.demo ? "Démo" : box.me.email).font(.pli(12)).foregroundStyle(Theme.muted).truncationMode(.middle)
             }.lineLimit(1).accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             Button { app.showsSettings = true } label: { Image(systemName: "gearshape").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.foreground).frame(width: 44, height: 44).contentShape(.circle) }
@@ -37,10 +37,6 @@ struct SideBar: View {
     private var lines: some View {
         let labels = box.labelRows
         return VStack(alignment: .leading, spacing: 0) {
-            place(.inbox, count: box.unread(Folder.inbox.rawValue))
-            place(.home)
-            place(.todos, count: box.dueTodos.count)
-            place(.people)
             head("Dossiers")
             ForEach(box.sideFolders, id: \.self) { folder in line(SideItem(.folder, folder.rawValue), folder.title) { icon(folder.symbol) } }
             head("Ranger Inbox")
@@ -63,11 +59,6 @@ struct SideBar: View {
     private func isOn(_ view: String) -> Bool { app.place == .inbox && box.view == view }
 
     private func icon(_ symbol: String) -> some View { Image(systemName: symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(Theme.primary) }
-    /// Un des écrans de Pli.
-    private func place(_ place: Place, count: Int = 0) -> some View {
-        let isOn = place == .inbox ? isOn(Folder.inbox.rawValue) : app.place == place
-        return plain(place.title, place.symbol(isOn), count: count, isOn: isOn) { if place == .inbox { show(Folder.inbox.rawValue) } else { leave { app.place = place } } }
-    }
     /// Combien attendent là : les non lus d'un libellé ou d'une vue, tous les brouillons. Les autres dossiers n'attendent rien.
     private func count(_ item: SideItem) -> Int {
         switch item.kind { case .label, .view: box.unread(item.id); case .folder where item.id == Folder.draft.rawValue: box.draftCount; default: 0 }

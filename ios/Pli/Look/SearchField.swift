@@ -13,7 +13,7 @@ struct SearchField: View {
         HStack(spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
-                TextField(hint, text: $text, prompt: Text(hint).foregroundStyle(Theme.muted)).font(.pli(15)).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search).focused(isTyping)
+                TextField(hint, text: $text, prompt: Text(hint).foregroundStyle(Theme.muted)).font(.pli(16)).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.search).focused(isTyping)
                 if !text.isEmpty { Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(Theme.muted).frame(width: 40, height: 40) }.buttonStyle(.press).accessibilityLabel("Effacer").padding(.trailing, -12) }
             }.padding(.horizontal, 14).frame(minHeight: 40).background(Theme.raised, in: .capsule).contentShape(.capsule).onTapGesture { isTyping.wrappedValue = true }
             if isTyping.wrappedValue { Button("Annuler") { text = ""; isTyping.wrappedValue = false }.buttonStyle(.word).font(.pli(15, 600)).foregroundStyle(Theme.primary).fixedSize().transition(.opacity) }

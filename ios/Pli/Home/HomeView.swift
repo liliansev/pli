@@ -1,11 +1,13 @@
 import PliKit
 import SwiftUI
 
-/// Le Dashboard : à qui je dois un mot, qui ne m'a pas répondu, ce que j'ai à faire.
+/// Aujourd’hui : à qui je dois un mot, qui ne m'a pas répondu, ce que j'ai à faire.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.scenePhase) private var phase
     var box: Mailbox
+    @State private var reply: Home.Item?
+    @State private var showsFigures = false
+    @State private var showsSummary = false
     @State private var all: Set<String> = []
     /// Le premier contenu se pose d'un coup ; ensuite, une ligne qui part ou arrive se voit bouger.
     @State private var moves = false
@@ -13,27 +15,53 @@ struct HomeView: View {
 
     var body: some View {
         // Une relance arrivée est déjà comptée parmi ceux qui n'ont pas répondu.
-        let home = box.home, todos = box.urgentTodos, count = box.openTodos.count { todo in !home.chases.contains { $0.todo?.id == todo.id } }
+        let home = box.home
+        let chased = Set(home.chases.compactMap(\.todo?.id))
+        let todos = box.openTodos.filter { !chased.contains($0.id) }
         FloatingList {
-            // Tout contre le titre : les deux se lisent ensemble.
-            Section { Text(summary(home)).font(.pli(13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).plainRow() }
+            Section {
+                HStack(spacing: 10) {
+                    Text(summary(home)).font(.pli(13)).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button { showsSummary = true } label: {
+                        Label("Résumé d’absence", systemImage: "text.alignleft").font(.pli(14, 600)).foregroundStyle(Theme.primary)
+                    }.buttonStyle(.word)
+                }.padding(.horizontal, 14).plainRow()
+            }
             people("À répondre", home.answers)
             people("À relancer", home.chases)
-            if !todos.isEmpty { Section {
-                title("À faire", count, more: "Tout voir", count > todos.count) { app.place = .todos }.cardRow()
+            Section {
+                title("À faire", todos.count, more: "Détail", true) { app.place = .todos }.cardRow()
                 ForEach(todos) { todo in
                     TodoRow(box: box, todo: todo) { box.check(todo) }.cardRow(isLast: todo.id == todos.last?.id)
                 }
-            } }
-            if box.preferences.countsWeek {
-                Section { FlowChart(box: box).padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 14).cardRow() }
-                Section { WeekChart(box: box).padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 14).cardRow() }
+                if todos.isEmpty {
+                    Button("Ajouter une tâche", systemImage: "plus") { app.note() }
+                        .buttonStyle(.word).font(.pli(15, 550)).foregroundStyle(Theme.primary).padding(.horizontal, 14).cardRow(isLast: true)
+                }
             }
         }
+        .sheet(isPresented: $showsFigures) {
+            NavigationStack {
+                FloatingList {
+                    Section { FlowChart(box: box).padding(14).cardRow() }
+                    Section { WeekChart(box: box).padding(14).cardRow() }
+                }.navigationTitle("Mes chiffres").navigationBarTitleDisplayMode(.inline).toolbar { CloseItem() }
+            }.modifier(Dress())
+        }
+        .sheet(isPresented: $showsSummary) { CatchUpView(box: box).modifier(Dress()) }
+        .sheet(item: $reply) { item in HomeReply(box: box, item: item).modifier(Dress()) }
         .motion(moves ? .snappy(duration: 0.25) : nil, value: home).motion(moves ? .snappy(duration: 0.25) : nil, value: todos.map(\.id))
         .task(id: home.isReady) { if home.isReady { try? await Task.sleep(for: .milliseconds(400)); moves = true } }
         .refreshable { await box.refresh() }
-        .toolbar { if box.isOffline { ToolbarItem(placement: .topBarTrailing) { OfflineMark() } } }
+        .toolbar {
+            if box.preferences.countsWeek {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showsFigures = true } label: { TopIcon("Mes chiffres", "chart.xyaxis.line") }
+                }
+            }
+        }
         .onAppear { box.lookHome(true) }.onDisappear { box.lookHome(false) }
     }
 
@@ -43,7 +71,14 @@ struct HomeView: View {
             Section { title(name, items.count, more: isWhole ? "Réduire" : "Tout voir", items.count > Self.few) { all.formSymmetricDifference([name]) }.cardRow()
             let seen = isWhole ? items : Array(items.prefix(Self.few))
             ForEach(seen) { item in
-                Button { open(item) } label: { HomeRow(box: box, item: item) }.buttonStyle(.row).cardRow(isLast: item.id == seen.last?.id)
+                HStack(spacing: 0) {
+                    Button { open(item) } label: { HomeRow(box: box, item: item) }.buttonStyle(.row)
+                    Button { reply = item } label: {
+                        Image(systemName: "arrowshape.turn.up.left").font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.primary).frame(width: 44, height: 44)
+                            .background(Theme.accent, in: .circle).padding(.trailing, 12)
+                    }.buttonStyle(.press).accessibilityLabel("Répondre à \(item.conversation.title)")
+                }.cardRow(isLast: item.id == seen.last?.id)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) { Button(item.todo == nil ? "C’est bon" : "C’est fait", systemImage: "checkmark") { box.settle(item) }.tint(Theme.swipe) }
                     .swipeActions(edge: .leading, allowsFullSwipe: true) { Button(item.todo == nil ? "À faire" : "Autre jour", systemImage: item.todo == nil ? "checklist" : "calendar") { plan(item) }.tint(Theme.swipe) }
                     .contextMenu {
@@ -68,12 +103,6 @@ struct HomeView: View {
         }.frame(minHeight: 44).padding(.horizontal, 14).padding(.top, 4)
     }
 
-    /// Relu en revenant dans Pli : ouvert le matin, il ne dit plus « Bonjour » le soir.
-    private var hello: String {
-        _ = phase
-        let hour = Calendar.current.component(.hour, from: Date())
-        return ((5..<18).contains(hour) ? "Bonjour" : "Bonsoir") + (box.me.name.split(separator: " ").first.map { " \($0)" } ?? "")
-    }
     private func summary(_ home: Home) -> String {
         let isCut = !home.isReady && (home.isCut || box.isOffline)
         if home.isEmpty, box.openTodos.isEmpty {
@@ -82,11 +111,11 @@ struct HomeView: View {
         }
         // Une liste incomplète le dit : « À répondre » manquerait sans raison.
         let day = Dates.today(box.now)
-        return "\(hello). \(day)" + (isCut && !box.isOffline ? "\nGmail ne répond pas : la suite arrivera à son retour." : "")
+        return day + (isCut && !box.isOffline ? "\nGmail ne répond pas : la suite arrivera à son retour." : "")
     }
 }
 
-private struct HomeRow: View {
+struct HomeRow: View {
     @Environment(\.dynamicTypeSize) private var size
     var box: Mailbox
     var item: Home.Item

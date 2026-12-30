@@ -3,7 +3,7 @@ import PliKit
 import SwiftUI
 import UIKit
 
-/// Où l'on est : les trois onglets du dock, la recherche, et les contacts de la barre latérale.
+/// Où l'on est : les deux onglets du dock et leurs écrans secondaires.
 enum Place: Hashable { case home, inbox, todos, people, search }
 
 /// Ce qu'on demande à Pli depuis l'extérieur : un avis touché, un raccourci de l'icône.
@@ -61,6 +61,14 @@ enum Panel: Identifiable, Hashable {
     var reading: Message?
     var isSorting = false
     var showsSettings = false
+    /// Bloque un second envoi tant que la demande a déjà été tentée dans cette boîte.
+    var subscriptions: [String: SubscriptionState] = [:]
+    private(set) var sharesHandoff = false
+    func shareHandoff(_ enabled: Bool, for box: Mailbox) {
+        guard self.box === box else { return }
+        UserDefaults.standard.set(enabled, forKey: box.handoffKey)
+        sharesHandoff = enabled
+    }
     /// La barre latérale est ouverte.
     var showsSide = false
     /// On tape dans un champ de recherche : le clavier a la place du dock.
@@ -119,7 +127,7 @@ enum Panel: Identifiable, Hashable {
         #endif
         session = Session(readsOnly: readsOnly)
         // Tous les mails d'abord : un message mal classé ne se perd pas.
-        session.preferences.gatherInbox(with: [.promotions, .newsletters])
+        session.preferences.gatherInbox(with: [])
         session.onOpen = { [weak self] in self?.adopt($0) }
         session.onClose = { [weak self] in self?.shut(expired: $0) }
     }
@@ -143,6 +151,8 @@ enum Panel: Identifiable, Hashable {
     func connect() async { await session.connect(door.browse) }
 
     private func adopt(_ box: Mailbox) {
+        subscriptions.removeAll()
+        sharesHandoff = UserDefaults.standard.object(forKey: box.handoffKey) as? Bool ?? box.me.demo
         #if DEBUG
         Self.mark("boîte")
         #endif
@@ -166,6 +176,8 @@ enum Panel: Identifiable, Hashable {
     }
     /// La boîte se ferme, et ses écrans avec elle. Si c'est la connexion Google qui a expiré, on revient au même endroit : la note commencée, les recherches et les tâches à annoncer restent.
     private func shut(expired: Bool) {
+        subscriptions.removeAll()
+        sharesHandoff = false
         (opened, composing, planning, reading, isSorting, showsSettings, showsSide, panel, question) = (nil, nil, nil, nil, false, false, false, nil, nil)
         stopPicking()
         (waiting, answering, postpones, holds) = (nil, nil, false, [])

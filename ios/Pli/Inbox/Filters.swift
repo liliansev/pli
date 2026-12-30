@@ -5,7 +5,7 @@ import SwiftUI
 struct FilterChips: View {
     var box: Mailbox
     var body: some View {
-        let parts = box.saved == nil || box.isChanged ? box.criteria.parts(box.labels) : []
+        let parts = box.saved == nil || box.isChanged ? box.criteria.parts(box.labels).filter { box.view != Folder.inbox.rawValue || $0.id != "kind" } : []
         if !parts.isEmpty {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {

@@ -90,7 +90,7 @@ private struct SortStep: View {
                 ToolbarItem(placement: .topBarLeading) { Button { app.isSorting = false } label: { TopIcon("Arrêter le tri", "xmark") } }
                 ToolbarItem(placement: .principal) { heading }
                 // En écrivant, la barre du bas laisse sa place à la réponse : le temps se lit ici.
-                if isWriting, let sprint = sorting.sprint {
+                if let sprint = sorting.sprint, !isTimed {
                     ToolbarItem(placement: .topBarTrailing) { SprintClock(box: box, sprint: sprint) { Text(Sorting.countdown($0)).font(.pli(14, 700)).monospacedDigit().foregroundStyle(Theme.primary).padding(.horizontal, 6).accessibilityLabel("Encore \(Sorting.brief($0))") }.dynamicTypeSize(...DynamicTypeSize.xLarge) }
                 }
                 ToolbarItem(placement: .topBarTrailing) { Menu { menu } label: { TopIcon("Autres actions", "ellipsis") } }
@@ -152,6 +152,15 @@ private struct SortStep: View {
 
     @ViewBuilder private var menu: some View {
         if sorting.queue.first != key { Button("Revenir à la précédente", systemImage: "chevron.left") { box.backSorting() } }
+        if let timer = sorting.sprint, !timer.isOver {
+            Button("Revoir le compteur", systemImage: "timer") { timedIn = key; writingIn = nil }
+            Button("Arrêter le compteur", systemImage: "stop") { box.dropSprint(); timedIn = nil }
+        } else {
+            Button(sorting.sprint == nil ? "Se donner 2 min" : "Encore 2 min", systemImage: "timer") {
+                box.sprint()
+                if !isWriting { timedIn = key }
+            }
+        }
         Button("Garder non lu", systemImage: "envelope.badge") { box.leaveUnread() }
         if let conversation = box.current {
             Button("Signaler comme spam", systemImage: "exclamationmark.shield") { box.dismiss([conversation], .spam) }
@@ -178,25 +187,9 @@ private struct SortStep: View {
         return GlassEffectContainer(spacing: 0) { HStack(spacing: 6) {
             action("Laisser", "arrow.right") { box.passSorting() }
             if todo == nil { action("À faire", "checklist") { app.plan(conversation) } }
-            sprint
             action(begun ? "Continuer" : "Répondre", "arrowshape.turn.up.left", leads: asks || begun) { write() }
             if todo == nil { action("Archiver", "archivebox", leads: !asks && !begun) { archive(conversation, page) } }
         } }.padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 6).frame(maxWidth: 560)
-    }
-    /// Se donner deux minutes. Lancées, le bouton dit ce qu'il reste ; devant le cercle, il les arrête.
-    private var sprint: some View {
-        Button {
-            guard let now = sorting.sprint, !now.isOver else { box.sprint(); timedIn = key; return }
-            if isTimed { box.dropSprint(); timedIn = nil } else { timedIn = key }
-        } label: {
-            if let now = sorting.sprint, !now.isOver, !isTimed {
-                SprintClock(box: box, sprint: now) { left in tile(Sorting.countdown(left)) { SprintRing(part: left / Sorting.sprint, width: 3).frame(width: 20, height: 20) }.accessibilityLabel("Encore \(Sorting.brief(left)). Revenir au compteur") }
-            } else {
-                let stops = sorting.sprint?.isOver == false
-                tile(stops ? "Arrêter" : sorting.sprint == nil ? "2 min" : "+ 2 min") { Image(systemName: stops ? "stop.fill" : "timer").font(.system(size: 18, weight: .semibold)).foregroundStyle(stops ? Theme.foreground : Theme.vivid) }
-                    .accessibilityElement(children: .ignore).accessibilityLabel(stops ? "Arrêter le compteur" : sorting.sprint == nil ? "Se donner 2 minutes" : "Encore 2 minutes")
-            }
-        }.modifier(Tile(leads: false))
     }
     private func action(_ title: String, _ symbol: String, leads: Bool = false, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { tile(title) { Image(systemName: symbol).font(.system(size: 18, weight: .medium)) }.foregroundStyle(leads ? Theme.onPrimary : Theme.foreground) }.modifier(Tile(leads: leads))

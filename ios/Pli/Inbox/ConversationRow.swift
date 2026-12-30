@@ -41,15 +41,13 @@ struct ConversationRow: View {
         }
         return text.isEmpty ? box.bodies[last.id].map(box.blank) ?? "Message sans texte" : text
     }
-    private var preview: Text {
+    private func preview(_ question: String?) -> Text {
         if let unsent { return Text("\(Text(unsent.label).foregroundStyle(Theme.destructive).fontWeight(.medium))\(unsent.text)") }
         if let unfinished { return Text("\(Text("Brouillon : ").foregroundStyle(Theme.destructive).fontWeight(.medium))\(unfinished)") }
         if let reaction { return Text(reaction) }
         let who = box.mine.wrote(last) ? "Toi : " : conversation.kind == .group ? "\(firstName(last.from)) : " : ""
-        return Text(AttributedString(who) + marked(said, words))
+        return Text(AttributedString(who) + marked(question ?? said, words))
     }
-    /// Mes libellés, sauf celui de la liste qu'on regarde. Dans un résultat, la place va au passage trouvé : une étiquette coupait le mot cherché.
-    private var labels: [MailLabel] { conversation.hit != nil ? [] : box.labels.filter { $0.isUser && $0.id != box.view && conversation.labelIds.contains($0.id) } }
     private var subject: String {
         if conversation.key.hasPrefix("t:"), conversation.hit == nil { return Conversations.title(conversation.kind, conversation.people) }
         return conversation.hit.map { let bare = stripSubjectPrefix($0.subject); return bare.isEmpty ? "Sans objet" : bare } ?? conversation.subject
@@ -58,7 +56,9 @@ struct ConversationRow: View {
     var body: some View {
         let unread = conversation.unread
         let todo = conversation.hit == nil ? box.todo(of: conversation) : nil, isBack = todo?.reminder?.landed == true
-        let labels = labels, label = labels.first, isBig = size.isAccessibilitySize
+        let isBig = size.isAccessibilitySize
+        let question = conversation.hit == nil && unfinished == nil && unsent == nil && reaction == nil ? box.actionPreview(conversation) : nil
+        let preview = preview(question), ink = question == nil ? Theme.muted : Theme.foreground.opacity(0.88)
         let isLoud = unread > 0 || todo?.reminder?.isNew == true
         HStack(alignment: .top, spacing: 12) {
             Group { if let isPicked { PickMark(isOn: isPicked) } else { Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: 42, ring: Theme.raised) } }.padding(.top, 2)
@@ -68,15 +68,15 @@ struct ConversationRow: View {
                     if isBack { Label("À faire", systemImage: "checklist").labelStyle(.titleAndIcon).font(.pli(12, 650)).foregroundStyle(Theme.primary) }
                     else { Text(Dates.list(last.date)).font(.pli(12, isLoud ? 600 : 400)).monospacedDigit().foregroundStyle(isLoud ? Theme.foreground : Theme.muted) }
                 }
-                Text(marked(subject, words)).font(.pli(14, isLoud ? 600 : 400)).lineLimit(isBig ? 2 : 1)
+                if conversation.key.hasPrefix("t:") || question == nil {
+                    Text(marked(subject, words)).font(.pli(14, isLoud ? 600 : 400)).lineLimit(isBig ? 2 : 1)
+                }
                 // Même chose pour le début du message et ses signes.
-                if isBig { preview.font(.pli(14)).foregroundStyle(Theme.muted).lineLimit(2) }
+                if isBig { preview.font(.pli(14)).foregroundStyle(ink).lineLimit(2) }
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    if !isBig { preview.font(.pli(14)).foregroundStyle(Theme.muted).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading) }
-                    if let label { LabelChip(label: label, more: labels.count - 1, paper: isPicked == true ? Theme.raised.opacity(0.6) : Theme.accent).layoutPriority(1) }
+                    if !isBig { preview.font(.pli(14)).foregroundStyle(ink).lineLimit(question == nil ? 1 : 2).frame(maxWidth: .infinity, alignment: .leading) }
                     if box.hasFiles(conversation) { Image(systemName: "paperclip").font(.pli(13)).foregroundStyle(Theme.muted).accessibilityLabel("Pièce jointe") }
                     if conversation.starred { Image(systemName: "star.fill").font(.pli(12)).foregroundStyle(Theme.star).accessibilityLabel("Favori") }
-                    if todo != nil, !isBack { Image(systemName: "checklist").font(.pli(13)).foregroundStyle(Theme.muted).accessibilityLabel("Dans À faire") }
                     if unread > 0 { UnreadBadge(count: unread) }
                 }
             }

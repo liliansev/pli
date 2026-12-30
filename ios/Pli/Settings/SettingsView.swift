@@ -27,6 +27,7 @@ struct SettingsView: View {
                 }
                 Section {
                     page("Écrire et envoyer", "paperplane.fill", 235) { sending }
+                    page("Réponses rapides", "text.bubble.fill", 225) { PhraseSettings(box: box) }
                     page("Signature", "signature", 200) { SignaturePage(box: box) }
                     page("Réponse d’absence", "beach.umbrella.fill", 60) { VacationPage(box: box) }
                 }
@@ -37,6 +38,7 @@ struct SettingsView: View {
                 Section {
                     if app.canShareTodos { page("Rappels", "checklist", 40) { todos } }
                     page("Mes chiffres", "chart.bar.fill", 320) { figures }
+                    page("Continuité", "iphone.and.arrow.right.inward", 205) { ContinuityPage(box: box) }
                     page("Confidentialité", "hand.raised.fill", 260) { privacy }
                 }
                 Section { FormAction("Rétablir tous les réglages…", reset) }
@@ -67,9 +69,9 @@ struct SettingsView: View {
         return SettingsForm(title: "Inbox") {
             Section { FormPicker("Regrouper", Binding { preferences.grouping } set: { box.regroup($0) }, [(.person, "Par personne"), (.subject, "Par sujet")]) }
             Section {
-                Toggle(Shelf.news.title, isOn: Binding { preferences.splitsInbox } set: { box.split($0) })
+                Toggle("Prioriser des catégories", isOn: Binding { preferences.splitsInbox } set: { box.split($0) })
                 if preferences.splitsInbox { ForEach(Shelf.optional, id: \.self) { side in Toggle(side.title, isOn: Binding { preferences.extraShelves.contains(side) } set: { box.separate(side, $0) }) } }
-            } header: { Text("Boutons au-dessus de la liste") } footer: { Hint(preferences.splitsInbox ? "« Tous les mails » montre toujours tout. Une catégorie sans bouton se range dans Notifications." : "Seulement « Tous les mails ».") }
+            } header: { Text("Menu Automatiques") } footer: { Hint("Les catégories choisies figurent en tête du menu. « Automatiques » les regroupe toutes.") }
             Section { Toggle("Ignorer les invitations d’agenda", isOn: Binding { preferences.ignoresInvitations } set: { box.ignoreInvitations($0) }) } footer: { Hint("Dans la liste des pièces jointes, elles sont repliées en bas.") }
             Section { FormPicker("Garder hors connexion", Binding { preferences.offline } set: { box.keepOffline($0) }, Offline.allCases.map { ($0, $0.title) }) } footer: { Hint("Les e-mails gardés sur cet iPhone s’ouvrent sans réseau, et sans attendre.") }
             if box.isRearranged { Section { FormAction("Remettre les dossiers en ordre") { withMotion { box.resetOrder() } } } }
@@ -110,7 +112,7 @@ struct SettingsView: View {
     private var figures: some View {
         @Bindable var preferences = box.preferences
         return SettingsForm(title: "Mes chiffres") {
-            Section { Toggle("Montrer mes chiffres", isOn: $preferences.countsWeek) } footer: { Hint("La courbe de tes mails et ta semaine, en bas du Dashboard. Rien que des nombres, gardés sur cet iPhone.") }
+            Section { Toggle("Montrer mes chiffres", isOn: $preferences.countsWeek) } footer: { Hint("La courbe de tes mails et ta semaine, dans l’onglet Aujourd’hui. Rien que des nombres, gardés sur cet iPhone.") }
             if !box.journal.isEmpty { Section { FormAction("Repartir de zéro…") { app.ask("Repartir de zéro ?", "Les nombres de ta semaine s’effacent. Tes e-mails ne changent pas.", "Effacer") { box.clearJournal() } } } }
         }
     }
