@@ -21,13 +21,15 @@ struct TopicTag: View {
         let others = box.others(in: thread)
         let shown = thread.messages.count { isShown($0, in: box.isElsewhere ? box.view : "ALL") }
         let files = isAlone || resumes ? 0 : box.pieces.shown.count { $0.thread == thread.id }
+        // Un service envoie un sujet par message : une couleur pour chacun n'aiderait plus à s'y retrouver.
+        let isPlain = box.identity?.isService == true, ink = isPlain ? Theme.foreground : Theme.onBand(hue)
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         Hug(limit: 460) {
             HStack(spacing: 0) {
                 Menu { EntryList(groups: Self.entries(app, box, thread, onReply)) } label: {
                     HStack(spacing: 7) {
                         // Au survol, l'icône annonce les actions sans que l'étiquette change de taille.
-                        Image(systemName: over ? "ellipsis" : resumes ? "arrow.turn.down.right" : "envelope.fill").font(.system(size: 11.5, weight: .semibold)).frame(width: 15)
+                        Image(systemName: over ? "ellipsis" : resumes ? "arrow.turn.down.right" : "envelope.fill").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(isPlain ? Theme.muted : ink).frame(width: 15)
                         Text(subjectOf(thread)).font(.pli(13.5, 700)).layoutPriority(1)
                         if !others.isEmpty { Text("avec \(others.map(firstName).joined(separator: ", "))").font(.pli(12, 500)).opacity(0.85) }
                     }
@@ -38,19 +40,19 @@ struct TopicTag: View {
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).pointed { over = $0 }
                 .tip("\(subjectOf(thread))\n\(plural(shown, "message"))")
                 .accessibilityLabel("Sujet : \(subjectOf(thread))\(resumes ? ", suite" : ""), \(plural(shown, "message"))").accessibilityAddTraits(.isHeader)
-                if files > 0 { clip(files, hue).fixedSize() }
+                if files > 0 { clip(files, ink).fixedSize() }
             }
-            .foregroundStyle(Theme.onBand(hue)).background(Theme.band(hue), in: shape).contentShape(shape)
+            .foregroundStyle(ink).background(isPlain ? Theme.bubble : Theme.band(hue), in: shape).contentShape(shape)
         }
         .bubbleShadow()
     }
 
     /// Les fichiers de ce sujet, et eux seuls, dans le volet.
-    private func clip(_ count: Int, _ hue: Double) -> some View {
+    private func clip(_ count: Int, _ ink: Color) -> some View {
         Button { app.show(.files, topic: thread.id) } label: {
             HStack(spacing: 3) { Image(systemName: "paperclip").font(.system(size: 11, weight: .semibold)); Text("\(count)").font(.pli(12, 650)).monospacedDigit() }
                 .padding(.horizontal, 7).frame(height: 22)
-                .background(Theme.onBand(hue).opacity(overClip ? 0.2 : 0.1), in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect)
+                .background(ink.opacity(overClip ? 0.2 : 0.1), in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect)
         }
         .buttonStyle(.plain).pointed { overClip = $0 }.padding(.trailing, 4)
         .tip("Voir les pièces jointes de ce sujet").accessibilityLabel("\(plural(count, "pièce jointe", "pièces jointes")) dans ce sujet")

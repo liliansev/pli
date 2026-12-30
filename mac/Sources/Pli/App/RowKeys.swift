@@ -50,6 +50,8 @@ import SwiftUI
     enum Aim { case row(Row), open, nothing }
     /// Ce qu'une touche vise. Une ligne partie de sous la souris ne laisse pas la touche tomber sur l'e-mail ouvert.
     func aim() -> Aim {
+        // Avec VoiceOver, la souris est souvent oubliée quelque part : c'est la ligne lue qui compte.
+        if NSWorkspace.shared.isVoiceOverEnabled { return .open }
         settle()
         // On a fait défiler, une discussion a pris la place de la liste, ou une autre liste la sienne : il n'y a plus de ligne à viser.
         if slipped, rolled || present.isEmpty || litIn != stage() { (handed, slipped) = (nil, false) }
@@ -224,7 +226,7 @@ extension AppModel {
         case .trash: box.dismiss(item, .trash)
         case .spam: box.dismiss(item, .spam)
         case .plan: plan(item)
-        case .later: plan([item.conversation], message: item.message, dated: true)
+        case .later: if item.todo != nil { plan(item) } else { plan([item.conversation], message: item.message, dated: true) }
         case .label: labelling = LabelRequest(threads: item.threads)
         case .toggleRead: box.toggleRead(item)
         case .unread: box.markUnread(item)
@@ -236,7 +238,7 @@ extension AppModel {
         case .archive, .plan: box.check(todo, todo.done == nil)
         case .later: if todo.done == nil { deciding = todo }
         case .trash: box.remove(todo)
-        case .answer: answer { box.open(todo) }
+        case .answer: if todo.isFree { show(todo) } else { answer { box.open(todo) } }
         case .spam, .label, .toggleRead, .unread: break
         }
     }
@@ -262,7 +264,8 @@ extension AppModel {
         }
     }
 
-    func plan(_ item: Home.Item) { plan([item.conversation], message: item.message, dated: box?.mine.wrote(item.message) == true) }
+    /// Une relance est déjà notée : on lui choisit un autre jour.
+    func plan(_ item: Home.Item) { if let todo = item.todo { deciding = todo } else { plan([item.conversation], message: item.message) } }
     /// Ouvre, puis donne le clavier à la réponse : son champ n'existe qu'une fois la discussion en place.
     func answer(_ open: () -> Void) {
         open()

@@ -45,7 +45,7 @@ struct SortCall: View {
             @Environment(\.accessibilityReduceMotion) private var still
             @State private var over = false
             var body: some View {
-                let shape = RoundedRectangle(cornerRadius: face.radius, style: .continuous)
+                let shape = Capsule()
                 HStack(spacing: 9) {
                     SortPile(isOpen: over && !still)
                     configuration.label.font(.pli(13, 700)).fixedSize()
@@ -56,7 +56,7 @@ struct SortCall: View {
                 }
                 .foregroundStyle(Theme.onSignal).padding(.leading, face.radius - 2).padding(.trailing, face.radius - 1).frame(height: face.height)
                 // Sous le texte : le fond s'éclaire, les lettres restent nettes.
-                .background { shape.fill(Theme.signal).overlay { shape.fill(configuration.isPressed ? Theme.onSignal.opacity(0.14) : .white.opacity(over ? 0.22 : 0)) } }
+                .background { shape.fill(configuration.isPressed ? Theme.onSignal.opacity(0.14) : .white.opacity(over ? 0.22 : 0)) }.sheer(shape, plain: Theme.signal, tint: Theme.signal)
                 .contentShape(shape).contentShape(.focusEffect, shape)
                 .pointed { over = $0 }.animation(still ? nil : .snappy(duration: 0.2), value: over)
             }

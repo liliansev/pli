@@ -15,7 +15,7 @@ struct DayGrid: View {
         let month = day.month.formatted(.dateTime.locale(.init(identifier: "fr_FR")).month(.wide).year())
         VStack(spacing: 0) {
             HStack(spacing: 2) {
-                Text(month.prefix(1).uppercased() + month.dropFirst()).font(.pli(15, 700)).accessibilityAddTraits(.isHeader)
+                Text(month.capitalizedFirst).font(.pli(15, 700)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 IconButton(title: "Mois précédent", symbol: "chevron.left") { day.move(months: -1) }.disabled(isFirstMonth).opacity(isFirstMonth ? Theme.off : 1)
                 IconButton(title: "Mois suivant", symbol: "chevron.right") { day.move(months: 1) }
@@ -48,7 +48,10 @@ struct DayGrid: View {
         guard let step, press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
         // Rien de choisi : la première flèche pose le jour sur le premier possible, aujourd'hui ou demain.
         let first = (0...1).lazy.compactMap { day.calendar.date(byAdding: .day, value: $0, to: day.today) }.first { !isOff($0) }
-        if let next = day.start.map({ day.calendar.date(byAdding: .day, value: step, to: $0) }) ?? first { pick(next) }
+        if let next = day.start.map({ day.calendar.date(byAdding: .day, value: step, to: $0) }) ?? first {
+            pick(next)
+            announce(isOff(next) ? "Indisponible" : next.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "fr_FR"))))
+        }
         return .handled
     }
 }

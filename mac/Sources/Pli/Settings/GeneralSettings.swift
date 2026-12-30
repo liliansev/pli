@@ -9,17 +9,21 @@ struct GeneralSettings: View {
     @State private var forgets = false
     @State private var resets = false
     @State private var trouble: MirrorTrouble?
+    @AppStorage("focusReading") private var focusReading = false
     @AppStorage(Sounds.key) private var sounds = true
 
     var body: some View {
         SettingsPage {
+            if let box = app.box { ContinuitySettings(box: box).id(box.preferenceScope) }
             SettingsGroup(title: "Inbox") {
+                SettingsToggle(title: "Masquer les dossiers pendant la lecture", detail: "La barre latérale revient à la fermeture de la discussion.", isOn: $focusReading)
+                Divider()
                 SettingsChoice(title: "Regrouper", selection: Binding { preferences.grouping } set: { grouping in
                     if let box = app.box { box.regroup(grouping) } else { preferences.grouping = grouping }
                 }, choices: [("Par personne", Grouping.person), ("Par sujet", .subject)])
                 Divider()
-                SettingsToggle(title: "Séparer Inbox et Notifications",
-                               detail: preferences.splitsInbox ? "Les alertes et la pastille du Dock concernent uniquement Inbox." : "Tous les messages arrivent dans la même liste.",
+                SettingsToggle(title: "Notifications dans la barre latérale",
+                               detail: preferences.splitsInbox ? "Inbox réunit tous tes e-mails. Les alertes et la pastille du Dock ne concernent que les personnes." : "Tous tes e-mails sont dans Inbox, et chacun peut t’alerter.",
                                isOn: Binding { preferences.splitsInbox } set: { app.split($0) })
                     .disabled(app.box == nil)
                 if preferences.splitsInbox {
@@ -41,7 +45,7 @@ struct GeneralSettings: View {
                                choices: [("Jamais", 0), ("5 s", 5), ("10 s", 10), ("30 s", 30)])
                 Divider()
                 SettingsToggle(title: "Envoyer avec Entrée",
-                               detail: preferences.enterSends ? "Entrée envoie et archive. ⌘ + Entrée envoie seulement. Maj + Entrée passe à la ligne." : "Entrée passe à la ligne. ⌘ + Entrée envoie et archive. ⇧⌘ + Entrée envoie seulement.",
+                               detail: preferences.enterSends ? "Entrée envoie. ⌘ + Entrée archive aussi. Pendant le tri, ces deux gestes sont inversés. Maj + Entrée passe à la ligne." : "Entrée passe à la ligne. ⌘ + Entrée envoie. ⇧⌘ + Entrée archive aussi. Pendant le tri, ces deux envois sont inversés.",
                                isOn: $preferences.enterSends)
                 if let box = app.box, box.me.aliases.count > 1 {
                     Divider()
@@ -54,7 +58,7 @@ struct GeneralSettings: View {
             SettingsGroup(title: "Faire le tri") {
                 SettingsToggle(title: "Sons", detail: "Un petit son à chaque discussion réglée, un autre quand tout est traité.", isOn: $sounds)
                 Divider()
-                SettingsToggle(title: "Montrer mes chiffres", detail: "La courbe de tes mails et ta semaine, sur l’Accueil. Rien que des nombres, gardés sur ce Mac.", isOn: $preferences.countsWeek)
+                SettingsToggle(title: "Montrer mes chiffres", detail: "La courbe de tes mails et ta semaine, dans Aujourd’hui, sous « Statistiques ». Rien que des nombres, gardés sur ce Mac.", isOn: $preferences.countsWeek)
                 if let box = app.box, !box.journal.isEmpty {
                     Button("Repartir de zéro…") { forgets = true }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary).padding(.bottom, 10)
                         .alert("Repartir de zéro ?", isPresented: $forgets) {
@@ -70,6 +74,8 @@ struct GeneralSettings: View {
                     .disabled(asking || !app.canCopyTodos)
                 if let trouble = trouble ?? app.box?.mirrorTrouble { copyTrouble(trouble).padding(.bottom, 10) }
             }
+
+            AISettings(preferences: preferences)
 
             SettingsGroup(title: "Confidentialité et alertes") {
                 SettingsToggle(title: "Bloquer les images distantes", detail: "Limite le suivi des ouvertures par les expéditeurs.", isOn: $preferences.blockImages)
@@ -100,6 +106,8 @@ struct GeneralSettings: View {
                 }
             }
         }.task { await check() }
+        // On revient peut-être de Réglages Système, où l'on vient de les autoriser.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await check() } }
     }
 
     private var copyDetail: String {
@@ -118,11 +126,11 @@ struct GeneralSettings: View {
     }
 
     /// Refusées par le Mac : ni les nouveaux messages ni les tâches datées ne s'annonceront.
-    private func check() async { if await AppDelegate.shared?.notificationsAreRefused() == true { refused = true } }
+    private func check() async { refused = await AppDelegate.shared?.notificationsAreRefused() == true }
 
     private var categories: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Afficher séparément").font(.pli(13.5, 550))
+            Text("Afficher aussi").font(.pli(13.5, 550))
             Text("Les catégories décochées restent dans Notifications.").settingsHint()
             HStack(spacing: 20) {
                 ForEach(Shelf.optional, id: \.self) { shelf in

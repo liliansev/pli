@@ -54,8 +54,7 @@ struct RecipientField: View {
         .padding(.leading, 3).padding(.trailing, 5).frame(height: 24).background(Theme.accent, in: .capsule).tip(person.email)
         .contextMenu {
             Button("Copier \(person.email)") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(person.email, forType: .string)
+                NSPasteboard.copy(person.email)
             }
         }
     }
@@ -86,6 +85,9 @@ struct RecipientField: View {
         return .handled
     }
     private func take(_ found: [Address]) -> KeyPress.Result {
+        // Une adresse tapée en entier est celle qu'on veut, même si celle d'un contact la contient. Une flèche choisit la proposition.
+        let (valid, rest) = readTypedAddresses(typed)
+        if picked == 0, rest.isEmpty, let exact = valid.first, found.first?.email != exact.email { commit(); return .handled }
         if found.indices.contains(picked) { add([found[picked]]); return .handled }
         // Rien à en tirer : Tab passe au champ suivant, l'adresse se corrigera après.
         let before = list.count

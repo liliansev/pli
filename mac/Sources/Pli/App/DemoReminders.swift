@@ -33,6 +33,8 @@ import PliKit
         case "coche": if let at { items[at].isDone.toggle() }
         case "efface": if let at { items.remove(at: at) }
         case "humeur": mood = name
+        // Datée d'après-demain, sans heure.
+        case "date": if let at { (items[at].due, items[at].time) = (Calendar.current.startOfDay(for: Date().addingTimeInterval(2 * 86_400)), nil) }
         // « ajoute Titre|note » : ce qu'un autre appareil vient d'y écrire.
         case "ajoute": let new = name.components(separatedBy: "|"); _ = try? write(Slip(id: "", todo: nil, title: new[0], due: nil, isDone: false), note: new.dropFirst().joined(separator: "\n"))
         default: break

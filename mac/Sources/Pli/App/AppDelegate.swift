@@ -8,9 +8,10 @@ import UserNotifications
     let app: AppModel
     /// Hors d'une app assemblée, le centre de notifications n'existe pas.
     private let center = Bundle.main.bundleIdentifier == nil ? nil : UNUserNotificationCenter.current()
+    /// Là où passent les demandes d'une IA. Fermée, il n'y a rien à trouver.
+    private var door: AIDoor?
 
     override init() {
-        Typeface.register()
         let defaults = UserDefaults.standard
         // Quitter fenêtre fermée ne doit pas rouvrir Pli sans fenêtre. Sa taille et sa place sont gardées à part.
         defaults.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
@@ -21,6 +22,7 @@ import UserNotifications
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         center?.delegate = self
+        center?.setNotificationCategories(NoticeAction.categories)
         QuietMenus.install()
         TabKey.install()
         SideButtons.install(app)
@@ -42,6 +44,7 @@ import UserNotifications
         Task { await session.start(); app.openWaitingMail() }
         watchBadge()
         watchReminders()
+        watchDoor()
         #if DEBUG
         Pilot.shared.start(app)
         #endif
@@ -54,7 +57,17 @@ import UserNotifications
         box.onIncoming = { [weak self] message, key in self?.announce(message, key) }
         app.resumeCopy(box)
         // La boîte s'affiche juste après cet appel.
-        Task { app.openWaitingKey() }
+        Task { app.openWaitingKey(); app.openWaitingMail() }
+    }
+
+    /* --- Mon IA --- */
+
+    private func watchDoor() {
+        let opens = withObservationTracking { app.session.preferences.opensToAI } onChange: { [weak self] in Task { @MainActor in self?.watchDoor() } }
+        guard opens != (door != nil) else { return }
+        door?.shut()
+        let session = app.session
+        door = opens ? AIDoor { await session.serve($0) } : nil
     }
 
     /* --- Pastille du Dock --- */
@@ -64,6 +77,7 @@ import UserNotifications
             Task { @MainActor in self?.watchBadge() }
         }
         badge(unread)
+        tidyNotices()
     }
     private func badge(_ count: Int) { NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil }
 
@@ -79,8 +93,20 @@ import UserNotifications
         content.body = message.snippet
         content.sound = .default
         content.threadIdentifier = key
-        content.userInfo = ["key": key]
+        content.userInfo = ["key": key, "thread": message.threadId]
+        content.categoryIdentifier = NoticeAction.mail
         center.add(UNNotificationRequest(identifier: message.id, content: content, trigger: nil)) { @Sendable _ in }
+    }
+
+    /// Lu, archivé ou coché ailleurs : le centre de notifications n'en parle plus.
+    private func tidyNotices() {
+        center?.getDeliveredNotifications { @Sendable [weak self] shown in
+            let told = shown.map { NoticeTarget($0.request) }
+            Task { @MainActor in
+                guard let self, let box = self.app.box else { return }
+                self.center?.removeDeliveredNotifications(withIdentifiers: told.filter { !$0.isWaiting(in: box) }.map(\.id))
+            }
+        }
     }
 
     /* --- Les tâches datées --- */
@@ -115,13 +141,20 @@ import UserNotifications
         for (id, (todo, due)) in wanted where !known.contains(id) && due > Date() { program(todo, due, id) }
     }
     private func program(_ todo: Todo, _ due: Date, _ id: String) {
-        guard let center, let conversation = app.box?.subject(of: todo) else { return }
+        let conversation = app.box?.subject(of: todo)
+        guard let center, conversation != nil || todo.isFree else { return }
         let content = UNMutableNotificationContent()
         content.title = todo.title
-        content.body = todo.reminder?.unlessAnswered == true ? "Toujours pas de réponse de \(conversation.title) ?" : "\(conversation.title) · \(conversation.subject)"
         content.sound = .default
-        content.threadIdentifier = conversation.key
-        content.userInfo = ["key": conversation.key]
+        content.categoryIdentifier = NoticeAction.task
+        if let conversation {
+            content.body = todo.reminder?.unlessAnswered == true ? "Toujours pas de réponse de \(conversation.title) ?" : "\(conversation.title) · \(conversation.subject)"
+            content.threadIdentifier = conversation.key
+            content.userInfo = ["key": conversation.key, "todo": todo.id.uuidString]
+        } else {
+            content.body = "C’est le moment que tu avais choisi."
+            content.userInfo = ["todo": todo.id.uuidString]
+        }
         let date = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: date, repeats: false))) { @Sendable _ in }
     }
@@ -141,8 +174,8 @@ import UserNotifications
         done([.banner, .list, .sound])
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        let key = response.notification.request.content.userInfo["key"] as? String
-        Task { @MainActor in if let key { app.reveal(key) } }
+        let target = NoticeTarget(response.notification.request), action = NoticeAction(rawValue: response.actionIdentifier)
+        Task { @MainActor in await app.answer(target, action) }
         done()
     }
 
@@ -154,7 +187,7 @@ import UserNotifications
         NSApp.windows.first { $0.identifier?.rawValue == "main" }?.saveFrame(usingName: "main")
     }
 
-    func applicationDidBecomeActive(_ notification: Notification) { app.catchUpCopy() }
+    func applicationDidBecomeActive(_ notification: Notification) { app.catchUpCopy(); tidyNotices() }
 
     // Fenêtre fermée, Pli continue de relever le courrier.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

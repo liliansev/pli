@@ -22,7 +22,7 @@ struct AnswersList: View {
     /// Celui qu'on a choisi, celui à qui on avait commencé à répondre, ou le premier.
     private var current: String? {
         if let chosen, items.contains(where: { $0.id == chosen }) { return chosen }
-        return (items.first { !box.replyText($0.id).isEmpty } ?? (opensFirst ? items.first : nil))?.id
+        return (items.first { box.hasReplyText($0.id) } ?? (opensFirst ? items.first : nil))?.id
     }
 
     var body: some View {
@@ -66,6 +66,7 @@ private struct AnswerBox: View {
     var fit = HomeFit()
     var focus: Int
     var onSent: () -> Void
+    @State private var sending = false
     @State private var question: Mailbox.Question?
     @State private var field: WritingField.Field?
 
@@ -85,7 +86,10 @@ private struct AnswerBox: View {
                     Spacer(minLength: 0)
                     Button("Continuer", action: open).buttonStyle(.pli).fixedSize()
                 }.padding(.leading, 10)
-            } else { writing }
+            } else {
+                writing
+                if box.hasReplyText(item.id) { CommitmentHint(box: box, text: box.replyText(item.id)) }
+            }
         }
         .padding(.top, 4).padding(.bottom, 8)
         .task(id: item.message.id) { question = await box.question(item) }
@@ -117,8 +121,8 @@ private struct AnswerBox: View {
         // Hors du bouton : cliquer dessus n'ouvre pas la discussion.
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 2) {
-                IconButton(title: "À faire (T)", symbol: "checklist", size: 30) { app.plan(item) }
-                IconButton(title: "C’est bon, retirer d’ici", symbol: "checkmark", size: 30) { box.settle(item) }
+                IconButton(title: "\(item.plan) (T)", symbol: item.todo == nil ? "checklist" : "clock", size: 30) { app.plan(item) }
+                IconButton(title: item.done, symbol: "checkmark", size: 30) { box.settle(item) }
             }.padding(.top, 11).padding(.trailing, 8)
         }
         .lights(.waiting(item.id))
@@ -127,26 +131,44 @@ private struct AnswerBox: View {
     private var about: String {
         let now = box.now, subject = stripSubjectPrefix(item.message.subject)
         let date = Dates.list(item.message.date, now: now)
-        return [isChase ? "Sans réponse depuis \(Dates.span(item.message.date, now: now))" : date.prefix(1).uppercased() + date.dropFirst(), subject.isEmpty ? nil : subject,
+        return [isChase ? "Sans réponse depuis \(Dates.span(item.message.date, now: now))" : date.capitalizedFirst, subject.isEmpty ? nil : subject,
                 question.flatMap { $0.files == 0 ? nil : plural($0.files, "fichier") }].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var writing: some View {
-        let key = item.id, text = Binding { box.replyText(key) } set: { box.setReplyText($0, key) }
+        let key = item.id, text = Binding { box.replyText(key) } set: { value in
+            var reply = box.reply(key)
+            let topic: Reply.Topic = value.isEmpty ? .latest : .thread(item.message.threadId)
+            if reply.topic != topic { reply.topic = topic; box.setReply(reply, key) }
+            box.setReplyText(value, key)
+        }
         return HStack(alignment: .bottom, spacing: 6) {
             HStack(alignment: .bottom, spacing: 2) {
                 WritingField(text: text, placeholder: isChase ? "Relancer \(name)…" : "Répondre à \(name)…", size: 14, maxHeight: 128, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: focus,
-                             label: isChase ? "Relancer \(name)" : "Répondre à \(name)") {
+                             label: isChase ? "Relancer \(name)" : "Répondre à \(name)", owner: key) {
                     // Un fichier se joint là où on le voit : dans la discussion, avec ce qui est déjà écrit.
-                    if $0.isEmpty { box.say(LocalFile.refused) } else { box.addFiles($0, key); open() }
-                } onSend: { other in send(archiving: !other) } onEscape: { app.focusList += 1 } onReady: { ready in Task { field = ready } }
-                EmojiButton { field }.padding(.bottom, 3)
+                    box.attach($0, key)
+                    if !$0.files.isEmpty { open() }
+                } onSend: { other in send(archiving: other) } onEscape: { app.focusList += 1 } onReady: { ready in Task { field = ready } }
+                PhraseMenu(box: box, text: text).padding(.bottom, 2)
             }
             // Sur une seule ligne, l'arrondi fait toute la hauteur : « continuous » y laisserait un trait à chaque bout.
             .padding(.leading, 14).padding(.trailing, 4).overlay { RoundedRectangle(cornerRadius: 17, style: .circular).strokeBorder(Theme.border) }
             // Une seule ligne, un seul bouton : l'autre touche est dans l'infobulle.
             let onEnter = box.preferences.enterSends, archives = box.canArchive(answering: item)
-            SendButton(enabled: box.hasAnswer(item), archives: archives, key: onEnter ? "↩" : "⌘↩", help: archives && box.endsTodo(answering: item) ? "Envoyer, archiver et cocher la tâche" : nil, other: archives ? "Envoyer seulement (\(onEnter ? "⌘↩" : "⇧⌘↩"))" : nil, from: box.notable(box.sender(answering: item))) { send(archiving: true) }
+            SendButton(enabled: !sending && box.hasAnswer(item), key: onEnter ? "↩" : "⌘↩", from: box.notable(box.sender(answering: item))) { send(archiving: false) }
+            .withOptions(when: box.hasAnswer(item)) {
+                if archives {
+                    Button(box.endsTodo(answering: item) ? "Envoyer, archiver et cocher la tâche" : "Envoyer et archiver") { send(archiving: true) }
+                }
+                Button("Préparer un envoi avec suivi…") {
+                    var reply = box.reply(key)
+                    reply.topic = .thread(item.message.threadId)
+                    reply.follow = ReminderTime.usual(now: box.clock(), waits: true)
+                    box.setReply(reply, key)
+                    open()
+                }
+            }
         }
         .tip(others.isEmpty ? "" : "Lue aussi par \(others)")
     }
@@ -154,14 +176,26 @@ private struct AnswerBox: View {
     private var others: String { item.conversation.kind == .group ? "" : (question?.readers ?? []).filter { $0.email != item.message.from.email }.map(firstName).joined(separator: ", ") }
 
     private func send(archiving: Bool) {
-        guard box.hasAnswer(item) else { return }
-        Task { await box.answer(item, archiving: archiving); if box.replyText(item.id).isEmpty { onSent() } }
+        guard app.box === box, !sending, box.hasAnswer(item) else { return }
+        if let early = LocalFile.stillReading(for: item.id) { box.say(early); return }
+        sending = true
+        Task {
+            defer { sending = false }
+            await box.answer(item, archiving: archiving)
+            if app.box === box, box.replyText(item.id).isEmpty { onSent() }
+        }
     }
     private func open() {
         box.open(item.conversation.key)
         // Le champ de réponse n'existe qu'une fois la discussion en place.
         Task { try? await Task.sleep(for: .milliseconds(120)); app.focusReply += 1 }
     }
+}
+
+/// Ce qu'on peut en faire sans répondre. Une relance est déjà une tâche : on la reporte, ou on cesse d'attendre.
+extension Home.Item {
+    var plan: String { todo == nil ? "À faire" : "Autre jour" }
+    var done: String { todo == nil ? "C’est bon, retirer d’ici" : "C’est fait, ne plus attendre" }
 }
 
 /// Une question courte : deux minutes devraient suffire.

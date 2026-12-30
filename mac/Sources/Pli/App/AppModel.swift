@@ -34,6 +34,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
 @MainActor @Observable final class AppModel {
     let session: Session
     var question: Question?
+    let reach = Reach()
     var labelling: LabelRequest?
     var planning: TodoRequest?
     /// Une tâche déjà notée, dont on décide : un autre jour, faite, ou supprimée.
@@ -43,7 +44,15 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     var ruling: RuleRequest?
     /// La vue en cours de réglage.
     var viewing: ViewRequest?
+    var palette = false
+    var paletteFile: URL?
+    var simulatedLeaves = Set<String>()
     var showsFilters = false
+    /// La fenêtre entière : le fond s'y étend d'un bord à l'autre, sous toutes les colonnes.
+    var windowSize = CGSize.zero
+    /// Où finissent la colonne de la barre latérale et celle de la liste.
+    var sideEnd: CGFloat = 0
+    var listEnd: CGFloat = 0
     /// Fenêtre étroite : la barre latérale n'a plus sa colonne, elle s'ouvre par-dessus.
     var isNarrow = false
     /// La barre latérale est à l'écran, dans sa colonne.
@@ -53,9 +62,13 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     var showsDrawer = false
     /// La hauteur de ce qui borde la discussion en bas : le message bref se pose au-dessus.
     var footing: CGFloat = 0
+    var keepsFolders = false
     func toggleSidebar() {
         if isNarrow { showsFilters = false; return showsDrawer.toggle() }
-        UserDefaults.standard.set(UserDefaults.standard.object(forKey: "showsSidebar") as? Bool == false, forKey: "showsSidebar")
+        if box?.openKey != nil && UserDefaults.standard.bool(forKey: "focusReading") {
+            keepsFolders = !hasSidebar
+            if keepsFolders { UserDefaults.standard.set(true, forKey: "showsSidebar") }
+        } else { UserDefaults.standard.set(!hasSidebar, forKey: "showsSidebar") }
     }
     func newView(_ view: SavedView = SavedView()) { showsDrawer = false; viewing = ViewRequest(view: view, isNew: true) }
     func edit(_ view: SavedView) { showsDrawer = false; viewing = ViewRequest(view: view, isNew: false) }
@@ -88,10 +101,10 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// Ce que la souris éclaire : les touches s'y appliquent d'abord.
     let pointer = Pointer()
     /// Une carte est posée sur la fenêtre.
-    var showsCard: Bool { reading != nil || labelling != nil || planning != nil || deciding != nil || cleaning != nil || ruling != nil || viewing != nil || showsShortcuts }
+    var showsCard: Bool { palette || reading != nil || labelling != nil || planning != nil || deciding != nil || cleaning != nil || ruling != nil || viewing != nil || showsShortcuts }
     /// Une carte ou le tiroir : rien derrière ne doit réagir.
     var isCovered: Bool { showsCard || showsDrawer }
-    func uncover() { (reading, labelling, planning, deciding, cleaning, ruling, viewing) = (nil, nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
+    func uncover() { palette = false; (reading, labelling, planning, deciding, cleaning, ruling, viewing) = (nil, nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
     /// Ce que « retour » referme avant de changer d'écran, le dernier ouvert à la fin.
     @ObservationIgnored var layers: [(id: UUID, close: @MainActor () -> Void)] = []
     /// Les écrans vus dans cette boîte.
@@ -142,12 +155,16 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     @ObservationIgnored private var web: ASWebAuthenticationSession?
     @ObservationIgnored private let anchor = Anchor()
     @ObservationIgnored private var waitingMail: [URL] = []
+    /// Des fichiers lâchés sur l'icône du Dock, à joindre à un nouveau message.
+    @ObservationIgnored private var waitingFiles: [URL] = []
     @ObservationIgnored private var waitingTodo: UUID?
     /// Une notification a ouvert Pli : sa discussion attend que la boîte soit là.
     @ObservationIgnored private var waitingKey: String?
 
     init(_ session: Session) {
         self.session = session
+        // Inbox montre tout ; la barre latérale garde les catégories déjà choisies.
+        session.preferences.gatherInbox(with: [])
         KeyReturn.toList = { [weak self] in
             guard let self, !isCovered, question == nil else { return false }
             focusList += 1
@@ -178,19 +195,34 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
 
     /// Les envois automatiques d'Inbox, ou tout ce qui y dort depuis longtemps.
     func clean(_ what: Cleaning) {
-        guard box != nil else { return }
+        guard let box else { return }
         uncover()
-        cleaning = what
+        guard what == .fresh, box.freshRecord == nil else { cleaning = what; return }
+        // Ce qu'on peut encore remettre se lit avant : arrivé après, il ferait grandir la carte.
+        Task { await box.recallFresh(); if self.box === box, !isCovered { cleaning = what } }
     }
     /// Rien ne part et rien ne s'ouvre avant d'avoir dit à qui et où. `done` : la personne a accepté.
     func askLeave(_ leave: Unsubscribe, _ name: String, from: String? = nil, done: @escaping @MainActor () -> Void = {}) {
         guard let box else { return }
-        if let url = leave.url.flatMap(URL.init(string:)) {
+        if box.me.demo {
+            guard let mailto = leave.mailto, let address = Mailbox.unsubscribing(mailto)?.to.first?.email, address.hasSuffix(".example") else {
+                return box.say("Ce site de désabonnement est fictif.")
+            }
+            guard !simulatedLeaves.contains(address) else { return box.say("Demande déjà simulée.") }
+            ask("Se désabonner de \(name) ?", "La démo simulera une demande à \(address).", "Simuler", destructive: false) {
+                Task {
+                    if await box.unsubscribe(mailto: mailto, from: from), self.box === box {
+                        self.simulatedLeaves.insert(address)
+                        done()
+                    }
+                }
+            }
+        } else if let url = leave.url.flatMap(URL.init(string:)) {
             ask("Se désabonner de \(name) ?", "La page de désabonnement de l’expéditeur va s’ouvrir dans ton navigateur (\(url.host() ?? "")).", "Ouvrir la page", destructive: false) { NSWorkspace.shared.open(url); done() }
         } else if let mailto = leave.mailto {
             // L'expéditeur choisit ce texte, et il part à mon nom : il se lit avant.
-            let mail = Mailbox.unsubscribing(mailto)
-            ask("Se désabonner de \(name) ?", "Cet e-mail partira de \(from ?? "ton adresse") à \(mail?.to.first?.email ?? "l’expéditeur").\n\nObjet : \(mail?.subject ?? "")\nTexte : \((mail?.text ?? "").prefix(300))", "Envoyer la demande", destructive: false) { Task { if await box.unsubscribe(mailto: mailto, from: from) { done() } } }
+            guard let mail = Mailbox.unsubscribing(mailto) else { return box.say("L’adresse de désabonnement est invalide.") }
+            ask("Se désabonner de \(name) ?", "Cet e-mail partira de \(from ?? "ton adresse") à \(mail.to.first?.email ?? "l’expéditeur").\n\nObjet : \(mail.subject)\nTexte : \(mail.text)", "Envoyer la demande", destructive: false) { Task { if await box.unsubscribe(mailto: mailto, from: from) { done() } } }
         }
     }
 
@@ -201,20 +233,25 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     func resetSettings() {
         if let box { box.resetSettings() } else { session.preferences.reset(nil) }
         Look.shared.reset()
-        for key in ["appearance", Sounds.key] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in ["appearance", "focusReading", Sounds.key] { UserDefaults.standard.removeObject(forKey: key) }
     }
+    /// Une carte où l'on écrit : rien ne la ferme à la place de la personne.
+    var holdsText: Bool { planning != nil || ruling != nil || viewing != nil }
     func showMain() {
-        uncover()
+        // Une notification ou un lien passe derrière elle, sans rien effacer.
+        if !holdsText { uncover() }
         openWindow?(id: "main")
         NSApp.activate()
     }
-    func compose(to: [Address] = [], from: String? = nil, forward: Message? = nil, subject: String = "", text: String = "") {
+    func compose(to: [Address] = [], cc: [Address] = [], bcc: [Address] = [], from: String? = nil, forward: Message? = nil, subject: String = "", text: String = "") {
         guard let box else { return }
-        open(box.compose(to: to, from: from, forward: forward, subject: subject, text: text))
+        open(box.compose(to: to, cc: cc, bcc: bcc, from: from, forward: forward, subject: subject, text: text))
     }
     func resume(_ draft: DraftSummary) async {
         if let id = await box?.compose(draft: draft.id) { open(id) }
     }
+    /// Une fenêtre d'écriture est devant.
+    var isInComposer: Bool { NSApp.keyWindow?.identifier?.rawValue.hasPrefix("compose") == true }
     func open(_ composer: UUID) {
         openedComposers.insert(composer)
         openWindow?(id: "compose", value: composer)
@@ -228,6 +265,12 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         focusReply += 1
     }
     func view(_ message: Message) { reading = message }
+    /// L'e-mail que ⌘P imprime : celui qu'on lit en grand, sinon le dernier de la discussion ouverte.
+    var printable: Message? {
+        guard isFront, !showsFilters, question == nil else { return nil }
+        if let reading { return reading }
+        return isCovered || box?.openKey == nil ? nil : box?.timeline.last { $0.message != nil }?.message
+    }
     /// Une règle à partir d'un e-mail reçu.
     func rule(for sender: Address) {
         guard let box else { return }
@@ -240,6 +283,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     func closeAll() {
         openedComposers.forEach { dismissWindow?(id: "compose", value: $0) }
         openedComposers = []
+        paletteFile = nil
+        simulatedLeaves.removeAll()
         (question, side, filesTopic, trail) = (nil, nil, nil, Trail())
         uncover()
     }
@@ -306,10 +351,13 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
 
     func open(_ urls: [URL]) {
         waitingMail += urls.filter { $0.scheme?.lowercased() == "mailto" }
+        waitingFiles += urls.filter(\.isFileURL)
         // N'importe quelle page peut appeler cette adresse : elle ne sait qu'ouvrir une tâche que j'ai déjà.
         if let id = urls.last(where: { $0.scheme?.lowercased() == "pli" }).flatMap({ TodoLink.find($0.absoluteString) }) { waitingTodo = id }
         openWaitingMail()
     }
+    /// Une tâche qu'on vient d'annoncer, et qui n'a pas d'e-mail à ouvrir.
+    func reveal(todo id: UUID) { waitingTodo = id; openWaitingMail() }
     func openWaitingMail() {
         guard let box, openWindow != nil else { return }
         if let id = waitingTodo {
@@ -318,15 +366,32 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
             if let todo = box.todos.first(where: { $0.id == id }) {
                 showMain()
                 if box.sorting != nil { box.stopSorting() }
+                // Sans e-mail, c'est dans la liste qu'elle se montre.
+                if todo.isFree { box.setView(Folder.todos.rawValue) }
                 box.open(todo)
             } else { box.say("Cette tâche n’est plus dans Pli.") }
         }
         for url in waitingMail {
             guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { continue }
             func field(_ name: String) -> String { parts.queryItems?.first { $0.name.lowercased() == name }?.value ?? "" }
-            compose(to: readTypedAddresses(parts.path).valid, subject: field("subject"), text: field("body"))
+            func people(_ name: String) -> [Address] { parts.queryItems?.filter { $0.name.lowercased() == name }.flatMap { readTypedAddresses($0.value ?? "").valid } ?? [] }
+            compose(to: readTypedAddresses(parts.path).valid + people("to"), cc: people("cc"), bcc: people("bcc"), subject: field("subject"), text: field("body"))
         }
         waitingMail = []
+        guard !waitingFiles.isEmpty else { return }
+        write(with: waitingFiles, in: box)
+        waitingFiles = []
+    }
+    /// Un seul message pour tout ce qui a été lâché ensemble.
+    private func write(with files: [URL], in box: Mailbox) {
+        let id = box.compose()
+        open(id)
+        Task {
+            let read = await LocalFile.load(files, id.uuidString)
+            guard let model = box.composers[id] else { return }
+            if !read.files.isEmpty { model.add(read.files) }
+            if let problem = read.problem { model.error = problem }
+        }
     }
 
     /* --- Connexion --- */
@@ -359,8 +424,10 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         filing(first.kind == .group ? "Ranger ce groupe" : "Ranger cet expéditeur", from: box.shelf(of: first), isCustom: box.hasCustomShelf(first), in: box) { box.sort(first, $0) }
     }
     private func filing(_ title: String, from current: Shelf, isCustom: Bool, in box: Mailbox, _ sort: @escaping @MainActor (Shelf?) -> Void) -> [Entry] {
-        var choices = box.preferences.inboxShelves.filter { $0 != current }.map { side in Entry(side.title, side.symbol) { sort(side) } }
+        // Tout est déjà dans Inbox : y ranger quelqu'un, c'est seulement le sortir de sa catégorie.
+        var choices = box.preferences.inboxShelves.filter { $0 != current }.map { side in Entry(side == .people ? "Inbox seulement" : side.title, side.symbol) { sort(side) } }
         if isCustom { choices.append(Entry("Tri automatique", "arrow.counterclockwise") { sort(nil) }) }
+        if choices.count == 1, current != .people { return [Entry("Retirer de \(current.title)", choices[0].symbol, choices[0].run)] }
         if choices.count == 1 { return [Entry("Ranger dans \(choices[0].title)", choices[0].symbol, choices[0].run)] }
         return [Entry(title, "tray", choices: choices)]
     }
@@ -380,8 +447,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
             (box.preferences.splitsInbox ? filing("Ranger cet expéditeur", from: .people, isCustom: box.hasCustomShelf(contact), in: box) { box.sort(contact, $0) } : [])
                 + [Entry("Créer une règle…", "wand.and.stars") { [weak self] in self?.ruling = RuleRequest(sender: contact.address, threads: []) }],
             [Entry("Copier l’adresse", "doc.on.doc") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(contact.address.email, forType: .string)
+                NSPasteboard.copy(contact.address.email)
                 box.say("Adresse copiée")
             }],
             [Entry("Tout mettre à la corbeille…", "trash", destructive: true) { [weak self] in self?.askTrash(contact) }],
@@ -435,7 +501,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         let unread = threads.contains(where: \.isUnread), ends = list.count == 1 && box.endsTodo(first)
         // Pendant le tri, une discussion déjà dans mes tâches se range en cochant.
         let shelving = sortingTodo(list) != nil ? [] : [
-            threads.contains(where: \.inInbox) ? Entry(ends ? "Archiver et cocher la tâche" : "Archiver", "archivebox", shortcut: "E") { box.dismiss(list, .archive) } : Entry("Remettre dans Inbox", "tray.and.arrow.down") { box.unarchive(threads) },
+            threads.contains(where: \.inInbox) ? Entry(ends ? "Archiver et cocher la tâche" : "Archiver", "archivebox", shortcut: "E") { [weak self] in self?.dismiss(list, .archive) } : Entry("Remettre dans Inbox", "tray.and.arrow.down") { box.unarchive(threads) },
         ]
         return [
             !sorts ? tasks(list) : shelving + tasks(list) + [
@@ -447,10 +513,21 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
             list.count == 1 && first.kind == .person && !box.isDirectory ? first.people.prefix(1).map { person in Entry("Voir tous nos échanges", "person.crop.circle") { box.meet(person) } } : [],
             list.count == 1 && !first.people.isEmpty ? [Entry("Nouveau message à \(first.kind == .group ? "ce groupe" : first.title)", "square.and.pencil") { [weak self] in self?.compose(to: first.people) }] : [],
             !sorts ? [] : [
-                Entry("Signaler comme spam", "exclamationmark.shield", shortcut: "⇧⌘J") { box.dismiss(list, .spam) },
-                Entry("Mettre à la corbeille", "trash", destructive: true, shortcut: "⌫") { box.dismiss(list, .trash) },
+                Entry("Signaler comme spam", "exclamationmark.shield", shortcut: "⇧⌘J") { [weak self] in self?.dismiss(list, .spam) },
+                Entry("Mettre à la corbeille", "trash", destructive: true, shortcut: "⌫") { [weak self] in self?.dismiss(list, .trash) },
             ],
         ].filter { !$0.isEmpty }
+    }
+    /// Beaucoup d'un coup, une touche ne suffit pas : on dit d'abord combien.
+    func dismiss(_ list: [Conversation], _ how: Mailbox.Dismissal) {
+        guard let box, !reach.isReading || list.count == 1 else { return }
+        guard list.count >= 50, how != .archive || list.contains(where: { box.scope($0).contains(where: \.inInbox) }) else { return box.dismiss(list, how) }
+        let run = { @MainActor in box.dismiss(list, how) }
+        switch how {
+        case .archive: ask("Archiver ces \(list.count) discussions ?", "Elles sortent d’Inbox et restent dans Gmail. ⌘Z les remet.", "Archiver", destructive: false, run)
+        case .trash: ask("Mettre ces \(list.count) discussions à la corbeille ?", "Gmail les efface pour de bon au bout de 30 jours. ⌘Z les remet.", "Mettre à la corbeille", run)
+        case .spam: ask("Signaler ces \(list.count) discussions comme spam ?", "Gmail bloquera d’autres messages comme ceux-là. ⌘Z les remet.", "Signaler comme spam", run)
+        }
     }
     /// Quelqu'un de l'accueil : les gestes portent sur l'e-mail montré.
     func entries(_ item: Home.Item) -> [[Entry]] {
@@ -458,7 +535,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         return [
             [Entry("Ouvrir la discussion", "bubble.left.and.bubble.right") { box.open(item.conversation.key) }],
             (box.isInInbox(item) ? [Entry("Archiver", "archivebox", shortcut: "E") { box.dismiss(item, .archive) }] : [])
-                + [Entry("À faire…", "checklist", shortcut: "T") { [weak self] in self?.plan(item) }, Entry("C’est bon, retirer d’ici", "checkmark") { box.settle(item) }],
+                + [Entry(item.todo == nil ? "À faire…" : "Autre jour…", item.todo == nil ? "checklist" : "clock", shortcut: "T") { [weak self] in self?.plan(item) }, Entry(item.done, "checkmark") { box.settle(item) }],
             [Entry("Mettre à la corbeille", "trash", destructive: true, shortcut: "⌫") { box.dismiss(item, .trash) }],
         ]
     }
@@ -472,9 +549,15 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     }
     /// Gmail n'a pas de corbeille pour les brouillons : on ne demande que s'il y en a plusieurs, un seul se récupère d'un clic.
     func askDiscard(_ drafts: [DraftSummary]) {
-        guard let box, !drafts.isEmpty else { return }
+        guard let box, !drafts.isEmpty, !reach.isReading || drafts.count == 1 else { return }
         guard drafts.count > 1 else { return box.delete(drafts) }
-        ask("Supprimer ces \(drafts.count) brouillons ?", "Gmail les efface pour de bon, sans passer par la corbeille. Tu auras 8 secondes pour annuler.", "Supprimer") { box.delete(drafts) }
+        // Toute la liste est choisie : ceux qu'elle n'a pas encore montrés partent aussi.
+        let all = reach.drafts(in: box)
+        if all.count > drafts.count, Set(drafts.map(\.id)) == Set(box.pickedRows.map(\.id)) { return askDiscard(all.count) { box.deleteDrafts(all) } }
+        askDiscard(drafts.count) { box.delete(drafts) }
+    }
+    private func askDiscard(_ count: Int, _ run: @escaping @MainActor () -> Void) {
+        ask("Supprimer ces \(count) brouillons ?", "Gmail les efface pour de bon, sans passer par la corbeille. Tu auras 8 secondes pour annuler.", "Supprimer", run)
     }
     private func tasks(_ list: [Conversation]) -> [Entry] {
         let sorted = sortingTodo(list), todo = sorted ?? (list.count == 1 ? box?.todo(of: list[0]) : nil)
@@ -495,8 +578,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         Task {
             defer { briefing = nil }
             guard let brief = await box.brief(todo) else { return }
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(brief.text, forType: .string)
+            NSPasteboard.copy(brief.text)
             box.say("Copié. Colle-le dans ton IA" + (brief.files.isEmpty ? " avec ⌘V." : brief.files.count == 1 ? ", et ajoutes-y le fichier joint." : ", et ajoutes-y les \(brief.files.count) fichiers joints."))
         }
     }
@@ -511,6 +593,17 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
         if let known = open.first(where: { $0.message == draft.message.id }) ?? (message == nil ? open.first { $0.reminder != nil } : nil) { return deciding = known }
         planning = TodoRequest(drafts: [draft], conversation: first, only: only, isDated: dated)
     }
+    /// Une tâche à écrire, sans e-mail. Rien ne se ferme sous les doigts de quelqu'un qui écrit déjà.
+    func newTodo() {
+        guard box != nil, !showsCard, question == nil else { return }
+        showsDrawer = false
+        planning = TodoRequest()
+    }
+    /// Dans la liste « À faire », ce qu'on écrit est une tâche. Partout ailleurs, un message.
+    var writesTodo: Bool { box.map { $0.isTodoList && $0.sorting == nil } == true }
+    func write() { if writesTodo { newTodo() } else { compose() } }
+    /// Ce qu'une tâche ouvre : son e-mail, ou elle-même quand je l'ai écrite.
+    func show(_ todo: Todo) { if todo.isFree { if todo.done == nil { edit(todo) } } else { box?.open(todo) } }
     func edit(_ todo: Todo) { planning = TodoRequest(drafts: box?.savedTodo(todo).map { [$0] } ?? [], current: todo) }
     func label(_ list: [Conversation]) {
         let threads = list.flatMap { box?.scope($0) ?? [] }

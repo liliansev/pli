@@ -19,7 +19,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resourc
 cp "$bin/Pli" "$app/Contents/MacOS/Pli"
 install_name_tool -add_rpath @executable_path/../Frameworks "$app/Contents/MacOS/Pli" 2> /dev/null
 ditto "$(find .build/artifacts -path '*macos-arm64_x86_64/Sparkle.framework' -type d | head -1)" "$app/Contents/Frameworks/Sparkle.framework"
-cp -R "$bin/Pli_Pli.bundle" "$bin/Pli_PliKit.bundle" "$app/Contents/Resources/"
+cp -R "$bin/Pli_PliKit.bundle" "$app/Contents/Resources/"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 
 # L'icône et la couleur d'accent ne changent presque jamais : on ne les refait que si leur source a bougé.

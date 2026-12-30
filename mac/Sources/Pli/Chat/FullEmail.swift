@@ -72,9 +72,9 @@ struct FullEmail: View {
 
     private var head: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(message.subject.isEmpty ? "Sans objet" : message.subject).font(.pli(18, 700)).tracking(-0.2).accessibilityAddTraits(.isHeader)
+            Text(message.subject.isEmpty ? "Sans objet" : message.subject).font(.pli(18, 700)).accessibilityAddTraits(.isHeader)
             let date = Dates.full(message.date)
-            Text(date.prefix(1).uppercased() + date.dropFirst()).font(.pli(12.5)).foregroundStyle(Theme.muted)
+            Text(date.capitalizedFirst).font(.pli(12.5)).foregroundStyle(Theme.muted)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {
                 ForEach(rows, id: \.0) { name, list in
                     GridRow {
@@ -105,7 +105,7 @@ struct FullEmail: View {
     }
 
     @ViewBuilder private var page: some View {
-        if message.html.isEmpty { Text(message.text).font(.pli(textSize)).textSelection(.enabled).padding(26) } else { MailWeb(box: box, message: message, full: true, entries: [[.copyText(message, box)]]) }
+        if message.html.isEmpty { Text(message.text).font(.pli(textSize)).textSelection(.enabled).padding(26) } else { MailWeb(box: box, message: message, full: true, entries: [[.copyText(message, box), .print(message, box)]]) }
     }
 
     /// Le message et sa signature d'abord. Ce qu'il cite est replié : c'est déjà dans la discussion.
@@ -140,7 +140,7 @@ struct FullEmail: View {
                             if !quoted.who.isEmpty, !fromMe { Avatar(kind: .person, people: [author], size: 28).environment(\.trustsSenders, false) }
                             VStack(alignment: .leading, spacing: 0) {
                                 if !quoted.who.isEmpty { Text(fromMe ? "Toi" : displayName(author)).font(.pli(12.5, 700)).foregroundStyle(fromMe ? Theme.onMine : Theme.name(Hue.of(author.email))) }
-                                if !quoted.when.isEmpty { Text(quoted.when.prefix(1).uppercased() + quoted.when.dropFirst()).font(.pli(12)).foregroundStyle(fromMe ? Theme.mineMuted : Theme.muted) }
+                                if !quoted.when.isEmpty { Text(quoted.when.capitalizedFirst).font(.pli(12)).foregroundStyle(fromMe ? Theme.mineMuted : Theme.muted) }
                             }
                         }
                     }
@@ -157,8 +157,7 @@ struct FullEmail: View {
 extension Entry {
     @MainActor static func copyText(_ message: Message, _ box: Mailbox) -> Entry {
         Entry("Copier le texte", "doc.on.doc") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(Reader.plain(message), forType: .string)
+            NSPasteboard.copy(Reader.plain(message))
             box.say("Texte copié")
         }
     }

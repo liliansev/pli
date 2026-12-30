@@ -100,7 +100,7 @@ struct SortBar: View {
     private func actions(_ room: Room) -> some View {
         let todo = box.sortingTodo, asks = box.current.map { box.question(in: $0) != nil } == true && todo.map(box.isAnswered) != true
         // Un texte attend juste au-dessus, avec son bouton d'envoi : un seul appel à la fois.
-        let begun = sorting.at.map { !box.replyText($0).isEmpty || !box.reply($0).files.isEmpty } == true
+        let begun = sorting.at.map { box.hasReplyText($0) || !box.reply($0).files.isEmpty } == true
         let late = sorting.sprint?.isOver == true && !SprintOver.isWriting(box)
         return HStack(spacing: room == .tight ? 4 : 6) {
             action(begun ? "Continuer" : "Répondre", "arrowshape.turn.up.left", "R", room, leads: asks && !late && !begun, help: begun ? "Continuer ta réponse" : nil) { app.focusReply += 1 }
@@ -169,7 +169,7 @@ struct SortEnd: View {
             for _ in 0..<12 where !Task.isCancelled && !hasKeys { hasKeys = true; try? await Task.sleep(for: .milliseconds(30)) }
         }
         // La même barre que pendant le tri : les boutons de la fenêtre ne bougent pas.
-        .navigationTitle("").toolbar { ToolbarItem(placement: .navigation) { Button(action: finish) { Image(systemName: "xmark") }.tip("Terminer").accessibilityLabel("Terminer") } }
+        .navigationTitle("").toolbar { ToolbarItem(placement: .navigation) { Button(action: finish) { Image(systemName: "xmark") }.tip("Terminer").accessibilityLabel("Terminer").toolCapsule(isAlone: true) } }
         .onChange(of: sorting.end, initial: true) { AccessibilityNotification.Announcement("\(title). \(text)").post() }
     }
 
@@ -242,7 +242,7 @@ struct ClosingEnvelope: View {
                         .frame(width: w * 0.82, height: h * 0.6).offset(y: h * (0.24 + 0.27 * letter))
                         .mask(alignment: .top) { Rectangle().frame(height: h * 0.94) }
                     Theme.secondary.frame(height: h * 0.52)
-                        .clipShape(Triangles(points: [(0, 0), (0.5, 0.58), (1, 0), (1, 1), (0, 1)]))
+                        .clipShape(Polygon(points: [(0, 0), (0.5, 0.58), (1, 0), (1, 1), (0, 1)]))
                         .clipShape(.rect(bottomLeadingRadius: 14, bottomTrailingRadius: 14)).offset(y: h * 0.48)
                     if flap >= 0.5 { cover(w, fold, peak: h * 0.34 * (flap * 2 - 1), isInside: false) }
                     ZStack {
@@ -260,17 +260,8 @@ struct ClosingEnvelope: View {
                 else { Theme.secondary; Theme.primary.opacity(0.14) }
             }
             .frame(height: max(0.5, peak))
-            .clipShape(Triangles(points: isInside ? [(0, 1), (0.5, 0), (1, 1)] : [(0, 0), (1, 0), (0.5, 1)]))
+            .clipShape(Polygon(points: isInside ? [(0, 1), (0.5, 0), (1, 1)] : [(0, 0), (1, 0), (0.5, 1)]))
             .offset(y: isInside ? fold - peak : fold)
-        }
-    }
-    private struct Triangles: Shape {
-        var points: [(Double, Double)]
-        func path(in rect: CGRect) -> Path {
-            var path = Path()
-            path.addLines(points.map { CGPoint(x: rect.minX + $0.0 * rect.width, y: rect.minY + $0.1 * rect.height) })
-            path.closeSubpath()
-            return path
         }
     }
 }

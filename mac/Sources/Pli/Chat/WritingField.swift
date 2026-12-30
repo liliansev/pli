@@ -17,9 +17,11 @@ struct WritingField: NSViewRepresentable {
     var enterSends = false
     var focus = 0
     var label: String
+    /// Le message qui s'écrit ici : ses pièces jointes n'attendent que lui.
+    var owner: String
     /// Ce qui suivra le texte dans l'e-mail : montré à sa suite, sans pouvoir s'y écrire.
     var tail: AnyView?
-    var onFiles: ([LocalFile]) -> Void
+    var onFiles: @MainActor (LocalFile.Read) -> Void
     /// Vrai pour l'autre touche : ⌘↩ quand ↩ envoie déjà, ⇧⌘↩ quand ↩ passe à la ligne.
     var onSend: (_ other: Bool) -> Void
     var onEscape: () -> Void = {}
@@ -37,7 +39,8 @@ struct WritingField: NSViewRepresentable {
         var size: CGFloat = 14
         var inset = NSSize.zero
         var maxLine = CGFloat.infinity { didSet { if maxLine != oldValue { fitLine() } } }
-        var onFiles: ([LocalFile]) -> Void = { _ in }
+        var owner = ""
+        var onFiles: @MainActor (LocalFile.Read) -> Void = { _ in }
         /// ⌘↩, avec ou sans Maj.
         var onSend: (_ shift: Bool) -> Void = { _ in }
         var onKeys: ((Bool) -> Void)?
@@ -54,7 +57,7 @@ struct WritingField: NSViewRepresentable {
             (placeholder as NSString).draw(at: textContainerOrigin, withAttributes: [.font: Typeface.font(size), .foregroundColor: Theme.Ink.muted])
         }
         override func paste(_ sender: Any?) {
-            if let files = LocalFile.pasted(.general) { return onFiles(files) }
+            if LocalFile.take(.general, for: owner, onFiles) { return }
             // Une adresse collée sur un mot en fait un lien.
             let (range, picked) = (selectedRange(), (string as NSString).substring(with: selectedRange()))
             if let address = Self.copiedAddress, range.length > 0, !picked.contains("\n"), Markdown.address(picked) == nil {
@@ -192,9 +195,7 @@ struct WritingField: NSViewRepresentable {
 
         // Un fichier déposé devient une pièce jointe, pas son chemin écrit dans le texte.
         override func performDragOperation(_ info: any NSDraggingInfo) -> Bool {
-            guard let files = LocalFile.pasted(info.draggingPasteboard) else { return super.performDragOperation(info) }
-            onFiles(files)
-            return true
+            LocalFile.take(info.draggingPasteboard, for: owner, onFiles) || super.performDragOperation(info)
         }
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
             if event.keyCode == 36, event.modifierFlags.contains(.command), window?.firstResponder === self { if !event.isARepeat { onSend(event.modifierFlags.contains(.shift)) }; return true }
@@ -234,7 +235,7 @@ struct WritingField: NSViewRepresentable {
     func updateNSView(_ scroller: NSScrollView, context: Context) {
         guard let field = scroller.documentView as? Field else { return }
         context.coordinator.parent = self
-        (field.placeholder, field.onFiles, field.onSend, field.maxLine, field.onKeys) = (placeholder, onFiles, { [enterSends, onSend] in onSend(enterSends || $0) }, maxLine, onKeys)
+        (field.placeholder, field.owner, field.onFiles, field.onSend, field.maxLine, field.onKeys) = (placeholder, owner, onFiles, { [enterSends, onSend] in onSend(enterSends || $0) }, maxLine, onKeys)
         field.isBehind = context.environment.cover?.isBehind == true
         if field.isEditable != context.environment.isEnabled { field.isEditable = context.environment.isEnabled }
         let ink = Theme.Ink.bubble
@@ -357,6 +358,8 @@ struct SendButton: View {
     enum Room { case full, title, icon }
     var enabled: Bool
     var archives = false
+    /// Sans réponse, il reviendra.
+    var follows = false
     var room = Room.icon
     var key = ""
     /// Ce qu'il fait, quand son nom ne le dit pas tout entier.
@@ -367,12 +370,15 @@ struct SendButton: View {
     var from: String?
     var action: () -> Void
     @State private var over = false
-    private var name: String { archives ? "Envoyer et archiver" : "Envoyer" }
-    private var isPlain: Bool { room == .icon && !archives }
+    private var name: String {
+        if follows && archives { return "Envoyer, archiver et suivre" }
+        return follows ? "Envoyer et suivre" : archives ? "Envoyer et archiver" : "Envoyer"
+    }
+    private var isPlain: Bool { room == .icon && !archives && !follows }
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if room != .icon { Text(name).font(.pli(13, 650)) } else if archives { Image(systemName: "archivebox").font(.system(size: 13, weight: .semibold)) }
+                if room != .icon { Text(name).font(.pli(13, 650)) } else if archives || follows { Image(systemName: follows ? "bell" : "archivebox").font(.system(size: 13, weight: .semibold)) }
                 if room == .full { Text(key).font(.pli(12, 650)).opacity(0.7).accessibilityHidden(true) }
                 Image(systemName: "paperplane.fill").font(.system(size: 14))
             }

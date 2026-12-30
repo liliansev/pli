@@ -23,6 +23,7 @@ import SwiftUI
     /// La personne a rejoint le dernier message.
     @ObservationIgnored var onEnd: () -> Void = {}
     @ObservationIgnored private weak var scroller: NSScrollView?
+    @ObservationIgnored private var cover: NSKeyValueObservation?
     @ObservationIgnored private var waits = false
     /// Un message déjà là, sa hauteur à l'écran, et jusqu'à quand ses déplacements se font en glissant.
     @ObservationIgnored private var ride: (id: String, top: CGFloat, ends: Date)?
@@ -57,14 +58,19 @@ import SwiftUI
         center.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: scroller.contentView)
         center.addObserver(self, selector: #selector(resized), name: NSView.frameDidChangeNotification, object: scroller.contentView)
         center.addObserver(self, selector: #selector(resized), name: NSView.frameDidChangeNotification, object: document)
+        // La zone d'écriture grandit : elle recouvre un peu plus la discussion, sans changer sa taille.
+        cover = scroller.contentView.observe(\.contentInsets) { [weak self] _, _ in MainActor.assumeIsolated { self?.settle(); self?.settleSoon() } }
         // Seuls les gestes passent par là, pas les ajustements du système.
         for name in [NSScrollView.willStartLiveScrollNotification, NSScrollView.didLiveScrollNotification] { center.addObserver(self, selector: #selector(scrolled), name: name, object: scroller) }
         settle()
     }
 
-    private var sizes: CGSize { CGSize(width: scroller?.documentView?.frame.height ?? 0, height: scroller?.contentView.bounds.height ?? 0) }
+    /// Ce que le nom, en haut, et la zone d'écriture, en bas, recouvrent. Tout le reste se compte entre les deux, là où on lit.
+    private var covered: NSEdgeInsets { scroller?.contentView.contentInsets ?? NSEdgeInsets() }
+    /// La hauteur de toute la discussion, puis celle qu'on en voit.
+    private var sizes: CGSize { CGSize(width: scroller?.documentView?.frame.height ?? 0, height: (scroller?.contentView.bounds.height ?? 0) - covered.top - covered.bottom) }
     private var room: CGFloat { max(0, sizes.width - sizes.height) }
-    private var y: CGFloat { scroller?.contentView.bounds.minY ?? 0 }
+    private var y: CGFloat { (scroller?.contentView.bounds.minY ?? 0) + covered.top }
 
     @objc private func resized() { settle(); settleSoon() }
     /// Les messages ne prennent leur place définitive qu'après l'annonce du changement de taille : on recale une fois tout posé.
@@ -123,7 +129,7 @@ import SwiftUI
         mouse = Pilot.shared.mouse ?? mouse
         #endif
         let spot = document.convert(mouse, from: nil)
-        guard mouse.x < window.frame.width - panel, scroller.documentVisibleRect.contains(spot) else { return nil }
+        guard mouse.x < window.frame.width - panel, spot.y >= y, spot.y < y + sizes.height, scroller.documentVisibleRect.contains(spot) else { return nil }
         // Le titre d'un sujet a ses propres actions, à sa place comme en haut.
         if let stuck, var band = frame(bands[stuck.id]?.view) { band.origin.y = y + Self.rest + stuck.push; if band.contains(spot) { return nil } }
         return marks.keys.first { frame($0)?.contains(spot) == true && frame(bands[$0]?.view)?.contains(spot) != true }
@@ -146,7 +152,7 @@ import SwiftUI
         guard let target else { return stick() }
         let goal = min(max(0, target), room)
         guard abs(goal - y) > 0.5 else { return stick() }
-        scroller.contentView.scroll(to: NSPoint(x: 0, y: goal))
+        scroller.contentView.scroll(to: NSPoint(x: 0, y: goal - covered.top))
         scroller.reflectScrolledClipView(scroller.contentView)
         moved()
     }
@@ -156,7 +162,7 @@ import SwiftUI
         if Glide.isStill { return settle() }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.28
-            scroller.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: min(max(0, goal), room)))
+            scroller.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: min(max(0, goal), room) - covered.top))
         }
         // À l'arrivée, on se cale au point près. Écran en veille, l'animation ne se joue pas : on arrive quand même.
         Task { try? await Task.sleep(for: .milliseconds(320)); settle() }

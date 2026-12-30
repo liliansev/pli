@@ -4,6 +4,8 @@ import SwiftUI
 /// Le volet à droite de la discussion : ce qu'on sait de la personne, ou tout ce qu'on s'est envoyé.
 struct SideView: View {
     static let width: CGFloat = 300
+    /// Avec la marge qui le sépare du bord de la fenêtre.
+    static let column = width + 8
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var panel: SidePanel

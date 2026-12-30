@@ -1,4 +1,5 @@
 import PliKit
+import QuickLook
 import SwiftUI
 
 struct RootView: View {
@@ -21,6 +22,9 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 460, minHeight: 480)
+        .modifier(ResumeActivity(account: app.box))
+        .quickLookPreview($app.paletteFile)
+        .background { Color.clear.ignoresSafeArea().onGeometryChange(for: CGSize.self) { $0.size } action: { app.windowSize = $0 } }
         .font(.pli(13)).foregroundStyle(Theme.foreground)
         .onAppear {
             (app.openWindow, app.dismissWindow, app.openSettings) = (openWindow, dismissWindow, openSettings)
@@ -44,17 +48,18 @@ extension RootView {
     private var cards: some View {
         ZStack {
             if let box = app.box {
+                if app.palette { Modal(title: "Rechercher ou agir") { app.palette = false } content: { CommandPalette(box: box) } }
                 if let message = app.reading { Modal(title: "E-mail", peeks: true) { app.reading = nil } content: { FullEmail(box: box, message: message) { app.reading = nil } }.id(message.id) }
                 if let request = app.labelling { Modal(title: "Libellés") { app.labelling = nil } content: { LabelPicker(threads: request.threads) { app.labelling = nil } }.id(request.id) }
-                if let request = app.planning { Modal(title: "À faire", holds: true) { app.planning = nil } content: { TodoCard(box: box, request: request) { app.planning = nil } }.id(request.id) }
+                if let request = app.planning { Modal(title: request.name, holds: true) { app.planning = nil } content: { TodoCard(box: box, request: request) { if app.planning?.id == request.id { app.planning = nil } } }.id(request.id) }
                 if let todo = app.deciding { Modal(title: "Tâche") { app.deciding = nil } content: { TodoChoice(box: box, todo: todo) { app.deciding = nil } }.id(todo.id) }
                 if let what = app.cleaning {
-                    Modal(title: what == .fresh ? "Repartir à neuf" : "Newsletters et notifications") { app.cleaning = nil } content: {
-                        if what == .fresh { FreshCard(box: box) { app.cleaning = nil } } else { ClutterCard(box: box) { app.cleaning = nil } }
+                    Modal(title: what == .fresh ? "Repartir à neuf" : "Faire le ménage") { app.cleaning = nil } content: {
+                        if what == .fresh { FreshCard(box: box) { if app.cleaning == what { app.cleaning = nil } } } else { ClutterCard(box: box) { if app.cleaning == what { app.cleaning = nil } } }
                     }.id(what)
                 }
-                if let request = app.ruling { Modal(title: "Nouvelle règle", holds: true) { app.ruling = nil } content: { RuleCard(box: box, request: request) { app.ruling = nil } }.id(request.id) }
-                if let request = app.viewing { Modal(title: request.isNew ? "Nouvelle vue" : "Modifier la vue", holds: true) { app.viewing = nil } content: { ViewCard(box: box, request: request) { app.viewing = nil } }.id(request.id) }
+                if let request = app.ruling { Modal(title: "Nouvelle règle", holds: true) { app.ruling = nil } content: { RuleCard(box: box, request: request) { if app.ruling?.id == request.id { app.ruling = nil } } }.id(request.id) }
+                if let request = app.viewing { Modal(title: request.isNew ? "Nouvelle vue" : "Modifier la vue", holds: true) { app.viewing = nil } content: { ViewCard(box: box, request: request) { if app.viewing?.id == request.id { app.viewing = nil } } }.id(request.id) }
                 if app.showsShortcuts { Modal(title: "Raccourcis clavier") { app.showsShortcuts = false } content: { ShortcutsView { app.showsShortcuts = false } } }
                 // Celui d'avant la carte attend dessous, sous le voile. Celui qu'elle provoque se lit par-dessus.
                 if app.isCovered, !app.showsDrawer, box.notice?.id != hushed { NoticeBar(box: box).padding(.bottom, 14).frame(maxHeight: .infinity, alignment: .bottom) }
@@ -69,13 +74,22 @@ struct MailboxView: View {
     // Même durée de vie que la boîte. Une déconnexion ou un changement de compte jette les pages.
     @State private var mailPages = MailPages()
     @AppStorage("showsSidebar") private var showsSidebar = true
-    @State private var columns = UserDefaults.standard.object(forKey: "showsSidebar") as? Bool == false ? NavigationSplitViewVisibility.doubleColumn : .all
+    @AppStorage("focusReading") private var focusReading = false
+    private var readingHidesSidebar: Bool { focusReading && box.openKey != nil && !app.keepsFolders }
+    private var columns: Binding<NavigationSplitViewVisibility> {
+        Binding { room == .three && showsSidebar && !readingHidesSidebar ? .all : .doubleColumn } set: { value in
+            guard room == .three, !readingHidesSidebar else { return }
+            showsSidebar = value != .doubleColumn
+        }
+    }
     @State private var room = Room.three
     /// La souris est sur le panneau des filtres, posé sur la discussion.
     @State private var filtering = false
     @FocusState private var reading: Bool
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.accessibilityVoiceOverEnabled) private var listens
+    @Environment(\.accessibilitySwitchControlEnabled) private var switches
 
     /// Combien de colonnes la fenêtre peut montrer sans les écraser.
     private enum Room: Int {
@@ -94,29 +108,31 @@ struct MailboxView: View {
         Group { if let sorting = box.sorting { sort(sorting) } else if room == .one { single } else { split } }
             .toolbarBackground(.hidden, for: .windowToolbar)
             .environment(\.trustsSenders, box.view != "SPAM")
+            // Le temps d'entendre l'avis, puis d'atteindre « Annuler ».
+            .onChange(of: listens || switches, initial: true) { _, isSlow in box.noticePace = isSlow ? 5 : 1 }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = Room($0) }
             .onChange(of: room, initial: true) {
-                (app.isNarrow, app.isSingle, app.hasSidebar) = (room != .three, room == .one, room == .three && showsSidebar)
+                (app.isNarrow, app.isSingle) = (room != .three, room == .one)
                 app.showsDrawer = false
-                columns = room == .three && showsSidebar ? .all : .doubleColumn
             }
-            .onChange(of: showsSidebar) {
-                app.hasSidebar = room == .three && showsSidebar
-                if room == .three { columns = showsSidebar ? .all : .doubleColumn }
-            }
-            .onChange(of: columns) { if room == .three { showsSidebar = columns != .doubleColumn } }
+            .onChange(of: box.selection) { app.reach.follow($0, $1) }
+            .onChange(of: box.pickedDrafts) { app.reach.follow($0, $1) }
+            .onChange(of: room == .three && showsSidebar && !readingHidesSidebar, initial: true) { _, visible in app.hasSidebar = visible }
             .onChange(of: [box.isHome ? "" : box.view, box.shelf.rawValue, box.search]) { old, _ in
                 app.showsDrawer = false
                 // Demandés depuis l'accueil, les filtres s'ouvrent en arrivant dans la liste.
                 if old[0] != "" { app.showsFilters = false }
             }
             .onChange(of: box.place, initial: true) { _, place in if let place { app.trail.visit(place, alone: place.isHome || room == .one) } }
-            .onChange(of: box.openKey) { app.filesTopic = nil; if box.openKey != nil { app.showsFilters = false } }
+            .onChange(of: box.openKey) { app.keepsFolders = false; app.filesTopic = nil; if box.openKey != nil { app.showsFilters = false } }
             .onChange(of: box.sorting) { old, now in
                 guard let now, let old else { return }
                 // Tant qu'on regarde s'il en reste, ce n'est pas la fin : elle sonne une fois sûre.
                 let isEnd = now.at == nil && now.end != .looking, waited = old.at == nil && old.end == .looking && !now.steps.isEmpty
                 if now.steps.count > old.steps.count || isEnd && waited { Sounds.play(isEnd: isEnd) }
+            }
+            .task(id: box.isConfirmed && !box.isOffline) {
+                if box.isConfirmed, box.me.demo { await box.prepareDemoFiles() }
             }
             .behind(app.showsDrawer)
             .overlay(alignment: .leading) { drawer }
@@ -129,27 +145,32 @@ struct MailboxView: View {
     }
 
     private var split: some View {
-        NavigationSplitView(columnVisibility: $columns) {
+        NavigationSplitView(columnVisibility: columns) {
             Sidebar(box: box)
                 .toolbar(removing: .sidebarToggle)
-                .toolbar { if showsSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.pliTouch(7, spread: 5)) } } }
-                .navigationSplitViewColumnWidth(min: 190, ideal: 216, max: 300)
+                .toolbar { if app.hasSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.pliTouch(7, spread: 5)) } } }
+                // La largeur se dit en dernier : enveloppée, macOS ne la lit plus.
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { app.sideEnd = $0 }
+                .navigationSplitViewColumnWidth(min: 206, ideal: 230, max: 310)
         } content: {
-            Group { if box.isHome { Color.clear.navigationTitle(app.showsDrawer || box.openKey != nil ? "" : box.title) } else { ConversationList(box: box) } }
+            Group { if box.isHome { Color.clear.navigationTitle(app.showsDrawer || box.openKey != nil ? "" : "Aujourd’hui") } else { ConversationList(box: box) } }
                 .background { ListFold(isFolded: box.isHome) }
                 .toolbar { if !app.hasSidebar, !box.isHome { ToolbarItem(placement: .navigation) { sidebarButton } } }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { app.listEnd = $0 }
                 .navigationSplitViewColumnWidth(min: 310, ideal: 340, max: 480)
         } detail: { Group { if box.isHome { home } else { chat } }.frame(minWidth: 320) }
+            .overlay(alignment: .leading) { if app.hasSidebar { Seam(box: box) } }
+            .overlay(alignment: .leading) { if !box.isHome { Seam(box: box, afterList: true) } }
     }
 
     /// L'accueil occupe tout ce que la barre latérale laisse. Une discussion ouverte de là glisse par-dessus, et s'y referme.
     private var home: some View {
         ZStack {
             if box.openKey == nil {
-                HomeView(box: box).navigationTitle(app.showsDrawer ? "" : box.title)
+                HomeView(box: box).navigationTitle(app.showsDrawer ? "" : "Aujourd’hui")
                     .toolbar {
                         if !app.hasSidebar { ToolbarItem(placement: .navigation) { sidebarButton } }
-                        ToolbarItem(placement: .primaryAction) { Button("Rechercher", systemImage: "magnifyingglass") { app.search() }.tip("Rechercher partout (/)").disabled(app.isCovered) }
+                        ToolbarItem(placement: .primaryAction) { Button("Rechercher", systemImage: "magnifyingglass") { app.search() }.tip("Rechercher partout (/)").disabled(app.isCovered).toolCapsule(isAlone: true) }
                     }
             } else { alone(leave: "Revenir à l’accueil (Échap)", "chevron.left") { box.close() } }
         }.slides(at: box.openKey == nil ? "accueil" : "discussion", place: box.openKey == nil ? 0 : 1)
@@ -170,7 +191,7 @@ struct MailboxView: View {
         } else { alone(leave: "Revenir à la liste", "chevron.left") { box.close() } }
     }
     private func exit(_ title: String, _ symbol: String, _ leave: @escaping @MainActor () -> Void) -> some View {
-        Button(action: leave) { Image(systemName: symbol) }.tip(title).accessibilityLabel(title).disabled(app.isCovered)
+        Button(action: leave) { Image(systemName: symbol) }.tip(title).accessibilityLabel(title).disabled(app.isCovered).toolCapsule(isAlone: true)
     }
 
     /// La discussion occupe toute la fenêtre, avec les touches de la liste et de quoi en sortir.
@@ -210,12 +231,12 @@ struct MailboxView: View {
         GeometryReader { area in
             let panel = box.openKey == nil ? nil : app.panel
             // Fenêtre étroite : le volet passe par-dessus la discussion au lieu de l'écraser.
-            let beside = area.size.width >= 600, inset = panel != nil && beside ? SideView.width : 0
+            let beside = area.size.width >= 600, inset = panel != nil && beside ? SideView.column : 0
             // Il en laisse voir un morceau sous un voile, ou prend toute la colonne plutôt que d'y laisser une bande illisible.
             let wide = beside || area.size.width >= SideView.width + 180 ? SideView.width : area.size.width
             // Les messages prennent leur largeur d'un coup, une seule fois : l'ancienne image s'efface pendant que le volet entre.
             detail(inset).behind(panel != nil && !beside || filtering).padding(.trailing, inset).melts(at: app.panel == nil ? "seule" : "volet")
-                .background { if panel != nil, let key = box.openKey { Backdrop(seed: key).ignoresSafeArea() } }
+                .background { if panel != nil, let key = box.openKey { Backdrop.Shared(seed: key) } }
                 .onChange(of: area.size.width >= 680, initial: true) { app.fitsSide = $1 }
                 .overlay(alignment: .trailing) {
                     ZStack(alignment: .trailing) {
@@ -223,8 +244,9 @@ struct MailboxView: View {
                             Color.black.opacity(0.4).ignoresSafeArea().contentShape(.rect).onTapGesture { app.closePanel() }.accessibilityHidden(true).transition(.opacity)
                         }
                         if let panel {
-                            SideView(box: box, panel: panel, covers: !beside).frame(width: wide).overlay(alignment: .leading) { Theme.border.frame(width: 1).ignoresSafeArea() }
-                                .background { Theme.background.shadow(color: .black.opacity(beside ? 0 : 0.22), radius: 16).ignoresSafeArea() }
+                            SideView(box: box, panel: panel, covers: !beside).frame(width: wide).overlay(alignment: .leading) { if !beside { Theme.border.frame(width: 1).ignoresSafeArea() } }
+                                .afloat(beside, trailing: 8)
+                                .background { if !beside { Theme.background.shadow(color: .black.opacity(0.22), radius: 16).ignoresSafeArea() } }
                                 .transition(still ? .opacity : .move(edge: .trailing))
                         }
                     }.animation(.snappy(duration: still ? 0.12 : 0.26), value: app.panel == nil)
@@ -248,8 +270,8 @@ struct MailboxView: View {
     }
 
     private var sidebarButton: some View {
-        let title = (room == .three ? showsSidebar : app.showsDrawer) ? "Masquer la barre latérale" : "Afficher la barre latérale"
-        let onInk = app.showsDrawer || (room == .three && showsSidebar)
+        let title = (room == .three ? app.hasSidebar : app.showsDrawer) ? "Masquer la barre latérale" : "Afficher la barre latérale"
+        let onInk = app.showsDrawer || app.hasSidebar
         return Button { app.toggleSidebar() } label: { Image(systemName: "sidebar.left").foregroundStyle(onInk ? Theme.Side.of(scheme).text : Theme.foreground) }.tip("\(title) (⌃⌘S)").accessibilityLabel(title)
     }
 
@@ -265,14 +287,18 @@ struct MailboxView: View {
             ChatPane(box: box, key: key, inset: inset).environment(mailPages)
         } else if let draft = box.openDraft {
             DraftPane(box: box, open: draft).id(draft.id)
+        } else if !box.isSearching, box.view == Folder.inbox.rawValue, box.shelf == .people, box.selection.isEmpty {
+            Priorities(box: box)
         } else {
             ZStack {
-                Backdrop(seed: "pli")
+                Backdrop.Shared(seed: box.ground)
                 if !hasNothing { Group {
                     if box.selection.count > 1 || box.pickedDrafts.count > 1 {
                         SelectionCard(box: box)
                     } else if box.isDraftList {
                         EmptyState(title: "Choisis un brouillon", text: "Il s’ouvre ici, là où tu l’as laissé. ⌘A les sélectionne tous.", seed: "pli")
+                    } else if box.isTodoList, let todo = box.todos.first(where: { $0.id == box.pickedTodo }), todo.isFree {
+                        FreeTodo(box: box, todo: todo)
                     } else if box.isTodoList {
                         EmptyState(title: "Choisis une tâche", text: "L’e-mail qui la demande s’ouvre ici, au bon message.", seed: "pli")
                     } else if box.isDirectory {
@@ -295,6 +321,17 @@ struct MailboxView: View {
     }
 }
 
+/// macOS trace un trait entre les colonnes : le fond passe par-dessus, et la barre latérale et la liste flottent vraiment.
+private struct Seam: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var afterList = false
+    var body: some View {
+        Backdrop.Shared(seed: box.ground, isMisty: box.isHome && box.openKey == nil)
+            .frame(width: 1).offset(x: afterList ? app.listEnd : app.sideEnd).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
 /// La barre latérale par-dessus la liste. Un clic à côté, Échap ou un dossier choisi la referme.
 private struct Drawer: View {
     @Environment(\.accessibilityReduceMotion) private var still
@@ -304,8 +341,8 @@ private struct Drawer: View {
     var body: some View {
         ZStack(alignment: .leading) {
             Color.black.opacity(0.4).ignoresSafeArea().contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true).transition(.opacity)
-            Sidebar(box: box).frame(width: 236)
-                .background { Color.black.shadow(color: .black.opacity(0.35), radius: 18, x: 4).overlay { ModalFrame(guardian: guardian) }.ignoresSafeArea() }
+            Sidebar(box: box, isDrawer: true).frame(width: 246)
+                .background { Color.clear.overlay { ModalFrame(guardian: guardian) }.ignoresSafeArea() }
                 .transition(still ? .opacity : .move(edge: .leading))
         }
         .accessibilityElement(children: .contain).accessibilityLabel("Barre latérale").accessibilityAddTraits(.isModal).accessibilityAction(.escape, close)
@@ -324,21 +361,24 @@ private struct SelectionBar: View {
         let rows = box.selected, drafts = box.pickedRows
         HStack(spacing: 10) {
             IconButton(title: "Désélectionner tout (Échap)", symbol: "xmark", size: 24) { box.close() }
-            Text(drafts.isEmpty ? "\(rows.count) discussions" : "\(drafts.count) brouillons").font(.pli(13, 600)).monospacedDigit()
+            Text(drafts.isEmpty ? "\(rows.count) discussions" : "\(app.reach.drafts(in: box).count) brouillons").font(.pli(13, 600)).monospacedDigit().fixedSize()
+            ReachLine(box: box, short: true)
             Spacer(minLength: 4)
-            if !drafts.isEmpty { Button("Supprimer…", systemImage: "trash") { app.askDiscard(drafts) }.buttonStyle(.pli).tip("Supprimer la sélection (⌫)") }
-            else if !box.isElsewhere, rows.contains(where: { box.scope($0).contains(where: \.inInbox) }) {
-                Button { box.dismiss(rows, .archive) } label: {
-                    HStack(spacing: 7) {
-                        Label("Archiver", systemImage: "archivebox")
-                        KeyHint("E")
-                    }
-                }.buttonStyle(.pli).tip("Archiver la sélection (E)")
-            }
-            if drafts.isEmpty {
-                Menu { EntryList(groups: app.entries(rows)) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 17)).frame(width: 28, height: 28).contentShape(.rect) }
-                    .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.pliTouch(14)).fixedSize().tip("Autres actions").accessibilityLabel("Autres actions")
-            }
+            Group {
+                if !drafts.isEmpty { Button("Supprimer…", systemImage: "trash") { app.askDiscard(drafts) }.buttonStyle(.pli).tip("Supprimer la sélection (⌫)") }
+                else if !box.isElsewhere, rows.contains(where: { box.scope($0).contains(where: \.inInbox) }) {
+                    Button { app.dismiss(rows, .archive) } label: {
+                        HStack(spacing: 7) {
+                            Label("Archiver", systemImage: "archivebox")
+                            KeyHint("E")
+                        }
+                    }.buttonStyle(.pli).tip("Archiver la sélection (E)")
+                }
+                if drafts.isEmpty {
+                    Menu { EntryList(groups: app.entries(rows)) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 17)).frame(width: 28, height: 28).contentShape(.rect) }
+                        .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.pliTouch(14)).fixedSize().tip("Autres actions").accessibilityLabel("Autres actions")
+                }
+            }.disabled(app.reach.isReading)
         }
         .padding(.horizontal, 14).frame(height: 54).background(Theme.background)
         .overlay(alignment: .top) { Divider() }
@@ -354,21 +394,25 @@ private struct SelectionCard: View {
         let groups = drafts.isEmpty ? app.entries(list) : app.entries(drafts)
         VStack(spacing: 6) {
             HStack(spacing: 8) {
-                Text(drafts.isEmpty ? "\(list.count) discussions sélectionnées" : "\(drafts.count) brouillons sélectionnés").font(.pli(17, 700)).monospacedDigit().accessibilityAddTraits(.isHeader)
+                Text(drafts.isEmpty ? "\(list.count) discussions sélectionnées" : "\(app.reach.drafts(in: box).count) brouillons sélectionnés").font(.pli(17, 700)).monospacedDigit().accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 CloseButton(title: "Désélectionner tout") { box.close() }
             }
-            .padding(.leading, 10).padding(.bottom, 6)
-            ForEach(groups.indices, id: \.self) { i in
-                if i > 0 { Theme.border.frame(height: 1).padding(.horizontal, 10) }
-                VStack(spacing: 0) { ForEach(groups[i]) { SelectionAction(entry: $0) } }
-            }
+            .padding(.leading, 10)
+            ReachLine(box: box).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10)
+            VStack(spacing: 6) {
+                ForEach(groups.indices, id: \.self) { i in
+                    if i > 0 { Theme.border.frame(height: 1).padding(.horizontal, 10) }
+                    VStack(spacing: 0) { ForEach(groups[i]) { SelectionAction(entry: $0) } }
+                }
+            }.padding(.top, 6).disabled(app.reach.isReading)
         }.padding(14).frame(width: 350)
     }
 }
 
 private struct SelectionAction: View {
     var entry: Entry
+    @Environment(\.isEnabled) private var enabled
     @State private var over = false
     var body: some View {
         Button(role: entry.destructive ? .destructive : nil, action: entry.run) {
@@ -380,7 +424,7 @@ private struct SelectionAction: View {
             }
             .foregroundStyle(entry.destructive ? Theme.destructive : Theme.foreground)
             .padding(.horizontal, 10).frame(height: 34)
-            .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
+            .background(over && enabled ? Theme.fill : .clear, in: .rect(cornerRadius: 9, style: .continuous)).opacity(enabled ? 1 : Theme.off).contentShape(.rect)
         }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 9)).pointed { over = $0 }.accessibilityLabel(entry.title)
             .tip(entry.shortcut.map { "\(entry.title) (\($0))" } ?? entry.title)
     }
@@ -398,6 +442,7 @@ struct NoticeBar: View {
             if box.isSlowed {
                 Text("Gmail demande une petite pause. La suite arrive toute seule.").fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.vertical, 9)
                     .background(Theme.bubble, in: shape).overlay { shape.strokeBorder(Theme.border) }.bubbleShadow()
+                    .onAppear { announce("Gmail demande une petite pause.") }
             }
             if let notice = box.notice {
                 HStack(spacing: 12) {
@@ -409,7 +454,10 @@ struct NoticeBar: View {
                 .background(Theme.deep, in: shape).overlay { shape.strokeBorder(.white.opacity(0.14)) }
                 .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
                 .transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity)).id(notice.id)
-                .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
+                .onAppear {
+                    // La sélection bouge au même moment : sans priorité, VoiceOver ne finirait pas la phrase.
+                    announce((notice.isError ? "Erreur. " : "") + notice.text + (notice.action.map { ". Bouton \($0)." } ?? ""))
+                }
             }
         }
         .font(.pli(13, 500)).frame(maxWidth: 460).padding(.horizontal, 12).animation(.snappy(duration: 0.2), value: box.notice?.id)

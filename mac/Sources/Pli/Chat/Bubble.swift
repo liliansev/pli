@@ -52,7 +52,9 @@ struct Bubble: View {
     /// Largeur disponible dans la discussion.
     var room: CGFloat
     var size: CGFloat
-    var isFlashing: Bool
+    var flash: Flash
+    /// Cet e-mail porte lui-même le titre de son sujet : aucune étiquette au-dessus.
+    var isTitled = false
     var reply: (Message, Bool) -> Void
     var jump: (String) -> Void
     /// La bulle va changer de hauteur ; vrai quand elle se replie.
@@ -98,7 +100,7 @@ struct Bubble: View {
             // La place va d'abord au message : l'espace vide d'à côté n'en prend pas la moitié.
             .layoutPriority(1)
             .overlay(alignment: fromMe ? .bottomTrailing : .bottomLeading) { reactions }
-            .brightness(isFlashing ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isFlashing)
+            .modifier(Flashing(flash: flash, id: item.id))
             if !fromMe { chevron; Spacer(minLength: 0) }
         }
         .padding(.bottom, item.reactions.isEmpty ? 0 : 20).contentShape(.rect).pointed { pointed = $0 }
@@ -281,7 +283,11 @@ struct Bubble: View {
         }
         if !fromMe, !trashed { second.append(Entry("Créer une règle…", "wand.and.stars") { app.rule(for: message.from) }) }
         second.append(Entry("Voir en grand", "arrow.up.left.and.arrow.down.right") { app.view(message) })
-        return [first, second, [
+        second.append(.print(message, box))
+        // Aucune étiquette au-dessus : ce qu'elle permettait de faire du sujet est ici.
+        if isTitled, box.isElsewhere { return [first, second] + TopicTag.entries(app, box, item.thread) }
+        let topic = isTitled ? Array(TopicTag.entries(app, box, item.thread).prefix(1)) : []
+        return [first, second] + topic + [[
             trashed ? Entry("Restaurer ce message", "arrow.uturn.backward") { box.trashMessage(id, restore: true) }
                 : Entry("Mettre à la corbeille", "trash", destructive: true) { box.trashMessage(id) },
         ]]
@@ -381,6 +387,11 @@ struct PendingBubble: View {
             }
 
             HStack(spacing: 12) {
+                // Écrit dans sa fenêtre, rien d'autre ne dit qu'il est suivi.
+                if let day = FollowButton.day(pending.follow, now: box.clock()) {
+                    Label(Dates.dueDay(day, now: box.clock()), systemImage: "bell.fill").font(.pli(12.5, 650)).foregroundStyle(Theme.primary).tip("Il revient \(Dates.moment(day, now: box.clock())) si personne ne répond")
+                        .accessibilityLabel("Suivi : il revient \(Dates.moment(day, now: box.clock())) si personne ne répond")
+                }
                 switch pending.status {
                 case .failed(let message):
                     Text(message).foregroundStyle(Theme.destructive)

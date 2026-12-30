@@ -21,18 +21,20 @@ struct ChatPane: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         // Sans ce ressort, les boutons se collent au nom dès que la barre latérale n'a plus sa colonne.
         if #available(macOS 26, *) { ToolbarSpacer(.flexible, placement: .primaryAction) }
-        ToolbarItemGroup(placement: .primaryAction) {
+        ToolbarItem(placement: .primaryAction) {
             // Barre du haut : elle passe au-dessus du voile d'une carte ouverte, on l'éteint donc avec le reste.
             let covered = app.isCovered
-            if let conversation = box.current {
-                let threads = box.scope(conversation)
-                // « Archiver » et « À faire » sont en bas, sous la main.
-                if !threads.isEmpty, !box.isElsewhere, !isTight { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.tip("Libellés (L)").disabled(covered) }
-                Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuIndicator(.hidden).tip("Autres actions").disabled(covered)
-            }
-            // Un seul bouton pour le volet : infos et pièces jointes y sont côte à côte.
-            Button(app.panel == nil ? "Afficher le volet" : "Masquer le volet", systemImage: "sidebar.right") { app.togglePanel() }
-                .tip(app.panel.map { "Masquer le volet (\($0.keys))" } ?? "Infos et pièces jointes (⌘I)").disabled(covered)
+            HStack(spacing: 0) {
+                if let conversation = box.current {
+                    let threads = box.scope(conversation)
+                    // « Archiver » et « À faire » sont en bas, sous la main.
+                    if !threads.isEmpty, !box.isElsewhere, !isTight { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.tip("Libellés (L)").disabled(covered) }
+                    Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuStyle(.button).menuIndicator(.hidden).tip("Autres actions").disabled(covered)
+                }
+                // Un seul bouton pour le volet : infos et pièces jointes y sont côte à côte.
+                Button(app.panel == nil ? "Afficher le volet" : "Masquer le volet", systemImage: "sidebar.right") { app.togglePanel() }
+                    .tip(app.panel.map { "Masquer le volet (\($0.keys))" } ?? "Infos et pièces jointes (⌘I)").disabled(covered)
+            }.toolCapsule(isBare: app.panel != nil)
         }
     }
 }

@@ -7,6 +7,8 @@ struct HomeView: View {
     @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
     @State private var late = false
+    @State private var stats = false
+    @State private var recap = false
     /// Monte pour écrire à la première personne qui attend.
     @State private var writes = 0
     @State private var chases = 0
@@ -15,7 +17,7 @@ struct HomeView: View {
     private static let answersID = "answers", chasesID = "chases"
 
     var body: some View {
-        let home = box.home, todos = box.urgentTodos, keeps = box.preferences.countsWeek
+        let home = box.home, todos = box.openTodos.filter { task in !home.chases.contains { $0.todo?.id == task.id } }, keeps = box.preferences.countsWeek && stats
         GeometryReader { area in
             let margin: CGFloat = area.size.width < 460 ? 14 : 32
             let isWide = area.size.width >= 760
@@ -27,8 +29,9 @@ struct HomeView: View {
                     let fit = isWide ? HomeFit(answers: home.answers.count, chases: home.chases.count, todos: todos.count, room: room - 84 - (keeps ? HomeColumn.least + Self.gap : 0), width: wide(full)) : nil
                     HomeColumn(height: isWide ? room : 0, gap: Self.gap) {
                         header(home, isWide).padding(.bottom, isWide ? 4 : 8)
-                        waiting(home, todos, full, fit)
                         if keeps { charts(full, isWide) }
+                        else if recap { ReturnSummary(box: box) }
+                        else { waiting(home, todos, full, fit) }
                     }
                     .frame(width: full).padding(.top, air).padding(.bottom, foot).frame(maxWidth: .infinity)
                 }.scrollBounceBehavior(.basedOnSize)
@@ -36,20 +39,23 @@ struct HomeView: View {
                     .onChange(of: writes) { withAnimation(still ? nil : .snappy(duration: 0.25)) { scroller.scrollTo(Self.answersID) } }
                     .onChange(of: chases) { withAnimation(still ? nil : .snappy(duration: 0.25)) { scroller.scrollTo(Self.chasesID) } }
             }
-            // La bande du titre reste pleine : les cartes passent dessous sans la brouiller.
-            .overlay(alignment: .top) {
-                let band = area.safeAreaInsets.top
-                VStack(spacing: 0) { Theme.chat.frame(height: band); LinearGradient(colors: [Theme.chat, Theme.chat.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 10) }.offset(y: -band).allowsHitTesting(false)
+            // Le fond monte jusqu'en haut : ce sont les cartes qui s'effacent en passant sous le titre.
+            .mask {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: max(0, area.safeAreaInsets.top - 8))
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
+                    Color.black
+                }.ignoresSafeArea()
             }
         }
-        .background { Theme.chat.ignoresSafeArea() }
+        .background { Backdrop.Shared(isMisty: true) }
         .animation(still ? nil : .snappy(duration: 0.22), value: home)
         .animation(still ? nil : .snappy(duration: 0.22), value: todos.map(\.id))
         .onChange(of: keeps) { Task { await box.countFlow() } }
         // Les touches de la liste marchent d'ici aussi : N écrit, / cherche, J ouvre la première.
         .holdsKeys($hasKeys)
         .onKeyPress(characters: ["r", "R"], phases: .down) { press in
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option]), !home.answers.isEmpty, app.isFront, !app.isCovered, app.question == nil, !(NSApp.keyWindow?.firstResponder is NSText) else { return .ignored }
+            guard !stats, !recap, press.modifiers.isDisjoint(with: [.command, .control, .option]), !home.answers.isEmpty, app.isFront, !app.isCovered, app.question == nil, !(NSApp.keyWindow?.firstResponder is NSText) else { return .ignored }
             writes += 1
             return .handled
         }
@@ -66,6 +72,8 @@ struct HomeView: View {
         }
     }
 
+    /// Sur une photo, le gris ne suffit plus.
+    private var quiet: Color { Look.shared.showsPhoto ? Theme.foreground : Theme.muted }
     private func header(_ home: Home, _ isWide: Bool) -> some View {
         // Barre latérale à l'écran, le tri y est déjà.
         let sorts = !app.hasSidebar && box.toSort.count > 0
@@ -75,13 +83,31 @@ struct HomeView: View {
                 Spacer(minLength: 0)
                 if sorts, isWide { SortCall(box: box, isRow: false).fixedSize() } else {
                     // Une date coupée ne dit plus rien : en étroit, elle s'écrit plus court.
-                    ViewThatFits(in: .horizontal) { ForEach([Dates.today(box.now), Dates.tick(box.now, isMonth: false)], id: \.self) { Text($0).fixedSize() } }.font(.pli(14)).foregroundStyle(Theme.muted).layoutPriority(-1)
+                    ViewThatFits(in: .horizontal) { ForEach([Dates.today(box.now), Dates.tick(box.now, isMonth: false)], id: \.self) { Text($0).fixedSize() } }.font(.pli(14)).foregroundStyle(quiet).layoutPriority(-1)
                 }
             }
-            Text(summary(home)).font(.pli(14.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(summary(home)).font(.pli(14.5)).foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
             if sorts, !isWide { SortCall(box: box, isRow: false).padding(.top, 10) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { sections; Spacer(); add }
+                VStack(alignment: .leading, spacing: 10) { sections; add }
+            }.padding(.top, 14)
         }
     }
+
+    private var add: some View {
+        Button("Nouvelle tâche", systemImage: "plus", action: app.newTodo)
+            .buttonStyle(.pli).fixedSize()
+    }
+
+    private var sections: some View {
+        HStack(spacing: 6) {
+            Pill("Priorités", on: !recap && !stats) { stats = false; recap = false }
+            Pill("À mon retour", on: recap) { stats = false; recap = true }
+            if box.preferences.countsWeek { Pill("Statistiques", on: stats) { recap = false; stats = true } }
+        }.onChange(of: box.preferences.countsWeek) { if !box.preferences.countsWeek { stats = false } }
+    }
+
 
     /// Où j'en suis : l'année ou les semaines d'un côté, les jours de l'autre.
     @ViewBuilder private func charts(_ full: CGFloat, _ isWide: Bool) -> some View {
@@ -97,7 +123,7 @@ struct HomeView: View {
     @ViewBuilder private func waiting(_ home: Home, _ todos: [Todo], _ full: CGFloat, _ fit: HomeFit?) -> some View {
         let isLooking = home.isEmpty && !home.isReady && !isCut(home)
         if home.isEmpty, !isLooking {
-            if !todos.isEmpty { DueCard(box: box, todos: todos, isTight: fit?.isTight == true) } else if box.preferences.countsWeek { nothing } else { HomeCard { calm } }
+            DueCard(box: box, todos: todos, isTight: fit?.isTight == true)
         } else if let fit {
             HStack(alignment: .top, spacing: Self.gap) { people(home, fit).frame(width: wide(full)); DueCard(box: box, todos: todos, isTight: fit.isTight, fills: true) }.fixedSize(horizontal: false, vertical: true)
         } else {
@@ -116,19 +142,6 @@ struct HomeView: View {
     }
     private func wide(_ full: CGFloat) -> CGFloat { ((full - Self.gap) * 0.62).rounded() }
 
-    /// Une ligne suffit à dire que rien ne presse, et comment y mettre quelque chose.
-    private var nothing: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "checkmark.circle").font(.system(size: 16)).foregroundStyle(Theme.vivid)
-            Text("Rien ne presse. Tes trois tâches les plus proches s’afficheront ici.").font(.pli(13.5)).lineLimit(2)
-            Spacer(minLength: 8)
-            Text("Noter un e-mail à faire").font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1).layoutPriority(-1)
-            KeyHint("T")
-        }
-        .padding(.horizontal, 18).frame(minHeight: 50).background(Theme.background, in: .rect(cornerRadius: 18, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.border) }.accessibilityElement(children: .combine)
-    }
-
     private var hello: String {
         let hour = Calendar.current.component(.hour, from: Date())
         let name = box.me.name.split(separator: " ").first.map { " \($0)" } ?? ""
@@ -136,30 +149,22 @@ struct HomeView: View {
     }
     private func isCut(_ home: Home) -> Bool { !home.isReady && (home.isCut || box.isOffline) }
     private func summary(_ home: Home) -> String {
-        let (due, later) = (box.dueTodos.count, box.laterTodos.count)
+        // Une relance arrivée est déjà comptée parmi ceux qui n'ont pas répondu.
+        let (due, later) = (box.dueTodos.count { todo in !home.chases.contains { $0.todo?.id == todo.id } }, box.laterTodos.count)
         if home.isEmpty, due + later == 0 {
             if isCut(home) { return "Gmail ne répond pas. Je regarderai ce qui t’attend dès son retour." }
             return home.isReady ? "Rien ne t’attend pour l’instant." : "Je regarde ce qui t’attend."
         }
         let (answers, chases) = (home.answers.count, home.chases.count)
-        let tasks = due == 1 ? "Une chose à faire" : due > 1 ? "\(due) choses à faire" : later == 1 ? "Une chose à faire bientôt" : "\(later) choses à faire bientôt"
         return [
-            due + later == 0 ? nil : tasks + (due > 0 && later > 0 ? ", \(later == 1 ? "une autre" : "\(later) autres") bientôt." : "."),
-            answers == 0 ? nil : answers == 1 ? "Une personne attend ta réponse." : "\(answers) personnes attendent ta réponse.",
-            chases == 0 ? nil : chases == 1 ? "Une \(answers > 0 ? "autre" : "personne") ne t’a pas répondu." : "\(chases) \(answers > 0 ? "autres" : "personnes") ne t’ont pas répondu.",
-        ].compactMap { $0 }.joined(separator: " ")
+            answers == 0 ? nil : answers == 1 ? "1 réponse attendue" : "\(answers) réponses attendues",
+            chases == 0 ? nil : chases == 1 ? "1 relance" : "\(chases) relances",
+            due == 0 ? nil : due == 1 ? "1 tâche pour aujourd’hui" : "\(due) tâches pour aujourd’hui",
+            due != 0 || later == 0 ? nil : later == 1 ? "1 tâche à venir" : "\(later) tâches à venir"
+        ].compactMap { $0 }.joined(separator: "  ·  ")
     }
 
-    private var calm: some View {
-        VStack(spacing: 6) {
-            OpenEnvelope(seed: "pli", width: 104).padding(.vertical, 14)
-            hint("Passer d’une discussion à l’autre", "↑ ↓") { box.step(1) }
-            hint("Transformer un e-mail en tâche", "T")
-            hint("Faire revenir un e-mail plus tard", "B")
-            hint("Écrire un message", "N") { app.compose() }
-            hint("Voir tous les raccourcis", "?") { app.showsShortcuts = true }
-        }.frame(maxWidth: 300).frame(maxWidth: .infinity)
-    }
+
 }
 
 /// Une colonne haute comme la fenêtre : les dessins prennent ce que le reste leur laisse.
@@ -205,7 +210,6 @@ struct HomeRow: View {
         isChase ? "il y a \(Dates.span(item.message.date, now: box.now))" : Dates.list(item.message.date, now: box.now)
     }
     private var spoken: String { "\(item.conversation.title), \(date)" + (item.isQuick ? ", rapide" : "") }
-    private let done = "C’est bon, retirer d’ici"
 
     var body: some View {
         let conversation = item.conversation
@@ -231,8 +235,8 @@ struct HomeRow: View {
         .overlay(alignment: .trailing) {
             if over {
                 HStack(spacing: 2) {
-                    IconButton(title: "À faire (T)", symbol: "checklist", size: 30) { plan() }
-                    IconButton(title: done, symbol: "checkmark", size: 30) { box.settle(item) }
+                    IconButton(title: "\(item.plan) (T)", symbol: item.todo == nil ? "checklist" : "clock", size: 30) { plan() }
+                    IconButton(title: item.done, symbol: "checkmark", size: 30) { box.settle(item) }
                 }.padding(.trailing, 8)
             }
         }
@@ -241,8 +245,8 @@ struct HomeRow: View {
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
         .accessibilityLabel(spoken).accessibilityValue(text)
         .accessibilityAction(.default, open)
-        .accessibilityAction(named: "À faire") { plan() }
-        .accessibilityAction(named: Text(done)) { box.settle(item) }
+        .accessibilityAction(named: Text(item.plan)) { plan() }
+        .accessibilityAction(named: Text(item.done)) { box.settle(item) }
     }
 
     private func plan() { app.plan(item) }

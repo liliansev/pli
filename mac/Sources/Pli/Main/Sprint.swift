@@ -52,14 +52,15 @@ struct SprintButton: View {
                     // La place de « 2 min » : lancer le compteur ne pousse pas les boutons d'à côté.
                     Text("2 min").hidden().overlay { SprintClock(box: box, sprint: sprint) { Text(Sorting.countdown($0)).monospacedDigit().fixedSize().accessibilityLabel($0 > 0 ? "Encore \(Sorting.brief($0))" : "Temps écoulé") } }
                 } else {
-                    Image(systemName: "timer").font(.system(size: 13, weight: .medium)).frame(width: 15).accessibilityHidden(true)
+                    Image(systemName: "timer").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.primary).frame(width: 15).accessibilityHidden(true)
                     Text("2 min").accessibilityLabel(isQuick ? "Se donner 2 minutes, réponse rapide" : "Se donner 2 minutes")
                 }
             }
-            .font(.pli(12.5, 650)).lineLimit(1).fixedSize()
-            .foregroundStyle(verdict != nil || sprint != nil || isQuick ? Theme.primary : over ? Theme.foreground : Theme.muted)
-            .padding(.horizontal, 10).frame(height: 28)
-            .background(verdict != nil || sprint != nil || isQuick ? Theme.primary.opacity(over ? 0.2 : 0.12) : over ? Theme.accent : .clear, in: .capsule)
+            .font(.pli(13, 650)).lineLimit(1).fixedSize()
+            .foregroundStyle(verdict != nil || sprint != nil || isQuick ? Theme.primary : Theme.foreground)
+            .padding(.horizontal, 12).frame(height: 32)
+            .background(verdict != nil || sprint != nil || isQuick ? Theme.primary.opacity(over ? 0.24 : 0.16) : Theme.accent, in: .capsule)
+            .overlay { Capsule().fill(.primary).opacity(over && verdict == nil && sprint == nil && !isQuick ? 0.07 : 0) }
             .contentShape(.capsule).contentShape(.focusEffect, .capsule)
         }
         .buttonStyle(.plain).pointed { over = $0 }.tip(help(isQuick))
@@ -77,7 +78,7 @@ struct SprintOver: View {
     static let height: CGFloat = 48
 
     /// Un texte est commencé : proposer de tout remettre à plus tard n'aiderait pas.
-    static func isWriting(_ box: Mailbox) -> Bool { box.openKey.map { !box.replyText($0).isEmpty } == true }
+    static func isWriting(_ box: Mailbox) -> Bool { box.openKey.map { box.hasReplyText($0) } == true }
     private var isWriting: Bool { Self.isWriting(box) }
 
     var body: some View {

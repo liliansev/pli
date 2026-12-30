@@ -45,6 +45,7 @@ struct ComposeForm: View {
     @State private var formats: Set<Format> = []
     @State private var scrolled = false
     @State private var dropping = false
+    @State private var picksDay = false
     @State private var focus = 0
     @State private var peopleFocus = 0
     /// Le champ d'adresses où l'on tape.
@@ -58,7 +59,7 @@ struct ComposeForm: View {
     private func track(_ name: String) -> (Bool) -> Void { { on in if on { onPeople = name } else if onPeople == name { onPeople = nil } } }
 
     var body: some View {
-        let contacts = model.box?.contacts ?? [], answers = model.answered != nil
+        let contacts = model.box?.contacts ?? [], answers = model.answered != nil, follows = model.canFollow && model.follow != nil
         VStack(spacing: 0) {
             line("À", rank: 3) {
                 RecipientField(list: $model.to, typed: $model.typedTo, contacts: contacts, label: "Destinataires", startsFocused: takesKeys && model.to.isEmpty, focus: peopleFocus, onFocus: track("À"))
@@ -78,29 +79,36 @@ struct ComposeForm: View {
                 .prompt("Objet", when: model.subject.isEmpty).font(.pli(17, 700)).accessibilityLabel("Objet")
                 .onSubmit { focus += 1 }.padding(.horizontal, margin).padding(.top, 16).padding(.bottom, 6)
             if let error = model.error { Label(error, systemImage: "exclamationmark.circle").font(.pli(12.5, 500)).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, margin).padding(.top, 3).padding(.bottom, 6) }
-            WritingField(text: $model.text, placeholder: "Écris ton message", size: Look.shared.textSize, inset: NSSize(width: margin, height: 8), maxLine: 54 * Look.shared.textSize, focus: focus, label: "Message", tail: tail) { add($0) } onSend: { other in send(archiving: !other) } onEscape: { beside?.leave() } onReady: { ready in Task { field = ready; if takesKeys, !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
+            WritingField(text: $model.text, placeholder: "Écris ton message", size: Look.shared.textSize, inset: NSSize(width: margin, height: 8), maxLine: 54 * Look.shared.textSize, focus: focus, label: "Message", owner: owner, tail: tail) { add($0) } onSend: { other in send(archiving: other) } onEscape: { beside?.leave() } onReady: { ready in Task { field = ready; if takesKeys, !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
                 // Le texte qui défile s'arrête à un filet, au lieu de buter contre l'objet.
                 .overlay(alignment: .top) { Theme.border.frame(height: 1).opacity(scrolled ? 1 : 0) }
+            if let box = model.box, !model.text.isEmpty {
+                CommitmentHint(box: box, text: model.text, separateWindow: beside == nil).padding(.bottom, 6)
+            }
             if !model.kept.isEmpty || !model.files.isEmpty { chips }
             HStack(spacing: 2) {
                 FormatBar(active: formats) { field?.perform($0) }
                 Theme.border.frame(width: 1, height: 16).padding(.horizontal, 6)
-                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30) { Task { let (files, problem) = await LocalFile.choose(); model.add(files); if let problem { model.error = problem } } }
-                EmojiButton(size: 30) { field }
+                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30) { Task { add(await LocalFile.choose(for: owner)) } }
+                if let box = model.box { PhraseMenu(box: box, text: $model.text) }
+                if follows, let box = model.box {
+                    FollowButton(box: box, date: $model.follow, picks: $picksDay, size: 30, isBare: true)
+                } else { EmojiButton(size: 30) { field } }
                 Spacer(minLength: 8)
                 IconButton(title: "Supprimer ce message", symbol: "trash", size: 30) { if let beside { beside.delete() } else { model.discard() } }.padding(.trailing, 6)
-                if answers {
-                    Button("Envoyer") { send(archiving: false) }.buttonStyle(.pli).disabled(model.isBusy || model.isBlank)
-                        .tip("Envoyer, l’e-mail d’origine reste dans Inbox (⇧⌘↩)").fixedSize().padding(.trailing, 6)
+                let ready = !model.isBusy && !model.isBlank
+                SendButton(enabled: ready, follows: follows, room: .title, key: "⌘↩") { send(archiving: false) }
+                .withOptions(when: answers || model.canFollow) {
+                    if answers { Button(follows ? "Envoyer, archiver et suivre" : "Envoyer et archiver") { send(archiving: true) } }
+                    if model.canFollow {
+                        Button(follows ? "Changer le suivi…" : "Envoyer et suivre…") { picksDay = true }
+                        if follows { Button("Ne pas suivre") { model.follow = nil } }
+                    }
                 }
-                Button { send(archiving: true) } label: {
-                    Label(model.isBusy ? "Envoi…" : answers ? "Envoyer et archiver" : "Envoyer", systemImage: "paperplane.fill").font(.pli(13, 700)).padding(.horizontal, 16).frame(height: 32)
-                        .foregroundStyle(model.isBlank ? Theme.muted : Theme.onSignal).background(model.isBlank ? Theme.fill : Theme.signal, in: .capsule).contentShape(.capsule)
-                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).tip(answers ? "Envoyer, et archiver l’e-mail d’origine (⌘↩)" : "Envoyer (⌘↩)").fixedSize()
             }.padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 10).overlay(alignment: .top) { Theme.border.frame(height: 1) }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if beside != nil { app.footing = $0 } }
         }
-        .background { SendKeys(isOn: canSendByKey && !waits && !model.isBusy && !model.isBlank && cover?.isBehind != true) { other in send(archiving: !other) } }
+        .background { SendKeys(isOn: canSendByKey && !waits && !model.isBusy && !model.isBlank && cover?.isBehind != true) { other in send(archiving: other) } }
         .onKeyPress(.escape) { guard let beside else { return .ignored }; beside.leave(); return .handled }
         .onChange(of: app.focusReply) { if beside != nil, !waits { write() } }
         .disabled(waits)
@@ -109,21 +117,21 @@ struct ComposeForm: View {
         .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(5)); model.backUp() } }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
             guard !waits, cover?.isBehind != true else { return false }
-            for provider in providers {
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    guard let url else { return }
-                    let files = LocalFile.read([url])
-                    Task { @MainActor in add(files) }
-                }
-            }
+            LocalFile.drop(providers, for: owner) { add($0) }
             return true
         }
         .overlay { if dropping, !waits, cover?.isBehind != true { DropVeil() } }
         .announces(model.error)
+        .picksFollow(model.box, $picksDay, $model.follow) { focus += 1 }
     }
 
-    private func add(_ files: [LocalFile]) { if files.isEmpty { model.error = LocalFile.refused } else { model.add(files) } }
+    private var owner: String { model.id.uuidString }
+    private func add(_ read: LocalFile.Read) {
+        if !read.files.isEmpty { model.add(read.files) }
+        if let problem = read.problem { model.error = problem } else if model.error == LocalFile.early { model.error = nil }
+    }
     private func send(archiving: Bool) {
+        if let early = LocalFile.stillReading(for: owner) { model.error = early; return }
         Task {
             guard await model.send(archiving: archiving) else { return }
             // On écrit peut-être déjà le suivant : le clavier n'est plus à prendre.

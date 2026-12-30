@@ -1,6 +1,18 @@
 import PliKit
 import SwiftUI
 
+extension ReminderTime {
+    /// Remise à un autre jour, une tâche qui se répète garde son heure.
+    static func choices(now: Date, waits: Bool = false, again: Cadence?) -> [Choice] {
+        choices(now: now, waits: waits).map { one in
+            guard !["Ce matin", "Ce soir"].contains(one.title), let date = again?.moment(on: one.date) else { return one }
+            var next = one
+            next.date = date
+            return next
+        }
+    }
+}
+
 /// Un jour dans le mois, puis une heure.
 struct MomentPicker: View {
     @Binding var day: VacationCalendar
@@ -45,9 +57,9 @@ struct TodoChoice: View {
         (self.box, self.todo, self.close) = (box, todo, close)
         let now = box.clock(), draft = box.savedTodo(todo), waits = draft?.waits == true
         // Sa date d'aujourd'hui n'est pas un autre jour.
-        let dates = ReminderTime.choices(now: now, waits: waits).filter { $0.date != todo.moment }, usual = ReminderTime.usual(now: now, waits: waits)
+        let dates = ReminderTime.choices(now: now, waits: waits, again: todo.repeats).filter { $0.date != todo.moment }, usual = waits ? "Dans 3 jours" : "Demain"
         (self.draft, self.dates) = (draft, dates)
-        _aimed = State(initialValue: (dates.first { $0.date == usual } ?? dates.last)?.title ?? "Autre jour…")
+        _aimed = State(initialValue: (dates.first { $0.title == usual } ?? dates.last)?.title ?? "Autre jour…")
         _day = State(initialValue: VacationCalendar(day: nil, now: now))
     }
 
@@ -76,7 +88,7 @@ struct TodoChoice: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(todo.title).font(.pli(17, 700)).lineLimit(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                    about.font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                    about?.font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 CloseButton(close: close)
@@ -104,7 +116,8 @@ struct TodoChoice: View {
     }
 
     /// De qui, et pour quand elle était prévue.
-    private var about: Text {
+    private var about: Text? {
+        if todo.isFree { return todoAgain(todo, todoWhen(box, todo)) }
         let subject = draft.map { stripSubjectPrefix($0.message.subject) } ?? "", who = Text(subject.isEmpty ? todo.who : "\(todo.who) · \(subject)")
         return todoWhen(box, todo).map { $0 + Text(" · ") + who } ?? who
     }
@@ -153,6 +166,7 @@ struct TodoChoice: View {
         case .upArrow, .downArrow:
             let at = all.firstIndex { $0.id == aimed } ?? 0
             aimed = all[min(max(at + (press.key == .downArrow ? 1 : -1), 0), all.count - 1)].id
+            if let line = all.first(where: { $0.id == aimed }) { announce([line.id, line.detail].compactMap { $0 }.joined(separator: ", ")) }
         // Une touche restée enfoncée ne choisit pas à notre place.
         case _ where press.phase == .repeat: return .ignored
         case .return: all.first { $0.id == aimed }?.run()

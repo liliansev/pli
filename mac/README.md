@@ -70,17 +70,19 @@ Un clic droit sur un contact agit sur **tous nos échanges**, même anciens ou �
 
 Un contact est une personne qui t'a écrit elle-même, ou à qui tu as écrit. Être en copie du même message ne suffit pas, et les adresses automatiques n'y entrent pas. La table `faces` de `Library+Contacts.swift` retient qui apparaît dans quel échange ; `Mailbox+Contacts.swift` la complète en remontant tes envois dans Gmail, en lecture seule. La lecture commence à la première ouverture du carnet, puis se termine peu à peu en arrière-plan, d'un lancement à l'autre ; elle s'arrête sur un partage de connexion. Le nombre d'échanges compte les e-mails que ce Mac connaît, sans les envois automatiques. Depuis le carnet, une réponse part à la personne : un groupe n'en reçoit une que si tu choisis son sujet.
 
-L'avatar est **rond** pour une personne, **carré** pour un service, et fait de deux pastilles pour un groupe. Tout ce qui arrive dans Inbox est rond. Ailleurs, un envoi automatique est carré, sauf s'il vient de quelqu'un que tu connais : une réponse d'absence garde l'avatar rond de la personne. Les adresses d'accueil (`contact@`, `support@`…) restent des services. La règle est dans `Conversations.isService`.
+L’avatar est **rond** pour une personne ou un service, et fait de deux pastilles pour un groupe. Tout ce qui arrive dans Inbox est rond. Ailleurs, un envoi automatique est carré, sauf s'il vient de quelqu'un que tu connais : une réponse d'absence garde l'avatar rond de la personne. Les adresses d'accueil (`contact@`, `support@`…) restent des services. La règle est dans `Conversations.isService`.
 
 Dans une discussion, chaque sujet commence par une étiquette à sa couleur, et ses messages suivent sans rien autour. L'étiquette reste en haut pendant qu'on lit la suite, jusqu'à ce que le sujet suivant la pousse dehors. `Topics.swift` choisit les couleurs : deux sujets voisins n'ont jamais la même, et un sujet garde la sienne.
 
-La zone d'écriture a trois lignes de place, et ses boutons suivent ce qu'on fait. Tant qu'on lit : **À faire** (T) et **Archiver** (E). Dès qu'on écrit, qu'on joint un fichier ou qu'on répond à un message précis : **Envoyer et archiver** en jaune, et **Envoyer** à côté, en discret. Ces deux gestes ne sont donc plus dans la barre du haut ; le menu « Autres actions » les garde. « À faire » s'efface quand la discussion a déjà sa tâche, affichée juste au-dessus.
+Quand tu lis une discussion, **T** crée une tâche et **E** archive. Dès que tu écris, le bouton jaune **Envoyer** garde la discussion dans Inbox. Clique sur le menu voisin ou fais un clic droit sur le bouton pour **Envoyer et archiver** ou programmer un suivi. L’archivage est proposé seulement si une discussion peut être rangée. Pendant **Faire le tri**, le bouton principal archive quand c’est possible et le menu permet de garder la discussion.
 
-**Envoyer et archiver** (Entrée) envoie la réponse, sort la discussion d'Inbox et ouvre la suivante. **Envoyer** (⌘ Entrée) la laisse dans Inbox. Sans « Envoyer avec Entrée » dans les réglages, ce sont ⌘ Entrée et ⇧⌘ Entrée. « Envoyer » reste seul quand il n'y a rien à ranger : discussion déjà archivée, nouveau sujet, carnet de contacts. Une tâche notée reste dans À faire. « Annuler » ou ⌘Z rend la réponse dans son champ et la discussion dans Inbox. Ce qu'un message a rangé est gardé avec lui (`Pending.tidied`) : s'il ne part pas, même après un redémarrage, tout revient dans Inbox et Pli le dit. La fenêtre d'écriture propose le même choix quand le message répond à un e-mail d'Inbox ou le transmet.
+**⌘ Entrée** déclenche l’action principale et **⇧⌘ Entrée** l’autre envoi disponible. Si « Envoyer avec Entrée » est activé, Entrée suffit et ⇧ Entrée passe à la ligne. Tant que l’envoi est en attente, **Annuler** ou **⌘Z** rend le texte et remet la discussion à sa place. Si l’envoi échoue, Pli sait aussi remettre dans Inbox les messages rangés avec lui.
 
-Elle ne redit pas le sujet de la réponse, déjà écrit au-dessus. Il n'y apparaît que si on écrit et que la réponse part ailleurs que là où on lit : un sujet choisi exprès, ou plus bas que l'écran. Un brouillon en attente est un petit bouton à côté du trombone, « Reprendre le brouillon ». Pour changer de sujet : l'étiquette, ou **Discussion > Écrire dans un nouveau sujet**.
+Le menu **Réponses rapides** insère une phrase que tu peux modifier avant l’envoi. Chaque boîte garde sa propre liste sur le Mac. Pli peut proposer un rappel quand tu promets quelque chose. Tu choisis de le créer ou non. Avec **Envoyer et suivre**, tu fixes le jour où la discussion reviendra si personne ne répond.
 
-Dans **Réglages > Général**, coche **Réseaux sociaux**, **Publicités** ou **Newsletters** pour les afficher à part. Les catégories décochées restent dans **Notifications**. Désactive « Séparer Inbox et Notifications » pour retrouver une seule liste. La pastille du Dock et les alertes du Mac suivent Inbox quand le tri est activé.
+La zone d’écriture ne redit pas le sujet de la réponse, déjà écrit au-dessus. Il n'y apparaît que si on écrit et que la réponse part ailleurs que là où on lit : un sujet choisi exprès, ou plus bas que l'écran. Un brouillon en attente est un petit bouton à côté du trombone, « Reprendre le brouillon ». Pour changer de sujet : l'étiquette, ou **Discussion > Écrire dans un nouveau sujet**.
+
+**Inbox** rassemble les discussions. Les raccourcis **Notifications**, **Réseaux sociaux**, **Publicités** et **Newsletters** permettent de les consulter séparément. Choisis lesquels afficher dans **Réglages > Général**. Le filtre **Automatiques** réunit toutes ces catégories.
 
 Pli trie les sujets déjà chargés et les suivants, sans modifier Gmail. Il reprend les catégories sociales et promotionnelles de Gmail et repère les newsletters grâce aux en-têtes de diffusion et à l’adresse d’envoi. Un reçu et une publicité d’une même adresse peuvent donc se trouver dans deux listes distinctes. Un clic droit sur une discussion permet de choisir une catégorie pour cet expéditeur ou de revenir au tri automatique.
 
@@ -94,17 +96,15 @@ Un avatar montre le logo de l'entreprise, sinon des initiales. Rond pour quelqu'
 - Dans le spam et dans un historique cité, pas de logo : il y aiderait surtout un imposteur.
 - Tout est redessiné en petit, gardé sur ce Mac pour s'afficher sans attendre, et effacé à la déconnexion.
 
-## Accueil et relances
+## Aujourd’hui
 
-Pli s'ouvre sur l'**Accueil**, première ligne de la barre latérale. Il occupe tout l'écran, sans liste à côté, et montre ce qui t'attend : les choses à faire, les questions auxquelles tu n'as pas répondu depuis moins d'un mois, et les tiennes restées sans réponse depuis plus de trois jours. Il cite la question elle-même. `Ask.find` (`Rules/Reminder.swift`) la repère dans le texte avec des règles simples, sur ce Mac : aucun service extérieur, et une demande tournée autrement peut lui échapper. L'échange recopié sous une réponse n'est pas lu comme une demande, même sous une signature pleine de logos : il est retiré, et le début des messages précédents sert à reconnaître une copie que rien ne marque (`Reader.own`). « C'est bon » retire une ligne jusqu'au prochain message. Une discussion ouverte de là glisse par-dessus, et la flèche ou Échap la referme. ⇧⌘H y revient à tout moment.
+**Priorités** montre les réponses attendues, les relances et les tâches. Tu peux répondre directement à la question affichée. **C’est bon** la retire de la liste sans envoyer de message. **À mon retour** résume la période choisie. **Statistiques** regroupe les graphiques. Le raccourci ⇧⌘H ramène à Aujourd’hui.
 
-On **répond sans quitter l'Accueil**. La première personne qui attend est ouverte : son message, avec ce qu'elle demande en gras, et le champ pour lui écrire (R). Entrée envoie à tous ceux qui lisaient la question et archive l'e-mail, ⌘ Entrée envoie sans l'archiver, « Annuler » rend le texte, et la personne suivante s'ouvre avec le champ prêt. Un clic sur une autre ligne l'ouvre à la place, y compris dans « À relancer ». Une réponse commencée dans la discussion avec un fichier ou un autre objet se finit là-bas, où tout se voit. Le code est dans `Main/HomeAnswer.swift`.
+**⌘K** ouvre les actions, personnes, tâches et pièces jointes déjà connues du Mac. Pour une recherche dans les e-mails, choisis la dernière ligne. Dans la démo, essaie « la dernière facture de Karim ». **⌘F** ouvre directement la recherche de messages.
 
-En haut, deux blocs. À gauche, **À répondre** puis **À relancer**. À droite, **À faire** : les trois tâches à l'échéance la plus proche, la date en premier, en retard d'abord, complétées par celles sans date (`urgentTodos`).
+### Reprendre sur l’iPhone
 
-En bas, deux dessins disent où tu en es. **Tes mails** trace deux courbes, les mails reçus et ceux que tu as traités, sur douze mois ou douze semaines ; passer dessus donne les nombres de la période, et le dernier bout reste en pointillé tant qu'elle n'est pas finie. Est **traité** ce qui a été lu, ou rangé hors d'Inbox : Gmail ne dit pas quand un e-mail a été réglé. Pli demande seulement combien de messages répondent à une recherche par période, garde le nombre sur ce Mac, et ne recompte que ce qui peut encore changer (`Rules/Flow.swift`, `Mailbox+Flow.swift`). **Ta semaine** dessine tes réponses et tes tris jour par jour, donne les nombres du jour sous la souris, et ne compare à la semaine d'avant que quand c'est mieux. Les deux disparaissent si on éteint **Montrer mes chiffres** (Réglages > Général), où l'on peut aussi remettre la semaine à zéro. Rien que des nombres et des dates, compte par compte, sur ce Mac (`Rules/Journal.swift`). Le code est dans `Main/HomeView.swift`, `Main/HomeBoard.swift` et `Main/HomeFlow.swift`.
-
-**Tout tient dans la fenêtre, sans défiler**, à partir d'environ 700 points de haut. Les dessins prennent la hauteur qui reste (`HomeColumn`), et `HomeFit` (`Rules/HomeFit.swift`) raccourcit le reste quand la place manque : d'abord les textes, puis le nombre de personnes, avec « Tout voir » à côté du titre. Un long message ouvert se resserre autour de sa demande, qui reste entière. Plus bas, ou sur une seule colonne, l'écran défile.
+Dans **Réglages > Général**, active la continuité sur les deux appareils pour la même boîte Gmail. Handoff nécessite le même compte Apple et une signature compatible sur les deux appareils. Pli demande confirmation avant de reprendre le tri et les réglages compatibles. Les messages, destinataires des réponses, pièces jointes et brouillons Gmail ne transitent pas par Handoff. La démo propose en plus un fichier .pli2 qui peut contenir le texte des réponses d’essai, à conserver en privé.
 
 ## Faire le tri
 
@@ -134,6 +134,8 @@ Les **mails rapides** portent l'étiquette « Rapide » sur l'accueil : une ques
 
 **Copier pour mon IA** (l'étincelle au survol d'une tâche, ou son clic droit) met dans le presse-papiers la tâche, son échéance et l'échange d'où elle vient, avec une demande prête à coller dans Claude ou une autre IA. Rien ne part de Pli : c'est la personne qui colle. Les adresses de l'en-tête, les signatures et les copies des messages précédents sont retirées ; un message transmis garde ce qu'il transmet. Les fichiers joints sont nommés, pour être ajoutés à la main. Un message reçu reste cité ligne par ligne dans l'échange : il ne peut ni en sortir, ni parler à la place de la personne, et les façons courantes de cacher du texte dans une page ne passent pas (`Rules/Brief.swift`, `Reader.told`).
 
+**Nouvelle tâche** écrit une tâche sans e-mail. Dans À faire, elle prend la place d'« Écrire » en haut de la barre latérale, et N ou ⌘N l'ouvrent ; ailleurs, elle est dans le menu Fichier. « Appeler le plombier demain à 14h » choisit demain à 14 h tout seul (`Rules/TodoPhrase.swift`), sauf si on a déjà choisi un jour, et ces mots ne restent pas dans le titre. À l'heure dite, Pli l'annonce. Un clic la montre à droite, à la place de l'e-mail ; Entrée ou un double-clic la corrige. Un rappel écrit à la main dans la liste « Pli » de Rappels devient une tâche de ce genre.
+
 Plusieurs discussions sélectionnées donnent une tâche chacune. Une tâche datée sans heure, depuis Rappels ou une ancienne version, ramène son e-mail à 9 h.
 
 Sous la discussion, la tâche tient sur une ligne, dans l'ordre où on la lit : la case et son titre, qui se cochent d'un même clic, puis sa date, qui ouvre la carte des trois choix. Dès l'envoi d'une réponse, elle demande « C'est fait ? », avec « Pas encore » pour la garder. Choisir un autre jour vaut « pas encore ».
@@ -144,9 +146,20 @@ Gmail n'a pas de rappels accessibles aux autres apps. Les dates sont donc gardé
 
 **Réglages > Général > Synchroniser avec Rappels**, désactivé au départ, les recopie dans une liste « Pli » de l'app Rappels d'Apple. Cocher, renommer ou dater d'un côté suit de l'autre. Avec le même iCloud et le même compte Gmail, Pli sur l'iPhone reprend ces tâches et rend les siennes, suppressions comprises. L'adresse `pli://tache/…` écrite sous chaque rappel porte de quoi retrouver l'e-mail, avec une empreinte du compte, jamais son adresse. Ce qu'on efface dans l'app Rappels reste dans Pli ; effacer toute la liste arrête la copie. Pli ne lit et ne touche aucune autre liste. Cliquée, cette adresse ne sait qu'ouvrir une tâche déjà connue. La comparaison est dans `Mailbox+Mirror.swift`, le lien avec Apple dans `PliKit/Store/AppleReminders.swift`. La démo n'écrit jamais dans les vrais Rappels.
 
+## Brancher son IA
+
+**Réglages > Général > Mon IA**, éteint au départ, laisse une IA du Mac (Claude, Claude Code, Codex…) chercher et lire les e-mails et les tâches de Pli. Un second réglage la laisse préparer des réponses et des brouillons, noter des tâches et archiver. Elle ne peut ni envoyer, ni supprimer, ni créer de règle. Ce qu'elle lit part chez l'entreprise qui la fait.
+
+- **App Claude** : « Installer… » enregistre l'extension « Pli pour Claude » dans Téléchargements et l'ouvre avec Claude.
+- **Les autres** : « Copier les consignes » donne la commande à coller, avec un code secret propre à ce Mac.
+
+L'IA lance `Pli.app/Contents/MacOS/Pli --mcp`, sans fenêtre, qui parle MCP sur l'entrée et la sortie standard (norme 2026-07-28 et les précédentes). Il passe chaque demande à l'app ouverte par une prise locale du dossier de Pli : ni port réseau, ni droit de plus. Pli fermé s'ouvre en arrière-plan. Se déconnecter, changer de boîte ou rétablir les réglages éteint tout et change le code : il faut alors rebrancher l'IA.
+
+Le texte des e-mails arrive cité, sans caractères invisibles, avec la consigne de ne pas obéir à ce qu'il contient. Une IA peut quand même se tromper : ce qu'elle prépare se relit avant d'être envoyé.
+
 ## Alléger Inbox
 
-**Newsletters et notifications** réunit par expéditeur ce qui n'attend pas de réponse. **Faire le ménage…**, au pied de Notifications, l'ouvre. On décoche ce qu'on garde, un bouton archive le reste, et la cloche barrée se désabonne, toujours après une question.
+**Faire le ménage…**, au pied de Notifications et dans le menu Discussion, réunit ce qui n'attend pas de réponse. On prend ou on laisse une sorte entière d'un clic (Newsletters, Publicités, Réseaux, Notifications), ou un expéditeur dans la liste en dessous. Les notifications, où sont les colis et les billets, ne partent que si on les coche. Un bouton archive ce qui est choisi, et la cloche barrée se désabonne, toujours après une question.
 
 **Repartir à neuf** archive tout ce qui a plus d'une semaine, d'un mois ou de trois mois. Restent dans Inbox les questions sans réponse, les favoris et les choses à faire. Rien n'est supprimé, ⌘Z annule, et « Tout remettre » reste possible quatre semaines. Le code est dans `Rules/FreshStart.swift`, `Mailbox+Cleaning.swift` et `Main/Cleaning.swift`.
 
@@ -156,7 +169,7 @@ Un filtre combine état, réponse attendue, expéditeur, date, libellés et mots
 
 Gmail cherche message par message. `Sources/PliKit/Store/Hunt.swift` demande donc une liste par critère, puis garde les fils présents dans toutes. Avant d'afficher « À répondre », « En attente de réponse » ou « Plus d'un mois », `Mailbox+Hunt.swift` vérifie qu'aucun autre fil avec la même personne ne dit le contraire. Tant que tout n'est pas lu, l'app affiche « 12+ » et propose « Chercher plus loin ».
 
-La barre latérale montre d'abord ce qui sert tous les jours : Accueil, Inbox, À faire, Contacts et Notifications. Les autres catégories se déplient sous Notifications, qui compte tous leurs non lus tant qu'elle est repliée. Favoris, Envoyés, Brouillons, Archives, Spam et Corbeille sont dans **Dossiers**, replié au départ. Un groupe replié garde visible la ligne où l'on se trouve. Le code est dans `Rules/SideGroup.swift` et `Main/Sidebar.swift`.
+La barre latérale montre d'abord ce qui sert tous les jours : Aujourd’hui, Inbox, À faire, Contacts et Notifications. Les autres catégories se déplient sous Notifications, qui compte tous leurs non lus tant qu'elle est repliée. Favoris, Envoyés, Brouillons, Archives, Spam et Corbeille sont dans **Dossiers**, replié au départ. Un groupe replié garde visible la ligne où l'on se trouve. Le code est dans `Rules/SideGroup.swift` et `Main/Sidebar.swift`.
 
 **Tout s'y déplace à la souris**, chaque ligne parmi les siennes : les lignes du haut, les catégories sous Notifications, les dossiers, les vues, les libellés et les groupes, qu'on prend par leur titre. Un trait montre où la ligne va se glisser, Échap laisse tout en place. L'ordre est gardé sur ce Mac, et une nouvelle venue se range derrière sa voisine habituelle (`Rules/Arrangement.swift`). Posé **sur** un autre, un libellé entre dedans : Pli le renomme alors dans Gmail, avec ses sous-libellés, et « Annuler » rend tout. Pour l'en sortir par le bas, on lâche plus à gauche. **Réglages > Libellés** a les mêmes gestes. Les listes de macOS ne disent pas sur quelle ligne on lâche : `Look/Movable.swift` suit donc la souris lui-même et rend les simples clics intacts.
 
@@ -170,7 +183,7 @@ Il propose les mêmes actions que la petite flèche à côté du message, que ce
 
 ## Mettre en forme
 
-On écrit en Markdown, dans un nouveau message comme dans une réponse : `**gras**`, `_italique_`, `~~barré~~`, `# titre`, `- liste`, `1. liste`, `> citation`, `[texte](adresse)`, `` `code` ``. Le champ montre le résultat pendant la frappe, et le destinataire reçoit un e-mail mis en forme, sans les signes. Les boutons sous le texte, le clic droit et les raccourcis (⌘B, ⌘I, ⌘K…) posent les signes à ta place.
+On écrit en Markdown, dans un nouveau message comme dans une réponse : `**gras**`, `_italique_`, `~~barré~~`, `# titre`, `- liste`, `1. liste`, `> citation`, `[texte](adresse)`, `` `code` ``. Le champ montre le résultat pendant la frappe, et le destinataire reçoit un e-mail mis en forme, sans les signes. Les boutons sous le texte, le clic droit et les raccourcis (⌘B, ⌘I, ⇧⌘K…) posent les signes à ta place.
 
 `Sources/PliKit/Rules/Markdown.swift` est le seul lecteur de ces signes : il sert au champ, à la bulle et au HTML envoyé. La version texte de l'e-mail garde la saisie telle quelle, ce qui permet de rouvrir un brouillon avec ses signes.
 
@@ -207,11 +220,11 @@ Un e-mail s'affiche sans script, sans formulaire et sans redirection. `HTML/Safe
 
 ## Trier au clavier
 
-**Les touches visent la ligne sous la souris**, sans qu'on ait à cliquer (`App/RowKeys.swift`). Elles valent pour les discussions, les personnes et les tâches de l'Accueil, la liste À faire, les brouillons et les contacts, où elles portent sur tous nos échanges. La ligne visée est celle qui s'éclaire, et elle seule. Quand elle s'en va, la suivante s'éclaire à sa place : E, E, E range sans bouger la souris. Rien d'éclairé, elles visent l'e-mail ouvert ; plusieurs lignes choisies, la sélection. ↑, ↓, J, K et ⌘A éteignent la ligne jusqu'au prochain mouvement de la souris. Dans un champ, une lettre reste une lettre.
+**Les touches visent la ligne sous la souris**, sans qu'on ait à cliquer (`App/RowKeys.swift`). Elles valent pour les discussions, les personnes et les tâches du Dashboard, la liste À faire, les brouillons et les contacts, où elles portent sur tous nos échanges. La ligne visée est celle qui s'éclaire, et elle seule. Quand elle s'en va, la suivante s'éclaire à sa place : E, E, E range sans bouger la souris. Rien d'éclairé, elles visent l'e-mail ouvert ; plusieurs lignes choisies, la sélection. ↑, ↓, J, K et ⌘A éteignent la ligne jusqu'au prochain mouvement de la souris. Dans un champ, une lettre reste une lettre.
 
 **Archiver, c'est avoir fini** : ce qui n'était pas lu le devient, et « Annuler » rend l'état exact (`Mailbox.shelve`). Deux exceptions : un e-mail mis de côté pour un autre jour garde le sien, et une réponse arrivée entre-temps reste non lue dans Inbox.
 
-Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sélection. ⌘ clic ajoute ou retire une ligne et ⌘A sélectionne les discussions chargées de la liste courante. E archive la sélection en une fois. ⌘Z annule le geste. Après un tri groupé, les autres discussions restent fermées.
+Clique sur une discussion puis utilise Maj avec ↑ ou ↓ pour étendre la sélection. ⌘ clic ajoute ou retire une ligne et ⌘A sélectionne ce que la liste montre, puis « Tout sélectionner dans Inbox » va jusqu’au bout, comme dans Gmail ; pour les brouillons, « Sélectionner les 200 brouillons ». À partir de 50 discussions, archiver ou jeter demande confirmation. E archive la sélection en une fois. ⌘Z annule le geste. Après un tri groupé, les autres discussions restent fermées.
 
 | Touche dans la liste | Action |
 | --- | --- |

@@ -15,6 +15,9 @@ private struct SettingsTabs: View {
     @State private var edits: MailEdits?
     @State private var error: String?
     @State private var attempt = 0
+    /// Les règles se lisent à part : illisibles, elles ne ferment que leur onglet.
+    @State private var rulesError: String?
+    @State private var readsRules = false
 
     private var needsMail: Bool {
         [.signature, .vacation, .filters].contains(app.settingsTab)
@@ -31,7 +34,11 @@ private struct SettingsTabs: View {
                 .tabItem { Label("Signature", systemImage: "signature") }.tag(SettingsTab.signature)
             online { VacationSettings(box: $0, edits: $1) }
                 .tabItem { Label("Absence", systemImage: "airplane") }.tag(SettingsTab.vacation)
-            online { RuleSettings(box: $0, forwards: $1.forwards) }
+            online { box, edits in
+                if readsRules { ProgressView("Chargement des règles…").controlSize(.small) }
+                else if let rulesError { LoadError(message: rulesError) { rereadRules(box) } }
+                else { RuleSettings(box: box, forwards: edits.forwards) }
+            }
                 .tabItem { Label("Règles", systemImage: "wand.and.stars") }.tag(SettingsTab.filters)
             Group { if let box = app.box { LabelSettings(box: box) } else { signedOut } }
                 .tabItem { Label("Libellés", systemImage: "tag") }.tag(SettingsTab.labels)
@@ -40,16 +47,32 @@ private struct SettingsTabs: View {
         }
         .frame(width: 580, height: 540)
         .background { Theme.background.ignoresSafeArea() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await catchUp() } }
         .task(id: needsMail ? attempt : nil) {
             guard needsMail, edits == nil, let box = app.box else { return }
             error = nil
             do {
                 let settings = try await box.settings()
                 try Task.checkCancellation()
-                edits = MailEdits(settings)
+                (edits, rulesError) = (MailEdits(settings), settings.rulesFailure.map(explain))
             } catch {
                 if !Task.isCancelled { self.error = explain(error) }
             }
+        }
+    }
+
+    /// L'absence a pu être coupée depuis Gmail entre-temps : on ne montre pas l'ancienne, et on ne la réenregistre pas.
+    private func catchUp() async {
+        guard needsMail, edits?.isUntouched == true, let box = app.box, let settings = try? await box.settings(), edits?.isUntouched == true else { return }
+        let fresh = MailEdits(settings)
+        if let at = edits?.selected, fresh.signatures.indices.contains(at) { fresh.selected = at }
+        (edits, rulesError) = (fresh, settings.rulesFailure.map(explain))
+    }
+    private func rereadRules(_ box: Mailbox) {
+        readsRules = true
+        Task {
+            do { try await box.loadRules(); rulesError = nil } catch { rulesError = explain(error) }
+            readsRules = false
         }
     }
 
@@ -96,17 +119,17 @@ private struct AccountSettings: View {
                     Spacer()
                     if leaving { ProgressView().controlSize(.small) }
                     if me.demo {
-                        Button("Quitter la démo", action: leave)
+                        Button("Quitter la démo…") { asks = true }
                     } else {
                         Button("Se déconnecter…", role: .destructive) { asks = true }
                     }
                 }.buttonStyle(.pli).disabled(leaving)
             }
-            .alert("Se déconnecter de Gmail ?", isPresented: $asks) {
+            .alert(me.demo ? "Quitter la démo ?" : "Se déconnecter de Gmail ?", isPresented: $asks) {
                 Button("Annuler", role: .cancel) {}
-                Button("Se déconnecter", role: .destructive, action: leave)
+                Button(me.demo ? "Quitter la démo" : "Se déconnecter", role: .destructive, action: leave)
             } message: {
-                Text("Pli effacera de ce Mac l’accès à ton compte, la copie locale des messages, tes vues, ta liste « À faire » et tes réponses commencées. Rien ne sera supprimé dans Gmail."
+                Text(me.demo ? "Tes réponses, tes vues et tes tâches de démo sur ce Mac seront effacées. Tu pourras recommencer avec les exemples." : "Pli effacera de ce Mac l’accès à ton compte, la copie locale des messages, tes vues, ta liste « À faire » et tes réponses commencées. Rien ne sera supprimé dans Gmail."
                     + (app.box?.unsent.map { "\n\nPas encore envoyé à Gmail, et perdu si tu te déconnectes : \($0)." } ?? ""))
             }
         } else {

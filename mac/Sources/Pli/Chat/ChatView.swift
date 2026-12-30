@@ -3,6 +3,30 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
+/// Le message qu'on vient de retrouver s'éclaire un instant. À part : lui seul se redessine, pas toute la discussion.
+@MainActor @Observable final class Flash { var id: String? }
+struct Flashing: ViewModifier {
+    var flash: Flash
+    var id: String
+    func body(content: Content) -> some View {
+        let isLit = flash.id == id
+        content.brightness(isLit ? -0.12 : 0).animation(.easeInOut(duration: 0.35), value: isLit)
+    }
+}
+private struct ToBottom: View {
+    var scroll: ChatScroll
+    var body: some View {
+        Button { scroll.toBottom() } label: { Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36).sheer(.circle, plain: Theme.background).shadow(color: .black.opacity(Sheer.isOn ? 0 : 0.18), radius: 5, y: 2) }
+            .buttonStyle(.pliTouch(18)).tip("Aller au dernier message").accessibilityLabel("Aller au dernier message").padding(16)
+            .opacity(scroll.isAway ? 1 : 0).disabled(!scroll.isAway).animation(.easeOut(duration: 0.15), value: scroll.isAway)
+    }
+}
+
+private extension View {
+    /// Quelques boutons au pied de la discussion, sur le même plateau.
+    func tray() -> some View { padding(.horizontal, Sheer.isOn ? 7 : 0).padding(.vertical, Sheer.isOn ? 7 : 10).sheer(.rect(cornerRadius: 17, style: .continuous)).stopsClicks().padding(.top, Sheer.isOn ? 8 : 0).padding(.bottom, Sheer.isOn ? 12 : 0) }
+}
+
 struct ChatView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.cover) private var cover
@@ -15,26 +39,35 @@ struct ChatView: View {
     @State private var writing = false
     @State private var focus = 0
     @State private var dropping = false
-    @State private var flash: String?
+    @State private var flash = Flash()
     @State private var peek: Any?
+    /// La souris est sur le nom, ou sur le bas : ce qui passe dessous n'y réagit pas.
+    @State private var onName = false
+    @State private var onFoot = false
 
     private var kind: ConversationKind { box.identity?.kind ?? .person }
     /// Pendant le tri, le champ ne s'ouvre qu'une fois « Répondre » choisi.
-    private var canWrite: Bool { !box.isElsewhere && (kind != .channel && box.sorting == nil || writing || !box.replyText(conversationKey).isEmpty || !box.reply(conversationKey).files.isEmpty) }
+    private var canWrite: Bool { !box.isElsewhere && (kind != .channel && box.sorting == nil || writing || box.hasReplyText(conversationKey) || !box.reply(conversationKey).files.isEmpty) }
     /// Un seul sujet : rien à séparer.
     private var isAlone: Bool { Set(box.displayTimeline.map(\.thread.id) + outgoing.compactMap { topic($0)?.id ?? (startsTopic($0) ? $0.id.uuidString : nil) }).count < 2 }
     private var outgoing: [Pending] { box.outbox.filter { $0.key == conversationKey && $0.input.reaction == nil } }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // La bande du titre reste pleine : les messages passent dessous sans la brouiller.
-            Theme.border.frame(height: 1)
-            messages
-            bottom.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { app.footing = $0 }.background { Theme.background.ignoresSafeArea() }.overlay(alignment: .top) { Theme.border.frame(height: 1) }
-        }
-        .background { Backdrop(seed: conversationKey).ignoresSafeArea() }
+        let sheer = Sheer.isOn
+        // Les messages passent sous le nom et sous la zone d'écriture, qui flottent. Sans le verre, une bande pleine les y cache.
+        messages.behind(onName || onFoot)
+            .overlay(alignment: .top) { if !sheer { Theme.border.frame(height: 1) } }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                bottom.covers($onFoot).frame(maxWidth: .infinity)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { app.footing = $0 }
+                    .background { if !sheer { Theme.background.ignoresSafeArea() } }.overlay(alignment: .top) { if !sheer { Theme.border.frame(height: 1) } }
+            }
+        .background { Backdrop.Shared(seed: conversationKey) }
         .overlay { if dropping, cover?.isBehind != true { DropVeil() } }
-        .titleBand { heading.padding(.leading, headingStart).padding(.trailing, headingEnd) }
+        .titleBand(sheer: sheer) {
+            // Le texte du nom reste à sa place, avec ou sans sa capsule.
+            heading.padding(.leading, 5).padding(.trailing, sheer ? 16 : 0).padding(.vertical, 4).sheer(.capsule).covers($onName).padding(.leading, headingStart - 5).padding(.trailing, headingEnd)
+        }
         .onDrop(of: canWrite ? [.fileURL] : [], isTargeted: $dropping) { cover?.isBehind != true && drop($0) }
         .onAppear {
             scroll.start(at: box.aim)
@@ -87,7 +120,7 @@ struct ChatView: View {
         if NSApp.isFullKeyboardAccessEnabled, !atRest, !(keys is NSTextView), !(keys is WKWebView) { return false }
         if let file = Files.pointed { if !event.isARepeat { file.show() }; return true }
         // Sans la souris, un champ vide garde son espace.
-        guard let id = scroll.pointed(besides: app.panel == nil ? 0 : SideView.width) ?? (atRest ? box.displayTimeline.last?.id : nil),
+        guard let id = scroll.pointed(besides: app.panel == nil ? 0 : SideView.column) ?? (atRest ? box.displayTimeline.last?.id : nil),
               let message = box.displayTimeline.first(where: { $0.id == id })?.message else { return false }
         if !event.isARepeat { app.view(message) }
         return true
@@ -100,23 +133,22 @@ struct ChatView: View {
     }
     private func blink(_ id: String) async {
         try? await Task.sleep(for: .milliseconds(300))
-        flash = id
+        flash.id = id
         try? await Task.sleep(for: .milliseconds(450))
-        flash = nil
+        flash.id = nil
     }
     private func drop(_ providers: [NSItemProvider]) -> Bool {
-        for provider in providers {
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url else { return }
-                let files = LocalFile.read([url])
-                Task { @MainActor in if files.isEmpty { box.say(LocalFile.refused) } else { box.addFiles(files, conversationKey) } }
-            }
-        }
+        let key = conversationKey
+        LocalFile.drop(providers, for: key) { [box] in box.attach($0, key) }
         write()
         return true
     }
     /// À gauche du nom : les boutons de la fenêtre, celui qui ramène en arrière, ou rien.
-    private var headingStart: CGFloat { app.isSingle || box.sorting != nil || box.isHome && !app.hasSidebar ? 128 : box.isHome ? 46 : 16 }
+    private var headingStart: CGFloat {
+        let hasExit = app.isSingle || box.sorting != nil || box.isHome
+        // Deux verres voisins ne se touchent pas.
+        return (!hasExit ? 16 : box.isHome && app.hasSidebar && !app.isSingle && box.sorting == nil ? 46 : 128) + (hasExit && Sheer.isOn ? 10 : 0)
+    }
     /// La place des boutons à droite du nom. Le volet est sous eux : il a déjà fait leur place.
     private var headingEnd: CGFloat { max(12, (isTight ? 110 : 146) - inset) }
 
@@ -143,9 +175,7 @@ struct ChatView: View {
             FloatingTopic(box: box, scroll: scroll, isAlone: isAlone, onReply: answer)
         }
         .overlay(alignment: .bottomTrailing) {
-            Button { scroll.toBottom() } label: { Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36).background(Theme.background, in: .circle).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
-                .buttonStyle(.pliTouch(18)).tip("Aller au dernier message").accessibilityLabel("Aller au dernier message").padding(16)
-                .opacity(scroll.isAway ? 1 : 0).disabled(!scroll.isAway).animation(.easeOut(duration: 0.15), value: scroll.isAway)
+            ToBottom(scroll: scroll)
         }
     }
 
@@ -182,21 +212,23 @@ struct ChatView: View {
 
     private func row(_ item: TimelineItem, room: CGFloat, isAlone: Bool, isFirst: Bool, isLast: Bool, height: CGFloat) -> some View {
         let parsed = item.message.map(Reader.body)
+        // Un e-mail seul dans son sujet, et qui l'affiche lui-même : son titre n'est pas redit au-dessus. Entre personnes, l'étiquette reste.
+        let isTitled = item.opens && item.closes && !item.resumes && (parsed == .rich || box.identity?.isService == true) && item.message.map(Reader.showsSubject) == true
         // Le jour, le sujet et l'heure se lisent avec le début de l'e-mail, sans défiler.
-        let above: CGFloat = (item.day == nil ? 0 : 42) + (item.id == box.firstUnread ? 42 : 0) + (item.opens ? TopicTag.height + (isFirst ? 0 : Self.gap) : 0) + 10
+        let above: CGFloat = (item.day == nil ? 0 : 42) + (item.id == box.firstUnread ? 42 : 0) + (item.opens ? (isTitled ? 0 : TopicTag.height) + (isFirst ? 0 : Self.gap) : 0) + 10
         return VStack(spacing: 0) {
             if item.opens {
                 if !isFirst { Color.clear.frame(height: Self.gap) }
                 marks(item)
             }
-            if item.opens { PlacedTopic(box: box, item: item, scroll: scroll, isAlone: isAlone, onReply: answer(item.thread)) } else { marks(item) }
-            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14, room: room, size: textSize, isFlashing: flash == item.id) { message, all in
+            if isTitled {} else if item.opens { PlacedTopic(box: box, item: item, scroll: scroll, isAlone: isAlone, onReply: answer(item.thread)) } else { marks(item) }
+            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14, room: room, size: textSize, flash: flash, isTitled: isTitled) { message, all in
                 var reply = box.reply(conversationKey)
                 (reply.target, reply.toAll) = (message, all)
                 box.setReply(reply, conversationKey)
                 write()
             } jump: { id in scroll.show(id); Task { await blink(id) } } hold: { scroll.hold(item.id, folding: $0) } holdFoot: { scroll.holdFoot(item.id) }
-                .padding(.top, item.head || item.opens ? 10 : 2)
+                .padding(.top, isTitled && item.day != nil ? 0 : item.head || item.opens ? 10 : 2)
         }
         .modifier(ShowMessage(scroll: scroll, id: item.id, rich: parsed == .rich))
     }
@@ -205,7 +237,7 @@ struct ChatView: View {
 
     /// Le jour et le début des nouveautés. Ils passent devant le titre d'un sujet qui commence avec eux.
     @ViewBuilder private func marks(_ item: TimelineItem) -> some View {
-        if let day = item.day { Text(day.prefix(1).uppercased() + day.dropFirst()).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).chip().padding(.vertical, 10).accessibilityAddTraits(.isHeader) }
+        if let day = item.day { Text(day.capitalizedFirst).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).chip().padding(.vertical, 10).accessibilityAddTraits(.isHeader) }
         if item.id == box.firstUnread {
             HStack(spacing: 10) {
                 Theme.primary.opacity(0.35).frame(height: 1)
@@ -258,10 +290,10 @@ struct ChatView: View {
     @ViewBuilder private var bottom: some View {
         if box.isElsewhere {
             if let conversation = box.current {
-                bar {
+                HStack(spacing: 8) {
                     Button(box.view == "SPAM" ? "Pas un spam" : "Restaurer") { if box.view == "SPAM" { box.notSpam(box.scope(conversation)) } else { box.untrash(box.scope(conversation)) } }
                     Button("Supprimer définitivement…", role: .destructive) { app.askDestroy([conversation]) }.buttonStyle(.pliQuiet)
-                }
+                }.buttonStyle(.pli).tray()
             }
         } else if canWrite {
             VStack(spacing: 0) {
@@ -276,18 +308,17 @@ struct ChatView: View {
     private var offline: some View {
         Label { Text("Hors connexion. Ta réponse partira au retour du réseau.").lineLimit(1).minimumScaleFactor(0.85) } icon: { Image(systemName: "wifi.slash") }
             .font(.pli(12.5, 550)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12).frame(height: 32).background(Theme.fill, in: .rect(cornerRadius: 10)).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
+            .padding(.horizontal, 12).frame(height: 32).sheer(.rect(cornerRadius: 12, style: .continuous), plain: Theme.fill).padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 1000)
     }
     private var isPlanned: Bool { box.current.map { !box.todos(of: $0).isEmpty } == true }
     @ViewBuilder private var planning: some View {
         if let conversation = box.current, !box.isElsewhere { let list = box.todos(of: conversation); if !list.isEmpty { TodoBar(box: box, list: list) } }
     }
-    private func bar(@ViewBuilder _ content: () -> some View) -> some View { HStack(spacing: 8, content: content).buttonStyle(.pli).padding(.vertical, 10).frame(maxWidth: .infinity) }
 
     /// Une newsletter ne se lit pas comme une conversation : on propose les gestes utiles à la place du clavier.
     private var channelBar: some View {
         // À l'étroit, les icônes seules : leur nom reste dans l'infobulle et pour VoiceOver.
-        ViewThatFits(in: .horizontal) { channelButtons.fixedSize(); channelButtons.labelStyle(.iconOnly) }
+        ViewThatFits(in: .horizontal) { channelButtons.fixedSize().tray(); channelButtons.labelStyle(.iconOnly).tray() }
             // Rangés à gauche : « Archiver » est au même endroit d'une newsletter à l'autre, quels que soient les boutons qui suivent.
             .frame(maxWidth: 968, alignment: .leading).padding(.horizontal, 16).frame(maxWidth: .infinity)
     }
@@ -298,7 +329,7 @@ struct ChatView: View {
             if let found = unsubscribe, let leave = found.unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { app.askLeave(leave, box.identity?.title ?? "ce canal", from: box.sender(of: found.meta)) }.tip("Se désabonner…") }
             if let sender = box.identity?.people.first { Button("Créer une règle…", systemImage: "wand.and.stars") { app.rule(for: sender) }.tip("Ranger tout seul les e-mails de cet expéditeur") }
             Button("Répondre", systemImage: "arrowshape.turn.up.left") { write() }.tip("Répondre")
-        }.buttonStyle(.pliQuiet).padding(.vertical, 10)
+        }.buttonStyle(.pliQuiet)
     }
     private var unsubscribe: Message? {
         let sender = box.identity?.people.first?.email

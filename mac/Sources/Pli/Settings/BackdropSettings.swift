@@ -8,7 +8,7 @@ struct BackdropSettings: View {
     @State private var reading = false
 
     var body: some View {
-        SettingsGroup(title: "Fond des discussions") {
+        SettingsGroup(title: "Fond") {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
                 ForEach(Motif.allCases) { motif in
                     BackdropTile(motif: motif, selected: look.motif == motif) {

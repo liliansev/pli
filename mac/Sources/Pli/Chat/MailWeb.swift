@@ -95,6 +95,8 @@ private struct WebPage: NSViewRepresentable {
     /// Les couleurs du sombre, ou rien pour laisser l'e-mail tel quel.
     var paint: MailPaint?
     var hidesBlanks: Bool
+    /// Ce que la bulle laisse voir de la page, en hauteur.
+    var shown: Range<CGFloat>
     @Binding var size: MailSize
     /// Un lien cliqué, et le texte qu'il affichait.
     var follow: (URL, String) -> Void
@@ -106,7 +108,13 @@ private struct WebPage: NSViewRepresentable {
     final class Page: WKWebView {
         override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
         /// Coupée, la page garde toute sa hauteur sous la bulle : un clic n'y atteint que ce qu'on voit.
-        override func hitTest(_ point: NSPoint) -> NSView? { visibleRect.contains(convert(point, from: superview)) ? super.hitTest(point) : nil }
+        /// Son vide du haut déborde aussi, sur le bandeau « Images bloquées » et ce qui le précède.
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            let place = convert(point, from: superview)
+            return visibleRect.contains(place) && shown.contains(place.y) ? super.hitTest(point) : nil
+        }
+        /// Ce que la bulle laisse voir de la page, en hauteur.
+        var shown: Range<CGFloat> = 0..<CGFloat.infinity
         override func keyDown(with event: NSEvent) { if !KeyReturn.give(event) { super.keyDown(with: event) } }
         /// Les actions du message, au lieu de celles d'un navigateur : ici, « Recharger » ne veut rien dire. Copier reste possible.
         var actions: () -> [NSMenuItem] = { [] }
@@ -203,12 +211,13 @@ private struct WebPage: NSViewRepresentable {
     func updateNSView(_ page: Page, context: Context) {
         context.coordinator.parent = self
         page.actions = actions
+        page.shown = shown
         page.isBehind = context.environment.cover?.isBehind == true
         let wanted = content
         guard context.coordinator.loaded != wanted else { return context.coordinator.fill() }
         context.coordinator.loaded = wanted
         (context.coordinator.isReady, context.coordinator.filled) = (false, [])
-        context.coordinator.retried = false
+        context.coordinator.revived = 0
         context.coordinator.measured = MailSize()
         #if DEBUG
         Pilot.shared.newPages += 1
@@ -237,7 +246,8 @@ private struct WebPage: NSViewRepresentable {
         struct Page: Equatable { var id: String; var html: String; var paint: MailPaint? }
         var parent: WebPage
         var loaded: Page?
-        var retried = false
+        /// Combien de fois cette page a été relancée.
+        var revived = 0
         var measured = MailSize()
         /// Le texte est dans la page.
         var isReady = false
@@ -258,12 +268,32 @@ private struct WebPage: NSViewRepresentable {
             // Seul le texte qu'on a donné se charge : ni redirection, ni formulaire.
             return action.navigationType == .other && action.request.url?.absoluteString == "about:blank" ? .allow : .cancel
         }
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { task?.cancel(); measure() }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            task?.cancel()
+            measure()
+            // Une image jointe peut ne jamais venir, hors connexion par exemple : l'e-mail se montre quand même, sans elle.
+            guard loaded?.html.contains("#pli-") == true else { return }
+            task = Task {
+                try? await Task.sleep(for: .seconds(2))
+                if !Task.isCancelled { measure(late: true) }
+            }
+        }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            guard let loaded, !retried else { measured = MailSize(); return }
-            retried = true
-            webView.loadHTMLString(loaded.html, baseURL: nil)
-            measureWhileLoading()
+            // macOS arrête parfois ce qui dessine la page, pour reprendre de la mémoire. On la recharge avec ses images :
+            // tout de suite, puis en laissant souffler le Mac, et pas en boucle si c'est la page qui échoue.
+            // Sa hauteur ne vaut plus rien : sans elle, la page n'est pas gardée pour plus tard, vide.
+            measured = MailSize()
+            guard let loaded, revived < 5 else { return }
+            let pause = revived == 0 ? 0 : 5
+            revived += 1
+            (isReady, filled) = (false, [])
+            task?.cancel()
+            task = Task { [weak self, weak webView] in
+                try? await Task.sleep(for: .seconds(pause))
+                guard !Task.isCancelled, let self, let webView, self.loaded == loaded else { return }
+                webView.loadHTMLString(loaded.html, baseURL: nil)
+                measureWhileLoading()
+            }
         }
 
         func ready() {
@@ -387,23 +417,16 @@ struct MailWeb: View {
     @State private var showsImages = false
 
     private var sender: String { message.from.email }
-    private var images: Bool { !box.preferences.blockImages || showsImages || box.preferences.imageSenders.contains(sender) }
+    private var images: Bool { showsImages || box.loadsImages(of: message) }
     private var hasRemote: Bool { Reader.page(message, images: images, own: !full).hasRemote }
     private var paint: MailPaint? {
         guard scheme == .dark, Look.shared.darkensMail, !app.plainMails.contains(message.id) else { return nil }
         return MailPaint(paper: NSColor(full ? Theme.background : Theme.bubble), ink: Theme.Ink.bubble)
     }
 
-    /// Les images glissées dans l'e-mail voyagent en pièces jointes. Leur place est marquée : le texte n'attend pas leur arrivée.
-    private var embedded: [(place: Int, file: Attachment)] {
-        message.attachments.enumerated().compactMap { index, file in
-            guard let cid = file.cid, message.html.range(of: "cid:\(cid)", options: .caseInsensitive) != nil else { return nil }
-            return (index, file)
-        }.sorted { ($0.file.cid?.count ?? 0) > ($1.file.cid?.count ?? 0) } // « image1 » est aussi le début de « image10 ».
-    }
     private var page: String {
-        var html = Reader.page(message, images: images, own: !full).html
-        for (place, file) in embedded { html = html.replacingOccurrences(of: "cid:\(file.cid ?? "")", with: "\(Reader.blank)#pli-\(place)-", options: .caseInsensitive) }
+        // Les images glissées dans l'e-mail voyagent en pièces jointes. Leur place est marquée : le texte n'attend pas leur arrivée.
+        let html = Reader.placing(message.embedded.map { ($0.file.cid ?? "", "\(Reader.blank)#pli-\($0.place)-") }, in: Reader.page(message, images: images, own: !full).html)
         return """
             <!doctype html><html data-pli-mail><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="\(Reader.policy(images: images))"><meta name="referrer" content="no-referrer">
             <style>html{overflow:hidden}body{margin:0;background:#fff;color:#1a2036;font:14px/1.5 -apple-system,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head>\(html)</html>
@@ -412,7 +435,7 @@ struct MailWeb: View {
 
     private func readPictures() async {
         await withTaskGroup(of: (Int, String)?.self) { group in
-            for (place, file) in embedded {
+            for (place, file) in message.embedded where pictures[place] == nil {
                 group.addTask { await box.picture(file).map { (place, "data:\(file.mime);base64,\($0.base64EncodedString())") } }
             }
             for await case let (place, picture)? in group { pictures[place] = picture }
@@ -436,7 +459,7 @@ struct MailWeb: View {
                 ZStack(alignment: .top) {
                     paper
                     // Ni la lecture en grand ni une autorisation d'images ponctuelle ne survivent à la fermeture.
-                    WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, size: $size, follow: app.follow) {
+                    WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, shown: top..<(top + shown), size: $size, follow: app.follow) {
                         (react.map { [.reactions($0), .separator()] } ?? []) + EntryItem.items(entries)
                     }
                         .frame(height: max(size.height, 60)).offset(y: -top).opacity(size.height > 0 ? 1 : 0)
@@ -451,7 +474,8 @@ struct MailWeb: View {
         .preference(key: MailMeasured.self, value: size.height > 0)
         .preference(key: MailPaper.self, value: sheet)
         .preference(key: MailTall.self, value: tall && size.height > 0)
-        .task { await readPictures() }
+        // De retour en ligne, celles qui manquaient sont redemandées.
+        .task(id: box.isOffline) { await readPictures() }
         .accessibilityElement(children: .contain).accessibilityLabel("E-mail : \(message.subject.isEmpty ? "sans objet" : message.subject)")
     }
 
@@ -483,16 +507,19 @@ struct MailWeb: View {
 
     /// À l'étroit, le nom de l'expéditeur attend dans l'infobulle.
     private var blocked: some View {
-        ViewThatFits(in: .horizontal) { blockedLine("Toujours pour cet expéditeur"); blockedLine("Toujours", 8) }
+        Group {
+            // Jamais « toujours » pour un indésirable, ni pour qui écrit sous mon adresse.
+            if box.isDoubtful(message) { blockedLine(nil) } else { ViewThatFits(in: .horizontal) { blockedLine("Toujours pour cet expéditeur"); blockedLine("Toujours", 8) } }
+        }
             .font(.pli(12, 600)).foregroundStyle(Theme.primary).lineLimit(1).frame(height: 34)
             .overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
     }
-    private func blockedLine(_ always: String, _ gap: CGFloat = 14) -> some View {
+    private func blockedLine(_ always: String?, _ gap: CGFloat = 14) -> some View {
         HStack(spacing: gap) {
             Label("Images bloquées", systemImage: "photo").foregroundStyle(Theme.muted).fixedSize()
             Spacer(minLength: 0)
             Button("Afficher") { showsImages = true }.fixedSize()
-            Button(always) { box.trustImages(sender) }.fixedSize().tip("Toujours afficher les images de \(sender)")
+            if let always { Button(always) { box.trustImages(sender) }.fixedSize().tip("Toujours afficher les images de \(sender)") }
         }.buttonStyle(.pliWord).padding(.horizontal, gap)
     }
 }

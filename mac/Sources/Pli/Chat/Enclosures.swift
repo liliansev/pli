@@ -16,7 +16,7 @@ struct FileBadge: View {
                 Text(ext).font(.pli(size * (ext.count > 3 ? 0.27 : 0.31), 750)).tracking(0.2)
             } else { Image(systemName: Files.symbol(mime, name)).font(.system(size: size * 0.44)) }
         }
-        .foregroundStyle(Theme.onPrimary).frame(width: size, height: size).background(Theme.primary, in: .rect(cornerRadius: size * 0.24, style: .continuous)).accessibilityHidden(true)
+        .foregroundStyle(Theme.onPrimary).frame(width: size, height: size).background(Theme.primary, in: .circle).accessibilityHidden(true)
     }
 }
 
@@ -177,10 +177,11 @@ struct Pictures: View {
         Picture(box: box, file: file, side: side) {
             Task {
                 do {
+                    let picked = try await box.open(file)
+                    // Une voisine qui ne se charge pas n'empêche pas de voir celle-ci.
                     var urls: [URL] = []
-                    for other in files { urls.append(try await box.open(other)) }
-                    all = urls
-                    preview = try await box.open(file)
+                    for other in files { if other.stableKey == file.stableKey { urls.append(picked) } else if let url = try? await box.open(other) { urls.append(url) } }
+                    (all, preview) = (urls, picked)
                 } catch { box.say(explain(error)) }
             }
         }

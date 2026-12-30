@@ -55,7 +55,9 @@ struct LabelPicker: View {
                         }
                         if found.isEmpty, name.isEmpty { Text("Tape un nom pour créer ton premier libellé.").font(.pli(12.5)).foregroundStyle(Theme.muted).padding(12) }
                     }
-                }.onChange(of: picked) { if found.indices.contains(picked) { reader.scrollTo(found[picked].id) } } }.frame(height: 230)
+                }.onChange(of: picked) {
+                    if found.indices.contains(picked) { reader.scrollTo(found[picked].id); announce(found[picked].name) } else if canCreate { announce("Créer « \(name) »") }
+                } }.frame(height: 230)
                 if let error { Text(error).font(.pli(12)).foregroundStyle(Theme.destructive) }
                 HStack { Spacer(); Button("Terminé", action: close).buttonStyle(.pliPrimary) }
             }
@@ -74,6 +76,7 @@ struct LabelPicker: View {
         box.change(threads: threads, add: on ? [label.id] : [], remove: on ? [] : [label.id])
     }
     private func create(_ name: String, _ box: Mailbox) {
+        guard !busy else { return }
         busy = true
         Task {
             do {
@@ -108,7 +111,7 @@ struct ShortcutsView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Raccourcis clavier").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
-                    Text("Elles visent la ligne sous ta souris, sinon l’e-mail ouvert. Pendant que tu écris, les lettres seules sont du texte.").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text("Les touches visent la ligne sous ta souris, sinon l’e-mail ouvert. Pendant que tu écris, les lettres seules sont du texte.").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 CloseButton(close: close)
@@ -151,8 +154,8 @@ struct ShortcutsView: View {
                 ("2", "Se donner 2 minutes, ou arrêter")
             ])
             group("Écrire", [
-                ("R ou ↩", "Répondre"), ("N ou ⌘N", "Nouveau message"),
-                (app.session.preferences.enterSends ? "↩" : "⌘↩", "Envoyer et archiver"), (app.session.preferences.enterSends ? "⌘↩" : "⇧⌘↩", "Envoyer, la discussion reste dans Inbox"),
+                ("R ou ↩", "Répondre"), ("N ou ⌘N", "Nouveau message, ou nouvelle tâche dans À faire"),
+                (app.session.preferences.enterSends ? "↩" : "⌘↩", "Envoyer (et archiver en tri)"), (app.session.preferences.enterSends ? "⌘↩" : "⇧⌘↩", "Envoyer et archiver (sans archiver en tri)"),
                 ("⇧↩", "Aller à la ligne"), ("Échap", "Revenir à la liste")
             ])
         }
@@ -162,8 +165,8 @@ struct ShortcutsView: View {
         VStack(spacing: 22) {
             group("Parcourir la boîte", [
                 ("↓ ou J", "Discussion suivante"), ("↑ ou K", "Discussion précédente"),
-                ("Bouton retour", "Revenir en arrière, à la souris"), ("/ ou ⌘F", "Rechercher"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue…"),
-                ("Espace", "Voir un message en grand"), ("⌘I", "Infos de la discussion"), ("⇧⌘I", "Pièces jointes de la discussion"), ("⇧⌘N", "Relever le courrier"), ("? ou ⌘/", "Raccourcis clavier")
+                ("Bouton retour", "Revenir en arrière, à la souris"), ("⌘K", "Rechercher ou agir"), ("/ ou ⌘F", "Rechercher"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue…"),
+                ("Espace", "Voir un message en grand"), ("⌘P", "Imprimer l’e-mail, ou l’enregistrer en PDF"), ("⌘I", "Infos de la discussion"), ("⇧⌘I", "Pièces jointes de la discussion"), ("⇧⌘N", "Relever le courrier"), ("? ou ⌘/", "Raccourcis clavier")
             ])
             group("Sur la carte « À faire »", [("↩", "Enregistrer et archiver l’e-mail"), ("⌘↩", "Enregistrer, l’e-mail reste dans Inbox"), ("↑ ou ↓", "Changer la date")])
             group("Sur une tâche déjà notée", [("↑ ou ↓", "Choisir un jour"), ("↩", "Remettre à ce jour-là"), ("E", "C’est fait"), ("⌫", "Supprimer la tâche")])

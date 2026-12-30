@@ -43,6 +43,8 @@ struct RuleCard: View {
     @State private var now = false
     @State private var busy = false
     @State private var error: String?
+    /// La règle d'avant, lue à l'ouverture. Celle qu'on crée ne doit pas changer la forme d'une carte qui se ferme : elle resterait posée, invisible, sur la fenêtre.
+    @State private var old: FilterRule?
 
     /// « @boutique.fr », si l'adresse appartient à une entreprise et non à une messagerie grand public.
     private var domain: String? { Shelf.company(request.sender.email).map { "@\($0)" } }
@@ -59,10 +61,29 @@ struct RuleCard: View {
                 Spacer(minLength: 12)
                 CloseButton(close: close)
             }
+            // Petite fenêtre : le milieu défile, le titre et le bouton restent.
+            ViewThatFits(in: .vertical) { choices; ScrollView { choices } }
+            if let error { Text(error).font(.pli(12.5)).foregroundStyle(Theme.destructive) }
+            HStack {
+                Button("Plus d’options…") { close(); app.settings(.filters, rule: .sender(request.sender.email)) }.buttonStyle(.pliQuiet).padding(.leading, -10)
+                Spacer()
+                Button("Créer la règle", action: create).buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(!isReady)
+            }
+        }.announces(error).padding(20).frame(width: 400).task {
+            find()
+            try? await box.loadRules()
+            find()
+        }
+    }
+
+    private func find() { if !busy { old = box.rules.first { $0.aims(at: request.sender.email) } } }
+
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 14) {
             if let domain {
                 PliRadios(title: "Expéditeur", selection: $wide, choices: [(request.sender.email, false), ("Toutes les adresses \(domain)", true)])
             } else { Text(request.sender.email).font(.pli(13, 600)) }
-            if let old = box.rules.first(where: { $0.aims(at: request.sender.email) }) {
+            if let old {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("Déjà en place : \(old.words(box.labels).then).").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
@@ -71,13 +92,7 @@ struct RuleCard: View {
             }
             VStack(spacing: 2) { ForEach(Step.allCases) { step in row(step) } }.padding(4).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous))
             if !request.threads.isEmpty { Toggle("Appliquer aussi aux e-mails de cette discussion", isOn: $now).toggleStyle(.pli).font(.pli(13)) }
-            if let error { Text(error).font(.pli(12.5)).foregroundStyle(Theme.destructive) }
-            HStack {
-                Button("Plus d’options…") { close(); app.settings(.filters, rule: .sender(request.sender.email)) }.buttonStyle(.pliQuiet).padding(.leading, -10)
-                Spacer()
-                Button("Créer la règle", action: create).buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(!isReady)
-            }
-        }.announces(error).padding(20).frame(width: 400).task { try? await box.loadRules() }
+        }
     }
 
     private func row(_ step: Step) -> some View {

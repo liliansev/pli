@@ -23,7 +23,6 @@ enum Motif: String, CaseIterable, Identifiable {
         }
     }
     /// Un dessin ou une photo qu'on a voulu voir partout.
-    var isPicked: Bool { self != .varied && self != .plain }
     /// Ceux que « Varié » distribue. Leur nombre et leur ordre ne changent pas : chacun garde le sien.
     static let shared: [Motif] = [.cross, .waves, .rings, .chevrons, .dashes, .scales]
     static func of(_ seed: String) -> Motif { shared[Int(stableHash(seed) % UInt32(shared.count))] }
@@ -93,7 +92,7 @@ struct Ground { let chat, lining: Color }
     }
 }
 
-/// Le fond d'une discussion, tel que réglé dans Apparence.
+/// Le fond des discussions et du Dashboard, tel que réglé dans Apparence.
 struct Backdrop: View {
     var seed: String
     @Environment(\.colorScheme) private var scheme
@@ -111,6 +110,23 @@ struct Backdrop: View {
                 // En Zen, le fond se tait, sauf si on a choisi un motif.
                 Lining(motif: .of(seed))
             }
+        }
+    }
+    /// Le même fond d'un bord à l'autre de la fenêtre : chaque colonne en montre son morceau, et les motifs se suivent.
+    struct Shared: View {
+        var seed = "pli"
+        /// Sur une photo, une brume en haut : le titre et le bonjour du Dashboard se lisent quelle que soit l'image.
+        var isMisty = false
+        @Environment(AppModel.self) private var app
+        var body: some View {
+            GeometryReader { area in
+                let place = area.frame(in: .global), whole = app.windowSize
+                Backdrop(seed: seed).frame(width: max(whole.width, place.maxX), height: max(whole.height, place.maxY)).overlay(alignment: .top) { if isMisty, Look.shared.showsPhoto { mist } }
+                    .offset(x: -place.minX, y: -place.minY)
+            }.clipped().ignoresSafeArea()
+        }
+        private var mist: some View {
+            LinearGradient(stops: [.init(color: Theme.chat.opacity(0.6), location: 0), .init(color: Theme.chat.opacity(0.6), location: 0.6), .init(color: Theme.chat.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom).frame(height: 210)
         }
     }
     static func veil(_ scheme: ColorScheme) -> Color { scheme == .dark ? .black.opacity(0.5) : .white.opacity(0.35) }
