@@ -181,7 +181,7 @@ export default function Home() {
             Dans «&nbsp;Aujourd’hui&nbsp;», l’onglet «&nbsp;Priorités&nbsp;» réunit les questions en attente, tes relances et tes tâches.
           </Exchange>
           <div className="mt-10 md:mt-14">
-            <Film {...HOME} title="les priorités du jour" alt="Dans « Aujourd’hui » sur Mac, Camille répond à Karim depuis « Priorités ». La question de Léa s’ouvre à son tour. Les tâches sont à droite.">
+            <Film {...HOME} title="les priorités du jour" alt="Dans « Aujourd’hui » sur Mac, Camille répond à Karim depuis « Priorités ». La question de Léa prend sa place. Trois tâches restent à venir.">
               Pli repère les demandes avec des règles simples, sur ton Mac. Une question tournée autrement peut lui échapper. <span className="text-muted-foreground">Scène montée à partir de l&apos;app, avec une boîte inventée.</span>
             </Film>
           </div>
@@ -196,7 +196,7 @@ export default function Home() {
             Appuie sur T et choisis une date. Avec «&nbsp;Enregistrer et archiver&nbsp;», l’e-mail quitte Inbox jusqu’au jour choisi.
           </Exchange>
           <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-4 md:mt-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-5">
-            <Window src={todo} sizes="(min-width: 640px) 1300px, 360vw" frame="max-sm:aspect-[2/3] sm:max-lg:aspect-[16/10]" crop="max-sm:h-auto max-sm:w-[353%] max-sm:max-w-none max-sm:-ml-[64.4%] lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-auto lg:max-w-none lg:-translate-x-[18.2%]" alt="L'app Mac de Pli : la liste À faire, rangée jour par jour : en retard, aujourd'hui, sans date, lundi. Une tâche est choisie, et l'e-mail de Karim d'où elle vient est ouvert à côté." />
+            <Window src={todo} sizes="(min-width: 640px) 1300px, 360vw" frame="max-sm:aspect-[2/3] sm:max-lg:aspect-[16/10]" crop="max-sm:h-auto max-sm:w-[353%] max-sm:max-w-none max-sm:-ml-[64.4%] lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-auto lg:max-w-none lg:-translate-x-[18.2%]" alt="Dans « À faire », Camille sélectionne « Envoyer la facture du solde », prévue lundi à 9 h. La discussion avec Karim s’ouvre à côté." />
             <NewTask />
           </div>
           <div className="mt-4 lg:mt-5"><ForMyAI /></div>
@@ -225,11 +225,11 @@ export default function Home() {
           </Exchange>
           <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 md:mt-14 md:grid-cols-[minmax(0,1684fr)_minmax(0,1928fr)] md:gap-5 lg:gap-8">
             <figure className="min-w-0">
-              <Card src={batch} radius={62} sizes="(min-width: 1280px) 580px, (min-width: 768px) 46vw, 100vw" alt="L'app Mac de Pli : la carte « Faire le ménage ». Les newsletters, les publicités et les réseaux sont cochés ; les notifications, avec un colis et un billet de train, ne le sont pas. En bas, un bouton « Archiver 3 sujets »." />
+              <Card src={batch} radius={62} sizes="(min-width: 1280px) 580px, (min-width: 768px) 46vw, 100vw" alt="Dans « Faire le ménage », Camille a coché Newsletters, Publicités et Réseaux. Le bouton « Archiver 3 sujets » laisse de côté le suivi du colis et le billet de train." />
               <figcaption className="mt-4 max-w-[52ch] text-[1.0625rem] font-medium text-pretty">Ce qui est coché quitte Inbox. Tes colis, billets et relevés restent, sauf si tu les coches.</figcaption>
             </figure>
             <figure className="min-w-0 max-md:hidden">
-              <div className="aspect-[1668/1600] overflow-hidden rounded-2xl shadow-2xl shadow-[oklch(0.2_0_0/0.25)]"><Image src={news} sizes="(min-width: 1280px) 880px, 70vw" alt="L'app Mac de Pli : le dossier Notifications, avec une newsletter ouverte, sa photo et son titre." className="size-full object-cover object-right" /></div>
+              <div className="aspect-[1668/1600] overflow-hidden rounded-2xl shadow-2xl shadow-[oklch(0.2_0_0/0.25)]"><Image src={news} sizes="(min-width: 1280px) 880px, 70vw" alt="Dans Notifications, la newsletter « Trois refuges ouverts tout l’hiver » montre des tentes jaunes dans la neige." className="size-full object-cover object-right" /></div>
               <figcaption className="mt-4 max-w-[52ch] text-[1.0625rem] font-medium text-pretty">Une newsletter garde sa mise en page. Tu peux aussi l&apos;ouvrir en grand, sans quitter la discussion.</figcaption>
             </figure>
           </div>
@@ -239,7 +239,7 @@ export default function Home() {
               <p className="mt-4 max-w-[46ch] text-[1.0625rem] text-pretty">Un bouton archive tout ce qui a plus d&apos;une semaine, d&apos;un mois ou de trois mois. Les questions sans réponse, les favoris et les choses à faire restent là.</p>
               <p className="mt-3 max-w-[46ch] text-[1.0625rem] text-pretty">Rien n&apos;est supprimé. Pendant quatre semaines, tu peux tout remettre.</p>
             </div>
-            <Card src={fresh} radius={62} sizes="(min-width: 1280px) 420px, (min-width: 768px) 42vw, 90vw" alt="L'app Mac de Pli : la carte « Repartir à neuf ». 46 sujets de plus d'un mois quittent Inbox, une question sans réponse et un favori restent." />
+            <Card src={fresh} radius={62} sizes="(min-width: 1280px) 420px, (min-width: 768px) 42vw, 90vw" alt="« Repartir à neuf » propose d’archiver 46 sujets de plus d’un mois. Une question sans réponse et un favori restent dans Inbox." />
           </div>
         </div>
       </section>
