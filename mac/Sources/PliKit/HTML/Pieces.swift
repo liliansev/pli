@@ -159,7 +159,7 @@ extension Reader {
     private final class Judged { let list: [Piece]; init(_ list: [Piece]) { self.list = list } }
     nonisolated(unsafe) private static let judged = NSCache<NSString, Judged>()
     /// À augmenter quand ces règles changent : ce que le Mac avait noté est relu.
-    static let pieceRules = 3
+    static let pieceRules = 4
 
     /// Tous les fichiers d'un message, chacun avec ce qu'il vaut.
     static func pieces(_ message: Message) -> [Piece] {

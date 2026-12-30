@@ -24,7 +24,8 @@ public struct Attachment: Codable, Hashable, Sendable, Identifiable {
     /// Un rendez-vous pour l'agenda : « invite.ics », jointe par Google Agenda ou Outlook.
     public var isInvitation: Bool { mime.hasPrefix("text/calendar") || mime == "application/ics" || name.lowercased().hasSuffix(".ics") }
     /// Gmail change parfois l'identifiant d'une pièce jointe d'une lecture à l'autre : le message, le nom et la taille restent.
-    public var stableKey: String { "\(messageId)/\(name)/\(size)" }
+    var occurrence: Int?
+    public var stableKey: String { "\(messageId)/\(name)/\(size)" + (occurrence.map { "/\($0)" } ?? "") }
     /// La même image, d'un e-mail à l'autre.
     var mark: String { "\(mime)/\(size)" }
 }
@@ -68,13 +69,36 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     public var references = ""
     public var text = ""
     public var html = ""
-    public var attachments: [Attachment] = []
+    @MessageFiles public var attachments: [Attachment] = []
     public var reaction: String?
     public var unsubscribe: Unsubscribe?
 
     public var id: String { meta.id }
     public func has(_ label: String) -> Bool { meta.has(label) }
     public subscript<T>(dynamicMember path: KeyPath<MessageMeta, T>) -> T { meta[keyPath: path] }
+}
+
+/// À nom et taille identiques, seule la place dans le message distingue les fichiers.
+/// Le format du cache reste un tableau, y compris pour les messages reçus avant cette version.
+@propertyWrapper public struct MessageFiles: Codable, Hashable, Sendable {
+    private var files: [Attachment]
+    public var wrappedValue: [Attachment] {
+        get { files }
+        set { self = Self(wrappedValue: newValue) }
+    }
+    public init(wrappedValue: [Attachment]) {
+        files = wrappedValue
+        guard files.count > 1 else { return }
+        var occurrences: [String: [Int]] = [:]
+        for (i, file) in files.enumerated() {
+            occurrences["\(file.name)/\(file.size)", default: []].append(i)
+        }
+        for group in occurrences.values where group.count > 1 {
+            for (position, index) in group.enumerated() { files[index].occurrence = position }
+        }
+    }
+    public init(from decoder: any Decoder) throws { self.init(wrappedValue: try [Attachment](from: decoder)) }
+    public func encode(to encoder: any Encoder) throws { try files.encode(to: encoder) }
 }
 
 /// `historyId` change à chaque modification du fil : c'est lui qui dit si la copie locale est à jour.
