@@ -1645,6 +1645,15 @@ public struct Notice: Identifiable, Sendable {
         await Reader.prepare(examples.messages)
         guard !isClosed, !Task.isCancelled else { return }
         remember(examples.messages)
+        // Le même correspondant peut avoir un sujet dans Inbox et un autre déjà archivé.
+        // Les présenter ensemble dès le clic évite de décaler la page après son premier dessin.
+        let threads = Dictionary(grouping: examples.messages, by: \.threadId).map { id, messages in
+            ThreadSummary(id: id, historyId: nil, messages: messages.map(\.meta).sorted { $0.date < $1.date })
+        }.filter { belongs($0, to: "ALL") }
+        meet(threads)
+        for thread in threads {
+            foresee(thread.id, in: Conversations.key(of: thread, mine: mine, grouping: .person))
+        }
         for message in examples.messages {
             for file in message.attachments {
                 if let data = examples.files[file.id] { files[file] = data }
