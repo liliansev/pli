@@ -550,7 +550,7 @@ public struct Notice: Identifiable, Sendable {
         // Une vue « Newsletters » fonctionne même quand sa catégorie est masquée.
         return target == .news ? detected.displayed(in: preferences.extraShelves) == .news : detected == target
     }
-    /// Le filtre « Automatiques » conserve aussi les catégories qui ont leur propre raccourci.
+    /// Le filtre « Sites et applis » conserve aussi les catégories qui ont leur propre raccourci.
     private func matchesKind(_ thread: ThreadSummary, _ kind: Criteria.Kind?) -> Bool {
         if kind == .automatic { return category(thread) != .people }
         return kind?.shelf.map { matches(thread, $0) } ?? true

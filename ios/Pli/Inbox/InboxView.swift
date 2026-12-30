@@ -58,19 +58,22 @@ struct InboxView: View {
     private var shelves: some View {
         let kind = box.criteria.kind
         let automatic = box.shelf != .people || (kind != nil && kind != .people && kind != .group)
+        let sites = Criteria.Kind.automatic.title
         return ScrollView(.horizontal) {
             GlassEffectContainer(spacing: 6) {
                 HStack(spacing: 6) {
-                    pill("Tous", on: !automatic && box.criteria.kind == nil) { show() }
-                    pill("Personnes", on: !automatic && box.criteria.kind == .people) { show(.people) }
+                    pill("Tous", on: !automatic && kind == nil) { show() }
+                    pill("Personnes", on: !automatic && kind == .people) { show(.people) }
                     HStack(spacing: 0) {
                         Button { show(.automatic) } label: {
-                            Text(automatic ? box.criteria.kind?.title ?? "Automatiques" : "Automatiques")
+                            Text(automatic ? kind?.title ?? box.shelf.title : sites)
                                 .font(.pli(14, 650)).fixedSize().padding(.leading, 14)
                                 .frame(minHeight: 36).contentShape(.rect)
                         }.accessibilityAddTraits(automatic ? .isSelected : [])
                         Menu {
-                            Button("Tous les automatiques", systemImage: "tray.full") { show(.automatic) }
+                            if kind != .automatic {
+                                Button(sites, systemImage: "tray.full") { show(.automatic) }
+                            }
                             let extras = box.preferences.splitsInbox ? box.preferences.extraShelves : []
                             let ordered = Shelf.optional.filter(extras.contains) + Shelf.optional.filter { !extras.contains($0) }
                             ForEach(ordered, id: \.self) { side in
@@ -81,7 +84,7 @@ struct InboxView: View {
                         } label: {
                             Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
                                 .frame(width: 38, height: 36).contentShape(.rect)
-                        }.menuOrder(.fixed).accessibilityLabel("Catégories automatiques")
+                        }.menuOrder(.fixed).accessibilityLabel("Catégories des sites et applis")
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(automatic ? Theme.onPrimary : Theme.foreground.opacity(0.82))

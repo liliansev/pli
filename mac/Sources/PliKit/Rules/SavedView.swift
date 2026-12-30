@@ -25,7 +25,7 @@ public struct Criteria: Hashable, Sendable {
             case .newsletters: .newsletters
             }
         }
-        public var title: String { self == .automatic ? "Automatiques" : self == .people ? "Contacts" : shelf?.title ?? "Groupes" }
+        public var title: String { self == .automatic ? "Sites et applis" : self == .people ? "Contacts" : shelf?.title ?? "Groupes" }
     }
     /// Qui a écrit en dernier.
     public enum Turn: String, Codable, CaseIterable, Sendable {

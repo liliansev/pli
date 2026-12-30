@@ -75,7 +75,7 @@ struct SettingsView: View {
             Section {
                 Toggle("Prioriser des catégories", isOn: Binding { preferences.splitsInbox } set: { box.split($0) })
                 if preferences.splitsInbox { ForEach(Shelf.optional, id: \.self) { side in Toggle(side.title, isOn: Binding { preferences.extraShelves.contains(side) } set: { box.separate(side, $0) }) } }
-            } header: { Text("Menu Automatiques") } footer: { Hint("Les catégories choisies figurent en tête du menu. « Automatiques » les regroupe toutes.") }
+            } header: { Text("Menu « \(Criteria.Kind.automatic.title) »") } footer: { Hint("Les catégories choisies apparaissent en premier dans le menu. « \(Criteria.Kind.automatic.title) » regroupe les notifications, les réseaux sociaux, les publicités et les newsletters.") }
             Section { Toggle("Ignorer les invitations d’agenda", isOn: Binding { preferences.ignoresInvitations } set: { box.ignoreInvitations($0) }) } footer: { Hint("Dans la liste des pièces jointes, elles sont repliées en bas.") }
             if !app.session.isPresentation {
                 Section { FormPicker("Garder hors connexion", Binding { preferences.offline } set: { box.keepOffline($0) }, Offline.allCases.map { ($0, $0.title) }) } footer: { Hint("Les e-mails gardés sur cet iPhone s’ouvrent sans réseau, et sans attendre.") }
