@@ -90,7 +90,7 @@ public struct CutTransport: GmailTransport {
                               opened: OpenedFiles(root: directory.appending(path: "Files")),
                               faces: Faces(root: directory.appending(path: "Faces")))
         session.opened.erase()
-        session.presentation = DemoServer()
+        session.presentation = DemoServer(presentation: true)
         return session
     }
     public var isPresentation: Bool { presentation != nil }
@@ -106,7 +106,7 @@ public struct CutTransport: GmailTransport {
         preferences = Preferences(defaults)
         preferences.gatherInbox(with: shelves)
         faces.preferences = preferences
-        presentation = DemoServer()
+        presentation = DemoServer(presentation: true)
         await startDemo()
     }
 
@@ -134,6 +134,13 @@ public struct CutTransport: GmailTransport {
         account = .demo
         if let presentation {
             await open(presentation, Library(url: nil))
+            // La relance d’exemple peut se trouver au-delà de la première page.
+            if let box = mailbox, box.me.demo {
+                let inbox = Mailbox.ListKey(view: Folder.inbox.rawValue)
+                while !Task.isCancelled, !box.isClosed, let page = box.lists[inbox], page.isOpen, !page.loadingMore {
+                    guard await box.deepen(inbox) else { break }
+                }
+            }
         } else {
             await openDemo()
         }

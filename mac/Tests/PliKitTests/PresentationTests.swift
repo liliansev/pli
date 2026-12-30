@@ -16,6 +16,7 @@ import Testing
         #expect(!session.canConnect && session.isPresentation)
         #expect(box.isHome && box.me.demo && box.isConfirmed)
         #expect(box.todos.count == 3)
+        await checkPriorities(box)
         let paper = try #require(box.bodies.values.first { $0.subject.hasPrefix("Trois refuges") })
         #expect(Reader.body(paper) == .rich)
         let cover = try #require(paper.embedded.first?.file)
@@ -52,11 +53,50 @@ import Testing
         #expect(box.isClosed && fresh !== box)
         #expect(fresh.isHome && fresh.me.demo && fresh.isConfirmed)
         #expect(fresh.todos.count == 3)
+        await checkPriorities(fresh)
+        let restored = try #require(fresh.bodies.values.first { $0.attachments.count == 3 })
+        #expect(restored.attachments.allSatisfy { fresh.files[$0]?.isEmpty == false })
         #expect(Set(fresh.summaries.keys) == before)
         #expect(fresh.replyText(key).isEmpty && fresh.quickPhrases == phrases)
         #expect(fresh.preferences.undoSeconds == 5 && fresh.preferences.gathersInbox)
         await session.receiveExample()
         #expect(fresh.summaries[first.id]?.messages.first?.subject == "Mise en ligne")
+    }
+
+    private func checkPriorities(_ box: Mailbox) async {
+        #expect(!box.hasMore)
+        box.lookHome(true)
+        await box.homeTask?.value
+        while let reading = box.askTask { await reading.value }
+        #expect(box.home.isReady)
+        #expect(box.home.answers.first?.conversation.title == "Karim Benali")
+        #expect(box.home.chases.contains { $0.conversation.title == "Cabinet Verdier" })
+        box.lookHome(false)
+    }
+
+    @Test func extraExamplesAreLocalAndOnlyInThePresentation() async throws {
+        let basic = Seed.load()
+        let full = Seed.load(presentation: true)
+        #expect(full.threads.starts(with: basic.threads, by: { $0.subject == $1.subject }))
+        #expect(full.threads.count >= basic.threads.count + 15)
+        #expect(full.drafts.count > basic.drafts.count)
+        let extra = full.threads.dropFirst(basic.threads.count).flatMap(\.messages)
+        #expect(extra.allSatisfy { mail in
+            let people = [mail.from].compactMap { $0 } + (mail.to ?? []) + (mail.cc ?? [])
+            return people.allSatisfy { $0.email.hasSuffix(".example") }
+        })
+        #expect(extra.filter { ($0.files?.count ?? 0) > 1 }.count >= 5)
+        let ordinary = await DemoServer().examples()
+        let examples = await DemoServer(presentation: true).examples()
+        #expect(examples.messages.count == ordinary.messages.count + extra.count)
+        let originalIDs = ordinary.messages.map(\.id)
+        #expect(examples.messages.map(\.id).starts(with: originalIDs))
+        let files = examples.messages.flatMap(\.attachments)
+        #expect(files.allSatisfy { examples.files[$0.id]?.isEmpty == false })
+        let posters = try #require(examples.messages.first { $0.attachments.count == 3 })
+        let contents = posters.attachments.compactMap { examples.files[$0.id] }
+        #expect(contents.allSatisfy { $0.starts(with: Data("%PDF".utf8)) })
+        #expect(Set(contents).count == 3)
     }
 
     @Test func anOrdinarySessionIgnoresPresentationCommands() async {

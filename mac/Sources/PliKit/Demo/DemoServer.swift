@@ -33,7 +33,7 @@ actor DemoServer: GmailTransport {
     nonisolated let isDemo = true
     nonisolated let fallbackName = "Camille Roche"
 
-    private let seed = Seed.load()
+    private let seed: Seed
     private let latency: Double
     private let answerAfter: Double
     var messages: [RawMessage] = []
@@ -51,7 +51,8 @@ actor DemoServer: GmailTransport {
     private var example = 0
 
     /// `latency` : durée d'une lecture. Un vrai réseau n'est jamais instantané, les états de chargement restent honnêtes.
-    init(latency: Double = 0.07, answerAfter: Double = 7) {
+    init(latency: Double = 0.07, answerAfter: Double = 7, presentation: Bool = false) {
+        seed = Seed.load(presentation: presentation)
         (self.latency, self.answerAfter) = (latency, answerAfter)
         let me = seed.me
         sendAs = [SendAs(sendAsEmail: me.email, displayName: me.name, signature: "<b>Camille Roche</b><br>Atelier Roche, design et web", isPrimary: true, isDefault: true),
