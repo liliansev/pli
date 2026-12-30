@@ -25,6 +25,11 @@ import Testing
         let phrases = box.quickPhrases
         let key = try #require(box.shown.first?.id)
         box.setView("INBOX")
+        let news = try #require(box.shown.first { $0.threads.contains { $0.id == paper.threadId } })
+        box.open(news.key)
+        #expect(box.displayTimeline.contains { $0.meta.subject.hasPrefix("Une ville") })
+        #expect(box.displayTimeline.contains { $0.id == paper.id })
+        box.close()
         box.setReplyText("Je te réponds demain.", key)
         box.quickPhrases = ["Essai de présentation"]
         box.preferences.undoSeconds = 12
