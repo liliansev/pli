@@ -181,6 +181,7 @@ struct Sidebar: View {
     private func heading(_ group: SideGroup, _ title: String, folds: Bool, @ViewBuilder _ action: () -> some View = { EmptyView() }) -> some View {
         HStack(spacing: 0) {
             SideTitle(title: title, isFolded: box.isFolded(group), folds: folds) { box.toggle(group) }
+                .buttonStyle(group == .views ? .pliTouch(8) : .pliTouch(8, veil: 0))
             action()
         }.foregroundStyle(side.text.opacity(Sheer.isOn ? 0.92 : 0.75)).modifier(moves(.group, group.rawValue, title)).padding(.vertical, -3).padding(.trailing, 8)
     }
@@ -295,8 +296,7 @@ private struct SideTitle: View {
     var body: some View {
         if folds {
             Button(action: toggle) { face.overlay(alignment: .trailing) { SideChevron(isFolded: isFolded).opacity(isFolded || over ? 1 : 0).offset(x: 17).accessibilityHidden(true) }.padding(.leading, 4).row }
-                // Le voile a la largeur des lignes, le mot garde sa marge.
-                .buttonStyle(.pliTouch(8)).padding(.leading, -4).pointed { over = $0 }
+                .padding(.leading, -4).pointed { over = $0 }
                 .animation(still ? nil : .easeOut(duration: 0.14), value: over).animation(still ? nil : .snappy(duration: 0.18), value: isFolded)
                 .tip(isFolded ? "Déplier \(title)" : "Replier \(title)").accessibilityLabel(title).accessibilityValue(isFolded ? "replié" : "déplié").accessibilityAddTraits(.isHeader)
         } else { face.row.accessibilityAddTraits(.isHeader) }
