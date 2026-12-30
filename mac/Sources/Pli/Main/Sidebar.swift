@@ -231,7 +231,7 @@ struct Sidebar: View {
                         Task { await app.session.receiveExample() }
                     }.disabled(!box.isConfirmed)
                     Divider()
-                    Button("Recommencer la démo…", systemImage: "arrow.counterclockwise") { app.restartDemo() }
+                    Button("Réinitialiser la démo…", systemImage: "arrow.counterclockwise") { app.restartDemo() }
                 } label: {
                     HStack(spacing: 7) {
                         Image(systemName: "play.circle.fill").foregroundStyle(Theme.signal)

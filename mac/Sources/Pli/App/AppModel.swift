@@ -180,7 +180,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     func restartDemo() {
         guard session.isPresentation, let box, box.me.demo, question == nil else { return }
         showMain()
-        ask("Recommencer la démo ?", "Les messages, les brouillons et les tâches retrouveront leur état de départ. Tes essais seront effacés.", "Recommencer") {
+        ask("Réinitialiser la démo ?", "Les messages, les brouillons et les tâches retrouveront leur état de départ. Tes essais seront effacés.", "Réinitialiser") {
             guard self.box === box else { return }
             self.keepsFolders = false
             UserDefaults.standard.set(true, forKey: "showsSidebar")

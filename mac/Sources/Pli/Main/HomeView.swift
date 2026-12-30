@@ -96,8 +96,15 @@ struct HomeView: View {
     }
 
     private var add: some View {
-        Button("Nouvelle tâche", systemImage: "plus", action: app.newTodo)
-            .buttonStyle(.pli).fixedSize()
+        HStack(spacing: 8) {
+            if app.session.isPresentation {
+                Button("Réinitialiser la démo", systemImage: "arrow.counterclockwise", action: app.restartDemo)
+                    .buttonStyle(.pli).fixedSize()
+                    .tip("Retrouver les messages, brouillons et tâches de départ (⇧⌘R)")
+            }
+            Button("Nouvelle tâche", systemImage: "plus", action: app.newTodo)
+                .buttonStyle(.pli).fixedSize()
+        }
     }
 
     private var sections: some View {

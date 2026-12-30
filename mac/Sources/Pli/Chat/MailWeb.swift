@@ -633,7 +633,10 @@ struct DemoPreviews: View {
             examples = Array(box.bodies.values.filter {
                 !box.mine.wrote($0.meta) && $0.from.email.hasSuffix(".example") && Reader.body($0) == .rich &&
                     pages.readySize($0.id, width: width) == nil
-            }.sorted { $0.date > $1.date }.prefix(4))
+            }.sorted {
+                if $0.embedded.isEmpty != $1.embedded.isEmpty { return !$0.embedded.isEmpty }
+                return $0.date > $1.date
+            }.prefix(4))
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
             examples = []
         }

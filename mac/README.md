@@ -24,7 +24,7 @@ Elle s’ouvre sur la boîte fictive de Camille, sans connexion Google ni mise �
 
 - **⇧⌘M** fait arriver un message. Le premier ajoute un sujet dans la discussion de Karim.
 - **⌘K** puis **Facture** retrouve le PDF de Karim.
-- **⇧⌘R** demande confirmation avant de remettre la boîte à zéro. Quitter et relancer l’app rétablit aussi les exemples. L’apparence et la taille de fenêtre sont conservées.
+- Le bouton **Réinitialiser la démo** sur Aujourd’hui ou **⇧⌘R** demande confirmation avant de remettre la boîte à zéro. Quitter et relancer l’app rétablit aussi les exemples. L’apparence et la taille de fenêtre sont conservées.
 
 Pour les essais automatisés, utilise `scripts/build-app.sh demo-debug` et préfixe chaque appel à `scripts/pilote.sh` par `PLI_DEMO=1`. Cette copie de test a son propre identifiant.
 
