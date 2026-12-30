@@ -28,20 +28,20 @@ import Observation
     public var enterSends: Bool { didSet { defaults.set(enterSends, forKey: scope + "enterSends") } }
     public var undoSeconds: Int { didSet { defaults.set(undoSeconds, forKey: scope + "undoSeconds") } }
     /// Activé au départ. L'ancien nom, « blockImages », gardait un choix fait quand le départ était l'inverse : il ne compte plus.
-    public var blockImages: Bool { didSet { defaults.set(blockImages, forKey: "blocksImages") } }
+    public var blockImages: Bool { didSet { defaults.set(blockImages, forKey: scope + "blocksImages") } }
     /// Expéditeurs dont on montre toujours les images.
-    public var imageSenders: Set<String> { didSet { defaults.set(imageSenders.sorted(), forKey: "imageSenders") } }
-    public var showsLogos: Bool { didSet { defaults.set(showsLogos, forKey: "showsLogos") } }
+    public var imageSenders: Set<String> { didSet { defaults.set(imageSenders.sorted(), forKey: scope + "imageSenders") } }
+    public var showsLogos: Bool { didSet { defaults.set(showsLogos, forKey: scope + "showsLogos") } }
     /// Les images que la personne a reconnues elle-même : vrai, c'est une signature.
-    var pieceMarks: [String: Bool] { didSet { defaults.set(pieceMarks, forKey: "pieceMarks") } }
+    var pieceMarks: [String: Bool] { didSet { defaults.set(pieceMarks, forKey: scope + "pieceMarks") } }
     /// Une invitation d'agenda n'est pas une pièce jointe. Se change par `Mailbox.ignoreInvitations`, qui refait les listes.
     public var ignoresInvitations: Bool { didSet { defaults.set(ignoresInvitations, forKey: scope + "ignoresInvitations") } }
     /// Les messages gardés sur ce Mac. Se change avec `Mailbox.keepOffline`.
     public internal(set) var offline: Offline { didSet { defaults.set(offline.rawValue, forKey: "offline") } }
-    public var signReplies: Bool { didSet { defaults.set(signReplies, forKey: "signReplies") } }
+    public var signReplies: Bool { didSet { defaults.set(signReplies, forKey: scope + "signReplies") } }
     /// Par compte, celle de mes adresses d'où partent les nouveaux messages. `Mailbox.writesFrom` donne celle du compte ouvert.
     var senders: [String: String] { didSet { defaults.set(senders, forKey: "senders") } }
-    public var notifications: Bool { didSet { defaults.set(notifications, forKey: "notifications") } }
+    public var notifications: Bool { didSet { defaults.set(notifications, forKey: scope + "notifications") } }
     /// Textes commencés mais pas envoyés, par discussion.
     var unsent: [String: String] { didSet { defaults.set(unsent, forKey: scope + "unsent"); noteBegun() } }
     /// Les discussions où un texte est commencé. Une lettre de plus n'y change rien : ce qui ne regarde que cela ne se redessine pas à chaque frappe.
@@ -152,6 +152,14 @@ import Observation
         enterSends = defaults.object(forKey: scope + "enterSends") as? Bool ?? (initial ? enterSends : true)
         undoSeconds = defaults.object(forKey: scope + "undoSeconds") as? Int ?? (initial ? undoSeconds : 5)
         ignoresInvitations = defaults.object(forKey: scope + "ignoresInvitations") as? Bool ?? (initial ? ignoresInvitations : true)
+        // Une exception d’images ou un accord de notifications dans la démo
+        // ne donne jamais ce même accord pour une autre boîte.
+        blockImages = defaults.object(forKey: scope + "blocksImages") as? Bool ?? (initial ? blockImages : true)
+        showsLogos = defaults.object(forKey: scope + "showsLogos") as? Bool ?? (initial ? showsLogos : true)
+        imageSenders = Set(defaults.stringArray(forKey: scope + "imageSenders") ?? [])
+        pieceMarks = defaults.dictionary(forKey: scope + "pieceMarks") as? [String: Bool] ?? [:]
+        notifications = defaults.object(forKey: scope + "notifications") as? Bool ?? (initial ? notifications : false)
+        signReplies = defaults.object(forKey: scope + "signReplies") as? Bool ?? (initial ? signReplies : false)
         shelves = defaults.dictionary(forKey: scope + "shelves") as? [String: String] ?? [:]
         unsent = defaults.dictionary(forKey: scope + "unsent") as? [String: String] ?? [:]
         followed = defaults.dictionary(forKey: scope + "followed") as? [String: Date] ?? [:]
@@ -161,7 +169,7 @@ import Observation
     private static func scope(_ me: Me) -> String { "pli2.\(me.demo ? "demo" : "google").\(me.email)." }
 
     private static let origin = "pli2.v1.origin"
-    private static let legacyKeys = ["unsent", "shelves", "followed"]
+    private static let legacyKeys = ["unsent", "shelves", "followed", "pieceMarks", "imageSenders"]
 
     /// Avant claim(), même si Google ne répond pas ou si la reconnexion masque la copie.
     /// Un premier lancement sans preuve ne doit jamais accréditer la prochaine boîte.
@@ -173,7 +181,8 @@ import Observation
             return
         }
         let prefix = Self.scope(cached)
-        for key in ["grouping", "splitsInbox", "extraShelves", "contactOrder", "enterSends", "undoSeconds", "ignoresInvitations"]
+        for key in ["grouping", "splitsInbox", "extraShelves", "contactOrder", "enterSends", "undoSeconds",
+                    "ignoresInvitations", "blocksImages", "showsLogos", "notifications", "signReplies"]
         where defaults.object(forKey: prefix + key) == nil {
             defaults.set(defaults.object(forKey: key), forKey: prefix + key)
         }
@@ -195,6 +204,14 @@ import Observation
         migrate("unsent", String.self)
         migrate("shelves", String.self)
         migrate("followed", Date.self)
+        migrate("pieceMarks", Bool.self)
+        if let old = defaults.stringArray(forKey: "imageSenders") {
+            let destination = prefix + "imageSenders"
+            // Une autorisation retirée dans la V2 ne revient pas avec un ancien réglage.
+            let key = defaults.object(forKey: destination) == nil ? destination : prefix + "legacy.imageSenders"
+            defaults.set(old, forKey: key)
+            if defaults.stringArray(forKey: key) == old { defaults.removeObject(forKey: "imageSenders") }
+        }
         defaults.set("done", forKey: Self.origin)
     }
 
@@ -221,15 +238,15 @@ import Observation
         contactOrder = ContactOrder(rawValue: defaults.string(forKey: initial("contactOrder")) ?? "") ?? .recent
         enterSends = defaults.bool(forKey: initial("enterSends"))
         undoSeconds = defaults.integer(forKey: initial("undoSeconds"))
-        blockImages = defaults.bool(forKey: "blocksImages")
-        showsLogos = defaults.bool(forKey: "showsLogos")
-        imageSenders = Set(defaults.stringArray(forKey: "imageSenders") ?? [])
-        pieceMarks = defaults.dictionary(forKey: "pieceMarks") as? [String: Bool] ?? [:]
+        blockImages = defaults.bool(forKey: initial("blocksImages"))
+        showsLogos = defaults.bool(forKey: initial("showsLogos"))
+        imageSenders = Set(defaults.stringArray(forKey: "pli2.preview.imageSenders") ?? [])
+        pieceMarks = defaults.dictionary(forKey: "pli2.preview.pieceMarks") as? [String: Bool] ?? [:]
         ignoresInvitations = defaults.bool(forKey: initial("ignoresInvitations"))
         offline = Offline(rawValue: defaults.string(forKey: "offline") ?? "") ?? .quarter
-        signReplies = defaults.bool(forKey: "signReplies")
+        signReplies = defaults.bool(forKey: initial("signReplies"))
         senders = defaults.dictionary(forKey: "senders") as? [String: String] ?? [:]
-        notifications = defaults.bool(forKey: "notifications")
+        notifications = defaults.bool(forKey: initial("notifications"))
         views = defaults.data(forKey: "views").flatMap { try? JSONDecoder().decode([String: [SavedView]].self, from: $0) } ?? [:]
         reminders = defaults.data(forKey: "reminders").flatMap { try? JSONDecoder().decode([String: [Reminder]].self, from: $0) } ?? [:]
         todos = defaults.data(forKey: "todos").flatMap { try? JSONDecoder().decode([String: [Todo]].self, from: $0) } ?? [:]

@@ -188,12 +188,8 @@ public struct CutTransport: GmailTransport {
                 guard asked == visit else { return }
                 opened.erase()
                 faces.erase()
-                // Ce qu'on tapait et ce qu'on avait réglé pour les correspondants du compte d'avant ne passe pas au suivant.
-                if !me.demo {
-                    preferences.imageSenders = []
-                    preferences.pieceMarks = [:]
-                    preferences.closeToAI()
-                }
+                // L’autorisation des IA locales ne vaut que pour la boîte précédente.
+                if !me.demo { preferences.closeToAI() }
             }
             await library.setState(me, "me")
             guard asked == visit else { return }
