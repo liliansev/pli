@@ -1,6 +1,6 @@
 import Foundation
 
-/// Des réglages gardés en mémoire, le temps d'un essai.
+/// Des réglages gardés en mémoire, le temps d’une présentation ou d’un essai.
 ///
 /// Un vrai domaine par essai laisse un fichier dans les préférences du Mac : au bout de milliers, macOS n'arrive plus à enregistrer celles des autres apps.
 final class MemoryDefaults: UserDefaults, @unchecked Sendable {

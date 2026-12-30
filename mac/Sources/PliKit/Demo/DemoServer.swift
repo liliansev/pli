@@ -48,6 +48,7 @@ actor DemoServer: GmailTransport {
     private var historyId = 1000
     private var nextId = 1
     private var replies = 0
+    private var example = 0
 
     /// `latency` : durée d'une lecture. Un vrai réseau n'est jamais instantané, les états de chargement restent honnêtes.
     init(latency: Double = 0.07, answerAfter: Double = 7) {
@@ -168,6 +169,25 @@ actor DemoServer: GmailTransport {
         message.snippet = snippetOf(html.isEmpty ? text(message) : Reader.plain(html: html))
         messages.append(message)
         return message
+    }
+
+    /// Le présentateur choisit le moment où un nouvel e-mail arrive. Un nouveau sujet
+    /// de la même personne rejoint sa discussion, comme dans la vraie boîte.
+    func receiveExample() {
+        let examples = [
+            ("Karim Benali", "Mise en ligne", "On vient de valider la page d’accueil ! Tu peux me montrer la version mobile avant 16 h ?"),
+            ("Léa Marchand", "Trajet vers le lac", "J’ai trouvé deux places dans le train de 8 h 12. Est-ce que ça te va ?"),
+            ("Sofia Nunes", "Photos de l’atelier", "Le photographe passe jeudi. Tu préfères des photos sur fond blanc ou dans l’atelier ?")
+        ]
+        let (name, subject, text) = examples[example % examples.count]
+        guard let sender = seed.threads.lazy.flatMap(\.messages).compactMap(\.from).first(where: { $0.name == name }) else { return }
+        example += 1
+        let mail = Seed.Mail(from: sender, ago: 0, text: text)
+        let (message, _) = Self.write(mail, subject: subject, me: seed.me, thread: nil,
+                                      labels: ["INBOX", "UNREAD"], previous: [], number: &nextId, now: Date())
+        nextId += 1
+        messages.append(message)
+        touch(message.threadId)
     }
 
     /// Le correspondant répond quelques secondes plus tard, pour voir arriver un message.
