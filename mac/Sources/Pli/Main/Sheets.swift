@@ -155,7 +155,7 @@ struct ShortcutsView: View {
             ])
             group("Écrire", [
                 ("R ou ↩", "Répondre"), ("N ou ⌘N", "Nouveau message, ou nouvelle tâche dans À faire"),
-                (app.session.preferences.enterSends ? "↩" : "⌘↩", "Envoyer et archiver"), (app.session.preferences.enterSends ? "⌘↩" : "⇧⌘↩", "Envoyer, la discussion reste dans Inbox"),
+                (app.session.preferences.enterSends ? "↩" : "⌘↩", "Envoyer (et archiver en tri)"), (app.session.preferences.enterSends ? "⌘↩" : "⇧⌘↩", "Envoyer et archiver (sans archiver en tri)"),
                 ("⇧↩", "Aller à la ligne"), ("Échap", "Revenir à la liste")
             ])
         }
@@ -165,7 +165,7 @@ struct ShortcutsView: View {
         VStack(spacing: 22) {
             group("Parcourir la boîte", [
                 ("↓ ou J", "Discussion suivante"), ("↑ ou K", "Discussion précédente"),
-                ("Bouton retour", "Revenir en arrière, à la souris"), ("/ ou ⌘F", "Rechercher"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue…"),
+                ("Bouton retour", "Revenir en arrière, à la souris"), ("⌘K", "Rechercher ou agir"), ("/ ou ⌘F", "Rechercher"), ("⌥⌘F", "Filtres"), ("⌥⌘N", "Nouvelle vue…"),
                 ("Espace", "Voir un message en grand"), ("⌘P", "Imprimer l’e-mail, ou l’enregistrer en PDF"), ("⌘I", "Infos de la discussion"), ("⇧⌘I", "Pièces jointes de la discussion"), ("⇧⌘N", "Relever le courrier"), ("? ou ⌘/", "Raccourcis clavier")
             ])
             group("Sur la carte « À faire »", [("↩", "Enregistrer et archiver l’e-mail"), ("⌘↩", "Enregistrer, l’e-mail reste dans Inbox"), ("↑ ou ↓", "Changer la date")])

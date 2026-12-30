@@ -7,7 +7,7 @@
 	<key>CFBundleDisplayName</key><string>Pli</string>
 	<key>CFBundleExecutable</key><string>Pli</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>0.1</string>
+	<key>CFBundleShortVersionString</key><string>2.0</string>
 	<key>CFBundleVersion</key><string>1</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleDevelopmentRegion</key><string>fr</string>
@@ -31,6 +31,31 @@
 	<key>SUAutomaticallyUpdate</key><true/>
 	<key>SUScheduledCheckInterval</key><integer>14400</integer>
 	<!-- N'importe quel fichier lâché sur l'icône devient une pièce jointe. « None » : Pli ne se propose jamais pour l'ouvrir. -->
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>app.pli.reprendre</string>
+		<string>app.pli.v2.reprendre</string>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>app.pli.v2.continuity</string>
+			<key>UTTypeDescription</key>
+			<string>Démo de Pli</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>pli2</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

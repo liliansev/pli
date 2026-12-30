@@ -79,30 +79,36 @@ struct ComposeForm: View {
                 .prompt("Objet", when: model.subject.isEmpty).font(.pli(17, 700)).accessibilityLabel("Objet")
                 .onSubmit { focus += 1 }.padding(.horizontal, margin).padding(.top, 16).padding(.bottom, 6)
             if let error = model.error { Label(error, systemImage: "exclamationmark.circle").font(.pli(12.5, 500)).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, margin).padding(.top, 3).padding(.bottom, 6) }
-            WritingField(text: $model.text, placeholder: "Écris ton message", size: Look.shared.textSize, inset: NSSize(width: margin, height: 8), maxLine: 54 * Look.shared.textSize, focus: focus, label: "Message", owner: owner, tail: tail) { add($0) } onSend: { other in send(archiving: !other) } onEscape: { beside?.leave() } onReady: { ready in Task { field = ready; if takesKeys, !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
+            WritingField(text: $model.text, placeholder: "Écris ton message", size: Look.shared.textSize, inset: NSSize(width: margin, height: 8), maxLine: 54 * Look.shared.textSize, focus: focus, label: "Message", owner: owner, tail: tail) { add($0) } onSend: { other in send(archiving: other) } onEscape: { beside?.leave() } onReady: { ready in Task { field = ready; if takesKeys, !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
                 // Le texte qui défile s'arrête à un filet, au lieu de buter contre l'objet.
                 .overlay(alignment: .top) { Theme.border.frame(height: 1).opacity(scrolled ? 1 : 0) }
+            if let box = model.box, !model.text.isEmpty {
+                CommitmentHint(box: box, text: model.text, separateWindow: beside == nil).padding(.bottom, 6)
+            }
             if !model.kept.isEmpty || !model.files.isEmpty { chips }
             HStack(spacing: 2) {
                 FormatBar(active: formats) { field?.perform($0) }
                 Theme.border.frame(width: 1, height: 16).padding(.horizontal, 6)
                 IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30) { Task { add(await LocalFile.choose(for: owner)) } }
-                EmojiButton(size: 30) { field }
-                if let box = model.box, model.canFollow { FollowButton(box: box, date: $model.follow, picks: $picksDay, size: 30) }
+                if let box = model.box { PhraseMenu(box: box, text: $model.text) }
+                if follows, let box = model.box {
+                    FollowButton(box: box, date: $model.follow, picks: $picksDay, size: 30, isBare: true)
+                } else { EmojiButton(size: 30) { field } }
                 Spacer(minLength: 8)
                 IconButton(title: "Supprimer ce message", symbol: "trash", size: 30) { if let beside { beside.delete() } else { model.discard() } }.padding(.trailing, 6)
-                if answers, !follows {
-                    Button("Envoyer") { send(archiving: false) }.buttonStyle(.pli).disabled(model.isBusy || model.isBlank)
-                        .tip("Envoyer, l’e-mail d’origine reste dans Inbox (⇧⌘↩)").fixedSize().padding(.trailing, 6)
+                let ready = !model.isBusy && !model.isBlank
+                SendButton(enabled: ready, follows: follows, room: .title, key: "⌘↩") { send(archiving: false) }
+                .withOptions(when: answers || model.canFollow) {
+                    if answers { Button(follows ? "Envoyer, archiver et suivre" : "Envoyer et archiver") { send(archiving: true) } }
+                    if model.canFollow {
+                        Button(follows ? "Changer le suivi…" : "Envoyer et suivre…") { picksDay = true }
+                        if follows { Button("Ne pas suivre") { model.follow = nil } }
+                    }
                 }
-                Button { send(archiving: true) } label: {
-                    Label(model.isBusy ? "Envoi…" : follows ? "Envoyer et suivre" : answers ? "Envoyer et archiver" : "Envoyer", systemImage: "paperplane.fill").font(.pli(13, 700)).padding(.horizontal, 16).frame(height: 32)
-                        .foregroundStyle(model.isBlank ? Theme.muted : Theme.onSignal).background(model.isBlank ? Theme.fill : Theme.signal, in: .capsule).contentShape(.capsule)
-                }.buttonStyle(.plain).disabled(model.isBusy || model.isBlank).tip(follows ? answers ? "Envoyer et suivre, en archivant l’e-mail d’origine (⌘↩)\nEnvoyer et suivre, sans archiver (⇧⌘↩)" : "Envoyer et suivre (⌘↩)" : answers ? "Envoyer, et archiver l’e-mail d’origine (⌘↩)" : "Envoyer (⌘↩)").fixedSize()
             }.padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 10).overlay(alignment: .top) { Theme.border.frame(height: 1) }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if beside != nil { app.footing = $0 } }
         }
-        .background { SendKeys(isOn: canSendByKey && !waits && !model.isBusy && !model.isBlank && cover?.isBehind != true) { other in send(archiving: !other) } }
+        .background { SendKeys(isOn: canSendByKey && !waits && !model.isBusy && !model.isBlank && cover?.isBehind != true) { other in send(archiving: other) } }
         .onKeyPress(.escape) { guard let beside else { return .ignored }; beside.leave(); return .handled }
         .onChange(of: app.focusReply) { if beside != nil, !waits { write() } }
         .disabled(waits)

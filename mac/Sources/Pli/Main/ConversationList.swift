@@ -138,6 +138,9 @@ struct ConversationList: View {
                     if query != box.search || (box.status == .loading && box.shown.isEmpty && !query.isEmpty) { pendingResult = query }
                     else { focusList() }
                 } onEscape: { if box.isSearching { box.filter(Criteria()) }; focused = true }
+                if app.hasSidebar && !box.isDirectory {
+                    IconButton(title: "Rechercher ou agir (⌘ K)", symbol: "command", size: 28) { app.palette = true }
+                }
                 if !app.hasSidebar { IconButton(title: app.writesTodo ? "Nouvelle tâche (⌘N)" : "Nouveau message (⌘N)", symbol: app.writesTodo ? "plus" : "square.and.pencil", size: 28) { app.write() } }
                 Menu { EntryList(groups: folderEntries) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)).frame(width: 28, height: 28).contentShape(.rect) }
                     .menuStyle(.button).buttonStyle(.pliTouch(14)).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted)
@@ -147,6 +150,7 @@ struct ConversationList: View {
             else if searching, box.searchText.isEmpty, !box.isSearching {
                 PillStrip {
                     HStack(spacing: 6) {
+                        Pill("Contacts") { box.setView(Folder.contacts.rawValue) }
                         ForEach(searches, id: \.name) { one in Pill(one.name) { box.roam(one.criteria) } }
                     }
                 }
@@ -478,7 +482,7 @@ private struct ConversationLine: View {
         return (box.mine.wrote(last) ? "Tu as" : "\(firstName(last.from)) a") + " réagi avec \(last.snippet[start.upperBound...])"
     }
     private var excerpt: String {
-        guard let hit = conversation.hit else { return reaction ?? Excerpt.after(conversation.subject, in: last.snippet) }
+        guard let hit = conversation.hit else { return reaction ?? box.actionPreview(conversation) ?? Excerpt.after(conversation.subject, in: last.snippet) }
         if words.isEmpty || Excerpt.has(hit.snippet, words) { return Excerpt.around(hit.snippet, words) ?? hit.snippet }
         return box.bodies[hit.id].flatMap { Excerpt.around(Reader.plain($0), words) } ?? hit.snippet
     }
@@ -506,7 +510,7 @@ private struct ConversationLine: View {
     var body: some View {
         let unread = conversation.unread
         let subject = conversation.hit.map { let bare = stripSubjectPrefix($0.subject); return bare.isEmpty ? "Sans objet" : bare } ?? conversation.subject
-        let own = box.labels.filter { $0.isUser && conversation.labelIds.contains($0.id) }, labels = own.prefix(3)
+        let own = box.labels.filter { $0.isUser && conversation.labelIds.contains($0.id) }, labels = own.prefix(1)
         let named = own.isEmpty ? nil : (own.count > 1 ? "Libellés : " : "Libellé : ") + own.map(\.name).joined(separator: ", ")
         let canArchive = conversation.inInbox && !box.isElsewhere
         let showArchive = over && canArchive && box.selection.count < 2
@@ -548,10 +552,12 @@ private struct ConversationLine: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) { name; Spacer(minLength: 4); date.layoutPriority(1) }
                         topic.font(.pli(13 * scale, isLoud ? 600 : 400)).foregroundStyle(Theme.foreground.opacity(isLoud ? 1 : 0.88))
+                        let asks = conversation.hit == nil && unfinished == nil && unsent == nil && box.actionPreview(conversation) != nil
                         HStack(spacing: 5) {
-                            preview.font(.pli(12.5 * scale)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+                            preview.font(.pli(12.5 * scale, asks ? 500 : 400)).foregroundStyle(asks ? Theme.primary : Theme.muted)
+                                .lineLimit(asks ? 2 : 1).frame(maxWidth: .infinity, alignment: .leading)
                             marks
-                        }.frame(height: 18 * scale)
+                        }.frame(maxHeight: (asks ? 32 : 18) * scale)
                     }
                 }
             case .compact:

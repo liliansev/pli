@@ -44,6 +44,9 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     var ruling: RuleRequest?
     /// La vue en cours de réglage.
     var viewing: ViewRequest?
+    var palette = false
+    var paletteFile: URL?
+    var simulatedLeaves = Set<String>()
     var showsFilters = false
     /// La fenêtre entière : le fond s'y étend d'un bord à l'autre, sous toutes les colonnes.
     var windowSize = CGSize.zero
@@ -59,9 +62,13 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     var showsDrawer = false
     /// La hauteur de ce qui borde la discussion en bas : le message bref se pose au-dessus.
     var footing: CGFloat = 0
+    var keepsFolders = false
     func toggleSidebar() {
         if isNarrow { showsFilters = false; return showsDrawer.toggle() }
-        UserDefaults.standard.set(UserDefaults.standard.object(forKey: "showsSidebar") as? Bool == false, forKey: "showsSidebar")
+        if box?.openKey != nil && UserDefaults.standard.bool(forKey: "focusReading") {
+            keepsFolders = !hasSidebar
+            if keepsFolders { UserDefaults.standard.set(true, forKey: "showsSidebar") }
+        } else { UserDefaults.standard.set(!hasSidebar, forKey: "showsSidebar") }
     }
     func newView(_ view: SavedView = SavedView()) { showsDrawer = false; viewing = ViewRequest(view: view, isNew: true) }
     func edit(_ view: SavedView) { showsDrawer = false; viewing = ViewRequest(view: view, isNew: false) }
@@ -94,10 +101,10 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// Ce que la souris éclaire : les touches s'y appliquent d'abord.
     let pointer = Pointer()
     /// Une carte est posée sur la fenêtre.
-    var showsCard: Bool { reading != nil || labelling != nil || planning != nil || deciding != nil || cleaning != nil || ruling != nil || viewing != nil || showsShortcuts }
+    var showsCard: Bool { palette || reading != nil || labelling != nil || planning != nil || deciding != nil || cleaning != nil || ruling != nil || viewing != nil || showsShortcuts }
     /// Une carte ou le tiroir : rien derrière ne doit réagir.
     var isCovered: Bool { showsCard || showsDrawer }
-    func uncover() { (reading, labelling, planning, deciding, cleaning, ruling, viewing) = (nil, nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
+    func uncover() { palette = false; (reading, labelling, planning, deciding, cleaning, ruling, viewing) = (nil, nil, nil, nil, nil, nil, nil); (showsShortcuts, showsFilters, showsDrawer) = (false, false, false) }
     /// Ce que « retour » referme avant de changer d'écran, le dernier ouvert à la fin.
     @ObservationIgnored var layers: [(id: UUID, close: @MainActor () -> Void)] = []
     /// Les écrans vus dans cette boîte.
@@ -197,12 +204,25 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// Rien ne part et rien ne s'ouvre avant d'avoir dit à qui et où. `done` : la personne a accepté.
     func askLeave(_ leave: Unsubscribe, _ name: String, from: String? = nil, done: @escaping @MainActor () -> Void = {}) {
         guard let box else { return }
-        if let url = leave.url.flatMap(URL.init(string:)) {
+        if box.me.demo {
+            guard let mailto = leave.mailto, let address = Mailbox.unsubscribing(mailto)?.to.first?.email, address.hasSuffix(".example") else {
+                return box.say("Ce site de désabonnement est fictif.")
+            }
+            guard !simulatedLeaves.contains(address) else { return box.say("Demande déjà simulée.") }
+            ask("Se désabonner de \(name) ?", "La démo simulera une demande à \(address).", "Simuler", destructive: false) {
+                Task {
+                    if await box.unsubscribe(mailto: mailto, from: from), self.box === box {
+                        self.simulatedLeaves.insert(address)
+                        done()
+                    }
+                }
+            }
+        } else if let url = leave.url.flatMap(URL.init(string:)) {
             ask("Se désabonner de \(name) ?", "La page de désabonnement de l’expéditeur va s’ouvrir dans ton navigateur (\(url.host() ?? "")).", "Ouvrir la page", destructive: false) { NSWorkspace.shared.open(url); done() }
         } else if let mailto = leave.mailto {
             // L'expéditeur choisit ce texte, et il part à mon nom : il se lit avant.
-            let mail = Mailbox.unsubscribing(mailto)
-            ask("Se désabonner de \(name) ?", "Cet e-mail partira de \(from ?? "ton adresse") à \(mail?.to.first?.email ?? "l’expéditeur").\n\nObjet : \(mail?.subject ?? "")\nTexte : \((mail?.text ?? "").prefix(300))", "Envoyer la demande", destructive: false) { Task { if await box.unsubscribe(mailto: mailto, from: from) { done() } } }
+            guard let mail = Mailbox.unsubscribing(mailto) else { return box.say("L’adresse de désabonnement est invalide.") }
+            ask("Se désabonner de \(name) ?", "Cet e-mail partira de \(from ?? "ton adresse") à \(mail.to.first?.email ?? "l’expéditeur").\n\nObjet : \(mail.subject)\nTexte : \(mail.text)", "Envoyer la demande", destructive: false) { Task { if await box.unsubscribe(mailto: mailto, from: from) { done() } } }
         }
     }
 
@@ -213,7 +233,7 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     func resetSettings() {
         if let box { box.resetSettings() } else { session.preferences.reset(nil) }
         Look.shared.reset()
-        for key in ["appearance", Sounds.key] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in ["appearance", "focusReading", Sounds.key] { UserDefaults.standard.removeObject(forKey: key) }
     }
     /// Une carte où l'on écrit : rien ne la ferme à la place de la personne.
     var holdsText: Bool { planning != nil || ruling != nil || viewing != nil }
@@ -263,6 +283,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     func closeAll() {
         openedComposers.forEach { dismissWindow?(id: "compose", value: $0) }
         openedComposers = []
+        paletteFile = nil
+        simulatedLeaves.removeAll()
         (question, side, filesTopic, trail) = (nil, nil, nil, Trail())
         uncover()
     }

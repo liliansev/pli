@@ -96,7 +96,7 @@ extension Format {
         case .numbers: ([.command, .shift], "7", 26)
         case .bullets: ([.command, .shift], "8", 28)
         case .quote: ([.command, .shift], "9", 25)
-        case .link: (.command, "k", nil)
+        case .link: ([.command, .shift], "k", nil)
         case .code: (.command, "e", nil)
         }
     }

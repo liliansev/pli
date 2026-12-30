@@ -370,7 +370,10 @@ struct SendButton: View {
     var from: String?
     var action: () -> Void
     @State private var over = false
-    private var name: String { follows ? "Envoyer et suivre" : archives ? "Envoyer et archiver" : "Envoyer" }
+    private var name: String {
+        if follows && archives { return "Envoyer, archiver et suivre" }
+        return follows ? "Envoyer et suivre" : archives ? "Envoyer et archiver" : "Envoyer"
+    }
     private var isPlain: Bool { room == .icon && !archives && !follows }
     var body: some View {
         Button(action: action) {

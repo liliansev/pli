@@ -44,15 +44,14 @@ struct DueCard: View {
     /// Descend aussi bas que sa voisine.
     var fills = false
     var body: some View {
-        let others = box.openTodos.count - todos.count
         HomeCard(fills: fills) {
-            HomeTitle(text: "À faire", count: others > 0 ? box.openTodos.count : 0) {
-                if others > 0 { Button("Tout voir") { box.setView(Folder.todos.rawValue) }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary) }
+            HomeTitle(text: "À faire", count: todos.count) {
+                if !box.todos.isEmpty { Button("Toutes les tâches") { box.setView(Folder.todos.rawValue) }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary) }
             }
             ForEach(todos) { DueRow(box: box, todo: $0, isTight: isTight).transition(.opacity) }
             if todos.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Rien ne presse. Tes trois tâches les plus proches s’afficheront ici.").foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    Text("Rien à faire pour le moment.").foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) { KeyHint("T"); Text("Noter un e-mail à faire") }.accessibilityElement(children: .combine)
                 }.font(.pli(13)).padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 6)
             }

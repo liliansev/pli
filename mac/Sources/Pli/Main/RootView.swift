@@ -1,4 +1,5 @@
 import PliKit
+import QuickLook
 import SwiftUI
 
 struct RootView: View {
@@ -21,6 +22,8 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 460, minHeight: 480)
+        .modifier(ResumeActivity(account: app.box))
+        .quickLookPreview($app.paletteFile)
         .background { Color.clear.ignoresSafeArea().onGeometryChange(for: CGSize.self) { $0.size } action: { app.windowSize = $0 } }
         .font(.pli(13)).foregroundStyle(Theme.foreground)
         .onAppear {
@@ -45,6 +48,7 @@ extension RootView {
     private var cards: some View {
         ZStack {
             if let box = app.box {
+                if app.palette { Modal(title: "Rechercher ou agir") { app.palette = false } content: { CommandPalette(box: box) } }
                 if let message = app.reading { Modal(title: "E-mail", peeks: true) { app.reading = nil } content: { FullEmail(box: box, message: message) { app.reading = nil } }.id(message.id) }
                 if let request = app.labelling { Modal(title: "Libellés") { app.labelling = nil } content: { LabelPicker(threads: request.threads) { app.labelling = nil } }.id(request.id) }
                 if let request = app.planning { Modal(title: request.name, holds: true) { app.planning = nil } content: { TodoCard(box: box, request: request) { if app.planning?.id == request.id { app.planning = nil } } }.id(request.id) }
@@ -70,7 +74,14 @@ struct MailboxView: View {
     // Même durée de vie que la boîte. Une déconnexion ou un changement de compte jette les pages.
     @State private var mailPages = MailPages()
     @AppStorage("showsSidebar") private var showsSidebar = true
-    @State private var columns = UserDefaults.standard.object(forKey: "showsSidebar") as? Bool == false ? NavigationSplitViewVisibility.doubleColumn : .all
+    @AppStorage("focusReading") private var focusReading = false
+    private var readingHidesSidebar: Bool { focusReading && box.openKey != nil && !app.keepsFolders }
+    private var columns: Binding<NavigationSplitViewVisibility> {
+        Binding { room == .three && showsSidebar && !readingHidesSidebar ? .all : .doubleColumn } set: { value in
+            guard room == .three, !readingHidesSidebar else { return }
+            showsSidebar = value != .doubleColumn
+        }
+    }
     @State private var room = Room.three
     /// La souris est sur le panneau des filtres, posé sur la discussion.
     @State private var filtering = false
@@ -101,29 +112,27 @@ struct MailboxView: View {
             .onChange(of: listens || switches, initial: true) { _, isSlow in box.noticePace = isSlow ? 5 : 1 }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = Room($0) }
             .onChange(of: room, initial: true) {
-                (app.isNarrow, app.isSingle, app.hasSidebar) = (room != .three, room == .one, room == .three && showsSidebar)
+                (app.isNarrow, app.isSingle) = (room != .three, room == .one)
                 app.showsDrawer = false
-                columns = room == .three && showsSidebar ? .all : .doubleColumn
             }
             .onChange(of: box.selection) { app.reach.follow($0, $1) }
             .onChange(of: box.pickedDrafts) { app.reach.follow($0, $1) }
-            .onChange(of: showsSidebar) {
-                app.hasSidebar = room == .three && showsSidebar
-                if room == .three { columns = showsSidebar ? .all : .doubleColumn }
-            }
-            .onChange(of: columns) { if room == .three { showsSidebar = columns != .doubleColumn } }
+            .onChange(of: room == .three && showsSidebar && !readingHidesSidebar, initial: true) { _, visible in app.hasSidebar = visible }
             .onChange(of: [box.isHome ? "" : box.view, box.shelf.rawValue, box.search]) { old, _ in
                 app.showsDrawer = false
                 // Demandés depuis l'accueil, les filtres s'ouvrent en arrivant dans la liste.
                 if old[0] != "" { app.showsFilters = false }
             }
             .onChange(of: box.place, initial: true) { _, place in if let place { app.trail.visit(place, alone: place.isHome || room == .one) } }
-            .onChange(of: box.openKey) { app.filesTopic = nil; if box.openKey != nil { app.showsFilters = false } }
+            .onChange(of: box.openKey) { app.keepsFolders = false; app.filesTopic = nil; if box.openKey != nil { app.showsFilters = false } }
             .onChange(of: box.sorting) { old, now in
                 guard let now, let old else { return }
                 // Tant qu'on regarde s'il en reste, ce n'est pas la fin : elle sonne une fois sûre.
                 let isEnd = now.at == nil && now.end != .looking, waited = old.at == nil && old.end == .looking && !now.steps.isEmpty
                 if now.steps.count > old.steps.count || isEnd && waited { Sounds.play(isEnd: isEnd) }
+            }
+            .task(id: box.isConfirmed && !box.isOffline) {
+                if box.isConfirmed, box.me.demo { await box.prepareDemoFiles() }
             }
             .behind(app.showsDrawer)
             .overlay(alignment: .leading) { drawer }
@@ -136,15 +145,15 @@ struct MailboxView: View {
     }
 
     private var split: some View {
-        NavigationSplitView(columnVisibility: $columns) {
+        NavigationSplitView(columnVisibility: columns) {
             Sidebar(box: box)
                 .toolbar(removing: .sidebarToggle)
-                .toolbar { if showsSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.pliTouch(7, spread: 5)) } } }
+                .toolbar { if app.hasSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.pliTouch(7, spread: 5)) } } }
                 // La largeur se dit en dernier : enveloppée, macOS ne la lit plus.
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { app.sideEnd = $0 }
                 .navigationSplitViewColumnWidth(min: 206, ideal: 230, max: 310)
         } content: {
-            Group { if box.isHome { Color.clear.navigationTitle(app.showsDrawer || box.openKey != nil ? "" : box.title) } else { ConversationList(box: box) } }
+            Group { if box.isHome { Color.clear.navigationTitle(app.showsDrawer || box.openKey != nil ? "" : "Aujourd’hui") } else { ConversationList(box: box) } }
                 .background { ListFold(isFolded: box.isHome) }
                 .toolbar { if !app.hasSidebar, !box.isHome { ToolbarItem(placement: .navigation) { sidebarButton } } }
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { app.listEnd = $0 }
@@ -158,7 +167,7 @@ struct MailboxView: View {
     private var home: some View {
         ZStack {
             if box.openKey == nil {
-                HomeView(box: box).navigationTitle(app.showsDrawer ? "" : box.title)
+                HomeView(box: box).navigationTitle(app.showsDrawer ? "" : "Aujourd’hui")
                     .toolbar {
                         if !app.hasSidebar { ToolbarItem(placement: .navigation) { sidebarButton } }
                         ToolbarItem(placement: .primaryAction) { Button("Rechercher", systemImage: "magnifyingglass") { app.search() }.tip("Rechercher partout (/)").disabled(app.isCovered).toolCapsule(isAlone: true) }
@@ -261,8 +270,8 @@ struct MailboxView: View {
     }
 
     private var sidebarButton: some View {
-        let title = (room == .three ? showsSidebar : app.showsDrawer) ? "Masquer la barre latérale" : "Afficher la barre latérale"
-        let onInk = app.showsDrawer || (room == .three && showsSidebar)
+        let title = (room == .three ? app.hasSidebar : app.showsDrawer) ? "Masquer la barre latérale" : "Afficher la barre latérale"
+        let onInk = app.showsDrawer || app.hasSidebar
         return Button { app.toggleSidebar() } label: { Image(systemName: "sidebar.left").foregroundStyle(onInk ? Theme.Side.of(scheme).text : Theme.foreground) }.tip("\(title) (⌃⌘S)").accessibilityLabel(title)
     }
 
@@ -278,6 +287,8 @@ struct MailboxView: View {
             ChatPane(box: box, key: key, inset: inset).environment(mailPages)
         } else if let draft = box.openDraft {
             DraftPane(box: box, open: draft).id(draft.id)
+        } else if !box.isSearching, box.view == Folder.inbox.rawValue, box.shelf == .people, box.selection.isEmpty {
+            Priorities(box: box)
         } else {
             ZStack {
                 Backdrop.Shared(seed: box.ground)

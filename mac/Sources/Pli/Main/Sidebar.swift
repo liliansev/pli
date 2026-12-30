@@ -59,7 +59,7 @@ struct Sidebar: View {
         .background { panel.ignoresSafeArea() }
     }
 
-    /// La barre flotte sur le fond choisi dans Apparence, qui continue derrière le Dashboard.
+    /// La barre flotte sur le fond choisi dans Apparence, qui continue derrière le Aujourd’hui.
     private var panel: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         return Color.clear.sheer(shape, plain: side.background, tint: side.background.opacity(scheme == .dark ? 0.6 : 0.72))
@@ -74,7 +74,7 @@ struct Sidebar: View {
     private var list: some View {
         List(selection: Binding { selected } set: { if let view = $0 { show(view) } }) {
             // Ce qui sert tous les jours. Vides ou pas, ces lignes restent : une qui apparaît ferait descendre les autres sous la souris.
-            ForEach(box.sideLines, id: \.self) { line($0) }
+            ForEach(box.sideLines.filter { $0 != .todos && $0 != .contacts }, id: \.self) { line($0) }
             ForEach(box.sideGroups, id: \.self) { group($0) }
         }
         .contextMenu(forSelectionType: String.self) { ids in
@@ -92,7 +92,7 @@ struct Sidebar: View {
     @ViewBuilder private func line(_ line: SideLine) -> some View {
         switch line {
         case .home:
-            row(Self.home, "Dashboard", count: 0) { icon("house") }.modifier(moves(.line, line.rawValue, "Dashboard"))
+            row(Self.home, "Aujourd’hui", count: box.dueTodos.count) { icon("sun.max") }.modifier(moves(.line, line.rawValue, "Aujourd’hui"))
                 // Déjà choisie, la ligne ne dit plus rien à la liste : un clic doit pourtant refermer la discussion.
                 .contentShape(.rect).onTapGesture { box.goHome(); app.showsDrawer = false }
         case .inbox: row(Folder.inbox.rawValue, Folder.inbox.title, count: box.unread(Folder.inbox.rawValue), more: box.preferences.splitsInbox && box.waitsForMore, loud: true) { icon(Folder.inbox.symbol) }.modifier(moves(.line, line.rawValue, Folder.inbox.title))
@@ -225,10 +225,10 @@ struct Sidebar: View {
             // La seule chose qui appelle, toujours à l'écran : les libellés défilent au-dessus. Alignée sur les lignes de la liste.
             SortCall(box: box).padding(.horizontal, -2)
             if box.me.demo {
-                Button { Task { await app.session.signOut() } } label: {
+                Button { app.settings(.general) } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Boîte de démonstration").font(.pli(12, 600)).foregroundStyle(.white)
-                        Text("Quitter la démo").font(.pli(11.5)).foregroundStyle(side.text)
+                        Text("Démonstration").font(.pli(12, 600)).foregroundStyle(.white)
+                        Text("Continuité avec l’iPhone").font(.pli(11.5)).foregroundStyle(side.text)
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 8)
                         .background(Sheer.isOn ? .white.opacity(0.08) : side.accent.opacity(0.7), in: .rect(cornerRadius: 10)).contentShape(.rect)
                 }.buttonStyle(.pliTouch(10))

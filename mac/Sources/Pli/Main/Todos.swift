@@ -10,6 +10,7 @@ struct TodoRequest: Identifiable {
     var current: Todo?
     /// Une date est déjà choisie : l'e-mail reviendra.
     var isDated = false
+    var suggestion: String?
     /// Écrite par moi, sans e-mail.
     var isFree: Bool { drafts.isEmpty && current?.isFree != false }
     var name: String { current != nil ? "Modifier la tâche" : isFree ? "Nouvelle tâche" : "À faire" }
@@ -43,8 +44,9 @@ struct TodoCard: View {
         (self.box, self.request, self.close) = (box, request, close)
         let now = box.clock(), first = request.drafts.count == 1 ? request.drafts.first : nil
         var moment = request.current == nil ? first?.due : request.current?.moment
+        if let text = request.suggestion { moment = TodoPhrase(text, now: now, repeats: false).moment }
         if request.isDated, moment.map({ $0 <= now }) != false { moment = ReminderTime.usual(now: now, waits: Self.waits(request)) }
-        _title = State(initialValue: request.current?.title ?? first?.title ?? "")
+        _title = State(initialValue: request.current?.title ?? first?.title ?? request.suggestion ?? "")
         _moment = State(initialValue: moment)
         _onlySilence = State(initialValue: request.current?.reminder?.unlessAnswered ?? true)
         _drafts = State(initialValue: request.drafts)

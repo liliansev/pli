@@ -10,7 +10,6 @@ private struct Live<Content: View>: View {
 struct PliCommands: Commands {
     var app: AppModel
     private let look = Look.shared
-    @AppStorage("showsSidebar") private var showsSidebar = true
 
     private var box: Mailbox? { app.box }
     /// Une fenêtre d'écriture ou de lecture devant : les actions de tri ne la concernent pas.
@@ -46,6 +45,7 @@ struct PliCommands: Commands {
         } }
         CommandGroup(after: .textEditing) { Live {
             // Depuis un message qu'on écrit dans sa fenêtre, cette touche n'emmène pas ailleurs.
+            Button("Rechercher ou agir…") { app.showMain(); app.palette = true }.keyboardShortcut("k").disabled(!isListening || isHeld || box?.sorting != nil)
             Button("Rechercher") { if !app.isInComposer { app.showMain(); app.search() } }.keyboardShortcut("f").disabled(isHeld)
         } }
         CommandGroup(before: .toolbar) { Live {
@@ -53,7 +53,7 @@ struct PliCommands: Commands {
             Button("Retour") { app.goBack() }.keyboardShortcut("[").disabled(box == nil || !app.isFront)
             Button("Avancer") { app.goForward() }.keyboardShortcut("]").disabled(box == nil || !app.isFront)
             Divider()
-            Button("Dashboard") { app.showMain(); box?.goHome() }.keyboardShortcut("h", modifiers: [.command, .shift]).disabled(isHeld)
+            Button("Aujourd’hui") { app.showMain(); box?.goHome() }.keyboardShortcut("h", modifiers: [.command, .shift]).disabled(isHeld)
             ForEach(Folder.allCases, id: \.self) { folder in
                 // Le carnet et les tâches sont arrivés après : les autres gardent leur chiffre.
                 let digit = Folder.allCases.filter { ![.contacts, .todos].contains($0) }.firstIndex(of: folder).map { $0 + 1 } ?? 9
@@ -88,7 +88,7 @@ struct PliCommands: Commands {
             Button("Réduire le texte") { look.step(-1) }.keyboardShortcut("-")
             Button("Taille normale") { look.textSize = 14 }.keyboardShortcut("0")
             Divider()
-            Button((app.isNarrow ? app.showsDrawer : showsSidebar) ? "Masquer la barre latérale" : "Afficher la barre latérale") { app.toggleSidebar() }.keyboardShortcut("s", modifiers: [.command, .control]).disabled(box == nil)
+            Button((app.isNarrow ? app.showsDrawer : app.hasSidebar) ? "Masquer la barre latérale" : "Afficher la barre latérale") { app.toggleSidebar() }.keyboardShortcut("s", modifiers: [.command, .control]).disabled(box == nil)
             Divider()
         } }
         CommandMenu("Discussion") { Live {

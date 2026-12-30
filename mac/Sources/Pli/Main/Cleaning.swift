@@ -11,6 +11,7 @@ struct ClutterCard: View {
     var close: () -> Void
     /// Ce dont on a changé la case, par partie et par expéditeur : une ligne qui arrive ensuite est cochée comme les autres de sa partie.
     @State private var flipped: Set<String> = []
+    @State private var subscriptions = false
     private struct Note { var text: String; var isOver = true }
     @State private var notes: [String: Note] = [:]
     @State private var asking: String?
@@ -32,6 +33,7 @@ struct ClutterCard: View {
                     Text("Ce qui est coché quitte Inbox, sans être supprimé. Colis, billets et relevés sont dans Notifications.").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
+                if !clutter.groups.isEmpty { Button("Se désabonner…") { subscriptions = true }.buttonStyle(.pliWord).fixedSize() }
                 CloseButton(close: close)
             }.padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 14)
             // La même hauteur du début à la fin : ce qui arrive pendant qu'on regarde ne fait pas grandir la carte.
@@ -56,6 +58,9 @@ struct ClutterCard: View {
             }.padding(.horizontal, 20).frame(height: 60)
         }
         .frame(maxWidth: 560)
+        .sheet(isPresented: $subscriptions) {
+            Subscriptions(box: box, candidates: box.clutter.groups.flatMap(\.rows)).inFront()
+        }
         .onAppear { box.lookClutter(true) }
         .onDisappear { box.lookClutter(false) }
         .task(id: looks) { await look() }
@@ -122,7 +127,7 @@ struct ClutterCard: View {
             defer { asking = nil }
             do {
                 guard let found = try await box.unsubscribing(from: row) else { return tell(key, "Cet expéditeur ne propose pas de se désabonner.") }
-                app.askLeave(found, row.title, from: box.sender(of: row.last)) { tell(key, found.url == nil ? "Demande de désabonnement envoyée." : "Page de désabonnement ouverte.") }
+                app.askLeave(found, row.title, from: box.sender(of: row.last)) { tell(key, box.me.demo ? "Demande simulée." : found.url == nil ? "Demande de désabonnement envoyée." : "Page de désabonnement ouverte.") }
             } catch { tell(key, box.isOffline ? "Hors connexion : réessaie au retour du réseau." : "Gmail n’a pas répondu. Réessaie avec la cloche.", isOver: false) }
         }
     }

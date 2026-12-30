@@ -119,17 +119,17 @@ private struct AccountSettings: View {
                     Spacer()
                     if leaving { ProgressView().controlSize(.small) }
                     if me.demo {
-                        Button("Quitter la démo", action: leave)
+                        Button("Quitter la démo…") { asks = true }
                     } else {
                         Button("Se déconnecter…", role: .destructive) { asks = true }
                     }
                 }.buttonStyle(.pli).disabled(leaving)
             }
-            .alert("Se déconnecter de Gmail ?", isPresented: $asks) {
+            .alert(me.demo ? "Quitter la démo ?" : "Se déconnecter de Gmail ?", isPresented: $asks) {
                 Button("Annuler", role: .cancel) {}
-                Button("Se déconnecter", role: .destructive, action: leave)
+                Button(me.demo ? "Quitter la démo" : "Se déconnecter", role: .destructive, action: leave)
             } message: {
-                Text("Pli effacera de ce Mac l’accès à ton compte, la copie locale des messages, tes vues, ta liste « À faire » et tes réponses commencées. Rien ne sera supprimé dans Gmail."
+                Text(me.demo ? "Tes réponses, tes vues et tes tâches de démo sur ce Mac seront effacées. Tu pourras recommencer avec les exemples." : "Pli effacera de ce Mac l’accès à ton compte, la copie locale des messages, tes vues, ta liste « À faire » et tes réponses commencées. Rien ne sera supprimé dans Gmail."
                     + (app.box?.unsent.map { "\n\nPas encore envoyé à Gmail, et perdu si tu te déconnectes : \($0)." } ?? ""))
             }
         } else {

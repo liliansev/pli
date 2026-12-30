@@ -32,9 +32,10 @@ struct ReplyBar: View {
         VStack(alignment: .leading, spacing: 0) {
             if let target = reply.target { quoted(target, all: reply.toAll) } else if isNew(reply) { heading }
             detour
-            WritingField(text: text, placeholder: reply.target == nil && isNew(reply) ? "Écrire ton message…" : "Répondre…", size: size, maxHeight: 190, minLines: 3, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: turn, label: "Écrire un message", owner: key) {
+            CommitmentHint(box: box, text: text.wrappedValue)
+            WritingField(text: text, placeholder: reply.target == nil && isNew(reply) ? "Écrire ton message…" : "Répondre…", size: size, maxHeight: 190, minLines: isTyping || hasBegun(reply) ? 3 : 1, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: turn, label: "Écrire un message", owner: key) {
                 box.attach($0, key)
-            } onSend: { other in send(archiving: !other) } onEscape: { leave() } onReady: { ready in Task { field = ready } } onKeys: { isTyping = $0 }
+            } onSend: { other in send(archiving: primaryArchives != other) } onEscape: { leave() } onReady: { ready in Task { field = ready } } onKeys: { isTyping = $0 }
             .padding(.horizontal, 15).padding(.top, 3)
             if !reply.files.isEmpty {
                 FileChips(names: reply.files.map { ($0.id.uuidString, $0.name, $0.mime, $0.data.count) }, tint: Theme.background) { id in update { $0.files.removeAll { $0.id.uuidString == id } } }.padding(.horizontal, 12).padding(.bottom, 6)
@@ -72,7 +73,8 @@ struct ReplyBar: View {
         let plans = open.map { box.todos(of: $0).isEmpty } == true, shelves = open != nil && box.canArchive
         return HStack(spacing: 2) {
             IconButton(title: "Joindre un fichier", symbol: "paperclip", size: 32) { Task { box.attach(await LocalFile.choose(for: key), key) } }
-            EmojiButton(size: 32) { field }
+            PhraseMenu(box: box, text: Binding { box.replyText(key) } set: { box.setReplyText($0, key); turn += 1 })
+            if !room.isBare && isTyping { EmojiButton(size: 32) { field } }
             // Il faut un message pour en attendre la réponse, et quelqu'un d'autre pour la donner.
             if key != "self", hasBegun(reply) || reply.follow != nil { FollowButton(box: box, date: follow, picks: $picksDay, isBare: room.isBare) }
             if begun, reply.target == nil, !isNew(reply), goesElsewhere { topic.padding(.leading, 4) }
@@ -89,22 +91,30 @@ struct ReplyBar: View {
             }
         }.frame(minHeight: 34)
     }
-    /// Envoyer range aussi la discussion, comme pendant le tri, et le bouton le dit. À côté, de quoi envoyer sans la ranger.
-    /// Une tâche à cocher y attend, ou elle n'est pas dans Inbox : envoyer, et rien d'autre.
-    /// Suivi, il n'y a plus qu'un bouton : attendre une réponse, c'est ne plus garder la discussion sous les yeux.
+    private var primaryArchives: Bool {
+        isSorting && !box.staysAfterReply
+    }
+
     private func sending(_ begun: Bool, _ room: Room) -> some View {
-        let chooses = begun && box.canArchive(replying: key), archives = chooses || isSorting && !box.staysAfterReply
-        let ready = box.canSend(key), onEnter = box.preferences.enterSends, open = chooses ? box.current : nil
-        let follows = box.reply(key).follow.flatMap { FollowButton.day($0, now: box.clock()) }
-        let help: String? = follows.map { "Envoyer\(archives ? ", archiver" : "") et suivre : sans réponse, il revient \(Dates.moment($0, now: box.clock()))" } ?? open.flatMap { box.endsTodo($0) ? "Envoyer, archiver et cocher la tâche" : box.todos(of: $0).isEmpty ? nil : "Envoyer et archiver, la tâche reste dans À faire" }
-        return HStack(spacing: 6) {
-            if chooses, follows == nil {
-                Button { if app.justSent == nil { send(archiving: false) } } label: {
-                    face("paperplane", room.isBare ? nil : "Envoyer") { if room == .full { Text(onEnter ? "⌘↩" : "⇧⌘↩").font(.pli(11.5, 600)).foregroundStyle(Theme.muted).accessibilityHidden(true) } }
-                }.buttonStyle(.pliTouch(9)).disabled(!ready).tip("Envoyer, la discussion reste dans Inbox (\(onEnter ? "⌘↩" : "⇧⌘↩"))").accessibilityLabel("Envoyer, la discussion reste dans Inbox")
+        let archives = primaryArchives, ready = box.canSend(key) && app.justSent == nil
+        let date = FollowButton.day(box.reply(key).follow, now: box.clock())
+        let canChoose = isSorting ? !box.staysAfterReply : box.canArchive(replying: key)
+        let help = date.map { "Envoyer" + (archives ? ", archiver" : "") + " et suivre jusqu’au " + Dates.moment($0, now: box.clock()) }
+        return HStack(spacing: 2) {
+            SendButton(enabled: ready, archives: archives, follows: date != nil,
+                       room: room == .icons || !begun ? .icon : room == .full ? .full : .title,
+                       key: box.preferences.enterSends ? "↩" : "⌘↩", help: help, from: box.notable(box.sender(key))) {
+                send(archiving: archives)
             }
-            SendButton(enabled: ready, archives: archives, follows: follows != nil, room: !begun && !isSorting || room == .icons ? .icon : room == .full ? .full : archives || follows != nil ? .title : .icon, key: onEnter ? "↩" : "⌘↩", help: help,
-                       other: chooses && follows != nil ? "Envoyer et suivre, sans archiver (\(onEnter ? "⌘↩" : "⇧⌘↩"))" : nil, from: box.notable(box.sender(key))) { if app.justSent == nil { send(archiving: true) } }
+            .withOptions(when: begun && (canChoose || key != "self")) {
+                if canChoose {
+                    Button(archives ? (date == nil ? "Envoyer sans archiver" : "Envoyer et suivre sans archiver") : (date == nil ? "Envoyer et archiver" : "Envoyer, archiver et suivre")) { send(archiving: !archives) }
+                }
+                if key != "self" {
+                    Button(date == nil ? "Envoyer et suivre…" : "Changer le suivi…") { picksDay = true }
+                    if date != nil { Button("Ne pas suivre") { follow.wrappedValue = nil } }
+                }
+            }
         }
     }
     private func gesture(_ title: String, _ symbol: String, _ letter: String, _ room: Room, tip: String? = nil, _ run: @escaping () -> Void) -> some View {
@@ -141,11 +151,14 @@ struct ReplyBar: View {
         box.setReply(next, key)
     }
     private func send(archiving: Bool) {
-        guard box.canSend(key) else { return }
+        guard app.box === box, box.canSend(key), app.justSent == nil else { return }
         if let early = LocalFile.stillReading(for: key) { box.say(early); return }
+        let keep = isSorting && !archiving && !box.staysAfterReply
         app.sent(from: key)
         Task {
-            await box.sendReply(key, archiving: archiving)
+            if keep { await box.sendKeepingDuringSort(key) }
+            else { await box.sendReply(key, archiving: archiving) }
+            guard app.box === box, !box.canSend(key) else { return }
             onSent()
             // Toujours là pendant le tri : une tâche attend. Le clavier revient aux gestes, qui savent la cocher. Rangée, il passe à la suivante.
             if box.sorting?.at == key ? !box.canSend(key) : box.sorting == nil && box.openKey != key { app.focusList += 1 }
