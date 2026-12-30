@@ -120,6 +120,8 @@ struct PliCommands: Commands {
             Button("À faire…") { app.plan(list) }.keyboardShortcut("t", modifiers: [.command, .control]).disabled(!canSort)
             Button("À faire plus tard…") { app.plan(list, dated: true) }.keyboardShortcut("r", modifiers: [.command, .control]).disabled(!canSort)
             Button("Libellés…") { app.label(list) }.keyboardShortcut("l").disabled(disabled)
+            if let rule = app.ruleEntry(rows) { EntryList(groups: [[rule]]) }
+            else { Button("Créer une règle…") {}.disabled(true) }
             Button(threads.contains(where: \.isUnread) ? "Marquer comme lu" : "Marquer comme non lu") {
                 box?.toggleRead(list)
             }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(disabled)

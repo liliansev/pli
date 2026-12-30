@@ -48,6 +48,7 @@ struct RuleCard: View {
 
     /// « @boutique.fr », si l'adresse appartient à une entreprise et non à une messagerie grand public.
     private var domain: String? { Shelf.company(request.sender.email).map { "@\($0)" } }
+    private var sender: String { wide ? domain ?? request.sender.email : request.sender.email }
     private var own: [MailLabel] { box.labels.filter(\.isUser) }
     private var isReady: Bool { !steps.isEmpty && (!steps.contains(.label) || !label.isEmpty) && !busy }
 
@@ -56,7 +57,7 @@ struct RuleCard: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Nouvelle règle").font(.pli(17, 700)).accessibilityAddTraits(.isHeader)
-                    Text("Pour chaque nouvel e-mail de \(displayName(request.sender))").font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(2)
+                    Text(wide ? "Pour toutes les adresses en \(sender)" : "Quand \(displayName(request.sender)) t’écrit").font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(2)
                 }
                 Spacer(minLength: 12)
                 CloseButton(close: close)
@@ -69,7 +70,7 @@ struct RuleCard: View {
                 Spacer()
                 Button("Créer la règle", action: create).buttonStyle(.pliPrimary).keyboardShortcut(.defaultAction).disabled(!isReady)
             }
-        }.announces(error).padding(20).frame(width: 400).task {
+        }.disabled(busy).announces(error).padding(20).frame(width: 400).task {
             find()
             try? await box.loadRules()
             find()
@@ -91,7 +92,11 @@ struct RuleCard: View {
                 }
             }
             VStack(spacing: 2) { ForEach(Step.allCases) { step in row(step) } }.padding(4).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous))
-            if !request.threads.isEmpty { Toggle("Appliquer aussi aux e-mails de cette discussion", isOn: $now).toggleStyle(.pli).font(.pli(13)) }
+            if !request.threads.isEmpty {
+                Toggle(wide ? "Inclure les e-mails de ce domaine dans cette discussion" : "Inclure ses e-mails dans cette discussion", isOn: $now)
+                    .toggleStyle(.pli).font(.pli(13)).fixedSize(horizontal: false, vertical: true)
+                    .onChange(of: wide) { now = false }
+            }
         }
     }
 
@@ -128,11 +133,12 @@ struct RuleCard: View {
         if steps.contains(.star) { add.append("STARRED") }
         if steps.contains(.label) { add.append(label) }
         if steps.contains(.trash) { add.append("TRASH") }
-        let from = wide ? domain ?? request.sender.email : request.sender.email
+        let from = sender, threads = now ? request.threads : []
+        let title = "Règle créée pour \(wide ? from : displayName(request.sender))"
         (busy, error) = (true, nil)
         Task {
             do {
-                try await box.addRule(FilterCriteria(from: from), FilterAction(addLabelIds: add.isEmpty ? nil : add, removeLabelIds: remove.isEmpty ? nil : remove), title: "Règle créée pour \(wide ? from : displayName(request.sender))", also: now ? request.threads : [])
+                try await box.addRule(FilterCriteria(from: from), FilterAction(addLabelIds: add.isEmpty ? nil : add, removeLabelIds: remove.isEmpty ? nil : remove), title: title, also: threads)
                 close()
             } catch { (self.error, busy) = (explain(error), false) }
         }

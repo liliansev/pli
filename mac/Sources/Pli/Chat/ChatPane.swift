@@ -29,7 +29,7 @@ struct ChatPane: View {
                     let threads = box.scope(conversation)
                     // « Archiver » et « À faire » sont en bas, sous la main.
                     if !threads.isEmpty, !box.isElsewhere, !isTight { Button("Libellés", systemImage: "tag") { app.label([conversation]) }.tip("Libellés (L)").disabled(covered) }
-                    Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuStyle(.button).menuIndicator(.hidden).tip("Autres actions").disabled(covered)
+                    Menu("Autres actions", systemImage: "ellipsis.circle") { EntryList(groups: app.entries([conversation])) }.menuStyle(.button).menuIndicator(.hidden).tip("Autres actions de la discussion").accessibilityLabel("Autres actions de la discussion").disabled(covered)
                 }
                 // Un seul bouton pour le volet : infos et pièces jointes y sont côte à côte.
                 Button(app.panel == nil ? "Afficher le volet" : "Masquer le volet", systemImage: "sidebar.right") { app.togglePanel() }
