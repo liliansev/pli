@@ -23,6 +23,12 @@ bin=$(swift build -c "$mode" $arch --show-bin-path)
 
 # Si cette app est ouverte, l'ancienne version est mise de côté au lieu d'être effacée sous elle : elle tourne jusqu'à ce qu'on la quitte.
 if pgrep -f "$PWD/$app/Contents/MacOS/Pli" > /dev/null; then old=.build/anciennes/$(date +%s); mkdir -p "$old"; mv "$app" "$old/"; else rm -rf "$app"; fi
+# Une version mise de côté s'efface après deux jours, sauf si elle tourne encore. Seuls les dossiers nommés par une date en secondes sont visés ; lsof, car l'app garde son ancien chemin pour pgrep.
+limite=$(($(date +%s) - 172800))
+for old in .build/anciennes/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]; do
+  [ -d "$old" ] && [ ! -L "$old" ] && [ "${old##*/}" -lt "$limite" ] || continue
+  [ -n "$(lsof -t +D "$old" 2> /dev/null)" ] || rm -rf "${old:?}"
+done
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources/fr.lproj"
 cp "$bin/Pli" "$app/Contents/MacOS/Pli"
 install_name_tool -add_rpath @executable_path/../Frameworks "$app/Contents/MacOS/Pli" 2> /dev/null
