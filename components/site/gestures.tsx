@@ -7,7 +7,7 @@ import card from "@/public/mac/tache.webp"
 const FILTERS = ["À répondre", "Pièce jointe", "7 derniers jours"]
 const TASK = [
   ["Le titre s'écrit tout seul", "Pli part de la demande et lit la date quand il y en a une. Tu corriges si besoin."],
-  ["Et l'e-mail remonte", "Il revient en tête d'Inbox à l'heure dite. Si Pli est fermé, ton Mac te prévient quand même, et l'e-mail revient à l'ouverture."],
+  ["Et l'e-mail remonte", "Il revient en tête d'Inbox à l'heure dite. Si Pli est fermé, l’e-mail revient à l’ouverture. Ton Mac peut te prévenir entre-temps si tu autorises les notifications."],
 ]
 
 /** Ce qu'on fait dans Pli, montré avec ses propres pièces : bulles, envoi, pièces jointes. */
@@ -25,11 +25,11 @@ export function Gestures() {
             <p className="flex items-center gap-2.5 rounded-full bg-secondary px-3.5 py-2"><SearchIcon className="size-4.5 text-muted-foreground" /> devis</p>
             <p className="mt-3 flex flex-wrap gap-2 font-medium">{FILTERS.map((filter, i) => <span key={filter} className={cn("rounded-full px-3.5 py-1.5", i < 2 ? "bg-primary text-primary-foreground" : "bg-secondary")}>{filter}</span>)}</p>
           </div>
-          <span className="flex items-center gap-2 self-end rounded-full bg-mine-foreground px-4 py-2.5 text-[0.9375rem] font-semibold text-mine"><ListFilterIcon className="size-4" /> Créer une vue</span>
+          <span className="flex items-center gap-2 self-end rounded-full bg-mine-foreground px-4 py-2.5 text-[0.9375rem] font-semibold text-mine"><ListFilterIcon className="size-4" /> Nouvelle vue…</span>
         </Gesture>
       </ul>
 
-      <p className="mt-10 max-w-[64ch] text-[1.0625rem] text-pretty">Et aussi&nbsp;: des règles qui classent les prochains messages d&apos;un expéditeur même quand Pli est fermé, le gras, les listes et les liens dans tes messages, les réactions emoji, ta signature, la réponse d&apos;absence, une réponse qui part toujours de l&apos;adresse où on t&apos;a écrit, et une touche par geste si tu préfères le clavier.</p>
+      <p className="mt-10 max-w-[64ch] text-[1.0625rem] text-pretty">Tes règles Gmail classent les nouveaux messages même quand Pli est fermé. Tu peux mettre du texte en gras, ajouter des listes ou des liens et réagir avec un emoji. Tu règles aussi ta signature et ta réponse d’absence.</p>
     </>
   )
 }

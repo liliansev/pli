@@ -14,7 +14,7 @@ Décidé le 25 décembre 2026 : une app Mac native et une page d'accueil, rien d
 Décidé le 28 décembre 2026 : plus de démo sur le site. Elle montrait l'ancienne version web, qui ne ressemble plus à l'app. Une démo ne revient que si elle est à jour. En ligne, `/app` renvoie à l'accueil tant qu'aucune clé Google n'est réglée (`next.config.ts`).
 
 ## Stack
-- App Mac (dossier `mac`, branche `claude/mac`) : Swift et SwiftUI, macOS 14 au minimum, aucune dépendance. Elle parle directement à Gmail.
+- App Mac (dossier `mac`, branche `main`) : Swift et SwiftUI, macOS 14 au minimum, Sparkle pour les mises à jour. Elle parle directement à Gmail.
 - Site : Next.js 15 (App Router), TypeScript strict, Tailwind v4, shadcn/ui. La version web en pause utilise aussi Better Auth (session chiffrée en cookie) et TanStack Query, sans base de données.
 
 Gmail est la seule source de vérité.
@@ -25,14 +25,14 @@ Des personnes qui vivent dans leurs e-mails toute la journée, sur Mac, et qui n
 ## Product Purpose
 Gérer sa boîte Gmail comme une messagerie : on ouvre une personne, pas un fil. Réussi quand on ne rouvre plus Gmail.
 
-La promesse de l'accueil : « Traite tes e-mails Gmail plus vite, et avec plaisir ». La vitesse et l'agrément d'abord, le comment ensuite. Aucun chiffre de gain de temps tant qu'il n'est pas mesuré. Dans l'ordre, on montre : une personne et tous ses échanges en bulles, « Faire le tri », le Dashboard où l'on répond sur place, l'e-mail qui devient une tâche et revient le bon jour, les contacts et leurs fichiers, puis les newsletters à part. Le compteur de deux minutes et « Ta semaine » suivent « Faire le tri » : ils montrent le plaisir. On ne se compare qu'à soi, jamais aux autres. « Copier pour mon IA » vient en complément : rien ne part tout seul, on le dit. Une IA ne lit la boîte que si la personne branche la sienne dans les réglages, ce qui est éteint au départ : ne jamais écrire « aucune IA » sans cette précision.
+La promesse de l'accueil : « Traite tes e-mails Gmail plus vite, et avec plaisir ». La vitesse et l'agrément d'abord, le comment ensuite. Aucun chiffre de gain de temps tant qu'il n'est pas mesuré. Dans l'ordre, on montre : une personne et tous ses échanges en bulles, « Faire le tri », les priorités d’Aujourd’hui où l’on répond sur place, l'e-mail qui devient une tâche et revient le bon jour, les contacts et leurs fichiers, puis les newsletters à part. Le compteur de deux minutes et « Ta semaine » suivent « Faire le tri » : ils montrent le plaisir. On ne se compare qu'à soi, jamais aux autres. « Copier pour mon IA » vient en complément : rien ne part tout seul, on le dit. Une IA ne lit la boîte que si la personne branche la sienne dans les réglages, ce qui est éteint au départ : ne jamais écrire « aucune IA » sans cette précision.
 
 ## Positioning
 Une discussion = un correspondant. Tous ses échanges s'enchaînent en bulles, les sujets deviennent des repères dans le fil.
 
 ## Capabilities and Constraints
 - Couvre l'API Gmail utile à un client mail : discussions, messages, envoi, brouillons, libellés, pièces jointes, recherche, spam, corbeille, historique, réponse d'absence, signature, filtres, réactions emoji.
-- L'API Gmail n'expose ni la mise en attente (snooze) ni l'envoi programmé. L'app Mac garde donc les dates des tâches sur le Mac seulement, et ramène l'e-mail quand elle est ouverte. Le site le dit. L'envoi programmé n'existe pas dans Pli.
+- L'API Gmail n'expose ni la mise en attente (snooze) ni l'envoi programmé. L'app Mac garde donc les dates des tâches sur le Mac, avec une synchronisation facultative dans Rappels, et ramène l'e-mail quand elle est ouverte. Le site le dit. L'envoi programmé n'existe pas dans Pli.
 - Choix par défaut : regroupement par personne par défaut (un réglage permet « par sujet »), trois affichages de la liste (Confort, Compact et Zen), interface en français.
 
 - Trajet des e-mails : Gmail, puis le Mac. Aucun serveur de Pli.

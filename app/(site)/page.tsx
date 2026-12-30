@@ -43,7 +43,7 @@ import replySmall from "@/public/mac/repondre-petit.webp"
 
 export const metadata: Metadata = {
   title: `${SITE_NAME} · Traite tes e-mails Gmail plus vite, et avec plaisir`,
-  description: "Une app Mac pour Gmail : chaque personne a sa discussion, en bulles. Un geste, et tu passes à la suivante. Un seul paiement, sans abonnement.",
+  description: "Avec Pli 2 pour Mac, tes e-mails Gmail se lisent en bulles. Une discussion par personne. Un seul paiement, sans abonnement.",
   alternates: { canonical: "/" },
 }
 
@@ -74,40 +74,40 @@ const ROUTE: [place: string, text: string][] = [
 type Point = [title: string, text: string]
 
 const GUARDS: Point[] = [
-  ["Pas de mouchard", "Les images cachées qui préviennent l'expéditeur quand tu ouvres son e-mail ne se chargent pas."],
-  ["Pas de faux lien", "Un lien qui affiche une adresse et en ouvre une autre te demande confirmation."],
-  ["Pas de fausse réponse", "Si ta réponse doit partir ailleurs qu'à l'expéditeur affiché, Pli te le dit avant l'envoi."],
+  ["Images distantes", "Les images de suivi d’un pixel ne se chargent pas. Tu choisis si tu veux charger les autres images distantes."],
+  ["Liens trompeurs", "Si un lien affiche une adresse et en ouvre une autre, Pli te demande confirmation."],
+  ["Adresse de réponse", "Si ta réponse doit partir ailleurs qu'à l'expéditeur affiché, Pli te le dit avant l'envoi."],
 ]
 
 const READING: Point[] = [
   ["Le sujet reste en haut", "Vous parlez de deux choses à la fois ? Une étiquette de couleur te dit laquelle tu lis."],
   ["Seulement ce qu'on t'a écrit", "La signature, l'échange recopié dessous et la fin d'un très long message se replient. L'e-mail entier reste à un clic."],
-  ["Répondu, et rangé", "Entrée envoie ta réponse, archive l'e-mail et ouvre le suivant. Tu préfères le garder ? « Envoyer » le laisse dans Inbox."],
+  ["À toi de choisir", "« Envoyer » laisse la discussion dans Inbox. Pour la ranger en répondant, ouvre le menu à côté et choisis « Envoyer et archiver »."],
 ]
 
 const WAITING: Point[] = [
-  ["À répondre", "La première personne est déjà ouverte, sa question en gras. Tu lui réponds sur place, la suivante s'ouvre."],
-  ["À relancer", "Tu attends une réponse ? Choisis « Envoyer et suivre ». Si rien n'arrive en trois jours, ou le jour que tu préfères, ton message revient ici."],
-  ["Tes mails en deux courbes", "Les reçus et les traités, par mois ou par semaine. Tu vois d'un coup d'œil si tu suis."],
+  ["À répondre", "Réponds sur place. Si la question est réglée, clique sur la coche « C’est bon, retirer d’ici »."],
+  ["À relancer", "Dans la discussion, choisis « Envoyer et suivre… » et fixe une date. Si personne ne répond, Pli te le rappelle ce jour-là."],
+  ["Statistiques", "Ouvre cet onglet pour comparer les e-mails reçus et traités, par mois ou par semaine."],
 ]
 
 const CONTACTS: Point[] = [
   ["Tous vos sujets", "Reçus, envoyés, archivés ou à plusieurs, dans une seule discussion. Chacun garde sa couleur."],
   ["Le bon fichier", "Cherche par nom, sépare documents et photos, ou remonte au message d'où il vient."],
-  ["Toute la personne d'un geste", "Un clic droit archive, marque comme lus ou classe tous vos échanges à la fois. Et ça s'annule."],
+  ["Tous vos échanges d’un coup", "Fais un clic droit sur le contact pour tout archiver, tout marquer comme lu ou ajouter un libellé. Tu peux annuler."],
 ]
 
 const ANSWERS: [string, React.ReactNode][] = [
   BUY_URL
     ? ["Comment je l'installe ?", <><a href={BUY_URL}>Achète Pli</a>, télécharge l&apos;app, ouvre-la, puis connecte ton compte Gmail.</>]
-    : ["Je peux l'acheter maintenant ?", "Pas encore. L'app marche, et on l'essaie en ce moment sur un vrai compte Gmail. D'autres suivront. Elle doit aussi être signée par Apple et acceptée par Google avant d'arriver chez toi."],
+    : ["Je peux l'acheter maintenant ?", "Pas encore. On teste Pli sur un vrai compte Gmail. Il reste à faire valider l’app par Apple et Google."],
   ["Et si Google change ses règles ?", `Pli a besoin de l'accès que Google lui donne. Si un changement casse l'app, la réparation est gratuite pendant au moins ${FIXES} après l'achat. Si Google retirait cet accès, Pli ne pourrait plus lire ta boîte. Tes e-mails, eux, restent dans Gmail.`],
-  ["Et si ça ne me va pas ?", `Tu es remboursé pendant ${REFUND}. Tu rouvres Gmail et tout est là : messages, libellés, brouillons. Tes choses à faire et tes vues, elles, sont seulement dans Pli.`],
-  ["Qu'est-ce qu'il ne fait pas ?", "Il ne programme pas un envoi, et il ouvre une seule boîte Gmail à la fois, avec ses différentes adresses. Il n'existe pas encore sur téléphone, et il ne lit pas les adresses qui ne sont pas chez Google."],
+  ["Et si ça ne me va pas ?", `Tu peux demander un remboursement pendant ${REFUND}. Dans Gmail, tu retrouves tes messages, tes libellés et les brouillons enregistrés. Les tâches et les vues de Pli n’y apparaissent pas.`],
+  ["Qu'est-ce qu'il ne fait pas ?", "Pli ouvre une seule boîte Gmail à la fois, avec ses différentes adresses. Il ne programme pas les envois. La version iPhone existe, mais elle n’est pas encore distribuée."],
   ["Je peux garder Gmail à côté ?", "Oui. Ce que tu lis, archives ou envoies dans Pli l'est aussi dans Gmail, sur le web comme sur ton téléphone."],
 ]
 
-const REPLYING = "L'app Mac de Pli : une discussion en bulles, l'étiquette du sujet en haut, et une réponse en cours d'écriture avec le bouton « Envoyer et archiver »."
+const REPLYING = "Dans Pli 2 sur Mac, Camille répond à Karim sous le sujet « Refonte du site ». Pli propose un rappel pour ce soir au-dessus du bouton « Envoyer »."
 
 const LINK = "font-semibold text-sidebar-accent-foreground underline decoration-sidebar-primary decoration-2 underline-offset-4"
 
@@ -121,7 +121,7 @@ export default function Home() {
           <h1 className="font-display text-[length:var(--text-split)] leading-[0.96] font-extrabold tracking-[-0.04em]">Traite tes <br className="sm:hidden" />{glued("e-mails")} Gmail <br />plus vite, et <br className="sm:hidden" />avec plaisir</h1>
           <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-7 md:mt-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-14">
             <p className="max-w-[46ch] text-[length:var(--text-lead)] leading-normal font-medium text-pretty">
-              Pli est une app Mac. Chaque personne a sa discussion, en bulles. Un geste, tu passes à la suivante, et ta boîte se vide sous tes yeux. <strong className="font-bold">{PRICE} une seule fois, sans abonnement.</strong>
+              Dans Pli 2 pour Mac, chaque personne a sa discussion, en bulles. En mode tri, un geste suffit pour passer à la suivante. <strong className="font-bold">{PRICE} une seule fois, sans abonnement.</strong>
             </p>
             <div>
               <Actions />
@@ -130,7 +130,7 @@ export default function Home() {
           </div>
           {/* La fenêtre dépasse sur la section suivante, comme une lettre qui sort de son enveloppe. */}
           <div className="relative mt-9 -mb-[var(--spacing-section)] md:mt-12">
-            <Film {...OPENING} lead brief title="la scène d'ouverture" alt="L'app Mac de Pli avec la boîte de démonstration. On ouvre Karim : ses sujets s'affichent en bulles, chacun sous une étiquette de couleur. On lui répond, l'e-mail part et se range, et la discussion suivante s'ouvre.">
+            <Film {...OPENING} lead brief title="la scène d'ouverture" alt="Dans la boîte de démonstration de Pli 2 sur Mac, Camille ouvre la discussion avec Karim. Deux étiquettes séparent la facture et la refonte du site. Sa réponse apparaît dans une bulle jaune.">
               <span className="text-muted-foreground">Scène montée à partir de l&apos;app, boîte inventée.</span>
             </Film>
           </div>
@@ -157,12 +157,12 @@ export default function Home() {
         <Lining seed="newsletters" />
         <div className="relative mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
           <Exchange id="finir" question="Plus vite, comment ?" answer={<>Un geste, et tu passes <br className="max-sm:hidden" />à la suivante</>}>
-            «&nbsp;Faire le tri&nbsp;» ouvre tes discussions en grand, l&apos;une après l&apos;autre. Réponds, note une tâche ou archive&nbsp;: la suivante arrive toute seule. Tout s&apos;annule.
+            «&nbsp;Faire le tri&nbsp;» ouvre tes discussions en grand, l&apos;une après l&apos;autre. «&nbsp;Envoyer et archiver&nbsp;» te fait passer à la suivante. Tu peux aussi noter une tâche ou archiver sans répondre.
           </Exchange>
 
           <div className="mt-10 md:mt-14">
-            <Film {...SORTING} title="la scène du tri" alt="L'app Mac de Pli pendant le tri : trois discussions passent en grand. On répond à Sofia, la demande du Cabinet Verdier devient une tâche pour demain, la dernière s'archive. L'enveloppe se ferme sur « Tout est trié ».">
-              Le nombre qui reste baisse à chaque geste. Au bout de 25, Pli te demande si tu continues. <span className="text-muted-foreground">Scène montée à partir de l&apos;app, avec une boîte inventée.</span>
+            <Film {...SORTING} title="la scène du tri" alt="Dans « Faire le tri » sur Mac, Camille répond à Sofia et archive la discussion. Elle transforme la demande du Cabinet Verdier en tâche pour demain, puis archive le dernier échange. L’enveloppe se ferme sur « Tout est trié ».">
+              Le compteur indique ce qu’il reste à trier. Après 25 discussions, Pli te demande si tu continues. <span className="text-muted-foreground">Scène montée à partir de l&apos;app, avec une boîte inventée.</span>
             </Film>
           </div>
 
@@ -178,10 +178,10 @@ export default function Home() {
       <section aria-labelledby="attente" className="bg-background">
         <div className="mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
           <Exchange id="attente" question="Par où je commence ?" answer={<>Par les gens <br className="max-sm:hidden" />qui t&apos;attendent</>}>
-            Pli s&apos;ouvre sur un seul écran. Il repère les questions auxquelles tu n&apos;as pas répondu, puis met tes tâches les plus pressées à côté.
+            Dans «&nbsp;Aujourd’hui&nbsp;», l’onglet «&nbsp;Priorités&nbsp;» réunit les questions en attente, tes relances et tes tâches.
           </Exchange>
           <div className="mt-10 md:mt-14">
-            <Film {...HOME} title="la scène du Dashboard" alt="L'app Mac de Pli : le Dashboard. Trois personnes attendent une réponse. On écrit à Karim sur place, et la question de Léa s'ouvre à son tour. À côté, les choses à faire ; en bas, la courbe des mails reçus et traités, et la semaine.">
+            <Film {...HOME} title="les priorités du jour" alt="Dans « Aujourd’hui » sur Mac, Camille répond à Karim depuis « Priorités ». La question de Léa s’ouvre à son tour. Les tâches sont à droite.">
               Pli repère les demandes avec des règles simples, sur ton Mac. Une question tournée autrement peut lui échapper. <span className="text-muted-foreground">Scène montée à partir de l&apos;app, avec une boîte inventée.</span>
             </Film>
           </div>
@@ -193,7 +193,7 @@ export default function Home() {
         <Lining seed="prix" />
         <div className="relative mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
           <Exchange id="afaire" question="Et ce qui demande du travail ?" answer={<>Une tâche, et l&apos;e&#x2060;-&#x2060;mail <br className="max-sm:hidden" />revient le bon jour</>}>
-            Une touche, et l&apos;e-mail passe dans À faire. Tu choisis un jour, il quitte Inbox, et tu n&apos;y penses plus.
+            Appuie sur T et choisis une date. Avec «&nbsp;Enregistrer et archiver&nbsp;», l’e-mail quitte Inbox jusqu’au jour choisi.
           </Exchange>
           <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-4 md:mt-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-5">
             <Window src={todo} sizes="(min-width: 640px) 1300px, 360vw" frame="max-sm:aspect-[2/3] sm:max-lg:aspect-[16/10]" crop="max-sm:h-auto max-sm:w-[353%] max-sm:max-w-none max-sm:-ml-[64.4%] lg:absolute lg:inset-y-0 lg:left-0 lg:h-full lg:w-auto lg:max-w-none lg:-translate-x-[18.2%]" alt="L'app Mac de Pli : la liste À faire, rangée jour par jour : en retard, aujourd'hui, sans date, lundi. Une tâche est choisie, et l'e-mail de Karim d'où elle vient est ouvert à côté." />
@@ -206,11 +206,11 @@ export default function Home() {
       <section aria-labelledby="fichiers" className="bg-background">
         <div className="mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
           <Exchange id="fichiers" question="Et le fichier qu'on m'a envoyé ?" answer={<>Au même endroit <br className="max-sm:hidden" />que vos échanges</>}>
-            Dans Contacts, choisis quelqu&apos;un. Tout ce que vous vous êtes dit est là, et le volet à côté réunit vos fichiers, mois par mois.
+            Ouvre Contacts avec ⌘9 et choisis quelqu’un. Tout ce que vous vous êtes dit est là, et le volet à côté réunit vos fichiers, mois par mois.
           </Exchange>
           <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 md:mt-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-center lg:gap-12">
             <Points items={CONTACTS} beside />
-            <Film {...PEOPLE} brief title="la scène des contacts" alt="L'app Mac de Pli : dans Contacts, on choisit Karim. Tous ses sujets s'affichent, chacun sous son étiquette. À côté, ses pièces jointes, trois photos et trois documents : un clic ne garde que les documents.">
+            <Film {...PEOPLE} brief title="la scène des contacts" alt="Dans Contacts sur Mac, Camille choisit Karim. Elle filtre leurs six pièces jointes avec « Documents », puis clique sur « Tout » pour retrouver aussi les trois photos.">
               <span className="text-muted-foreground">Scène montée à partir de l&apos;app, avec une boîte inventée.</span>
             </Film>
           </div>
@@ -221,7 +221,7 @@ export default function Home() {
         <Lining seed="prix" />
         <div className="relative mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
           <Exchange id="tri" question="Et les newsletters ?" answer={<>Rangées à part, <br className="max-sm:hidden" />archivées d&apos;un coup</>}>
-            Les personnes d&apos;un côté&nbsp;; les reçus, alertes et newsletters de l&apos;autre. La pastille du Dock ne compte que les personnes. Si Pli se trompe, un clic droit corrige.
+            Ouvre Notifications pour retrouver tes reçus, alertes et newsletters. Pour changer la catégorie d’un expéditeur, fais un clic droit sur la discussion.
           </Exchange>
           <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 md:mt-14 md:grid-cols-[minmax(0,1684fr)_minmax(0,1928fr)] md:gap-5 lg:gap-8">
             <figure className="min-w-0">
@@ -247,7 +247,7 @@ export default function Home() {
       <section aria-labelledby="gestes" className="bg-background">
         <div className="mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
           <Exchange id="gestes" question="Je peux tout faire sans rouvrir Gmail ?" answer="Pour le quotidien, oui">
-            Tu écris, tu tries, tu cherches. Pour programmer un envoi, tu repasses par Gmail : Google ne l&apos;ouvre pas aux autres apps.
+            Tu écris, tu tries, tu cherches. Pour programmer un envoi, repasse par Gmail.
           </Exchange>
           <div className="mt-10 md:mt-14"><Gestures /></div>
         </div>
@@ -264,7 +264,7 @@ export default function Home() {
       <section aria-labelledby="donnees" className="relative bg-sidebar text-sidebar-foreground selection:bg-signal selection:text-signal-foreground">
         <Lining seed="donnees" className="bg-sidebar-accent/60" />
         <div className="relative mx-auto max-w-7xl edge-5 py-[var(--spacing-section)] md:edge-8">
-          <Exchange id="donnees" question="Et mes e-mails, ils passent par où ?" answer={<>Gmail, puis ton Mac, <br />et c&apos;est tout</>} className="[&_h2]:text-sidebar-accent-foreground">L&apos;app parle directement à Google, sans serveur de Pli entre les deux. Elle ne va ailleurs que pour des images&nbsp;: le logo d&apos;une entreprise, pris sur son site, ou les photos d&apos;un e-mail quand tu les affiches.</Exchange>
+          <Exchange id="donnees" question="Et mes e-mails, ils passent par où ?" answer={<>De Gmail <br />à ton Mac</>} className="[&_h2]:text-sidebar-accent-foreground">Tes messages arrivent directement de Google, sans serveur de Pli entre les deux. Les logos viennent des sites des entreprises. Les images distantes des e-mails sont bloquées par défaut.</Exchange>
           <ol className="mt-10 grid gap-8 md:mt-14 md:grid-cols-2 md:gap-0">
             {ROUTE.map(([place, text], i) => (
               <li key={place} className="relative pl-9 md:pt-10 md:pr-10 md:pl-0">

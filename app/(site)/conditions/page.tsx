@@ -7,9 +7,9 @@ export const metadata: Metadata = { title: `Conditions · ${SITE_NAME}`, descrip
 
 export default function Terms() {
   return (
-    <Letter title="Conditions d'utilisation" date="29 décembre 2026" intro={`${SITE_NAME} est une app Mac pour ta boîte Gmail. En l'utilisant, tu acceptes ce qui suit.`}>
+    <Letter title="Conditions d'utilisation" date="30 décembre 2026" intro={`${SITE_NAME} 2 pour Mac te permet de gérer ta boîte Gmail. En utilisant l’app, tu acceptes ce qui suit.`}>
       <h2>Ce que fait l&apos;app</h2>
-      <p>{SITE_NAME} affiche ta boîte Gmail et exécute les actions que tu demandes : envoyer, trier, supprimer. Il te faut un compte Google, dont les propres conditions continuent de s&apos;appliquer.</p>
+      <p>{SITE_NAME} affiche ta boîte Gmail et exécute les actions que tu demandes : envoyer, trier, supprimer. Pour utiliser ta propre boîte, il te faut un compte Google. Les conditions de Google continuent de s’appliquer.</p>
 
       <h2>Ce que tu t&apos;engages à respecter</h2>
       <ul>
@@ -29,14 +29,14 @@ export default function Terms() {
         <li>Tu peux être remboursé pendant {REFUND}.</li>
       </ul>
 
-      <h2>Une première version</h2>
-      <p>{BUY_URL ? "" : "Pour ouvrir l'app aujourd'hui, il faut assembler le code soi-même. "}Les essais avec un vrai compte Gmail viennent de commencer : elle peut contenir des erreurs.</p>
+      <h2>Une app en cours d’essai</h2>
+      <p>{BUY_URL ? "" : "Tu peux assembler Pli avec Xcode et essayer la boîte de démonstration. "}Pour connecter ta boîte pendant les essais, ton adresse doit figurer sur la liste des testeurs du projet Google. L’app peut encore contenir des erreurs.</p>
 
       <h2>Licence</h2>
       <p>Le code est distribué sous <a href={REPO_URL}>licence AGPL-3.0</a>. Tu peux l&apos;utiliser, le modifier et le partager, sans acheter de licence. Tu assembles alors l&apos;app toi-même. Si tu proposes une version modifiée en ligne, tu dois en publier le code.</p>
 
       <h2>Garanties</h2>
-      <p>Le code public est fourni en l&apos;état. {SITE_NAME} dépend de Gmail : si Google est indisponible, change ses règles ou retire son accès à {SITE_NAME}, tout ou partie de l&apos;app peut s&apos;arrêter. Tes messages restent dans Gmail quoi qu&apos;il arrive.</p>
+      <p>Le code public est fourni en l&apos;état. {SITE_NAME} dépend de Gmail : si Google est indisponible, change ses règles ou retire son accès à {SITE_NAME}, tout ou partie de l&apos;app peut s&apos;arrêter. Une interruption de Pli n’efface pas tes messages dans Gmail.</p>
 
       <h2 id="mentions" className="scroll-mt-6">{PUBLISHER ? "Mentions légales et contact" : "Contact"}</h2>
       {PUBLISHER ? <p>{SITE_NAME} et ce site sont édités par {PUBLISHER}, responsable de la publication.</p> : null}

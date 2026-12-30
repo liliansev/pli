@@ -29,8 +29,8 @@ Sans identifiants Google, les deux apps proposent une boîte de démonstration. 
 
 ## Ce que Pli sait faire
 
-- **Discuter** : une personne, tous ses sujets en bulles, chacun sous son étiquette. Signatures et longs messages se replient. « Envoyer et archiver » répond, range et ouvre la suite. Réactions emoji, pièces jointes, brouillons, annulation d'envoi.
-- **Voir ce qui reste** : le Dashboard montre les questions auxquelles tu n'as pas répondu, les messages que tu as choisi de suivre et tes tâches les plus proches. On répond sans le quitter. Deux dessins disent où tu en es : les e-mails reçus et traités, et ta semaine.
+- **Discuter** : une personne, tous ses sujets en bulles, chacun sous son étiquette. Signatures et longs messages se replient. « Envoyer » garde la discussion dans Inbox. Pendant le tri, « Envoyer et archiver » ouvre la suite. Réactions emoji, pièces jointes, brouillons, annulation d'envoi.
+- **Voir ce qui reste** : dans « Aujourd’hui », l’onglet « Priorités » regroupe les questions, les relances et les tâches. Tu peux répondre sur place. L’onglet « Statistiques » montre les e-mails reçus et traités et le bilan de la semaine.
 - **Aller plus vite** : pendant le tri, ce qui prend moins de deux minutes se règle tout de suite, avec un compteur autour de l'avatar. Les questions courtes sont repérées.
 - **Vider sa boîte** : « Faire le tri » montre une discussion à la fois, jusqu'à la dernière. « Repartir à neuf » archive ce qui a vieilli, sans rien supprimer, et garde les questions sans réponse, les favoris et les choses à faire.
 - **Noter ce qu'il reste à faire** : un e-mail devient une tâche. Avec une date, il quitte Inbox et revient ce jour-là. « Copier pour mon IA » prépare la tâche et son échange, à coller où tu veux : Pli n'envoie rien. Une option, encore à l'essai, recopie la liste dans l'app Rappels d'Apple.
@@ -41,7 +41,7 @@ Sans identifiants Google, les deux apps proposent une boîte de démonstration. 
 
 ## Limites
 
-Google n'ouvre ni la mise en attente ni l'envoi programmé aux autres applications. Les dates de tes tâches restent donc sur ton Mac, Pli doit être ouvert pour ramener l'e-mail, et l'envoi programmé n'existe pas. Pli gère une boîte à la fois.
+Google n'ouvre ni la mise en attente ni l'envoi programmé aux autres applications. Sur Mac, Pli doit être ouvert pour ramener l’e-mail à la date choisie. Tu peux synchroniser les tâches avec Rappels. Pli ne programme pas les envois. Pli gère une boîte à la fois.
 
 ## Tes données
 

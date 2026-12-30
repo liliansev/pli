@@ -57,7 +57,7 @@ export function ForMyAI() {
       <div>
         <h3 className="font-display text-[length:var(--text-heading)] leading-[1.05] font-extrabold tracking-[-0.02em] text-balance text-sidebar-accent-foreground">Un coup de main de ton IA&nbsp;? Copie, colle</h3>
         <p className="mt-4 max-w-[46ch] text-[1.0625rem] text-pretty">Pli rassemble la tâche, sa date et l&apos;échange, avec une demande déjà rédigée. Tu colles le tout dans Claude, ChatGPT ou une autre.</p>
-        <p className="mt-3 max-w-[46ch] text-[1.0625rem] text-pretty">Rien ne part tout seul. Les adresses et les signatures sont retirées, et aucune IA ne lit ta boîte sans ton accord.</p>
+        <p className="mt-3 max-w-[46ch] text-[1.0625rem] text-pretty">«&nbsp;Copier pour mon IA&nbsp;» retire les adresses de l’en-tête et les signatures. Rien ne part tant que tu ne colles pas le texte dans un autre service.</p>
         <Button onClick={run} className="mt-7 h-12 rounded-2xl bg-signal px-5 text-base font-semibold text-signal-foreground hover:bg-signal/90">
           {copied ? <><CheckIcon aria-hidden className="size-5" /> Copié, colle-le où tu veux</> : <><SparklesIcon aria-hidden className="size-5" /> Copier cet exemple</>}
         </Button>
