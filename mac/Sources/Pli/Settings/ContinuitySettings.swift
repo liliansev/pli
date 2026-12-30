@@ -77,9 +77,11 @@ struct ResumeActivity: ViewModifier {
     @AppStorage private var enabled: Bool
     @State private var incoming: Transfer?
     @State private var outgoing: Transfer?
+    @State private var confirmed = false
     private let account: Mailbox?
     private struct Transfer: Equatable {
-        let owner: ObjectIdentifier
+        let demo: Bool
+        let owner: ObjectIdentifier?
         let data: Data
     }
 
@@ -92,32 +94,42 @@ struct ResumeActivity: ViewModifier {
     private var owner: ObjectIdentifier? { box.map(ObjectIdentifier.init) }
     private var isDemo: Bool { box?.me.demo == true }
 
+    private var ready: Bool {
+        guard let incoming, let box, confirmed, incoming.demo == isDemo,
+              incoming.owner == owner else { return false }
+        return phase == .active && !app.isCovered && app.question == nil && box.sorting == nil
+    }
+
     func body(content: Content) -> some View {
         content
             .task(id: owner) {
-                guard let box else { incoming = nil; outgoing = nil; return }
-                if incoming?.owner != owner { incoming = nil }
+                outgoing = nil
+                confirmed = false
+                guard let box else {
+                    if case .starting = app.session.phase { return }
+                    incoming = nil
+                    return
+                }
+                if let pending = incoming {
+                    if pending.demo != isDemo || (pending.owner != nil && pending.owner != owner) { incoming = nil }
+                    else { incoming = Transfer(demo: pending.demo, owner: owner, data: pending.data) }
+                }
                 while !Task.isCancelled {
-                    if NSApp.isActive { refresh(box) }
+                    refresh(box)
                     do { try await Task.sleep(for: .seconds(4)) } catch { break }
                 }
             }
             .onChange(of: phase) { if let box { refresh(box) } }
-            .userActivity(isDemo ? demoActivity : mailActivity, element: outgoing?.owner == owner ? outgoing : nil) { value, activity in
-                activity.title = "Reprendre dans Pli"
-                activity.isEligibleForSearch = false
-                activity.isEligibleForPublicIndexing = false
-                activity.isEligibleForHandoff = true
-                activity.userInfo = ["pli2": value.data]
-                activity.requiredUserInfoKeys = ["pli2"]
-            }
+            .onChange(of: box?.sorting?.at) { if let box { refresh(box) } }
+            .userActivity(demoActivity, element: payload(demo: true), publish)
+            .userActivity(mailActivity, element: payload(demo: false), publish)
             .onContinueUserActivity(demoActivity) { receive($0, demo: true) }
             .onContinueUserActivity(mailActivity) { receive($0, demo: false) }
             .alert(isDemo ? "Reprendre la démo de l’iPhone ?" : "Reprendre le tri de l’iPhone ?",
-                   isPresented: Binding { incoming != nil && incoming?.owner == owner } set: { if !$0 { incoming = nil } },
+                   isPresented: Binding { ready } set: { if !$0 { incoming = nil } },
                    presenting: incoming) { transfer in
                 Button("Reprendre") {
-                    guard let box, owner == transfer.owner else { return }
+                    guard let box, box.isConfirmed, isDemo == transfer.demo, owner == transfer.owner else { return }
                     do { box.say(try box.resumeContinuity(transfer.data)) } catch { box.say(error.localizedDescription) }
                 }
                 Button("Annuler", role: .cancel) {}
@@ -128,13 +140,34 @@ struct ResumeActivity: ViewModifier {
     }
 
     private func receive(_ activity: NSUserActivity, demo: Bool) {
-        guard let owner, demo == isDemo, box?.isConfirmed == true,
-              let data = activity.userInfo?["pli2"] as? Data, data.count <= 65536 else { return }
-        incoming = Transfer(owner: owner, data: data)
+        guard let data = activity.userInfo?["pli2"] as? Data, (1...65536).contains(data.count) else { return }
+        // Un lancement par Handoff précède parfois l’ouverture de la copie locale.
+        if case .starting = app.session.phase {
+            incoming = Transfer(demo: demo, owner: nil, data: data)
+        } else if let box, demo == isDemo {
+            incoming = Transfer(demo: demo, owner: owner, data: data)
+            refresh(box)
+        }
+    }
+
+    private func payload(demo: Bool) -> Data? {
+        guard phase == .active, let outgoing, owner != nil, owner == outgoing.owner, outgoing.demo == demo else { return nil }
+        return outgoing.data
+    }
+
+    private func publish(_ data: Data, _ activity: NSUserActivity) {
+        activity.title = "Reprendre dans Pli"
+        activity.isEligibleForSearch = false
+        activity.isEligibleForPublicIndexing = false
+        activity.isEligibleForHandoff = true
+        activity.userInfo = ["pli2": data]
+        activity.requiredUserInfoKeys = ["pli2"]
     }
 
     private func refresh(_ source: Mailbox) {
-        guard source === box, source.isConfirmed, let data = try? source.continuityData(), data.count <= 65536 else { outgoing = nil; return }
-        outgoing = Transfer(owner: ObjectIdentifier(source), data: data)
+        guard source === box else { return }
+        confirmed = source.isConfirmed
+        guard phase == .active, confirmed, let data = try? source.continuityData(), data.count <= 65536 else { outgoing = nil; return }
+        outgoing = Transfer(demo: source.me.demo, owner: owner, data: data)
     }
 }

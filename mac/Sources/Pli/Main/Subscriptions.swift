@@ -14,6 +14,9 @@ struct Subscriptions: View {
     @State private var sending = false
     @State private var reports: [String: String] = [:]
     @State private var failed = 0
+    @State private var offset = 0
+    @State private var page = 0
+    private var lists: [Conversation] { candidates.filter { $0.last.mailingList ?? $0.last.bulk } }
 
     private struct Choice: Identifiable {
         let title, mailto, address, subject, body: String
@@ -34,7 +37,7 @@ struct Subscriptions: View {
                 .settingsHint()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if choices.isEmpty && !loading { Text("Aucune demande groupée disponible.").foregroundStyle(Theme.muted) }
+                    if choices.isEmpty && !loading && offset >= lists.count { Text("Aucune demande groupée disponible.").foregroundStyle(Theme.muted) }
                     ForEach(review ? ready : choices) { item in
                         VStack(alignment: .leading, spacing: 5) {
                             if review { Text(item.title).fontWeight(.semibold) }
@@ -52,6 +55,10 @@ struct Subscriptions: View {
                         }.fixedSize(horizontal: false, vertical: true)
                         Divider()
                     }
+                    if !review && !loading && offset < lists.count {
+                        Button("Vérifier d’autres listes…") { loading = true; page += 1 }
+                            .buttonStyle(.pli).disabled(sending)
+                    }
                     if failed > 0 { Text(failed == 1 ? "Lecture impossible pour une liste." : "Lecture impossible pour \(failed) listes.").settingsHint() }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -60,17 +67,19 @@ struct Subscriptions: View {
                 Spacer()
                 Button(review ? (box.me.demo ? "Simuler les demandes" : "Envoyer les demandes") : "Vérifier la sélection (\(ready.count))") {
                     if review { submit(ready) } else { review = true }
-                }.disabled(loading || ready.isEmpty).buttonStyle(.pliPrimary)
+                }.disabled(loading || ready.isEmpty || (!box.me.demo && box.isOffline)).buttonStyle(.pliPrimary)
             }.disabled(sending)
         }.padding(20).frame(width: 410, height: 385).font(.pli(13)).background(Theme.background)
-            .interactiveDismissDisabled(sending).task { await load() }
+            .interactiveDismissDisabled(sending).task(id: page) { await load() }
     }
 
     private func load() async {
         defer { loading = false }
-        var seen = Set<String>()
-        for row in candidates where row.last.mailingList ?? row.last.bulk {
+        var seen = Set(choices.map(\.id))
+        // La première ouverture ne doit pas télécharger les lettres de toute la boîte.
+        for row in lists.dropFirst(offset).prefix(12) {
             if Task.isCancelled || app.box !== box { return }
+            offset += 1
             do {
                 guard let link = try await box.unsubscribing(from: row)?.mailto,
                       let mail = Mailbox.unsubscribing(link), let address = mail.to.first?.email else { continue }
