@@ -14,7 +14,7 @@ struct DraftPane: View {
             Theme.border.frame(height: 1)
             Group {
                 switch open.state {
-                case .loading: ProgressView().controlSize(.small).accessibilityLabel("Lecture du brouillon")
+                case .loading: ReadingProgress().accessibilityLabel("Lecture du brouillon")
                 case .saving(let model):
                     ComposeForm(model: model, beside: .init(waits: true, delete: {}, leave: leave)).id(model.id)
                         .overlay { Color.clear.contentShape(.rect).onTapGesture { asked = true } }

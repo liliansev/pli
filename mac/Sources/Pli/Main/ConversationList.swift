@@ -43,6 +43,8 @@ struct ConversationList: View {
     @Environment(AppModel.self) private var app
     @Bindable var box: Mailbox
     @State private var searching = false
+    @State private var emptyInbox = false
+    @State private var emptyDrafts = false
     @State private var pendingResult: String?
     /// La souris est sur le message bref, posé au pied de la liste.
     @State private var noticed = false
@@ -66,7 +68,7 @@ struct ConversationList: View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
                 header
-                Group { if box.isDraftList { DraftList(box: box, focused: $focused) } else if box.isDirectory { ContactList(box: box, focused: $focused) } else if box.isTodoList { TodoList(box: box, focused: $focused) } else { conversations } }
+                Group { if box.isDraftList { DraftList(box: box, focused: $focused, wasEmpty: emptyDrafts) } else if box.isDirectory { ContactList(box: box, focused: $focused) } else if box.isTodoList { TodoList(box: box, focused: $focused) } else { conversations } }
                     // En une colonne, les filtres s'ouvrent sur la liste.
                     .behind(noticed || app.isSingle && app.showsFilters)
             }.overlay(alignment: .bottom) { NoticeBar(box: box).covers($noticed).padding(.bottom, 12) }
@@ -79,6 +81,8 @@ struct ConversationList: View {
         .afloat(!app.isSingle, on: box.ground, leading: app.hasSidebar ? 0 : 8)
         .modifier(CardTitle(text: app.hasSidebar ? box.title : nil))
         .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle((app.isNarrow ? app.showsDrawer : showsSidebar) ? "" : unread)
+        .onChange(of: inboxResult, initial: true) { if let inboxResult { emptyInbox = inboxResult } }
+        .onChange(of: draftResult, initial: true) { if let draftResult { emptyDrafts = draftResult } }
         .onChange(of: app.focusList) { focused = true }
         .onAppear {
             if app.searchWhenVisible {
@@ -192,13 +196,41 @@ struct ConversationList: View {
 
     /* --- Liste --- */
 
+    /// Une liste filtrée ne permet pas de conclure que toute la boîte est vide.
+    /// Les conversations couvrent toutes les catégories avant le filtre de la barre latérale.
+    private var inboxResult: Bool? {
+        guard box.view == Folder.inbox.rawValue, !box.isSearching, !box.toSort.more,
+              box.conversations.isEmpty else { return false }
+        guard box.criteria.isEmpty, box.status != .loading else { return nil }
+        return box.status == .ready && !box.hasMore
+    }
+
+    private var draftResult: Bool? {
+        guard box.draftsStatus != .loading else { return nil }
+        return box.draftsStatus == .ready && box.draftsNext == nil && box.shownDrafts.isEmpty
+    }
+
+    private var needsProgress: Bool {
+        if box.status == .loading {
+            // Le serveur relit la même liste ou un sous-ensemble d’Inbox déjà vide.
+            if !box.hasMore && (box.loaded > 0 || emptyInbox && inboxResult != false) { return false }
+            return true
+        }
+        return box.status == .ready && box.hasMore && !box.moreFailed && barren < Self.patience
+    }
+
     @ViewBuilder private var conversations: some View {
         if case .failed = box.status, box.shown.isEmpty, box.isOffline {
             centered { offlineEmpty }
         } else if case .failed(let message) = box.status, box.conversations.isEmpty {
             centered { LoadError(message: message) { Task { await box.refresh() } } }
-        } else if box.shown.isEmpty, box.status == .loading || (box.hasMore && !box.moreFailed && barren < Self.patience) {
-            RowSkeletons().task(id: "\(box.loaded) \(box.status == .ready)") { if box.hasMore, box.status == .ready { await seek() } }
+        } else if box.shown.isEmpty, needsProgress {
+            ReadingProgress(delay: box.isSearching ? .milliseconds(600) : .milliseconds(260))
+                .accessibilityLabel("Chargement des discussions").fillsColumn()
+                .id(box.search)
+                .task(id: box.status == .ready ? box.loaded : nil) {
+                    if box.hasMore, box.status == .ready { await seek() }
+                }
         } else if box.shown.isEmpty, box.hasMore {
             // Tout n'est pas lu : on ne peut pas dire qu'il n'y a rien.
             centered {
@@ -615,25 +647,6 @@ private extension View {
     func fillsColumn() -> some View { frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped() }
 }
 
-private struct RowSkeletons: View {
-    var body: some View {
-        let look = Look.shared
-        VStack(spacing: 0) {
-            ForEach(0..<(look.density == .comfort ? 7 : 11), id: \.self) { i in
-                HStack(spacing: 12) {
-                    if look.density != .zen { Circle().frame(width: look.density.avatar * look.scale, height: look.density.avatar * look.scale) }
-                    VStack(alignment: .leading, spacing: 7) {
-                        Capsule().frame(width: 90 + CGFloat(i * 37 % 60), height: 10)
-                        if look.density != .zen { Capsule().frame(width: 150 + CGFloat(i * 53 % 80), height: 9) }
-                    }
-                    Spacer()
-                }.frame(height: look.density.row * look.scale).padding(.horizontal, 22).padding(.leading, look.density == .zen ? 8 : 0)
-            }
-            Spacer()
-        }.foregroundStyle(Theme.accent).fillsColumn().accessibilityElement(children: .ignore).accessibilityLabel("Chargement des discussions")
-    }
-}
-
 /* --- Brouillons --- */
 
 /// Comme Inbox : un brouillon choisi s'ouvre à côté, plusieurs se traitent ensemble.
@@ -641,11 +654,14 @@ private struct DraftList: View {
     @Environment(AppModel.self) private var app
     @Bindable var box: Mailbox
     var focused: FocusState<Bool>.Binding
+    var wasEmpty: Bool
 
     var body: some View {
         let rows = box.shownDrafts
         if case .failed(let message) = box.draftsStatus, rows.isEmpty { LoadError(message: message) { Task { await box.refresh() } }.fillsColumn() }
-        else if rows.isEmpty, box.draftsStatus == .loading { RowSkeletons() }
+        else if rows.isEmpty, box.draftsStatus == .loading, !wasEmpty || box.draftCount > 0 {
+            ReadingProgress().accessibilityLabel("Chargement des brouillons").fillsColumn()
+        }
         else if rows.isEmpty { EmptyState(title: emptiness("DRAFT").title, text: emptiness("DRAFT").text).fillsColumn() }
         else {
             let joins = RowHighlight.joins(rows.map(\.id), box.pickedDrafts)
