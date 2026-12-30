@@ -171,6 +171,12 @@ actor DemoServer: GmailTransport {
         return message
     }
 
+    /// Les exemples sont déjà tous ici. La présentation peut les préparer d’un coup,
+    /// sans rejouer la latence de Gmail à chaque clic.
+    func examples() -> (messages: [Message], files: [String: Data]) {
+        (messages.filter { !$0.has("DRAFT") }.map(Parse.message), files)
+    }
+
     /// Le présentateur choisit le moment où un nouvel e-mail arrive. Un nouveau sujet
     /// de la même personne rejoint sa discussion, comme dans la vraie boîte.
     func receiveExample() {

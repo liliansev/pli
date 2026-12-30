@@ -247,6 +247,7 @@ public struct CutTransport: GmailTransport {
                 let box = Mailbox(me: me, api: api, library: library, preferences: preferences, opened: opened)
                 // Tout ce que ce Mac garde, réponses commencées comprises : seules mes adresses ont pu changer.
                 await box.restore()
+                if let presentation { await box.preparePresentation(presentation) }
                 guard asked == visit else { box.stop(); return }
                 show(box)
                 await box.start()

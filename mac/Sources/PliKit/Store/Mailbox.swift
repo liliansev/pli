@@ -1639,6 +1639,19 @@ public struct Notice: Identifiable, Sendable {
         return ready.count == timeline.count ? ready : Timeline.chapters(ready)
     }
 
+    /// Réservé au petit jeu de messages de départ de l’app de présentation.
+    func preparePresentation(_ server: DemoServer) async {
+        let examples = await server.examples()
+        await Reader.prepare(examples.messages)
+        guard !isClosed, !Task.isCancelled else { return }
+        remember(examples.messages)
+        for message in examples.messages {
+            for file in message.attachments {
+                if let data = examples.files[file.id] { files[file] = data }
+            }
+        }
+    }
+
     /// La démo tient en mémoire. La palette peut trouver un fichier même avant la première lecture.
     public func prepareDemoFiles() async {
         guard me.demo, api.transport.isDemo, !isClosed, !isOffline,
