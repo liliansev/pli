@@ -1656,7 +1656,7 @@ public struct Notice: Identifiable, Sendable {
         }
         for message in examples.messages {
             for file in message.attachments {
-                if let data = examples.files[file.id] { files[file] = data }
+                if let data = examples.files[file.id] { files.keepExample(file, data: data) }
             }
         }
     }
