@@ -373,6 +373,11 @@ extension Mailbox {
         return to.count == 1 && cc.isEmpty ? to[0] : nil
     }
 
+    public var quickPhrases: [String] {
+        get { preferences.phrases(for: preferenceScope + ".quickPhrases") }
+        set { preferences.savePhrases(newValue, for: preferenceScope + ".quickPhrases") }
+    }
+
     public func canSend(_ key: String) -> Bool {
         guard !replyText(key).trimmed.isEmpty || !reply(key).files.isEmpty else { return false }
         return topic(key) != nil || !Conversations.fromKey(key).people.isEmpty || key == "self"

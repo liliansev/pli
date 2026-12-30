@@ -48,6 +48,10 @@ import Observation
     private(set) var begun: Set<String> = []
     private func noteBegun() { let now = Set(unsent.keys); if now != begun { begun = now } }
 
+    /// Suit le même stockage que les brouillons, notamment en mémoire pendant une présentation.
+    func phrases(for key: String) -> [String] { QuickPhrases.read(from: defaults, key: key) }
+    func savePhrases(_ phrases: [String], for key: String) { QuickPhrases.save(phrases, in: defaults, key: key) }
+
     /// Les vues de chaque compte. `Mailbox.views` donne celles du compte ouvert.
     var views: [String: [SavedView]] { didSet { defaults.set(try? JSONEncoder().encode(views), forKey: listPrefix + "views") } }
     /// Les identifiants de libellés sont propres à chaque boîte.

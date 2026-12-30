@@ -46,7 +46,7 @@ public struct CutTransport: GmailTransport {
     public var error: String?
     /// Ce qui attendait encore de partir quand l'accès a expiré : un autre compte l'effacerait.
     public private(set) var leftBehind: String?
-    public let preferences: Preferences
+    public private(set) var preferences: Preferences
     /// Appelé pour chaque boîte ouverte : l'app y branche ses notifications et ses fenêtres.
     @ObservationIgnored public var onOpen: ((Mailbox) -> Void)?
     /// La boîte se ferme : ses fenêtres n'ont plus lieu d'être. `expired` : Google ne reconnaît plus l'accès, et tout ce qui est gardé ici attend la prochaine connexion.
@@ -54,7 +54,8 @@ public struct CutTransport: GmailTransport {
 
     @ObservationIgnored private let client: GoogleClient?
     @ObservationIgnored private let auth: GoogleAuth?
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var defaults: UserDefaults
+    @ObservationIgnored private var presentation: DemoServer?
     @ObservationIgnored private let readsOnly: Bool
     @ObservationIgnored private let opened: OpenedFiles
     public let faces: Faces
@@ -79,11 +80,49 @@ public struct CutTransport: GmailTransport {
         self.faces.preferences = preferences
     }
 
+    /// L’app de présentation ne possède ni client Google, ni préférences de courrier sur disque.
+    public static func forPresentation() -> Session {
+        forPresentation(in: URL.temporaryDirectory.appending(path: "Pli-Presentation"))
+    }
+
+    static func forPresentation(in directory: URL) -> Session {
+        let session = Session(client: nil, defaults: MemoryDefaults(),
+                              opened: OpenedFiles(root: directory.appending(path: "Files")),
+                              faces: Faces(root: directory.appending(path: "Faces")))
+        session.opened.erase()
+        session.presentation = DemoServer()
+        return session
+    }
+    public var isPresentation: Bool { presentation != nil }
+
+    /// Une nouvelle boîte et un nouveau serveur isolent les réponses différées de la démonstration précédente.
+    public func restartPresentation() async {
+        guard isPresentation, mailbox?.me.demo == true else { return }
+        let shelves = preferences.firstShelves
+        close()
+        phase = .starting
+        opened.erase()
+        defaults = MemoryDefaults()
+        preferences = Preferences(defaults)
+        preferences.gatherInbox(with: shelves)
+        faces.preferences = preferences
+        presentation = DemoServer()
+        await startDemo()
+    }
+
+    public func receiveExample() async {
+        guard let presentation, let box = mailbox, box.me.demo, box.isConfirmed else { return }
+        await presentation.receiveExample()
+        guard mailbox === box else { return }
+        await box.sync()
+    }
+
     public var canConnect: Bool { client != nil }
     public var mailbox: Mailbox? { if case .ready(let box) = phase { box } else { nil } }
 
     /// Reprend là où on s'était arrêté.
     public func start() async {
+        if isPresentation { return await startDemo() }
         switch account {
         case .demo: await startDemo()
         case .google where auth != nil: await openGmail()
@@ -93,6 +132,18 @@ public struct CutTransport: GmailTransport {
 
     public func startDemo() async {
         account = .demo
+        if let presentation {
+            await open(presentation, Library(url: nil))
+        } else {
+            await openDemo()
+        }
+        if !readsOnly, let box = mailbox, box.me.demo, !defaults.bool(forKey: "pli2.samplePriorities"), box.isConfirmed {
+            if box.todos.isEmpty { box.addSamplePriorities() }
+            defaults.set(true, forKey: "pli2.samplePriorities")
+        }
+    }
+
+    private func openDemo() async {
         #if DEBUG
         // « -latence 0.35 » : une lecture aussi lente que chez Gmail, pour les mesures.
         let latency = defaults.double(forKey: "latence")
@@ -103,10 +154,6 @@ public struct CutTransport: GmailTransport {
         #else
         await open(DemoServer(), Library(url: nil))
         #endif
-        if !readsOnly, let box = mailbox, box.me.demo, !defaults.bool(forKey: "pli2.samplePriorities"), box.isConfirmed {
-            if box.todos.isEmpty { box.addSamplePriorities() }
-            defaults.set(true, forKey: "pli2.samplePriorities")
-        }
     }
 
     public func connect(_ browser: Browser) async {
@@ -276,6 +323,7 @@ public struct CutTransport: GmailTransport {
 
     /// Faux : Gmail n'a pas pris un message en cours d'écriture, qui serait perdu. `losing` : ceux qu'on accepte de perdre.
     @discardableResult public func signOut(losing: Set<UUID> = []) async -> Bool {
+        if isPresentation { await restartPresentation(); return true }
         for model in (mailbox?.composers).map({ Array($0.values) }) ?? [] { await model.close() }
         await mailbox?.flush()
         if let left = mailbox?.unsaved, !losing.isSuperset(of: left.map(\.id)) { return false }
