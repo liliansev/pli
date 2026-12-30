@@ -29,6 +29,19 @@ struct PieceReading {
 }
 
 extension Mailbox {
+    /// Recherche dans les noms déjà indexés, sans requête Gmail ni téléchargement.
+    public func localFiles(matching text: String) async -> [Piece] {
+        let term = text.trimmed
+        guard !isClosed, !term.isEmpty, term.utf8.count <= 256 else { return [] }
+        let ids = await library.search([.words(term, [.files])], most: 60)?.map(\.id) ?? []
+        guard !Task.isCancelled, !ids.isEmpty else { return [] }
+        let found = await library.pieces(ids)
+        guard !Task.isCancelled, !isClosed else { return [] }
+        let items = ids.flatMap { found[$0] ?? [] }
+        let visible = Pieces.sort(items, marks: preferences.pieceMarks, skipsInvitations: preferences.ignoresInvitations).shown
+        return visible.filter { $0.file.name.localizedStandardContains(term) }
+    }
+
     /// Ce qu'une bulle montre sous son texte. `inPlace` : l'e-mail affiche lui-même les photos glissées dans son texte.
     public func pieces(of message: Message, inPlace: Bool) -> Pieces {
         var found = Pieces()

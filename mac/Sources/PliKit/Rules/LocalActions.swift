@@ -35,15 +35,14 @@ extension Mailbox {
 
 /// Réponses de cet appareil. Effacer la dernière réponse laisse la liste vide.
 public enum QuickPhrases {
-    private static let key = "pli.v2.quickPhrases"
     public static var items: [String] {
         get { read(from: .standard) }
         set { save(newValue, in: .standard) }
     }
-    static func read(from defaults: UserDefaults) -> [String] {
+    public static func read(from defaults: UserDefaults, key: String = "pli.v2.quickPhrases") -> [String] {
         defaults.stringArray(forKey: key) ?? ["Bien reçu, merci !", "C’est bon pour moi.", "Je regarde ça et je te réponds demain."]
     }
-    static func save(_ items: [String], in defaults: UserDefaults) {
+    public static func save(_ items: [String], in defaults: UserDefaults, key: String = "pli.v2.quickPhrases") {
         defaults.set(items.map(\.trimmed).filter { !$0.isEmpty }.unique, forKey: key)
     }
 

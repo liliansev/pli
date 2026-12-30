@@ -550,6 +550,11 @@ public struct Notice: Identifiable, Sendable {
         // Une vue « Newsletters » fonctionne même quand sa catégorie est masquée.
         return target == .news ? detected.displayed(in: preferences.extraShelves) == .news : detected == target
     }
+    /// Le filtre « Automatiques » conserve aussi les catégories qui ont leur propre raccourci.
+    private func matchesKind(_ thread: ThreadSummary, _ kind: Criteria.Kind?) -> Bool {
+        if kind == .automatic { return category(thread) != .people }
+        return kind?.shelf.map { matches(thread, $0) } ?? true
+    }
     /// Se montre dans Inbox plutôt que dans Notifications.
     func isAmongPeople(_ thread: ThreadSummary) -> Bool { !keepsPeopleApart || matches(thread, .people) }
 
@@ -579,7 +584,7 @@ public struct Notice: Identifiable, Sendable {
         // L'accueil ouvre de tout, sans changer d'écran.
         if isHome { if splits, !matches(thread, shelf) { shelf = category(thread); rebuild() }; return }
         if splits, !matches(thread, shelf) { setView(Folder.inbox.rawValue, category(thread)) }
-        else if let kind = criteria.kind?.shelf, !matches(thread, kind) { filter(Criteria()) }
+        else if !matchesKind(thread, criteria.kind) { filter(Criteria()) }
     }
     public func shelf(of conversation: Conversation) -> Shelf {
         let last = conversation.threads.first { $0.id == conversation.last.threadId }
@@ -1398,7 +1403,7 @@ public struct Notice: Identifiable, Sendable {
                 ids.compactMap { summaries[$0] }.filter { thread in
                     guard belongs(thread, to: isTodos ? "ALL" : key.view, searching: !key.search.isEmpty) else { return false }
                     if hides, nap.contains(thread.id), !held.contains(thread.id) { return false }
-                    if let target = key.criteria.kind?.shelf, !matches(thread, target) { return false }
+                    if !matchesKind(thread, key.criteria.kind) { return false }
                     return held.contains(thread.id) || self.fits(thread, key.criteria)
                 },
                 mine: mine, grouping: preferences.grouping, view: key.view, knows: knows)
@@ -1469,7 +1474,7 @@ public struct Notice: Identifiable, Sendable {
     /// Ce sujet se montre-t-il dans cette discussion ?
     func isPart(_ thread: ThreadSummary, of key: String) -> Bool {
         guard person(key).map({ Conversations.involves(thread, $0) }) ?? (Conversations.key(of: thread, mine: mine, grouping: grouping(key)) == key) else { return false }
-        return (splits ? shelf : criteria.kind?.shelf).map { matches(thread, $0) } ?? true
+        return splits ? matches(thread, shelf) : matchesKind(thread, criteria.kind)
     }
     /// Un sujet trouvé plus loin rejoint la discussion.
     func foresee(_ thread: String, in key: String) { histories[key, default: Listing()].ids = ((histories[key]?.ids ?? []) + [thread]).unique }

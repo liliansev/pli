@@ -78,6 +78,8 @@ import Testing
         defer { box.stop() }
         try await wait { box.downloads.state == .done }
         demo.isCut = true
+        #expect(await box.localFiles(matching: "Facture").map(\.file.name).contains("Facture-2026-041.pdf"))
+        #expect(await box.localFiles(matching: "  ").isEmpty)
         box.searchText = "la dernière facture de Karim"
         try await wait { box.isOffline }
         #expect(!box.needsGmail && box.shown.count == 1)
@@ -120,6 +122,9 @@ import Testing
         #expect(QuickPhrases.read(from: defaults) == ["Merci !", "Demain ?\nÀ 14 h"])
         QuickPhrases.save([], in: defaults)
         #expect(QuickPhrases.read(from: defaults).isEmpty)
+        QuickPhrases.save(["Privé"], in: defaults, key: "account")
+        #expect(QuickPhrases.read(from: defaults, key: "account") == ["Privé"])
+        #expect(!QuickPhrases.read(from: defaults, key: "demo").contains("Privé"))
         #expect(!QuickPhrases.read(from: MemoryDefaults()).isEmpty)
     }
 
