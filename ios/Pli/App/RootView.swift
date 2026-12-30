@@ -88,6 +88,7 @@ struct MainView: View {
         #if DEBUG && !PLI_PRESENTATION
         .onAppear { AppModel.mark("écran") }
         #endif
+        .accessibilityHidden(app.isSorting)
         .fullScreenCover(isPresented: $app.isSorting, onDismiss: { leaveSorting() }) { SortView(box: box).modifier(Desk(box: box, level: .sorting)).modifier(Dress()) }
         .onChange(of: box.openKey) { _, key in app.followed(key) }
         // « Annuler » laisse le temps d'arriver jusqu'à lui.

@@ -284,11 +284,25 @@ private struct SideDrag: UIGestureRecognizerRepresentable {
     final class Judge: NSObject, UIGestureRecognizerDelegate {
         // Si la discussion change sous le doigt, la suivante ne reçoit pas la fin de ce geste.
         var active: ((Move) -> Void)?
+        // UIKit remet la translation à zéro quand il reconnaît le geste, parfois
+        // bien après le premier contact. Garder la distance réelle dans la fenêtre.
+        private var origin = CGPoint.zero
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard gesture.numberOfTouches == 0 else { return false }
+            origin = touch.location(in: nil)
+            return true
+        }
+
+        func distance(_ pan: UIPanGestureRecognizer) -> CGPoint {
+            let at = pan.location(in: nil)
+            return CGPoint(x: at.x - origin.x, y: at.y - origin.y)
+        }
 
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
             guard let pan = gesture as? UIPanGestureRecognizer else { return false }
-            let speed = pan.velocity(in: pan.view)
-            return abs(speed.x) > abs(speed.y) * 1.5
+            let delta = distance(pan)
+            return abs(delta.x) > abs(delta.y) * 1.5
         }
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { other is UIPanGestureRecognizer && other.view is UIScrollView }
     }
@@ -301,8 +315,8 @@ private struct SideDrag: UIGestureRecognizerRepresentable {
     }
     func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) { pan.isEnabled = isOn }
     func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
-        let x = pan.translation(in: pan.view).x
         let judge = context.coordinator
+        let x = judge.distance(pan).x
         switch pan.state {
         case .began:
             judge.active = run
@@ -312,7 +326,7 @@ private struct SideDrag: UIGestureRecognizerRepresentable {
         case .ended, .cancelled, .failed:
             let finish = judge.active
             judge.active = nil
-            finish?(pan.state == .ended ? .ended(x, speed: pan.velocity(in: pan.view).x) : .ended(0, speed: 0))
+            finish?(pan.state == .ended ? .ended(x, speed: pan.velocity(in: nil).x) : .ended(0, speed: 0))
         default: break
         }
     }
