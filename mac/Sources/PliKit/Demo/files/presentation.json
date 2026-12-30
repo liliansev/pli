@@ -1,0 +1,512 @@
+{
+  "threads": [
+    {
+      "subject": "Les Nuits du Canal · bon à tirer",
+      "labels": ["INBOX", "Label_1", "IMPORTANT"],
+      "messages": [
+        {
+          "from": {"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"},
+          "ago": 7080,
+          "text": "Bonjour Camille ! La projection sur le quai est confirmée. Il nous faut une affiche qui donne envie de sortir un samedi soir, même si on ne connaît aucun des films."
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 7020,
+          "text": "Je pars sur deux pistes. Le ciel de nuit et le reflet de la lune pour la première, des couleurs plus chaudes pour la seconde.",
+          "to": [{"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"}]
+        },
+        {
+          "from": {"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"},
+          "ago": 5670,
+          "text": "J’aime bien l’idée du reflet. On a enfin l’horaire, ce sera 21 h 30."
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 4230,
+          "text": "Je te joins les deux affiches. L’entrée libre est bien mentionnée en haut à droite.",
+          "to": [{"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"}],
+          "files": [
+            {"name": "affiche-nuit.pdf", "mime": "application/pdf", "file": "presentation/affiche-nuit.pdf"},
+            {"name": "affiche-aube.pdf", "mime": "application/pdf", "file": "presentation/affiche-aube.pdf"}
+          ]
+        },
+        {
+          "from": {"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"},
+          "ago": 4170,
+          "text": "Le bleu ressort vraiment mieux quand on passe devant la vitrine !"
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 2945,
+          "text": "Je garde donc la version de nuit. Je demande le prix pour 50 affiches et 400 programmes.",
+          "to": [{"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"}]
+        },
+        {
+          "from": {"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"},
+          "ago": 2890,
+          "text": "Super. On peut aller jusqu’à 400 € TTC, livraison comprise."
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 1260,
+          "text": "Le devis est à 360 € tout compris. Tu as aussi la répartition des exemplaires dans le tableau.",
+          "to": [{"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"}],
+          "files": [
+            {"name": "devis-impression.pdf", "mime": "application/pdf", "file": "presentation/devis-impression.pdf"},
+            {"name": "tirages.csv", "mime": "text/csv", "file": "presentation/tirages.csv"}
+          ]
+        },
+        {
+          "from": {"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"},
+          "ago": 115,
+          "text": "Le budget est validé. Je te remets les deux versions et le devis ici pour éviter de les chercher.\n\nTu peux envoyer l’affiche bleue à l’imprimeur avant midi ?",
+          "labels": ["UNREAD", "STARRED"],
+          "files": [
+            {"name": "affiche-nuit.pdf", "mime": "application/pdf", "file": "presentation/affiche-nuit.pdf"},
+            {"name": "affiche-aube.pdf", "mime": "application/pdf", "file": "presentation/affiche-aube.pdf"},
+            {"name": "devis-impression.pdf", "mime": "application/pdf", "file": "presentation/devis-impression.pdf"}
+          ]
+        }
+      ]
+    },
+    {
+      "subject": "Accord pour le générique",
+      "labels": ["Label_1"],
+      "messages": [
+        {
+          "from": {"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"},
+          "ago": 25280,
+          "text": "Le générique de fin est prêt. Le nom de ton atelier y figure juste après celui de la régie."
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 25060,
+          "text": "Parfait, merci d’avoir pensé à nous !",
+          "to": [{"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"}]
+        }
+      ]
+    },
+    {
+      "subject": "Installation sur le quai",
+      "labels": ["INBOX", "Label_1"],
+      "messages": [
+        {
+          "from": {"name": "Nour Saïdi", "email": "nour@filmsduquartier.example"},
+          "ago": 3260,
+          "text": "Bonjour à tous, on récupère la toile samedi vers 16 h. Je vous laisse le déroulé et la liste du matériel.",
+          "to": [{"name": "Camille Roche", "email": "camille@atelier-roche.example"}],
+          "cc": [{"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"}, {"name": "Luis Costa", "email": "luis@quai-des-arts.example"}],
+          "files": [
+            {"name": "conducteur.pdf", "mime": "application/pdf", "file": "presentation/conducteur.pdf"},
+            {"name": "liste-materiel.txt", "mime": "text/plain", "file": "presentation/liste-materiel.txt"}
+          ]
+        },
+        {
+          "from": {"name": "Luis Costa", "email": "luis@quai-des-arts.example"},
+          "ago": 3140,
+          "text": "Je prends le vidéoprojecteur. La prise du local technique est réparée.",
+          "to": [{"name": "Nour Saïdi", "email": "nour@filmsduquartier.example"}, {"name": "Camille Roche", "email": "camille@atelier-roche.example"}],
+          "cc": [{"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"}]
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 3118,
+          "text": "Je serai sur le quai dès 16 h 30. Je peux donner un coup de main pour tendre la toile.",
+          "to": [{"name": "Nour Saïdi", "email": "nour@filmsduquartier.example"}, {"name": "Luis Costa", "email": "luis@quai-des-arts.example"}, {"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"}]
+        },
+        {
+          "from": {"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"},
+          "ago": 3110,
+          "text": "Maëlle Tran a réagi avec 🙌",
+          "reactionTo": 2,
+          "emoji": "🙌",
+          "to": [{"name": "Camille Roche", "email": "camille@atelier-roche.example"}, {"name": "Nour Saïdi", "email": "nour@filmsduquartier.example"}, {"name": "Luis Costa", "email": "luis@quai-des-arts.example"}]
+        },
+        {
+          "from": {"name": "Nour Saïdi", "email": "nour@filmsduquartier.example"},
+          "ago": 255,
+          "text": "Je garde les clés du local. En cas de pluie, on se retrouve directement dans la grande halle.",
+          "to": [{"name": "Camille Roche", "email": "camille@atelier-roche.example"}, {"name": "Maëlle Tran", "email": "maelle@filmsduquartier.example"}, {"name": "Luis Costa", "email": "luis@quai-des-arts.example"}],
+          "labels": ["UNREAD"]
+        }
+      ]
+    },
+    {
+      "subject": "Option sur le papier recyclé",
+      "labels": ["INBOX", "Label_1"],
+      "messages": [
+        {
+          "from": {"name": "Pierre Masson", "email": "pierre@imprimeriedupont.example"},
+          "ago": 4450,
+          "text": "J’ai gardé deux rames de papier ivoire de côté pour les programmes."
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 4370,
+          "text": "Merci ! Sur ce papier, le bleu de l’affiche reste-t-il aussi dense ?",
+          "to": [{"name": "Pierre Masson", "email": "pierre@imprimeriedupont.example"}]
+        },
+        {
+          "from": {"name": "Pierre Masson", "email": "pierre@imprimeriedupont.example"},
+          "ago": 2970,
+          "text": "Je viens de faire un essai. Le fond est à peine plus chaud, le bleu reste très profond."
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 2950,
+          "text": "Parfait, je transmets à Maëlle. Je te confirme les quantités demain.",
+          "to": [{"name": "Pierre Masson", "email": "pierre@imprimeriedupont.example"}]
+        }
+      ]
+    },
+    {
+      "subject": "Atelier carnet de voyage",
+      "labels": ["INBOX", "Label_5"],
+      "messages": [
+        {
+          "from": {"name": "Salomé Petit", "email": "salome@ecole-traverse.example"},
+          "ago": 2530,
+          "text": "Bonjour Camille, nous avons rempli les douze places du samedi. Je joins le programme à transmettre au groupe.",
+          "files": [
+            {"name": "atelier.pdf", "mime": "application/pdf", "file": "presentation/atelier.pdf"}
+          ]
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 2450,
+          "text": "Je prépare un exemple de carnet. Plutôt un paysage ou une rue ?",
+          "to": [{"name": "Salomé Petit", "email": "salome@ecole-traverse.example"}]
+        },
+        {
+          "from": {"name": "Salomé Petit", "email": "salome@ecole-traverse.example"},
+          "ago": 2370,
+          "text": "Une rue, si tu as ça ! On va commencer par les façades et les ombres."
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 2140,
+          "text": "Voilà deux photos du dernier repérage. Je partirai sur celle de la ville pour la première page.",
+          "to": [{"name": "Salomé Petit", "email": "salome@ecole-traverse.example"}],
+          "files": [
+            {"name": "facades.jpg", "mime": "image/jpeg", "file": "ville.jpg"},
+            {"name": "horizon.jpg", "mime": "image/jpeg", "file": "plage.jpg"}
+          ]
+        },
+        {
+          "from": {"name": "Salomé Petit", "email": "salome@ecole-traverse.example"},
+          "ago": 475,
+          "text": "J’ai réservé la salle 3 pour le matin. Tu peux apporter ton carnet samedi ?",
+          "labels": ["UNREAD"]
+        }
+      ]
+    },
+    {
+      "subject": "Dimanche à la maison",
+      "labels": ["INBOX", "Label_2"],
+      "messages": [
+        {
+          "from": {"name": "Jo Martin", "email": "jo@courriel.example"},
+          "ago": 1940,
+          "text": "Le four fonctionne à nouveau ! Je tente une focaccia aux olives dimanche.",
+          "to": [{"name": "Camille Roche", "email": "camille@atelier-roche.example"}, {"name": "Alice Leroy", "email": "alice@courriel.example"}]
+        },
+        {
+          "from": {"name": "Alice Leroy", "email": "alice@courriel.example"},
+          "ago": 1920,
+          "text": "J’apporte le dessert. Prévenez-moi s’il faut aussi du pain.",
+          "to": [{"name": "Jo Martin", "email": "jo@courriel.example"}, {"name": "Camille Roche", "email": "camille@atelier-roche.example"}]
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 1810,
+          "text": "Je passe au marché en venant, je vous prends des fraises et du basilic.",
+          "to": [{"name": "Jo Martin", "email": "jo@courriel.example"}, {"name": "Alice Leroy", "email": "alice@courriel.example"}]
+        },
+        {
+          "from": {"name": "Jo Martin", "email": "jo@courriel.example"},
+          "ago": 1795,
+          "text": "Jo Martin a réagi avec 😋",
+          "reactionTo": 2,
+          "emoji": "😋",
+          "to": [{"name": "Camille Roche", "email": "camille@atelier-roche.example"}, {"name": "Alice Leroy", "email": "alice@courriel.example"}]
+        },
+        {
+          "from": {"name": "Alice Leroy", "email": "alice@courriel.example"},
+          "ago": 860,
+          "text": "Mon train arrive à 11 h 45. Je vous rejoins directement à la maison.",
+          "to": [{"name": "Camille Roche", "email": "camille@atelier-roche.example"}, {"name": "Jo Martin", "email": "jo@courriel.example"}]
+        }
+      ]
+    },
+    {
+      "subject": "Dîner de dimanche",
+      "labels": ["INBOX", "Label_2"],
+      "messages": [
+        {
+          "from": {"name": "Jo Martin", "email": "jo@courriel.example"},
+          "ago": 812,
+          "text": "J’ai retrouvé ta veste dans le placard de l’entrée. Je te la mets de côté !",
+          "labels": ["UNREAD"]
+        }
+      ]
+    },
+    {
+      "subject": "Portraits de l’équipe",
+      "labels": ["INBOX", "Label_1"],
+      "messages": [
+        {
+          "from": {"name": "Lina Vidal", "email": "lina@les-arcades.example"},
+          "ago": 4100,
+          "text": "On a rendu les clés du studio ce matin. Les deux projecteurs sont compris dans la facture.",
+          "files": [
+            {"name": "facture-studio.pdf", "mime": "application/pdf", "file": "presentation/facture-studio.pdf"}
+          ]
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 4000,
+          "text": "Merci Lina, tout s’est bien passé. Les photos du bureau sont déjà prêtes ?",
+          "to": [{"name": "Lina Vidal", "email": "lina@les-arcades.example"}]
+        },
+        {
+          "from": {"name": "Lina Vidal", "email": "lina@les-arcades.example"},
+          "ago": 1760,
+          "text": "Oui, j’ai gardé celle où la lumière arrive de la gauche. J’ajoute la facture acquittée pour ta compta.",
+          "files": [
+            {"name": "atelier-arcades.jpg", "mime": "image/jpeg", "file": "bureau.jpg"},
+            {"name": "facture-studio.pdf", "mime": "application/pdf", "file": "presentation/facture-studio.pdf"}
+          ]
+        }
+      ]
+    },
+    {
+      "subject": "Collioure à deux",
+      "labels": ["INBOX", "Label_4"],
+      "messages": [
+        {
+          "from": {"name": "Alice Leroy", "email": "alice@courriel.example"},
+          "ago": 12220,
+          "text": "J’ai trouvé une chambre à deux pas de la mer. Ça te dit toujours de partir avec moi ?"
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 12010,
+          "text": "Oui ! On prend celle avec la terrasse. Je m’occupe du train.",
+          "to": [{"name": "Alice Leroy", "email": "alice@courriel.example"}]
+        },
+        {
+          "from": {"name": "Alice Leroy", "email": "alice@courriel.example"},
+          "ago": 1975,
+          "text": "Réservation faite, il restera 184 € à régler sur place. J’ai ajouté le chemin depuis la gare.",
+          "labels": ["STARRED"],
+          "files": [
+            {"name": "reservation.pdf", "mime": "application/pdf", "file": "presentation/reservation.pdf"},
+            {"name": "acces.pdf", "mime": "application/pdf", "file": "presentation/acces.pdf"}
+          ]
+        }
+      ]
+    },
+    {
+      "subject": "Cover / last review",
+      "labels": ["INBOX", "Label_1"],
+      "messages": [
+        {
+          "from": {"name": "Rachel Kim", "email": "rachel@pinetree.example"},
+          "ago": 2760,
+          "text": "Hi Camille, we are printing the first run next week. Can we use the blue cover for both editions?"
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 2710,
+          "text": "Yes, the artwork is ready. I left a little more room for the translated title.",
+          "to": [{"name": "Rachel Kim", "email": "rachel@pinetree.example"}]
+        },
+        {
+          "from": {"name": "Rachel Kim", "email": "rachel@pinetree.example"},
+          "ago": 2620,
+          "text": "Perfect, thank you! I’ll send the first copy to your studio.",
+          "labels": ["UNREAD"]
+        }
+      ]
+    },
+    {
+      "subject": "Première série de carnets",
+      "labels": ["Label_1", "Label_7"],
+      "messages": [
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 68700,
+          "text": "Bonjour Arthur, voici nos premiers essais pour la reliure cousue. Le format carré tient bien ouvert.",
+          "to": [{"name": "Arthur Lacombe", "email": "arthur@papier-gris.example"}]
+        },
+        {
+          "from": {"name": "Arthur Lacombe", "email": "arthur@papier-gris.example"},
+          "ago": 66800,
+          "text": "Le prototype est bien arrivé. Je garde le papier crème pour la première série."
+        },
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 66200,
+          "text": "Bien noté, on passe en fabrication lundi.",
+          "to": [{"name": "Arthur Lacombe", "email": "arthur@papier-gris.example"}]
+        }
+      ]
+    },
+    {
+      "subject": "Épreuves du catalogue",
+      "labels": ["Label_1", "Label_7"],
+      "messages": [
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 3510,
+          "text": "Bonjour Arthur,\n\nOn a deux options pour la couverture. Je préfère le dos carré, qui fait mieux ressortir le titre en rayon. Tu me confirmes le choix de la reliure ?\n\nMerci !",
+          "to": [{"name": "Arthur Lacombe", "email": "arthur@papier-gris.example"}]
+        }
+      ]
+    },
+    {
+      "subject": "Idées pour la prochaine expo",
+      "labels": ["Label_5"],
+      "messages": [
+        {
+          "from": {"name": "Camille Roche", "email": "camille@atelier-roche.example"},
+          "ago": 12850,
+          "text": "Entrée de la salle\n• Accrocher trois tirages à hauteur des yeux\n• Projeter le générique sur la verrière\n• Garder une table pour les carnets",
+          "to": [{"name": "Camille Roche", "email": "camille@atelier-roche.example"}],
+          "labels": ["STARRED"]
+        }
+      ]
+    },
+    {
+      "subject": "Une table pour huit",
+      "labels": ["INBOX", "Label_5"],
+      "messages": [
+        {
+          "from": {"name": "Les Heures claires", "email": "lettre@heures-claires.example"},
+          "ago": 196,
+          "text": "On s’était promis un dîner sans cérémonie. Chacun a apporté son plat et une assiette de chez lui.\n\nRien ne s’accordait et tout allait ensemble. Le grand plat blanc a fait trois fois le tour de la table. À la fin, on a échangé nos recettes sur le dos des menus.",
+          "html": "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"background:#FFF3DB;color:#593229;font-family:Georgia,serif;padding:24px\"><p style=\"font:700 12px Arial;letter-spacing:1px\">LES HEURES CLAIRES &nbsp; / &nbsp; N° 38</p><h1 style=\"font:700 34px Georgia;line-height:1.04\">Une table pour huit</h1><p style=\"font:17px Georgia;line-height:1.45\">On s’était promis un dîner sans cérémonie. Chacun a apporté son plat et une assiette de chez lui.</p><img src=\"cid:image\" width=\"560\" style=\"width:100%;height:auto\" alt=\"Les assiettes dépareillées\"><h2 style=\"font:700 22px Georgia\">Les assiettes dépareillées</h2><p style=\"font:16px Georgia;line-height:1.5\">Rien ne s’accordait et tout allait ensemble. Le grand plat blanc a fait trois fois le tour de la table. À la fin, on a échangé nos recettes sur le dos des menus.</p><p style=\"font:12px Arial\">Les Heures claires · La lettre du dimanche</p></td></tr></table>",
+          "headers": {"List-Id": "<lettre.heures-claires.example>", "List-Unsubscribe": "<mailto:stop@heures-claires.example?subject=Stop>", "Precedence": "bulk"},
+          "labels": ["UNREAD"],
+          "files": [
+            {"name": "image.jpg", "mime": "image/jpeg", "file": "table.jpg", "cid": "image"}
+          ]
+        }
+      ]
+    },
+    {
+      "subject": "Les rues à contre-jour",
+      "labels": ["INBOX", "Label_5"],
+      "messages": [
+        {
+          "from": {"name": "Courant Sud", "email": "lettre@courant-sud.example"},
+          "ago": 1640,
+          "text": "À la fin de la journée, la lumière rebondit d’une façade à l’autre. On a suivi son chemin à travers la ville.\n\nEn passant par la place du marché, levez les yeux. Chaque balcon projette un dessin différent sur les volets. Une balade de vingt minutes, carnet en main.",
+          "html": "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td style=\"background:#E3EFE6;color:#183E36;font-family:Georgia,serif;padding:24px\"><p style=\"font:700 12px Arial;letter-spacing:1px\">COURANT SUD &nbsp; / &nbsp; N° 72</p><h1 style=\"font:700 34px Georgia;line-height:1.04\">Les rues à contre-jour</h1><p style=\"font:17px Georgia;line-height:1.45\">À la fin de la journée, la lumière rebondit d’une façade à l’autre. On a suivi son chemin à travers la ville.</p><img src=\"cid:image\" width=\"560\" style=\"width:100%;height:auto\" alt=\"Sous les arcades\"><h2 style=\"font:700 22px Georgia\">Sous les arcades</h2><p style=\"font:16px Georgia;line-height:1.5\">En passant par la place du marché, levez les yeux. Chaque balcon projette un dessin différent sur les volets. Une balade de vingt minutes, carnet en main.</p><p style=\"font:12px Arial\">Courant Sud · La lettre du dimanche</p></td></tr></table>",
+          "headers": {"List-Id": "<lettre.courant-sud.example>", "List-Unsubscribe": "<mailto:stop@courant-sud.example?subject=Stop>", "Precedence": "bulk"},
+          "labels": ["UNREAD"],
+          "files": [
+            {"name": "image.jpg", "mime": "image/jpeg", "file": "ville.jpg", "cid": "image"}
+          ]
+        }
+      ]
+    },
+    {
+      "subject": "Votre tirage est prêt",
+      "labels": ["INBOX", "CATEGORY_UPDATES"],
+      "messages": [
+        {
+          "from": {"name": "Labo Tirage", "email": "no-reply@labo-tirage.example"},
+          "ago": 72,
+          "text": "Les 12 portraits de la commande LT-418 sont prêts. Présentez ce message au comptoir pour les récupérer avant 19 h.",
+          "headers": {
+            "Auto-Submitted": "auto-generated"
+          }
+        }
+      ]
+    },
+    {
+      "subject": "Nour a commenté votre affiche",
+      "labels": ["INBOX", "CATEGORY_SOCIAL"],
+      "messages": [
+        {
+          "from": {"name": "Cadrage", "email": "notifications@cadrage.example"},
+          "ago": 380,
+          "text": "Nour a laissé un commentaire sur « Les Nuits du Canal ». Le reflet de lune est parfait pour le grand format !",
+          "headers": {
+            "Auto-Submitted": "auto-generated"
+          },
+          "labels": ["UNREAD"]
+        }
+      ]
+    },
+    {
+      "subject": "Deux carnets pour le prix d’un",
+      "labels": ["INBOX", "CATEGORY_PROMOTIONS"],
+      "messages": [
+        {
+          "from": {"name": "Papier Sauge", "email": "offres@papier-sauge.example"},
+          "ago": 2870,
+          "text": "Les carnets de croquis au format poche sont en duo ce week-end. La remise apparaît au panier.",
+          "headers": {"List-Id": "<lettre.papier-sauge.example>", "List-Unsubscribe": "<mailto:stop@papier-sauge.example?subject=Stop>", "Precedence": "bulk"}
+        }
+      ]
+    },
+    {
+      "subject": "Paiement reçu pour votre impression",
+      "labels": ["Label_3", "CATEGORY_UPDATES"],
+      "messages": [
+        {
+          "from": {"name": "Labo Tirage", "email": "facturation@labo-tirage.example"},
+          "ago": 45000,
+          "text": "Votre règlement pour les épreuves de couverture est enregistré. Retrouvez le reçu dans le dossier du projet.",
+          "headers": {
+            "Auto-Submitted": "auto-generated"
+          }
+        }
+      ]
+    },
+    {
+      "subject": "Retour automatique · congés",
+      "labels": [],
+      "messages": [
+        {
+          "from": {"name": "Bureau des artistes", "email": "contact@bureau-artistes.example"},
+          "ago": 8000,
+          "text": "Le bureau est fermé jusqu’à lundi. Nous répondrons aux demandes par ordre de réception.",
+          "headers": {
+            "Auto-Submitted": "auto-replied"
+          }
+        }
+      ]
+    },
+    {
+      "subject": "Votre demande a bien été traitée",
+      "labels": ["TRASH", "CATEGORY_UPDATES"],
+      "messages": [
+        {
+          "from": {"name": "Support Papeterie", "email": "no-reply@papeterie.example"},
+          "ago": 12600,
+          "text": "Le ticket 541 a été clôturé. Merci pour votre retour.",
+          "headers": {
+            "Auto-Submitted": "auto-generated"
+          }
+        }
+      ]
+    }
+  ],
+  "drafts": [
+    {
+      "to": [{"name": "Pierre Masson", "email": "pierre@imprimeriedupont.example"}],
+      "subject": "Bon à tirer · affiche bleue",
+      "text": "Bonjour Pierre,\n\nMaëlle a validé la piste de nuit. On part bien sur 50 affiches et 400 programmes. Est-ce que",
+      "ago": 75
+    },
+    {
+      "to": [{"name": "Alice Leroy", "email": "alice@courriel.example"}, {"name": "Jo Martin", "email": "jo@courriel.example"}],
+      "subject": "Dimanche à la maison",
+      "text": "Je peux passer chercher Alice à la gare avant de venir.",
+      "ago": 540
+    }
+  ]
+}

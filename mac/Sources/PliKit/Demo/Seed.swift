@@ -32,8 +32,21 @@ struct Seed: Decodable, Sendable {
         // Ces fichiers sont livrés avec l'app : leur absence serait une app mal assemblée.
         try! Data(contentsOf: Resources.bundle.url(forResource: "files", withExtension: nil)!.appending(path: name))
     }
-    static func load() -> Seed {
+    /// Complément réservé aux apps de présentation. Le premier jeu reste intact,
+    /// y compris l’ordre qui donne leurs identifiants aux messages d’origine.
+    private struct Presentation: Decodable {
+        let threads: [Thread]
+        let drafts: [Draft]
+    }
+
+    static func load(presentation: Bool = false) -> Seed {
         var seed = try! JSONDecoder().decode(Seed.self, from: data("seed.json"))
+        if presentation {
+            let extra = try! JSONDecoder().decode(Presentation.self, from: data("presentation.json"))
+            seed.threads += extra.threads
+            seed.drafts += extra.drafts
+            return seed
+        }
         #if DEBUG
         // « -graine chemin » : des échanges fictifs de plus, pour essayer un cas que la démo n'a pas.
         if let path = UserDefaults.standard.string(forKey: "graine"), let more = try? JSONDecoder().decode([Thread].self, from: Data(contentsOf: URL(filePath: path))) { seed.threads += more }
