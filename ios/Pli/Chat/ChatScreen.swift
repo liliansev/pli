@@ -70,7 +70,10 @@ struct ChatScreen: View {
                     if box.isOffline { offline }
                     let todos = box.todos(of: conversation)
                     if !todos.isEmpty { TodoStrip(box: box, list: todos) }
-                    if showsField { ReplyBar(box: box, key: key, scroll: scroll, focus: focus, onSent: sent) { app.file(conversation, .archive) } }
+                    if showsField {
+                        ReplyBar(box: box, key: key, scroll: scroll, focus: focus, onSent: sent,
+                                 onArchive: { app.file(conversation, .archive) }, onRest: { isWriting = false })
+                    }
                     else { channel(conversation, hasTodo: !todos.isEmpty) }
                 }
             } else if showsField { ReplyBar(box: box, key: key, scroll: scroll, focus: focus, onSent: sent) }

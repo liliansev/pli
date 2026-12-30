@@ -39,7 +39,10 @@ struct ChatMessages: View {
                         .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: 760).frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .bottom)
                         .background(ScrollMark(scroll: scroll))
                 }
-                .scrollDismissesKeyboard(.interactively)
+                // Même un fil très court doit permettre de rabattre la réponse
+                // sans avoir à glisser jusqu’au bord inférieur du clavier.
+                .scrollBounceBehavior(.always, axes: .vertical)
+                .scrollDismissesKeyboard(.immediately)
                 .onChange(of: area.size) { scroll.resized() }
                 // Le clavier prend de la place, mais il ne recoupe pas le message auquel on répond.
                 .onChange(of: area.size.height, initial: true) { _, now in if !isSettled || now > rest ?? 0 { rest = now } }
