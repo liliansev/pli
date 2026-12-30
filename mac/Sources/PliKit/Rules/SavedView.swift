@@ -4,7 +4,7 @@ import Foundation
 /// Même forme que la version web : `lib/validations/views.ts`.
 public struct Criteria: Hashable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
-        case people, group, channel, social, promotions, newsletters
+        case people, group, channel, social, promotions, newsletters, automatic
 
         public init(_ shelf: Shelf) {
             switch shelf {
@@ -17,7 +17,7 @@ public struct Criteria: Hashable, Sendable {
         }
         public var shelf: Shelf? {
             switch self {
-            case .group: nil
+            case .group, .automatic: nil
             case .people: .people
             case .channel: .news
             case .social: .social
@@ -25,7 +25,7 @@ public struct Criteria: Hashable, Sendable {
             case .newsletters: .newsletters
             }
         }
-        public var title: String { self == .people ? "Contacts" : shelf?.title ?? "Groupes" }
+        public var title: String { self == .automatic ? "Automatiques" : self == .people ? "Contacts" : shelf?.title ?? "Groupes" }
     }
     /// Qui a écrit en dernier.
     public enum Turn: String, Codable, CaseIterable, Sendable {

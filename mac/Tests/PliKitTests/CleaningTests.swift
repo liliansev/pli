@@ -206,6 +206,14 @@ private let list = ["List-Unsubscribe": "<https://lettre.example/stop>, <mailto:
         #expect(box.clutter.groups.map(\.shelf) == [.newsletters, .promotions])
     }
 
+    @Test func acceptsOnlyOneUnsubscribeRecipient() {
+        let link = "mailto:stop%2Ba%40liste.example"
+        #expect(Mailbox.unsubscribing(link)?.to.first?.email == "stop+a@liste.example")
+        for bad in ["https://liste.example", link + "%2Cb@autre.example", link + "?subject=stop%0D%0ABcc%3Aother", "mailto://autre.example/stop@liste.example", "mailto:stop%00@liste.example"] {
+            #expect(Mailbox.unsubscribing(bad) == nil)
+        }
+    }
+
     @Test func findsTheWayOut() async throws {
         let (box, transport) = try await messy()
         let found = try await box.unsubscribing(from: box.clutter.groups[0].rows[0])

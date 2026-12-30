@@ -509,17 +509,20 @@ extension Mailbox {
 
     /// Se désabonner par e-mail, quand la newsletter ne propose que ça.
     public nonisolated static func unsubscribing(_ mailto: String) -> Outgoing? {
-        guard let parts = URLComponents(string: mailto) else { return nil }
+        guard let parts = URLComponents(string: mailto), parts.scheme?.lowercased() == "mailto",
+              parts.host == nil, parts.fragment == nil, isEmail(parts.path),
+              parts.path.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
         var input = Outgoing()
         input.to = [Address(email: parts.path.lowercased())]
         input.subject = String((parts.queryItems?.first { $0.name.lowercased() == "subject" }?.value ?? "unsubscribe").prefix(200))
+        guard input.subject.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil else { return nil }
         // Rien ne part qu'on n'ait pu lire en entier dans la question.
         input.text = String((parts.queryItems?.first { $0.name.lowercased() == "body" }?.value ?? "unsubscribe").prefix(300))
         return input
     }
     /// Une liste ne connaît que l'adresse qu'elle a inscrite : la demande part de celle-là.
     @discardableResult public func unsubscribe(mailto: String, from: String? = nil) async -> Bool {
-        guard var input = Self.unsubscribing(mailto) else { return false }
+        guard !isClosed, isConfirmed, var input = Self.unsubscribing(mailto) else { return false }
         input.from = from
         do {
             _ = try await api.send(input, files: [])
