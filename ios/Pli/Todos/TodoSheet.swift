@@ -138,7 +138,7 @@ private struct OwnTodo: View {
         .onAppear { if todo == nil, title.isEmpty, !app.jotting.isEmpty { takeUp() } }
         // Refermée d'un geste, une phrase commencée se retrouve à la prochaine ouverture, avec le jour qu'on lui avait choisi.
         .onDisappear { if let todo { keep(todo) } else { (app.jotting, app.jottedDay) = canSave ? (title, isPicked ? (moment, cadence) : nil) : ("", nil) } }
-        .task { isSilent = await app.alerts.isRefused() }
+        .task { if !app.session.isPresentation { isSilent = await app.alerts.isRefused() } }
         // Cochée ou effacée ailleurs entre-temps : il n'y a plus rien à corriger.
         .onChange(of: todo.map { todo in box.todos.contains { $0.id == todo.id && $0.done == nil } }) { _, isOpen in if isOpen == false { dismiss() } }
     }

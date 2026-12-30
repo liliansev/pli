@@ -40,6 +40,15 @@ struct FileFace: View {
     }
 }
 
+#if !PLI_PRESENTATION
+extension View {
+    @ViewBuilder func attachmentPreview(_ selection: Binding<URL?>, in files: [URL] = []) -> some View {
+        if files.isEmpty { quickLookPreview(selection) }
+        else { quickLookPreview(selection, in: files) }
+    }
+}
+#endif
+
 /// Un fichier reçu ou envoyé. Toucher l'ouvre : l'aperçu sait ensuite l'enregistrer, le partager ou l'imprimer.
 struct FileRow: View {
     var box: Mailbox
@@ -54,13 +63,14 @@ struct FileRow: View {
             busy = true
             Task { do { preview = try await box.open(file) } catch { box.say(explain(error)) }; busy = false }
         } label: { FileFace(name: file.title, mime: file.mime, size: file.size, busy: busy, author: author) }
-            .buttonStyle(.row).clipShape(.rect(cornerRadius: 13, style: .continuous)).quickLookPreview($preview)
+            .buttonStyle(.row).clipShape(.rect(cornerRadius: 13, style: .continuous)).attachmentPreview($preview)
             .accessibilityElement(children: .ignore).accessibilityLabel(["Pièce jointe " + file.title, author, formatSize(file.size)].compactMap { $0 }.joined(separator: ", ")).accessibilityAddTraits(.isButton)
     }
 }
 
 /// Une invitation d'agenda : ce qui se passe et quand, au lieu de « invite.ics ». La toucher l'ajoute à Calendrier.
 private struct InvitationRow: View {
+    @Environment(AppModel.self) private var app
     var box: Mailbox
     var file: Attachment
     @State private var invitation: Invitation?
@@ -68,7 +78,9 @@ private struct InvitationRow: View {
 
     var body: some View {
         Group {
-            if let invitation, !invitation.isCancelled {
+            if let invitation, app.session.isPresentation, !invitation.isCancelled {
+                face(invitation, "calendar", invitation.when(now: box.now)).accessibilityElement(children: .combine)
+            } else if let invitation, !invitation.isCancelled {
                 Button { isAdding = true } label: { face(invitation, "calendar.badge.plus", invitation.when(now: box.now)) }
                     .buttonStyle(.row).clipShape(.rect(cornerRadius: 13, style: .continuous))
                     .accessibilityElement(children: .ignore).accessibilityLabel("Rendez-vous \(invitation.title), \(invitation.when(now: box.now))").accessibilityHint("Ajouter à Calendrier").accessibilityAddTraits(.isButton)
@@ -243,7 +255,7 @@ private struct Pictures: View {
         Mosaic(count: files.count, width: width) { i, side in
             Picture(box: box, file: files[i], side: side) { Task { await open(files[i]) } }.id(files[i].stableKey)
         }
-        .clipShape(.rect(cornerRadius: radius, style: .continuous)).quickLookPreview($preview, in: all)
+        .clipShape(.rect(cornerRadius: radius, style: .continuous)).attachmentPreview($preview, in: all)
     }
     /// La photo touchée s'ouvre avec celles qui arrivent dans la seconde : une photo lente n'empêche pas de voir les autres.
     private func open(_ file: Attachment) async {

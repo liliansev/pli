@@ -66,7 +66,7 @@ struct MailWeb: View {
     }
     private var full: some View {
         VStack(spacing: 0) {
-            if !images, Reader.page(message, images: false, own: false).hasRemote { blocked }
+            if !app.session.isPresentation, !images, Reader.page(message, images: false, own: false).hasRemote { blocked }
             WebPage(id: message.id, cache: pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, isFree: true, size: $size, follow: app.follow)
                 .animation(.easeOut(duration: 0.13)) { $0.opacity(size.height > 0 ? 1 : 0) }
                 .ignoresSafeArea(edges: .bottom)
@@ -132,11 +132,11 @@ struct ShowImages: View {
     var isShort = false
 
     static func isAllowed(for message: Message, _ box: Mailbox, _ app: AppModel) -> Bool {
-        app.shownImages.contains(message.id) || box.loadsImages(of: message)
+        !app.session.isPresentation && (app.shownImages.contains(message.id) || box.loadsImages(of: message))
     }
     /// Cet e-mail a des images, et elles attendent.
     static func isNeeded(for message: Message, _ box: Mailbox, _ app: AppModel) -> Bool {
-        !isAllowed(for: message, box, app) && Reader.page(message, images: false, own: true).hasRemote
+        !app.session.isPresentation && !isAllowed(for: message, box, app) && Reader.page(message, images: false, own: true).hasRemote
     }
 
     var body: some View {

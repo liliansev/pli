@@ -55,7 +55,7 @@ struct FullEmail: View {
 
     @ViewBuilder private var menu: some View {
         Button("Transférer", systemImage: "arrowshape.turn.up.right") { leave { app.write(forward: message) } }
-        ShareLink("Partager le texte", item: Reader.plain(message))
+        if !app.session.isPresentation { ShareLink("Partager le texte", item: Reader.plain(message)) }
         if Reader.letter(message) != nil, !message.html.isEmpty { Button(original ? "Revenir à la version lisible" : "Voir la mise en page d’origine", systemImage: "doc.richtext") { original.toggle() } }
         if original || Reader.letter(message) == nil, !message.html.isEmpty { OwnColors(id: message.id) }
     }

@@ -58,7 +58,7 @@ struct ConversationList: View {
                         }
                 } else if files.isEmpty || status != .ready { empty(status).plainRow() }
             } else {
-                if box.isElsewhere { Section { Text("Gmail efface ces e-mails au bout de 30 jours.").font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, 14).plainRow() } }
+                if box.isElsewhere, !app.session.isPresentation { Section { Text("Gmail efface ces e-mails au bout de 30 jours.").font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, 14).plainRow() } }
                 Section { ForEach(box.shown) { conversation in
                     let isPicked = app.picked.map { $0[conversation.key] != nil }
                     Button { if app.picked == nil { app.open(conversation.key) } else { pick(conversation) } } label: { ConversationRow(box: box, conversation: conversation, isPicked: isPicked) }
@@ -206,7 +206,7 @@ struct ConversationMenu: View {
             }
             Section {
                 Button("Libellés…", systemImage: "tag") { app.panel = .labels([conversation]) }
-                if conversation.kind == .person || conversation.kind == .channel, let sender = conversation.people.first { Button("Créer une règle…", systemImage: "arrow.triangle.branch") { app.panel = .rule(sender) } }
+                if !app.session.isPresentation, conversation.kind == .person || conversation.kind == .channel, let sender = conversation.people.first { Button("Créer une règle…", systemImage: "arrow.triangle.branch") { app.panel = .rule(sender) } }
                 if !isOpen, app.canPick { Button("Sélectionner", systemImage: "checkmark.circle") { app.picked = [conversation.key: conversation] } }
             }
             if sorts { Section {

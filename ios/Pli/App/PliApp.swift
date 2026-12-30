@@ -8,6 +8,7 @@ import SwiftUI
     private(set) static weak var shared: AppDelegate?
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         Self.shared = self
+        guard !app.session.isPresentation else { return true }
         app.alerts.start()
         // Appui long sur l'icône.
         application.shortcutItems = [("trier", "Trier", "rectangle.stack"), ("ecrire", "Nouveau message", "square.and.pencil"), ("noter", "Nouvelle tâche", "checklist"), ("chercher", "Rechercher", "magnifyingglass")].map {
@@ -22,6 +23,7 @@ import SwiftUI
         return scene
     }
     @discardableResult func run(_ item: UIApplicationShortcutItem) -> Bool {
+        guard !app.session.isPresentation else { return false }
         switch item.type { case "trier": app.run(.sort); case "ecrire": app.run(.write); case "noter": app.run(.note); case "chercher": app.run(.search); default: return false }
         return true
     }
@@ -41,10 +43,16 @@ import SwiftUI
     var body: some Scene {
         let app = delegate.app
         WindowGroup {
-            RootView().modifier(PliHandoff()).environment(app).environment(app.pages).task { await app.start(); app.pages.warm() }
+            RootView()
+                #if !PLI_PRESENTATION
+                .modifier(PliHandoff())
                 .onOpenURL { app.receive($0) }
+                #endif
+                .environment(app).environment(app.pages).task { await app.start(); app.pages.warm() }
         }
         .onChange(of: phase, initial: true) { app.turned(phase) }
+        #if !PLI_PRESENTATION
         .backgroundTask(.appRefresh(Alerts.task)) { await app.alerts.refresh() }
+        #endif
     }
 }

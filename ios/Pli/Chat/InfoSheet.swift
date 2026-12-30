@@ -16,7 +16,7 @@ struct InfoSheet: View {
                         if let conversation = box.current, !box.isElsewhere {
                             NavigationLink { FilesList(box: box) { jump($0.thread, $0.file.messageId) } } label: { line("Pièces jointes", "paperclip", value: files) }.buttonStyle(.row)
                             NavigationLink { LabelPicker(box: box, list: [conversation]) } label: { line("Libellés", "tag", value: labels(conversation)) }.buttonStyle(.row)
-                            if identity.kind == .person || identity.kind == .channel, let sender = identity.people.first { NavigationLink { RuleForm(box: box, draft: RuleDraft(from: sender.email)) } label: { line("Créer une règle", "arrow.triangle.branch") }.buttonStyle(.row) }
+                            if !app.session.isPresentation, identity.kind == .person || identity.kind == .channel, let sender = identity.people.first { NavigationLink { RuleForm(box: box, draft: RuleDraft(from: sender.email)) } label: { line("Créer une règle", "arrow.triangle.branch") }.buttonStyle(.row) }
                             if box.preferences.splitsInbox, identity.kind != .group, identity.kind != .me { shelf(conversation) }
                         }
                         if identity.kind == .group { title("\(identity.people.count) personnes et toi"); ForEach(identity.people, id: \.email, content: member) }
@@ -124,7 +124,7 @@ struct FilesList: View {
                 aside
             }.padding(.bottom, 24)
         }
-        .background(Theme.background).navigationTitle("Pièces jointes").navigationBarTitleDisplayMode(.inline).quickLookPreview($preview)
+        .background(Theme.background).navigationTitle("Pièces jointes").navigationBarTitleDisplayMode(.inline).attachmentPreview($preview)
         .modifier(Searching(isOn: all.count >= 8 || !text.isEmpty, text: $text))
         .task(id: box.isOffline) { if !box.isOffline { await box.readPieces() } }
     }

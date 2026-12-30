@@ -40,10 +40,15 @@ enum Panel: Identifiable, Hashable {
     var composing: UUID?
     /// La tâche qu'on est en train de noter.
     var planning: TodoSheet.Request?
+    #if PLI_PRESENTATION
+    @ObservationIgnored var jotting = ""
+    private(set) var searches: [String] = []
+    #else
     /// Une tâche commencée puis refermée. Gardée sur le disque : l'iPhone peut arrêter Pli au milieu d'une phrase.
     @ObservationIgnored var jotting: String { get { UserDefaults.standard.string(forKey: "noteEnCours") ?? "" } set { UserDefaults.standard.set(newValue.isEmpty ? nil : newValue, forKey: "noteEnCours") } }
     /// Ce qu'on a cherché, le plus récent d'abord. Sur cet iPhone seulement, et effacé avec le compte.
     private(set) var searches = UserDefaults.standard.stringArray(forKey: "recherches") ?? [] { didSet { UserDefaults.standard.set(searches.isEmpty ? nil : searches, forKey: "recherches") } }
+    #endif
     func remember(search: String) {
         let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count > 1 else { return }
@@ -63,12 +68,14 @@ enum Panel: Identifiable, Hashable {
     var showsSettings = false
     /// Bloque un second envoi tant que la demande a déjà été tentée dans cette boîte.
     var subscriptions: [String: SubscriptionState] = [:]
+    #if !PLI_PRESENTATION
     private(set) var sharesHandoff = false
     func shareHandoff(_ enabled: Bool, for box: Mailbox) {
         guard self.box === box else { return }
         UserDefaults.standard.set(enabled, forKey: box.handoffKey)
         sharesHandoff = enabled
     }
+    #endif
     /// La barre latérale est ouverte.
     var showsSide = false
     /// On tape dans un champ de recherche : le clavier a la place du dock.
@@ -101,7 +108,9 @@ enum Panel: Identifiable, Hashable {
     /// Les discussions dont une pièce jointe se lit encore. Les quitter et y revenir ne la fait pas oublier : la réponse l'attend.
     var attaching: Set<String> = []
 
+    #if !PLI_PRESENTATION
     @ObservationIgnored private let door = GoogleDoor()
+    #endif
     @ObservationIgnored private var starting: Task<Void, Never>?
     @ObservationIgnored private(set) lazy var alerts = Alerts(self)
     /// Pli est à l'écran.
@@ -115,10 +124,17 @@ enum Panel: Identifiable, Hashable {
     /// Le clavier s'ouvre dans la recherche.
     var seeks = false
     @ObservationIgnored private var leaving = UIBackgroundTaskIdentifier.invalid
+    #if !PLI_PRESENTATION
     /// Le compte de la dernière boîte ouverte. Ce qu'on avait commencé pour lui ne passe pas au suivant.
     @ObservationIgnored private var account: String? { get { UserDefaults.standard.string(forKey: "dernierCompte") } set { UserDefaults.standard.set(newValue, forKey: "dernierCompte") } }
 
+    #endif
     init() {
+        #if PLI_PRESENTATION
+        session = Session.forPresentation()
+        place = .home
+        resetPresentationUI()
+        #else
         var readsOnly = false
         #if DEBUG
         Self.mark("app")
@@ -126,6 +142,7 @@ enum Panel: Identifiable, Hashable {
         readsOnly = UserDefaults.standard.bool(forKey: "lectureSeule")
         #endif
         session = Session(readsOnly: readsOnly)
+        #endif
         // Tous les mails d'abord : un message mal classé ne se perd pas.
         session.preferences.gatherInbox(with: [])
         session.onOpen = { [weak self] in self?.adopt($0) }
@@ -141,34 +158,44 @@ enum Panel: Identifiable, Hashable {
         await task.value
     }
     private func begin() async {
-        #if DEBUG
+        #if DEBUG && !PLI_PRESENTATION
         // « -demo YES » : la boîte de démonstration, sans passer par l'accueil.
         Logo.admitsExamples = UserDefaults.standard.string(forKey: "logos") != nil
         if UserDefaults.standard.bool(forKey: "demo") { await session.startDemo(); return pose() }
         #endif
         await session.start()
     }
+    #if PLI_PRESENTATION
+    private func resetPresentationUI() {
+        // Ces deux choix d’interface appartiennent au seul conteneur de Démo Pli.
+        for key in ["flowStep", "pli.demo.sendHintSeen"] { UserDefaults.standard.removeObject(forKey: key) }
+        Look.shared.reset()
+    }
+    #else
     func connect() async { await session.connect(door.browse) }
+    #endif
 
     private func adopt(_ box: Mailbox) {
         subscriptions.removeAll()
+        #if !PLI_PRESENTATION
         sharesHandoff = UserDefaults.standard.object(forKey: box.handoffKey) as? Bool ?? box.me.demo
         #if DEBUG
         Self.mark("boîte")
         #endif
         if let account, account != box.me.email { forget() }
         account = box.me.email
+        #endif
         // Google vient de changer les adresses d'envoi : la même boîte revient, neuve. Le message en cours attend dans ses brouillons.
         (composing, isSorting) = (nil, false)
         stopPicking()
         box.onReopen = { [weak self] in self?.composing = $0 }
         box.onGo = { [weak self, weak box] _, _ in self?.followed(box?.openKey) }
-        box.onIncoming = { [weak self] in self?.alerts.announce($0, $1) }
+        if !session.isPresentation { box.onIncoming = { [weak self] in self?.alerts.announce($0, $1) } }
         box.isActive = isFront
         box.opensNext = false
         if session.preferences.copiesTodos, let mirror = mirror(for: box) { box.mirror(in: mirror) }
         // La démo redonne les mêmes numéros à ses messages : ceux d'hier passeraient pour déjà annoncés.
-        if box.me.demo { alerts.forget() }
+        if box.me.demo && !session.isPresentation { alerts.forget() }
         // La boîte s'affiche juste après cet appel : jusque-là, seul son nom la désigne.
         turn(box)
         if let opened { box.open(opened) }
@@ -177,17 +204,31 @@ enum Panel: Identifiable, Hashable {
     /// La boîte se ferme, et ses écrans avec elle. Si c'est la connexion Google qui a expiré, on revient au même endroit : la note commencée, les recherches et les tâches à annoncer restent.
     private func shut(expired: Bool) {
         subscriptions.removeAll()
+        #if !PLI_PRESENTATION
         sharesHandoff = false
+        #endif
         (opened, composing, planning, reading, isSorting, showsSettings, showsSide, panel, question) = (nil, nil, nil, nil, false, false, false, nil, nil)
         stopPicking()
         (waiting, answering, postpones, holds) = (nil, nil, false, [])
+        #if PLI_PRESENTATION
+        // La boîte est déjà arrêtée. Seule la nouvelle doit charger Aujourd’hui.
+        isFollowing = true
+        place = .home
+        isFollowing = false
+        (left, jump, isSeeking, seeks, attaching) = (nil, nil, false, false, [])
+        resetPresentationUI()
+        #else
         place = .inbox
+        #endif
         if !expired { forget() }
     }
     /// Plus rien de ce compte ne reste sur l'iPhone.
     private func forget() {
-        (jotting, jottedDay, plans, sought, searches, plainMails, shownImages, account) = ("", nil, [:], "", [], [], [], nil)
+        (jotting, jottedDay, plans, sought, searches, plainMails, shownImages) = ("", nil, [:], "", [], [], [])
+        #if !PLI_PRESENTATION
+        account = nil
         alerts.forget()
+        #endif
     }
     /// Faux : un message vient d'être gardé, qui serait perdu.
     func signOut(losing: Set<UUID>) async -> Bool { await session.signOut(losing: losing) }
@@ -419,13 +460,14 @@ enum Panel: Identifiable, Hashable {
     @ObservationIgnored private lazy var reminders = AppleReminders(session.preferences) { [weak self] in self?.box?.matchSoon() }
     /// La démo n'écrit pas ses tâches inventées dans les vrais Rappels.
     var canShareTodos: Bool {
-        #if DEBUG
+        #if DEBUG && !PLI_PRESENTATION
         true
         #else
         box?.me.demo == false
         #endif
     }
     private func mirror(for box: Mailbox) -> (any TodoMirror)? {
+        guard !session.isPresentation else { return nil }
         guard box.me.demo else { return reminders }
         #if DEBUG
         // « -vraisRappels YES » : la démo dans l'app Rappels du simulateur.
@@ -461,6 +503,7 @@ enum Panel: Identifiable, Hashable {
     func turned(_ phase: ScenePhase) {
         isFront = phase == .active
         box?.isActive = isFront
+        guard !session.isPresentation else { return }
         // Ce que le Mac a noté ou coché entre-temps.
         if phase == .active, let box, session.preferences.copiesTodos { reminders.refresh(); box.matchSoon() }
         if phase == .active { wasSeen = true; alerts.came(); if let box, box.isConfirmed, box.notice == nil { box.tellDoubts() } }

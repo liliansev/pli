@@ -10,7 +10,11 @@ struct RootView: View {
             switch app.session.phase {
             // Au milieu de l'écran entier, comme l'image de lancement : elle ne bouge pas quand l'app prend le relais.
             case .starting: Seal().frame(maxWidth: .infinity, maxHeight: .infinity).ignoresSafeArea().transition(.opacity)
+            #if PLI_PRESENTATION
+            case .welcome: Seal().task { await app.session.start() }
+            #else
             case .welcome(let expired): WelcomeView(expired: expired).transition(.opacity)
+            #endif
             case .failed(let text):
                 Roomy { VStack(spacing: 20) {
                     Seal()
@@ -25,6 +29,7 @@ struct RootView: View {
     private var stage: Int { switch app.session.phase { case .starting: 0; case .welcome: 1; case .failed: 2; case .ready: 3 } }
 }
 
+#if !PLI_PRESENTATION
 struct WelcomeView: View {
     @Environment(AppModel.self) private var app
     var expired: Bool
@@ -53,6 +58,7 @@ struct WelcomeView: View {
         .onChange(of: session.error) { if let error = session.error { AccessibilityNotification.Announcement(error).post() } }
     }
 }
+#endif
 
 struct MainView: View {
     @Environment(AppModel.self) private var app
@@ -79,7 +85,7 @@ struct MainView: View {
             }
         }
         .modifier(Desk(box: box, level: .main))
-        #if DEBUG
+        #if DEBUG && !PLI_PRESENTATION
         .onAppear { AppModel.mark("écran") }
         #endif
         .fullScreenCover(isPresented: $app.isSorting, onDismiss: { leaveSorting() }) { SortView(box: box).modifier(Desk(box: box, level: .sorting)).modifier(Dress()) }

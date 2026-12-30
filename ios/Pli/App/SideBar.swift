@@ -23,11 +23,15 @@ struct SideBar: View {
     /// À qui est cette boîte, et les réglages.
     private var top: some View {
         HStack(spacing: 12) {
+            #if PLI_PRESENTATION
+            PresentationMenu(box: box)
+            #else
             Seal(width: 38)
             VStack(alignment: .leading, spacing: 1) {
                 Text(box.me.name).font(.pli(15, 700))
                 Text(box.me.demo ? "Démo" : box.me.email).font(.pli(12)).foregroundStyle(Theme.muted).truncationMode(.middle)
             }.lineLimit(1).accessibilityElement(children: .combine)
+            #endif
             Spacer(minLength: 0)
             Button { app.showsSettings = true } label: { Image(systemName: "gearshape").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.foreground).frame(width: 44, height: 44).contentShape(.circle) }
                 .buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Réglages")
@@ -49,7 +53,7 @@ struct SideBar: View {
             if !labels.isEmpty {
                 head("Libellés")
                 ForEach(labels) { row in line(SideItem(.label, row.id), row.title, row: row) { LabelDot(label: row.label) } }
-                Text("Appuie longuement sur une ligne pour la déplacer. Un libellé posé sur un autre se range dedans, dans Gmail aussi.")
+                Text(app.session.isPresentation ? "Appuie longuement sur un libellé pour le déplacer ou le ranger dans un autre." : "Appuie longuement sur une ligne pour la déplacer. Un libellé posé sur un autre se range dedans, dans Gmail aussi.")
                     .font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, Self.margin).padding(.top, 18)
             }
         }
