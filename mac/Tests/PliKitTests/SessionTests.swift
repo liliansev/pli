@@ -87,6 +87,27 @@ private final class FakeGoogle: URLProtocol, @unchecked Sendable {
         guard case .welcome(false) = again.phase else { Issue.record("accueil attendu"); return }
     }
 
+    @Test func firstDemoShowsPrioritiesJustOnce() async throws {
+        let defaults = MemoryDefaults()
+        let session = Session(client: nil, defaults: defaults)
+        await session.startDemo()
+        let box = try #require(session.mailbox)
+        box.lookHome(true)
+        try await quiet(box)
+        await box.prepareDemoFiles()
+        #expect(box.bodies.values.contains { $0.attachments.contains { $0.name == "Facture-2026-041.pdf" } })
+        #expect(box.urgentTodos.count == 2)
+        #expect(box.home.chases.count == 1)
+        #expect(box.home.chases.first?.message.subject.contains("TVA") == true)
+        box.todos = []
+        let fresh = Session(client: nil, defaults: defaults)
+        await fresh.start()
+        #expect(fresh.mailbox?.todos.isEmpty == true)
+        #expect(await fresh.signOut())
+        await fresh.startDemo()
+        #expect(fresh.mailbox?.todos.count == 3)
+    }
+
     @Test func readOnlyNeverWrites() async throws {
         let session = Session(client: nil, defaults: MemoryDefaults(), readsOnly: true)
         await session.startDemo()

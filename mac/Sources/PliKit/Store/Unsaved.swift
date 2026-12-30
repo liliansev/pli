@@ -12,6 +12,7 @@ public struct Unsaved: Codable, Identifiable, Sendable {
     var forward: Message?
     var follow: Date?
     var at = Date()
+    var draftVersion: String?
 
     /// Le même message dans la liste des brouillons.
     static let mark = "mac:"
@@ -59,16 +60,27 @@ extension Mailbox {
     /// La boîte se ferme sans prévenir : ce qui était en train de s'écrire l'attendra.
     public func park() { for model in composers.values { model.park() } }
 
+    /// Le numéro du brouillon ne change pas quand on le réécrit. Celui du message, si.
+    /// Relire sans le cache, y compris au retour du réseau. Une copie sans version ne fait jamais foi.
+    func draftChanged(_ id: String, since version: String?) async throws -> Bool {
+        guard let version else { return true }
+        do { return try await api.draft(id).message.id != version }
+        catch let error as GmailError where error.status == 404 { return true }
+    }
+
     /// En fait un brouillon Gmail, et rend son identifiant.
     func store(_ item: Unsaved) async throws -> String {
         storing.insert(item.id)
         defer { storing.remove(item.id) }
         var files: [LocalFile] = []
         // Gmail remplace le brouillon entier à chaque enregistrement : ses fichiers sont relus d'abord.
-        for file in item.kept { files.append(LocalFile(name: file.name, mime: file.mime, data: try await content(file, draft: item.input.draftId))) }
+        for file in item.kept { files.append(LocalFile(name: file.name, mime: file.mime, data: try await content(file))) }
         files += item.files
         let id: String
         var input = item.input
+        if let source = input.draftId, try await draftChanged(source, since: item.draftVersion) {
+            input.draftId = nil
+        }
         do { id = try await api.saveDraft(input, files: files, id: input.draftId) }
         catch let error as GmailError where error.status == 404 && input.draftId != nil {
             // Le brouillon a été supprimé ailleurs entre-temps : ce texte en devient un nouveau.
@@ -84,13 +96,14 @@ extension Mailbox {
     /// Sa ligne garde sa place et son nouveau texte, sans attendre que Gmail relise la liste. Choisie, elle le reste sous son nouveau nom.
     private func settle(_ item: Unsaved, as id: String) {
         var row = item.summary(Address(name: me.name, email: me.email))
-        let at = drafts.firstIndex { $0.id == item.row }
+        let forked = item.input.draftId != nil && id != item.row
+        let at = forked ? nil : drafts.firstIndex { $0.id == item.row }
         (row.id, row.message.threadId) = (id, at.map { drafts[$0].message.threadId } ?? "")
-        drafts.removeAll { $0.id == id || $0.id == item.row }
+        drafts.removeAll { $0.id == id || !forked && $0.id == item.row }
         drafts.insert(row, at: at ?? 0)
         draftsTurn += 1
         guard id != item.row else { return }
-        storedAs[item.row] = id
+        if !forked { storedAs[item.row] = id }
         if case .saving? = openDraft?.state, openDraft?.id == item.row {
             // On l'a sous les yeux : il change de nom sans quitter l'écran.
             openDraft?.row = row
@@ -131,7 +144,7 @@ extension Mailbox {
     }
     /// L'envoi est annulé : le message retrouve sa fenêtre, avec tout ce qu'il portait.
     func reopen(_ pending: Pending) {
-        let item = Unsaved(input: pending.input, files: pending.files, follow: pending.follow)
+        let item = Unsaved(input: pending.input, files: pending.files, follow: pending.follow, draftVersion: pending.draftVersion)
         shelve(item)
         Task {
             var item = item

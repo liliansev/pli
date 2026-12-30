@@ -9,7 +9,7 @@ private let brackets = Pattern(#"\(([^()]*)\)"#)
 private let elsewhere = Pattern(#"\bin:(anywhere|spam|trash)\b"#)
 private let age = Pattern(#"^(\d+)([dmy])$"#)
 private let weight = Pattern(#"^(\d+)([km]?)b?$"#)
-private let silent = Pattern("notification|billets|repondre|bonjour@|coucou@")
+private let silent = Pattern("notification|billets|repondre|bonjour@|coucou@|^stop@")
 private let spaces = Pattern(#"\s+"#)
 
 /// Espaces insécables avant la ponctuation double, comme dans un texte français soigné.

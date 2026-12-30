@@ -22,7 +22,7 @@ import Observation
     }
     public var inboxShelves: [Shelf] { [.people, .news] + Shelf.optional.filter(extraShelves.contains) }
     /// Expéditeurs rangés à la main dans une catégorie.
-    var shelves: [String: String] { didSet { defaults.set(shelves, forKey: "shelves") } }
+    var shelves: [String: String] { didSet { defaults.set(shelves, forKey: scope + "shelves") } }
     /// L'ordre du carnet.
     var contactOrder: ContactOrder { didSet { defaults.set(contactOrder.rawValue, forKey: "contactOrder") } }
     public var enterSends: Bool { didSet { defaults.set(enterSends, forKey: "enterSends") } }
@@ -43,7 +43,7 @@ import Observation
     var senders: [String: String] { didSet { defaults.set(senders, forKey: "senders") } }
     public var notifications: Bool { didSet { defaults.set(notifications, forKey: "notifications") } }
     /// Textes commencés mais pas envoyés, par discussion.
-    var unsent: [String: String] { didSet { defaults.set(unsent, forKey: "unsent"); noteBegun() } }
+    var unsent: [String: String] { didSet { defaults.set(unsent, forKey: scope + "unsent"); noteBegun() } }
     /// Les discussions où un texte est commencé. Une lettre de plus n'y change rien : ce qui ne regarde que cela ne se redessine pas à chaque frappe.
     private(set) var begun: Set<String> = []
     private func noteBegun() { let now = Set(unsent.keys); if now != begun { begun = now } }
@@ -72,7 +72,7 @@ import Observation
     /// Par compte, les discussions laissées exprès dans Inbox pendant un tri : leur dernier message, et quand.
     var kept: [String: [String: Date]] { didSet { defaults.set(kept, forKey: "kept") } }
     /// Les brouillons à suivre une fois envoyés, et jusqu'à quand attendre.
-    var followed: [String: Date] { didSet { if followed != oldValue { defaults.set(followed, forKey: "followed") } } }
+    var followed: [String: Date] { didSet { if followed != oldValue { defaults.set(followed, forKey: scope + "followed") } } }
     /// Les messages écartés de l'accueil, et quand : « C'est bon » vaut jusqu'au prochain message.
     var settled: [String: [String: Date]] { didSet { defaults.set(settled, forKey: "settled") } }
 
@@ -96,6 +96,7 @@ import Observation
     /// À la déconnexion, rien de ce qu'on écrivait ni aucune adresse ne reste sur ce Mac.
     func forgetTexts(_ account: String?) {
         (unsent, imageSenders, shelves, pieceMarks, followed) = ([:], [], [:], [:], [:])
+        continuity = nil
         closeToAI()
         // Quitter la démo ne touche pas aux vues de la vraie boîte.
         if let account {
@@ -122,13 +123,31 @@ import Observation
 
     @ObservationIgnored private let defaults: UserDefaults
 
+    /// La démo ne doit jamais prendre les réponses, catégories ou suivis d’une autre boîte.
+    @ObservationIgnored private var scope = "pli2.preview."
+    @ObservationIgnored var continuity: ContinuityHistory? {
+        didSet { defaults.set(continuity.flatMap { try? JSONEncoder().encode($0) }, forKey: scope + "continuity") }
+    }
+
+    func bind(_ me: Me) {
+        let next = Self.scope(me)
+        guard next != scope else { return }
+        scope = next
+        shelves = defaults.dictionary(forKey: scope + "shelves") as? [String: String] ?? [:]
+        unsent = defaults.dictionary(forKey: scope + "unsent") as? [String: String] ?? [:]
+        followed = defaults.dictionary(forKey: scope + "followed") as? [String: Date] ?? [:]
+        continuity = defaults.data(forKey: scope + "continuity").flatMap { try? JSONDecoder().decode(ContinuityHistory.self, from: $0) }
+    }
+    func belongs(to me: Me) -> Bool { scope == Self.scope(me) }
+    private static func scope(_ me: Me) -> String { "pli2.\(me.demo ? "demo" : "google").\(me.email)." }
+
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5, "blocksImages": true, "keepsRecords": true, "showsLogos": true, "ignoresInvitations": true, "foldedGroups": SideGroup.foldedAtFirst.map(\.rawValue)])
         grouping = Grouping(rawValue: defaults.string(forKey: "grouping") ?? "") ?? .person
         splitsInbox = defaults.bool(forKey: "splitsInbox")
         extraShelves = Set((defaults.stringArray(forKey: "extraShelves") ?? []).compactMap(Shelf.init(rawValue:))).intersection(Shelf.optional)
-        shelves = defaults.dictionary(forKey: "shelves") as? [String: String] ?? [:]
+        shelves = defaults.dictionary(forKey: "pli2.preview.shelves") as? [String: String] ?? [:]
         contactOrder = ContactOrder(rawValue: defaults.string(forKey: "contactOrder") ?? "") ?? .recent
         enterSends = defaults.bool(forKey: "enterSends")
         undoSeconds = defaults.integer(forKey: "undoSeconds")
@@ -154,13 +173,13 @@ import Observation
         todoList = defaults.string(forKey: "todoList")
         tornCopies = defaults.stringArray(forKey: "tornCopies") ?? []
         kept = defaults.dictionary(forKey: "kept") as? [String: [String: Date]] ?? [:]
-        followed = defaults.dictionary(forKey: "followed") as? [String: Date] ?? [:]
+        followed = defaults.dictionary(forKey: "pli2.preview.followed") as? [String: Date] ?? [:]
         settled = defaults.dictionary(forKey: "settled") as? [String: [String: Date]] ?? [:]
         foldedLabels = defaults.dictionary(forKey: "foldedLabels") as? [String: [String]] ?? [:]
         labelOrder = defaults.dictionary(forKey: "labelOrder") as? [String: [String]] ?? [:]
         sideOrder = defaults.dictionary(forKey: "sideOrder") as? [String: [String]] ?? [:]
         foldedGroups = Set((defaults.stringArray(forKey: "foldedGroups") ?? []).compactMap(SideGroup.init(rawValue:)))
-        unsent = defaults.dictionary(forKey: "unsent") as? [String: String] ?? [:]
+        unsent = defaults.dictionary(forKey: "pli2.preview.unsent") as? [String: String] ?? [:]
         begun = Set(unsent.keys)
     }
 }

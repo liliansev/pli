@@ -509,6 +509,9 @@ private let lea = "p:lea.marchand@courriel.example"
         first.open(lea)
         try await wait { first.timeline.count == 8 && first.timeline.allSatisfy { $0.message != nil } }
         await first.settle()
+        // La première session est fermée : sa vérification différée des libellés ne fait pas partie du redémarrage.
+        first.stop()
+        await first.saved()
 
         let library = Library(url: url)
         let api = GmailAPI(transport: transport, pace: Pace(unlimited: true))

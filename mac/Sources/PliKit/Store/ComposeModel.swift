@@ -35,6 +35,8 @@ import Observation
     public let below: Below?
     @ObservationIgnored private let carried: String?
     public private(set) var draftId: String?
+    /// La version qu'on a réellement ouverte, même si la liste a déjà reçu la suivante.
+    @ObservationIgnored private var draftVersion: String?
     public private(set) var signature = ""
     public var error: String?
     public private(set) var isBusy = false
@@ -85,6 +87,7 @@ import Observation
         from = input.from
         (typedTo, typedCc, typedBcc) = (item.typed[0], item.typed[1], item.typed[2])
         (files, kept, draftId, follow) = (item.files, item.kept, input.draftId, item.follow)
+        draftVersion = item.draftVersion
         asKept = (item, at, fingerprint)
     }
     init(_ box: Mailbox, draft: Draft) {
@@ -97,6 +100,7 @@ import Observation
         // Une image collée dans le texte y perd sa place : elle part en pièce jointe plutôt que de disparaître.
         kept = message.attachments.filter { !$0.isShown(in: found.below) }
         draftId = draft.id
+        draftVersion = message.id
         follow = box.preferences.followed[draft.id]
         initial = fingerprint
     }
@@ -146,7 +150,8 @@ import Observation
     private func allFiles() async throws -> [LocalFile] {
         guard let box else { return files }
         var out: [LocalFile] = []
-        for file in kept { out.append(LocalFile(name: file.name, mime: file.mime, data: try await box.content(file, draft: draftId))) }
+        // Un fichier de même nom et de même taille dans une autre version peut avoir changé.
+        for file in kept { out.append(LocalFile(name: file.name, mime: file.mime, data: try await box.content(file))) }
         return out + files
     }
 
@@ -191,7 +196,7 @@ import Observation
             let people = (input.to + input.cc).filter { !box.mine.contains($0.email) }
             let onlyHidden = (input.to + input.cc).isEmpty
             let key = Conversations.key(for: people)
-            let pending = box.enqueue(onlyHidden ? "none" : key, input, all, window: true, follow: follow)
+            let pending = box.enqueue(onlyHidden ? "none" : key, input, all, window: true, follow: follow, draftVersion: draftVersion)
             // Après l'attente des fichiers : l'e-mail a pu changer, ou être rangé, entre-temps.
             let thread = archiving ? answered : nil
             finish()
@@ -211,7 +216,7 @@ import Observation
 
     /// Ce que la fenêtre contient, pour ce Mac.
     private func snapshot() -> Unsaved {
-        Unsaved(id: id, input: input(), typed: [read(to, typedTo).rest, read(cc, typedCc).rest, read(bcc, typedBcc).rest], files: files, kept: kept, forward: forward, follow: follow)
+        Unsaved(id: id, input: input(), typed: [read(to, typedTo).rest, read(cc, typedCc).rest, read(bcc, typedBcc).rest], files: files, kept: kept, forward: forward, follow: follow, draftVersion: draftVersion)
     }
     /// Sa ligne dans la liste des brouillons.
     var row: DraftSummary { snapshot().summary(box.map { Address(name: $0.me.name, email: $0.me.email) } ?? Address(email: "")) }
@@ -260,7 +265,9 @@ import Observation
             draftId = id
             await box.loadLabels()
             await box.loadDrafts()
-            if isNew { box.show("Brouillon enregistré", action: "Supprimer") { [weak box] in box?.discardDraft(id) {} } } else { box.show("Brouillon enregistré") }
+            if !isNew, id != item.input.draftId {
+                box.show("Le brouillon a changé ailleurs. Ton texte a été enregistré à part.", seconds: 12)
+            } else if isNew { box.show("Brouillon enregistré", action: "Supprimer") { [weak box] in box?.discardDraft(id) {} } } else { box.show("Brouillon enregistré") }
         } catch {
             let isCut = error is SignInError || (error as? GmailError).map { $0.status == 0 || $0.status == 401 } ?? true
             box.show("\(isCut ? "Gmail ne répond pas." : explain(error)) Ton message est gardé dans Brouillons.", seconds: 15, action: "Rouvrir") { [weak box] in box?.find(draft: item.row) }

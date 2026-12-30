@@ -201,6 +201,8 @@ private let pro = "bonjour@atelier-roche.example"
         #expect(await box.unsubscribe(mailto: "mailto:stop@liste.example?subject=stop", from: pro))
         let left = try #require(try await box.api.threads(q: "to:stop@liste.example", priority: .reading).threads.first)
         #expect(try await box.api.thread(left.id, priority: .action).first { $0.has("SENT") }?.from.email == pro)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(try await box.api.thread(left.id, priority: .action).allSatisfy { !$0.has("INBOX") })
     }
 
     /// L'Accueil répond au dernier message du sujet, pas forcément à la question affichée.

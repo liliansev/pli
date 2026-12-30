@@ -27,6 +27,8 @@ public struct Pending: Codable, Identifiable, Sendable {
     var tidied: Tidied?
     /// « Envoyer et suivre » : le moment où il revient si personne n'a répondu.
     public var follow: Date?
+    /// Un envoi en attente ne doit pas consommer une autre version du brouillon.
+    var draftVersion: String?
 
     /// Pourquoi il n'est pas parti, s'il a échoué.
     public var failure: String? { if case .failed(let why) = status { why } else { nil } }
@@ -71,12 +73,12 @@ extension Array where Element == LocalFile {
 extension Mailbox {
     /* --- Envoyer --- */
 
-    @discardableResult func enqueue(_ key: String, _ input: Outgoing, _ files: [LocalFile] = [], window: Bool = false, reply: Reply? = nil, follow: Date? = nil) -> UUID {
+    @discardableResult func enqueue(_ key: String, _ input: Outgoing, _ files: [LocalFile] = [], window: Bool = false, reply: Reply? = nil, follow: Date? = nil, draftVersion: String? = nil) -> UUID {
         // Une réaction part tout de suite : il n'y a rien à relire.
         let delay = input.reaction == nil ? Double(preferences.undoSeconds) : 0
         // Choisi puis laissé là, le jour a pu passer. Et de moi à moi, personne ne répondrait jamais.
         let wished = canFollow(input.to + input.cc + input.bcc) ? (follow ?? reply?.follow).map { $0 > clock() ? $0 : ReminderTime.usual(now: clock(), waits: true) ?? $0 } : nil
-        let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay), window: window, targetId: reply?.target?.id, toAll: reply?.toAll, follow: wished)
+        let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay), window: window, targetId: reply?.target?.id, toAll: reply?.toAll, follow: wished, draftVersion: draftVersion)
         outbox.append(pending)
         rebuild()
         // Sur le disque dès maintenant : même si l'app s'arrête pendant le délai, il partira.
@@ -110,6 +112,15 @@ extension Mailbox {
         // Si l'app s'arrête au milieu, on ne saura pas s'il est parti : il ne doit pas repartir tout seul.
         await save { await $0.mark(id, .failed(GmailError.cut.message)) }.value
         do {
+            if let draft = pending.input.draftId, try await draftChanged(draft, since: pending.draftVersion) {
+                // Rendre sa place au brouillon distant. Reprendre le texte local ouvrira un
+                // message distinct. Aucune nouvelle tentative sans intervention de la personne.
+                if let at = outbox.firstIndex(where: { $0.id == id }) {
+                    outbox[at].input.draftId = nil
+                    outbox[at].draftVersion = nil
+                }
+                return await hold(id, .failed("Ce brouillon a changé ou a disparu ailleurs. Vérifie tes envois et reprends ton texte avant de l’envoyer."))
+            }
             let sent = try await api.send(pending.input, files: pending.files)
             // Avant toute attente : si l'app s'arrête ici, il est parti, et sa relance doit exister.
             follow(pending, sent.id, in: sent.threadId)
@@ -303,6 +314,7 @@ extension Mailbox {
     /// Le texte commencé survit à un arrêt de l'app. Sans le reste, une réponse à une seule personne partirait à tout le groupe, et sans ses fichiers.
     func keepReplies(from old: [String: Reply]) {
         guard !isClosed, !isRecallingReplies else { return }
+        keepDemoContext(from: old)
         let aims = Aim.all(replies)
         if aims != Aim.all(old) { save { await $0.setState(aims, "replies") } }
         let files = replies.compactMapValues { $0.files.isEmpty ? nil : $0.files }
@@ -318,11 +330,21 @@ extension Mailbox {
             reply.files = files[key] ?? []
             replies[key] = reply
         }
+        if me.demo, let context = preferences.continuity?.context {
+            for (key, thread) in context.topics where hasReplyText(key) && replies[key] == nil && !context.localOnly.contains(key) {
+                replies[key, default: Reply()].topic = .thread(thread)
+            }
+        }
     }
     public func replyText(_ key: String) -> String { preferences.unsent[key] ?? "" }
     /// Un texte est commencé, quel qu'il soit.
     public func hasReplyText(_ key: String) -> Bool { preferences.begun.contains(key) }
-    public func setReplyText(_ text: String, _ key: String) { preferences.unsent[key] = text.isEmpty ? nil : text }
+    public func setReplyText(_ text: String, _ key: String) {
+        preferences.unsent[key] = text.isEmpty ? nil : text
+        if me.demo, text.isEmpty, replies[key] == nil, preferences.continuity?.context?.localOnly.contains(key) == true {
+            preferences.continuity?.context?.localOnly.remove(key)
+        }
+    }
 
     /// Le sujet dans lequel la réponse partira ; `nil` pour un nouveau sujet.
     public func topic(_ key: String) -> ThreadSummary? {

@@ -103,6 +103,10 @@ public struct CutTransport: GmailTransport {
         #else
         await open(DemoServer(), Library(url: nil))
         #endif
+        if !readsOnly, let box = mailbox, box.me.demo, !defaults.bool(forKey: "pli2.samplePriorities"), box.isConfirmed {
+            if box.todos.isEmpty { box.addSamplePriorities() }
+            defaults.set(true, forKey: "pli2.samplePriorities")
+        }
     }
 
     public func connect(_ browser: Browser) async {
@@ -252,6 +256,7 @@ public struct CutTransport: GmailTransport {
         close()
         let wasGoogle = account == .google
         let known = mailbox?.me.email
+        if account == .demo { defaults.removeObject(forKey: "pli2.samplePriorities") }
         account = nil
         preferences.forgetTexts(known)
         opened.erase()
