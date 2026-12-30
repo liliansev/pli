@@ -56,6 +56,13 @@ struct HomeView: View {
         .task(id: home.isReady) { if home.isReady { try? await Task.sleep(for: .milliseconds(400)); moves = true } }
         .refreshable { await box.refresh() }
         .toolbar {
+            #if PLI_PRESENTATION
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Réinitialiser") { app.askToResetPresentation(box) }
+                    .font(.pli(14, 600)).disabled(!box.isConfirmed)
+                    .accessibilityHint("Restaurer les données d’exemple de Démo Pli")
+            }
+            #endif
             if box.preferences.countsWeek {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showsFigures = true } label: { TopIcon("Mes chiffres", "chart.xyaxis.line") }

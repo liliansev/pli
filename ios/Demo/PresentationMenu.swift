@@ -11,7 +11,9 @@ struct PresentationMenu: View {
         Menu {
             Button("Recevoir un message", systemImage: "envelope.badge", action: receive)
             Divider()
-            Button("Recommencer la démo…", systemImage: "arrow.counterclockwise", role: .destructive, action: restart)
+            Button("Réinitialiser les données…", systemImage: "arrow.counterclockwise", role: .destructive) {
+                app.askToResetPresentation(box)
+            }
         } label: {
             HStack(spacing: 12) {
                 Seal(width: 38)
@@ -44,12 +46,15 @@ struct PresentationMenu: View {
             box.say("Nouveau message reçu")
         }
     }
+}
 
-    private func restart() {
-        app.ask("Recommencer la démo ?", "Les messages et les tâches d’exemple retrouveront leur état initial. Tes modifications seront effacées.", "Recommencer") {
-            guard app.box === box else { return }
-            app.showsSide = false
-            Task { await app.session.restartPresentation() }
+extension AppModel {
+    func askToResetPresentation(_ box: Mailbox) {
+        guard session.isPresentation, self.box === box else { return }
+        ask("Réinitialiser la démo ?", "Les messages, les pièces jointes, les tâches et les réglages reviendront à leur état initial. Seules tes modifications dans la démo seront effacées.", "Réinitialiser") { [weak self] in
+            guard let self, self.box === box else { return }
+            self.showsSide = false
+            Task { await self.session.restartPresentation() }
         }
     }
 }
