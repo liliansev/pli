@@ -2,6 +2,13 @@ import CryptoKit
 import Foundation
 
 extension Mailbox {
+    /// Espace stable de cette boîte pour les préférences des deux interfaces.
+    public var preferenceScope: String { Self.preferenceScope(for: me) }
+    static func preferenceScope(for me: Me) -> String {
+        let name = "app.pli.v2.preferences/\(me.demo ? "demo" : "google")/\(me.email.lowercased())"
+        return "pli2." + Data(SHA256.hash(data: Data(name.utf8))).base64url
+    }
+
     /// Le fichier contient les filtres et les réponses commencées dans la démo, en clair.
     /// La démo n’a ni serveur commun, ni besoin d’un compte iCloud.
     public func continuityData() throws -> Data {

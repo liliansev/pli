@@ -131,12 +131,20 @@ public struct CutTransport: GmailTransport {
     func open(_ transport: any GmailTransport, _ library: Library, showsCopy: Bool = true) async {
         phase = .starting
         visit += 1
+        let asked = visit
+        if !transport.isDemo, !showsCopy { defaults.set(true, forKey: "pli2.verifyAccount") }
         let slow: @Sendable (Bool) -> Void = { [weak self] slow in Task { @MainActor in self?.mailbox?.isSlowed = slow } }
         let api = GmailAPI(transport: readsOnly ? ReadOnlyTransport(inner: transport) : transport, pace: Pace(unlimited: transport.isDemo, onSlow: slow))
-        // La dernière boîte ouverte s'affiche tout de suite, même sans réseau.
-        if showsCopy, let known = await library.state(Me.self, "me") {
+        let known = await library.state(Me.self, "me")
+        let owner = await library.state(String.self, "owner")
+        guard asked == visit else { return }
+        preferences.migrateLegacy(known, owner: owner, demo: transport.isDemo)
+        // Après une nouvelle autorisation, même un redémarrage hors ligne attend la confirmation.
+        if showsCopy, transport.isDemo || !defaults.bool(forKey: "pli2.verifyAccount"),
+           let known, known.demo == transport.isDemo, known.email == owner {
             let box = Mailbox(me: known, api: api, library: library, preferences: preferences, opened: opened)
             await box.restore()
+            guard asked == visit else { box.stop(); return }
             show(box)
         }
         link = (api, library)
@@ -161,20 +169,42 @@ public struct CutTransport: GmailTransport {
                 old.stop()
                 await old.saved()
             }
+            guard asked == visit else { return }
+            if !me.demo, let owner = await library.state(String.self, "owner"), owner != me.email {
+                // claim() efface les cibles et pièces des réponses. Ne jamais séparer
+                // les textes de leurs destinataires en remplaçant cette copie.
+                let waiting = await library.hasLocalWriting()
+                guard asked == visit else { return }
+                if waiting || preferences.hasText(for: owner) {
+                    defaults.set(true, forKey: "pli2.verifyAccount")
+                    close(expired: true)
+                    phase = .welcome(expired: true)
+                    error = "Des messages attendent encore sur cet appareil. Reconnecte le compte précédent pour les retrouver avant de changer de compte."
+                    return
+                }
+            }
+            guard asked == visit else { return }
             if await library.claim(me.email) {
+                guard asked == visit else { return }
                 opened.erase()
                 faces.erase()
                 // Ce qu'on tapait et ce qu'on avait réglé pour les correspondants du compte d'avant ne passe pas au suivant.
-                if !me.demo { preferences.forgetTexts(nil) }
+                if !me.demo {
+                    preferences.imageSenders = []
+                    preferences.pieceMarks = [:]
+                    preferences.closeToAI()
+                }
             }
             await library.setState(me, "me")
             guard asked == visit else { return }
+            if !me.demo { defaults.removeObject(forKey: "pli2.verifyAccount") }
             faces.open(me.email, isLive: !me.demo)
             if isSame, let box = mailbox { await box.start(me) }
             else {
                 let box = Mailbox(me: me, api: api, library: library, preferences: preferences, opened: opened)
                 // Tout ce que ce Mac garde, réponses commencées comprises : seules mes adresses ont pu changer.
                 await box.restore()
+                guard asked == visit else { box.stop(); return }
                 show(box)
                 await box.start()
             }
@@ -256,6 +286,10 @@ public struct CutTransport: GmailTransport {
         close()
         let wasGoogle = account == .google
         let known = mailbox?.me.email
+        if let scope = mailbox?.preferenceScope {
+            defaults.removeObject(forKey: scope + ".handoff")
+            defaults.removeObject(forKey: scope + ".quickPhrases")
+        }
         if account == .demo { defaults.removeObject(forKey: "pli2.samplePriorities") }
         account = nil
         preferences.forgetTexts(known)
@@ -269,5 +303,16 @@ public struct CutTransport: GmailTransport {
             }
         }
         return true
+    }
+}
+
+private extension Library {
+    /// Évite de désérialiser des pièces potentiellement très lourdes.
+    func hasLocalWriting() -> Bool {
+        Self.number(db, """
+            SELECT EXISTS(SELECT 1 FROM unsaved)
+                OR EXISTS(SELECT 1 FROM outbox)
+                OR EXISTS(SELECT 1 FROM state WHERE id = 'replyFiles' AND length(json) > 2)
+            """) != 0
     }
 }

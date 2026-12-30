@@ -3,11 +3,11 @@ import Observation
 
 /// Réglages propres à ce Mac.
 @MainActor @Observable public final class Preferences {
-    public var grouping: Grouping { didSet { defaults.set(grouping.rawValue, forKey: "grouping") } }
+    public var grouping: Grouping { didSet { defaults.set(grouping.rawValue, forKey: scope + "grouping") } }
     /// Boîte unifiée ou séparée en catégories.
-    public internal(set) var splitsInbox: Bool { didSet { defaults.set(splitsInbox, forKey: "splitsInbox") } }
+    public internal(set) var splitsInbox: Bool { didSet { defaults.set(splitsInbox, forKey: scope + "splitsInbox") } }
     public internal(set) var extraShelves: Set<Shelf> {
-        didSet { defaults.set(extraShelves.map(\.rawValue).sorted(), forKey: "extraShelves") }
+        didSet { defaults.set(extraShelves.map(\.rawValue).sorted(), forKey: scope + "extraShelves") }
     }
     /// Inbox montre tout, et ses catégories n'en sont que des filtres : un message mal classé s'y trouve quand même. Choisi par l'app, pas par la personne.
     public private(set) var gathersInbox = false
@@ -24,9 +24,9 @@ import Observation
     /// Expéditeurs rangés à la main dans une catégorie.
     var shelves: [String: String] { didSet { defaults.set(shelves, forKey: scope + "shelves") } }
     /// L'ordre du carnet.
-    var contactOrder: ContactOrder { didSet { defaults.set(contactOrder.rawValue, forKey: "contactOrder") } }
-    public var enterSends: Bool { didSet { defaults.set(enterSends, forKey: "enterSends") } }
-    public var undoSeconds: Int { didSet { defaults.set(undoSeconds, forKey: "undoSeconds") } }
+    var contactOrder: ContactOrder { didSet { defaults.set(contactOrder.rawValue, forKey: scope + "contactOrder") } }
+    public var enterSends: Bool { didSet { defaults.set(enterSends, forKey: scope + "enterSends") } }
+    public var undoSeconds: Int { didSet { defaults.set(undoSeconds, forKey: scope + "undoSeconds") } }
     /// Activé au départ. L'ancien nom, « blockImages », gardait un choix fait quand le départ était l'inverse : il ne compte plus.
     public var blockImages: Bool { didSet { defaults.set(blockImages, forKey: "blocksImages") } }
     /// Expéditeurs dont on montre toujours les images.
@@ -35,7 +35,7 @@ import Observation
     /// Les images que la personne a reconnues elle-même : vrai, c'est une signature.
     var pieceMarks: [String: Bool] { didSet { defaults.set(pieceMarks, forKey: "pieceMarks") } }
     /// Une invitation d'agenda n'est pas une pièce jointe. Se change par `Mailbox.ignoreInvitations`, qui refait les listes.
-    public var ignoresInvitations: Bool { didSet { defaults.set(ignoresInvitations, forKey: "ignoresInvitations") } }
+    public var ignoresInvitations: Bool { didSet { defaults.set(ignoresInvitations, forKey: scope + "ignoresInvitations") } }
     /// Les messages gardés sur ce Mac. Se change avec `Mailbox.keepOffline`.
     public internal(set) var offline: Offline { didSet { defaults.set(offline.rawValue, forKey: "offline") } }
     public var signReplies: Bool { didSet { defaults.set(signReplies, forKey: "signReplies") } }
@@ -49,7 +49,7 @@ import Observation
     private func noteBegun() { let now = Set(unsent.keys); if now != begun { begun = now } }
 
     /// Les vues de chaque compte. `Mailbox.views` donne celles du compte ouvert.
-    var views: [String: [SavedView]] { didSet { defaults.set(try? JSONEncoder().encode(views), forKey: "views") } }
+    var views: [String: [SavedView]] { didSet { defaults.set(try? JSONEncoder().encode(views), forKey: listPrefix + "views") } }
     /// Les identifiants de libellés sont propres à chaque boîte.
     var foldedLabels: [String: [String]] { didSet { defaults.set(foldedLabels, forKey: "foldedLabels") } }
     /// L'ordre choisi à la main, par compte. Gmail n'en a pas : il range les libellés par nom.
@@ -70,11 +70,11 @@ import Observation
     /// Les copies de tâches retirées, à effacer là-bas.
     var tornCopies: [String] { didSet { if tornCopies != oldValue { defaults.set(tornCopies, forKey: "tornCopies") } } }
     /// Par compte, les discussions laissées exprès dans Inbox pendant un tri : leur dernier message, et quand.
-    var kept: [String: [String: Date]] { didSet { defaults.set(kept, forKey: "kept") } }
+    var kept: [String: [String: Date]] { didSet { defaults.set(kept, forKey: listPrefix + "kept") } }
     /// Les brouillons à suivre une fois envoyés, et jusqu'à quand attendre.
     var followed: [String: Date] { didSet { if followed != oldValue { defaults.set(followed, forKey: scope + "followed") } } }
     /// Les messages écartés de l'accueil, et quand : « C'est bon » vaut jusqu'au prochain message.
-    var settled: [String: [String: Date]] { didSet { defaults.set(settled, forKey: "settled") } }
+    var settled: [String: [String: Date]] { didSet { defaults.set(settled, forKey: listPrefix + "settled") } }
 
     /// Ce que j'ai réglé, par compte. `Mailbox.journal` donne celui du compte ouvert.
     var journals: [String: Journal] { didSet { defaults.set(try? JSONEncoder().encode(journals), forKey: "journals") } }
@@ -96,6 +96,7 @@ import Observation
     /// À la déconnexion, rien de ce qu'on écrivait ni aucune adresse ne reste sur ce Mac.
     func forgetTexts(_ account: String?) {
         (unsent, imageSenders, shelves, pieceMarks, followed) = ([:], [], [:], [:], [:])
+        for key in Self.legacyKeys { defaults.removeObject(forKey: scope + "legacy." + key) }
         continuity = nil
         closeToAI()
         // Quitter la démo ne touche pas aux vues de la vraie boîte.
@@ -125,6 +126,8 @@ import Observation
 
     /// La démo ne doit jamais prendre les réponses, catégories ou suivis d’une autre boîte.
     @ObservationIgnored private var scope = "pli2.preview."
+    // Ces trois cartes V1 sont déjà indexées par adresse. La démo a son propre domaine.
+    @ObservationIgnored private var listPrefix = ""
     @ObservationIgnored var continuity: ContinuityHistory? {
         didSet { defaults.set(continuity.flatMap { try? JSONEncoder().encode($0) }, forKey: scope + "continuity") }
     }
@@ -132,7 +135,23 @@ import Observation
     func bind(_ me: Me) {
         let next = Self.scope(me)
         guard next != scope else { return }
+        let initial = scope == "pli2.preview." && defaults.string(forKey: Self.origin) == "none"
         scope = next
+        let prefix = me.demo ? "pli2.demo." : ""
+        if prefix != listPrefix {
+            listPrefix = prefix
+            views = defaults.data(forKey: prefix + "views").flatMap { try? JSONDecoder().decode([String: [SavedView]].self, from: $0) } ?? [:]
+            kept = defaults.dictionary(forKey: prefix + "kept") as? [String: [String: Date]] ?? [:]
+            settled = defaults.dictionary(forKey: prefix + "settled") as? [String: [String: Date]] ?? [:]
+        }
+        grouping = defaults.string(forKey: scope + "grouping").flatMap(Grouping.init(rawValue:)) ?? (initial ? grouping : .person)
+        splitsInbox = defaults.object(forKey: scope + "splitsInbox") as? Bool ?? (initial ? splitsInbox : true)
+        let extra = defaults.stringArray(forKey: scope + "extraShelves")
+        extraShelves = extra.map { Set($0.compactMap(Shelf.init(rawValue:))).intersection(Shelf.optional) } ?? (initial ? extraShelves : firstShelves)
+        contactOrder = defaults.string(forKey: scope + "contactOrder").flatMap(ContactOrder.init(rawValue:)) ?? (initial ? contactOrder : .recent)
+        enterSends = defaults.object(forKey: scope + "enterSends") as? Bool ?? (initial ? enterSends : true)
+        undoSeconds = defaults.object(forKey: scope + "undoSeconds") as? Int ?? (initial ? undoSeconds : 5)
+        ignoresInvitations = defaults.object(forKey: scope + "ignoresInvitations") as? Bool ?? (initial ? ignoresInvitations : true)
         shelves = defaults.dictionary(forKey: scope + "shelves") as? [String: String] ?? [:]
         unsent = defaults.dictionary(forKey: scope + "unsent") as? [String: String] ?? [:]
         followed = defaults.dictionary(forKey: scope + "followed") as? [String: Date] ?? [:]
@@ -141,21 +160,72 @@ import Observation
     func belongs(to me: Me) -> Bool { scope == Self.scope(me) }
     private static func scope(_ me: Me) -> String { "pli2.\(me.demo ? "demo" : "google").\(me.email)." }
 
+    private static let origin = "pli2.v1.origin"
+    private static let legacyKeys = ["unsent", "shelves", "followed"]
+
+    /// Avant claim(), même si Google ne répond pas ou si la reconnexion masque la copie.
+    /// Un premier lancement sans preuve ne doit jamais accréditer la prochaine boîte.
+    func migrateLegacy(_ cached: Me?, owner: String?, demo: Bool) {
+        let mode = demo ? "demo" : "google"
+        guard defaults.string(forKey: Self.origin) == mode else { return }
+        guard let cached, cached.demo == demo, !cached.email.isEmpty, cached.email == owner else {
+            defaults.set("unverified", forKey: Self.origin)
+            return
+        }
+        let prefix = Self.scope(cached)
+        for key in ["grouping", "splitsInbox", "extraShelves", "contactOrder", "enterSends", "undoSeconds", "ignoresInvitations"]
+        where defaults.object(forKey: prefix + key) == nil {
+            defaults.set(defaults.object(forKey: key), forKey: prefix + key)
+        }
+        // En cas d’interruption, les clés déjà récupérées ne sont jamais réécrites.
+        // Si deux textes existent, le plus récent (V2) reste affiché, l’autre reste récupérable.
+        func migrate<T: Equatable>(_ key: String, _: T.Type) {
+            guard let old = defaults.dictionary(forKey: key) as? [String: T] else { return }
+            let destination = prefix + key
+            let local = defaults.dictionary(forKey: destination) as? [String: T] ?? [:]
+            let conflicts = old.filter { key, value in local[key].map { $0 != value } ?? false }
+            if !conflicts.isEmpty {
+                defaults.set(conflicts, forKey: prefix + "legacy." + key)
+                guard defaults.dictionary(forKey: prefix + "legacy." + key) as? [String: T] == conflicts else { return }
+            }
+            let merged = old.merging(local) { _, recent in recent }
+            defaults.set(merged, forKey: destination)
+            if defaults.dictionary(forKey: destination) as? [String: T] == merged { defaults.removeObject(forKey: key) }
+        }
+        migrate("unsent", String.self)
+        migrate("shelves", String.self)
+        migrate("followed", Date.self)
+        defaults.set("done", forKey: Self.origin)
+    }
+
+    func hasText(for owner: String) -> Bool {
+        defaults.dictionary(forKey: "pli2.google." + owner + ".unsent")?.isEmpty == false
+    }
+
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // Session.connect et startDemo changent « account ». Ne jamais déduire le
+        // propriétaire V1 du compte choisi après la mise à jour ou après expiration.
+        if defaults.string(forKey: Self.origin) == nil {
+            defaults.set(defaults.string(forKey: "account") ?? "none", forKey: Self.origin)
+        }
         defaults.register(defaults: ["splitsInbox": true, "enterSends": true, "undoSeconds": 5, "blocksImages": true, "keepsRecords": true, "showsLogos": true, "ignoresInvitations": true, "foldedGroups": SideGroup.foldedAtFirst.map(\.rawValue)])
-        grouping = Grouping(rawValue: defaults.string(forKey: "grouping") ?? "") ?? .person
-        splitsInbox = defaults.bool(forKey: "splitsInbox")
-        extraShelves = Set((defaults.stringArray(forKey: "extraShelves") ?? []).compactMap(Shelf.init(rawValue:))).intersection(Shelf.optional)
+        func initial(_ key: String) -> String {
+            let preview = "pli2.preview." + key
+            return defaults.object(forKey: preview) == nil ? key : preview
+        }
+        grouping = Grouping(rawValue: defaults.string(forKey: initial("grouping")) ?? "") ?? .person
+        splitsInbox = defaults.bool(forKey: initial("splitsInbox"))
+        extraShelves = Set((defaults.stringArray(forKey: initial("extraShelves")) ?? []).compactMap(Shelf.init(rawValue:))).intersection(Shelf.optional)
         shelves = defaults.dictionary(forKey: "pli2.preview.shelves") as? [String: String] ?? [:]
-        contactOrder = ContactOrder(rawValue: defaults.string(forKey: "contactOrder") ?? "") ?? .recent
-        enterSends = defaults.bool(forKey: "enterSends")
-        undoSeconds = defaults.integer(forKey: "undoSeconds")
+        contactOrder = ContactOrder(rawValue: defaults.string(forKey: initial("contactOrder")) ?? "") ?? .recent
+        enterSends = defaults.bool(forKey: initial("enterSends"))
+        undoSeconds = defaults.integer(forKey: initial("undoSeconds"))
         blockImages = defaults.bool(forKey: "blocksImages")
         showsLogos = defaults.bool(forKey: "showsLogos")
         imageSenders = Set(defaults.stringArray(forKey: "imageSenders") ?? [])
         pieceMarks = defaults.dictionary(forKey: "pieceMarks") as? [String: Bool] ?? [:]
-        ignoresInvitations = defaults.bool(forKey: "ignoresInvitations")
+        ignoresInvitations = defaults.bool(forKey: initial("ignoresInvitations"))
         offline = Offline(rawValue: defaults.string(forKey: "offline") ?? "") ?? .quarter
         signReplies = defaults.bool(forKey: "signReplies")
         senders = defaults.dictionary(forKey: "senders") as? [String: String] ?? [:]
