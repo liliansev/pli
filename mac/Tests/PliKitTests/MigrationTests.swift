@@ -34,6 +34,9 @@ struct SampleAccount: GmailTransport {
         defaults.set(false, forKey: "splitsInbox")
         defaults.set(false, forKey: "ignoresInvitations")
         defaults.set(["social"], forKey: "extraShelves")
+        defaults.set(["lea.marchand@courriel.example"], forKey: "imageSenders")
+        defaults.set(["logo": true], forKey: "pieceMarks")
+        defaults.set(true, forKey: "notifications")
         return defaults
     }
 
@@ -136,6 +139,10 @@ struct SampleAccount: GmailTransport {
         before.migrateLegacy(nil, owner: nil, demo: true)
         before.bind(sample)
         #expect(before.unsent.isEmpty && before.undoSeconds == 5 && before.enterSends && before.grouping == .person)
+        #expect(before.imageSenders.isEmpty && before.pieceMarks.isEmpty && !before.notifications)
+        before.blockImages = false
+        before.imageSenders = ["demo@exemple.example"]
+        before.signReplies = true
         before.undoSeconds = 10
         before.unsent[key] = "Exemple"
         before.views[email] = SavedView.examples
@@ -145,10 +152,13 @@ struct SampleAccount: GmailTransport {
         prefs.bind(profile())
         #expect(prefs.unsent[key] == "Je confirme." && prefs.shelves.count == 1 && prefs.followed.count == 1)
         #expect(prefs.views[email] == nil && prefs.settled[email] == nil && prefs.grouping == .subject && prefs.undoSeconds == 20)
+        #expect(prefs.blockImages && prefs.notifications && !prefs.signReplies && prefs.pieceMarks == ["logo": true])
+        #expect(prefs.imageSenders == ["lea.marchand@courriel.example"])
         #expect(Mailbox.preferenceScope(for: profile()) != Mailbox.preferenceScope(for: sample))
         #expect(!Mailbox.preferenceScope(for: profile()).contains("@"))
         prefs.bind(sample)
         #expect(prefs.unsent[key] == "Exemple" && prefs.views[email]?.count == 3 && prefs.undoSeconds == 10)
+        #expect(!prefs.blockImages && prefs.signReplies && !prefs.notifications && prefs.imageSenders == ["demo@exemple.example"])
         prefs.forgetTexts(email)
         prefs.bind(profile())
         #expect(prefs.unsent[key] == "Je confirme." && prefs.undoSeconds == 20)
@@ -157,6 +167,7 @@ struct SampleAccount: GmailTransport {
         prefs.bind(other)
         #expect(prefs.unsent.isEmpty && prefs.shelves.isEmpty && prefs.followed.isEmpty)
         #expect(prefs.undoSeconds == 5 && prefs.extraShelves.isEmpty && prefs.grouping == .person)
+        #expect(prefs.imageSenders.isEmpty && prefs.pieceMarks.isEmpty && !prefs.notifications && prefs.blockImages)
     }
 
     @Test func migrationMergesWithoutResurrectingOrLosingAConflict() {
