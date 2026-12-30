@@ -1,0 +1,175 @@
+import PliKit
+import SwiftUI
+
+/// Les discussions de la liste en cours, avec leurs gestes. Sert à Inbox, à ses dossiers et à la recherche.
+struct ConversationList: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var files: [Piece] = []
+    @State private var expandsFiles = false
+    /// Une ligne qui part ou arrive se voit bouger ; une autre liste, elle, se pose d'un coup.
+    @State private var settled = ""
+    /// Pages lues d'affilée sans rien trouver à montrer. Au bout de quelques-unes, on ne lit pas toute la boîte pour rien : on demande.
+    @State private var barren = 0
+    private static let patience = 6
+    /// La personne a demandé la suite : sa recherche passe devant les lectures de fond.
+    @State private var asked = false
+
+    var body: some View {
+        FloatingList {
+            if !files.isEmpty && app.picked == nil {
+                let shownFiles = expandsFiles ? files : Array(files.prefix(3))
+                Section {
+                    HStack {
+                        Text("Pièces jointes").font(.pli(15, 700)).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        if files.count > 3 {
+                            Button(expandsFiles ? "Réduire" : "Tout voir") { expandsFiles.toggle() }.buttonStyle(.word).font(.pli(14, 600))
+                        }
+                    }.frame(minHeight: 40).padding(.horizontal, 14).cardRow()
+                    ForEach(shownFiles) { piece in
+                        FileRow(box: box, file: piece.file, author: displayName(piece.from) + " · " + Dates.list(piece.date))
+                            .padding(.horizontal, 4).accessibilityHint("Ouvrir la pièce jointe")
+                            .cardRow(isLast: piece.id == shownFiles.last?.id)
+                    }
+                }
+            }
+            if box.isDraftList { DraftRows(box: box) }
+            else if box.shown.isEmpty {
+                if box.status == .loading || box.status == .ready && goesOn { Section { RowSkeletons().cardRow().task(id: "\(box.loaded) \(box.status == .ready)") { if box.status == .ready, goesOn { await seek() } } } }
+                else if files.isEmpty || box.status != .ready { empty.plainRow() }
+            } else {
+                if box.isElsewhere { Section { Text("Gmail efface ces e-mails au bout de 30 jours.").font(.pli(13)).foregroundStyle(Theme.muted).padding(.horizontal, 14).plainRow() } }
+                Section { ForEach(box.shown) { conversation in
+                    let isPicked = app.picked.map { $0[conversation.key] != nil }
+                    Button { if app.picked == nil { app.open(conversation.key) } else { pick(conversation) } } label: { ConversationRow(box: box, conversation: conversation, isPicked: isPicked) }
+                        .buttonStyle(.row).pickable(isPicked, isOn: app.canPick) { pick(conversation) }
+                        .cardRow(isFirst: conversation.key == box.shown.first?.key, isLast: conversation.key == box.shown.last?.key)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) { trailing(conversation) }
+                        .swipeActions(edge: .leading, allowsFullSwipe: true) { leading(conversation) }
+                        .contextMenu { ConversationMenu(box: box, conversation: conversation) }
+                        .task { await box.prepare(conversation) }
+                } }
+                if box.hasMore { Section { more.plainRow() } }
+            }
+        }
+        // La suite qui se coche toute seule ne fait pas vibrer l'iPhone à chaque page.
+        .sensoryFeedback(trigger: app.pickedDrafts?.count ?? app.picked?.count) { _, _ in app.reach == .reading ? nil : .selection }
+        .motion(settled == showing ? .snappy(duration: 0.25) : nil, value: box.isDraftList ? box.shownDrafts.map(\.id) : box.shown.map(\.key))
+        // Un brouillon gardé sur l'iPhone faute de réseau change de nom quand Gmail le reçoit : il reste coché.
+        .onChange(of: box.isDraftList ? box.shownDrafts.map(\.id) : []) { if let picked = app.pickedDrafts { app.pickedDrafts = Set(picked.map(box.draftName)) } }
+        .onChange(of: "\(box.view) \(box.shelf) \(box.search)") { (barren, asked) = (0, false) }.onChange(of: box.criteria) { (barren, asked) = (0, false) }
+        .onChange(of: box.searchText) { expandsFiles = false }
+        .task(id: showing) { try? await Task.sleep(for: .milliseconds(300)); if !Task.isCancelled { settled = showing } }
+        // Relire la première page oublierait les suivantes : ce qu'on vient de cocher jusqu'au bout reste là.
+        .refreshable { if app.reach == nil { await box.refresh() } }
+    }
+    private var goesOn: Bool { box.hasMore && !box.moreFailed && barren < Self.patience }
+    private func seek() async {
+        let before = box.shown.count
+        await box.loadMore(asked: asked)
+        if box.shown.count > before { (barren, asked) = (0, false) } else { barren += 1 }
+    }
+    private func goOn() {
+        (barren, asked) = (0, true)
+        if box.moreFailed { Task { await seek() } }
+    }
+    private var showing: String { "\(box.view) \(box.shelf) \(box.searchText) \(box.isDraftList ? box.shownDrafts.isEmpty : box.shown.isEmpty)" }
+
+    private func pick(_ conversation: Conversation) {
+        var picked = app.picked ?? [:]
+        if picked.removeValue(forKey: conversation.key) == nil { picked[conversation.key] = conversation }
+        app.picked = picked
+    }
+
+    @ViewBuilder private var empty: some View {
+        switch box.status {
+        case .loading: EmptyView()
+        case .failed(let text): EmptyState(title: "La liste ne se charge pas", text: text, action: "Réessayer") { Task { await box.refresh() } }.padding(.top, 90)
+        case .ready where box.hasMore:
+            // Tout n'est pas lu : on ne peut pas dire qu'il n'y a rien.
+            EmptyState(title: box.moreFailed ? "La recherche s’est arrêtée" : "Pas encore trouvé", text: box.moreFailed ? "Gmail n’a pas répondu. Ce qui est déjà lu est gardé." : "Rien dans les messages les plus récents. Pli peut continuer plus loin.", action: box.moreFailed ? "Réessayer" : "Chercher plus loin", run: goOn)
+                .padding(.top, box.criteria.isEmpty ? 90 : 56)
+        case .ready:
+            let words = emptiness
+            EmptyState(title: words.title, text: words.text, isDone: box.view == Folder.inbox.rawValue && !box.isSearching && box.criteria.isEmpty)
+                // Assez haut pour se lire au-dessus de la feuille des filtres.
+                .padding(.top, box.criteria.isEmpty ? 90 : 56)
+        }
+    }
+    private var emptiness: (title: String, text: String) {
+        if !box.criteria.isEmpty { return ("Rien ne correspond", "Retire un filtre pour en voir plus.") }
+        if box.isSearching { return ("Aucun résultat", "Essaie un nom, un mot du message ou une adresse.") }
+        return switch Folder(rawValue: box.view) {
+        case .inbox: box.shelf == .people ? ("Tout est trié", "Aucune discussion n’attend dans Inbox.") : ("Rien ici", "Aucun e-mail automatique n’attend.")
+        case .starred: ("Aucun favori", "")
+        case .sent: ("Aucun message envoyé", "")
+        case .archive: ("Aucune archive", "")
+        case .spam: ("Aucun spam", "")
+        case .trash: ("La corbeille est vide", "")
+        default: ("Rien ici", "")
+        }
+    }
+
+    /// La suite arrive en faisant défiler. Si elle n'arrive pas, on la redemande.
+    @ViewBuilder private var more: some View {
+        if goesOn { ProgressView().frame(maxWidth: .infinity).frame(height: 64).id(box.loaded).task { await seek() } }
+        else { Button("Voir la suite", action: goOn).buttonStyle(.pli()).frame(maxWidth: .infinity).padding(.vertical, 20) }
+    }
+
+    @ViewBuilder private func trailing(_ conversation: Conversation) -> some View {
+        if box.isElsewhere {
+            Button(box.rescueTitle, systemImage: "arrow.uturn.backward") { box.rescue(box.scope(conversation)) }.tint(Theme.swipe)
+        } else {
+            if conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.tint(Theme.swipe) }
+            Button("Corbeille", systemImage: "trash") { box.dismiss([conversation], .trash) }.tint(Theme.swipeDanger)
+        }
+    }
+    @ViewBuilder private func leading(_ conversation: Conversation) -> some View {
+        if !box.isElsewhere {
+            Button("À faire", systemImage: "checklist") { app.plan(conversation) }.tint(Theme.swipe)
+            Button(conversation.unread > 0 ? "Lu" : "Non lu", systemImage: conversation.unread > 0 ? "envelope.open" : "envelope.badge") { box.mark([conversation], read: conversation.unread > 0) }.tint(Theme.swipeQuiet)
+        }
+    }
+}
+
+/// Les actions d'une discussion, au même endroit partout : appui long dans une liste, menu en haut de la discussion.
+struct ConversationMenu: View {
+    @Environment(AppModel.self) private var app
+    var box: Mailbox
+    var conversation: Conversation
+    /// Dans la discussion ouverte, ranger ramène à la liste.
+    var isOpen = false
+
+    var body: some View {
+        let threads = box.scope(conversation), stars = conversation.starred
+        // Ouverte sans être dans la liste, une discussion archivée n'a rien à ranger ici.
+        let sorts = !threads.isEmpty
+        if box.isDirectory, let contact = box.directory.first(where: { $0.id == conversation.key }) { ContactMenu(box: box, contact: contact) }
+        else if box.isElsewhere {
+            Button(box.rescueTitle, systemImage: "arrow.uturn.backward") { leave(); box.rescue(threads) }
+        } else {
+            Section {
+                if !isOpen { Button("À faire…", systemImage: "checklist") { app.plan(conversation) } }
+                let waits = conversation.unread > 0 && !isOpen
+                if sorts { Button(waits ? "Marquer comme lu" : "Marquer comme non lu", systemImage: waits ? "envelope.open" : "envelope.badge") { leave(); box.mark([conversation], read: waits) } }
+                Button(stars ? "Retirer des favoris" : "Ajouter aux favoris", systemImage: stars ? "star.slash" : "star") {
+                    if stars { box.change(messages: conversation.threads.flatMap(\.messages).filter { $0.has("STARRED") }.map(\.id), remove: ["STARRED"]) } else { box.star(conversation.last.id, true) }
+                }
+            }
+            Section {
+                Button("Libellés…", systemImage: "tag") { app.panel = .labels([conversation]) }
+                if conversation.kind == .person || conversation.kind == .channel, let sender = conversation.people.first { Button("Créer une règle…", systemImage: "arrow.triangle.branch") { app.panel = .rule(sender) } }
+                if !isOpen, app.canPick { Button("Sélectionner", systemImage: "checkmark.circle") { app.picked = [conversation.key: conversation] } }
+            }
+            if sorts { Section {
+                if !isOpen, conversation.inInbox { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) } }
+                if isOpen, !conversation.inInbox { Button("Remettre dans Inbox", systemImage: "tray.and.arrow.down") { box.unarchive(threads) } }
+                Button("Signaler comme spam", systemImage: "exclamationmark.shield") { dismiss(.spam) }
+                Button("Mettre à la corbeille", systemImage: "trash", role: .destructive) { dismiss(.trash) }.tint(.red)
+            } }
+        }
+    }
+    private func leave() { if isOpen { app.opened = nil; box.close() } }
+    private func dismiss(_ how: Mailbox.Dismissal) { isOpen ? app.file(conversation, how) : box.dismiss([conversation], how) }
+}

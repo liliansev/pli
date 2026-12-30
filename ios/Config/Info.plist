@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+	<key>CFBundleDisplayName</key><string>Pli</string>
+	<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleDevelopmentRegion</key><string>fr</string>
+	<key>CFBundleLocalizations</key><array><string>fr</string></array>
+	<key>LSRequiresIPhoneOS</key><true/>
+	<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+	<key>ITSAppUsesNonExemptEncryption</key><false/>
+	<key>PliGoogleClientID</key><string>$(PLI_GOOGLE_CLIENT_ID)</string>
+	<key>UILaunchScreen</key>
+	<dict><key>UIColorName</key><string>Lancement</string><key>UIImageName</key><string>CachetLancement</string></dict>
+	<key>UIApplicationSceneManifest</key>
+	<dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+	<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+	<key>UIBackgroundModes</key><array><string>fetch</string></array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>$(PRODUCT_BUNDLE_IDENTIFIER).releve</string></array>
+	<key>NSUserActivityTypes</key><array><string>app.pli.v2.reprendre</string><string>app.pli.reprendre</string></array>
+	<key>UTExportedTypeDeclarations</key>
+	<array><dict>
+		<key>UTTypeIdentifier</key><string>app.pli.v2.continuity</string>
+		<key>UTTypeDescription</key><string>Continuité de la démo Pli</string>
+		<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+		<key>UTTypeTagSpecification</key><dict>
+			<key>public.filename-extension</key><array><string>pli2</string></array>
+		</dict>
+	</dict></array>
+	<key>CFBundleURLTypes</key>
+	<array><dict><key>CFBundleURLName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string><key>CFBundleURLSchemes</key><array><string>pli</string></array></dict></array>
+	<key>NSRemindersFullAccessUsageDescription</key><string>Pli garde tes tâches dans une liste « Pli » de Rappels, synchronisée entre tes appareils, et suit ce que tu y coches. Il ne touche à aucune autre liste.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key><string>Pli ajoute à Photos les images que tu choisis d’enregistrer. Il ne voit pas les autres.</string>
+</dict>
+</plist>

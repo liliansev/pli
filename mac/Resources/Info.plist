@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key><string>app.pli.mac</string>
+	<key>CFBundleName</key><string>Pli</string>
+	<key>CFBundleDisplayName</key><string>Pli</string>
+	<key>CFBundleExecutable</key><string>Pli</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>2.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleDevelopmentRegion</key><string>fr</string>
+	<key>CFBundleLocalizations</key><array><string>fr</string></array>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundleIconName</key><string>AppIcon</string>
+	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+	<key>NSAccentColorName</key><string>AccentColor</string>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSRemindersFullAccessUsageDescription</key><string>Pli recopie tes tâches dans une liste « Pli » de Rappels, et suit ce que tu y coches. Il ne touche à aucune autre liste.</string>
+	<key>NSHumanReadableCopyright</key><string>Pli</string>
+	<!-- Mises à jour (Sparkle). L'adresse où les chercher, SUFeedURL, n'est posée que dans la version livrée : voir scripts/release.sh. -->
+	<key>SUPublicEDKey</key><string>NcSFRRER5IYL9SNYB2mOz1IYyASrbeUuS8nz9d2YoTY=</string>
+	<key>SURequireSignedFeed</key><true/>
+	<key>SUVerifyUpdateBeforeExtraction</key><true/>
+	<key>SUAllowsPackageUpdates</key><false/>
+	<key>SUEnableInstallerLauncherService</key><true/>
+	<key>SUEnableAutomaticChecks</key><true/>
+	<key>SUAutomaticallyUpdate</key><true/>
+	<key>SUScheduledCheckInterval</key><integer>14400</integer>
+	<!-- N'importe quel fichier lâché sur l'icône devient une pièce jointe. « None » : Pli ne se propose jamais pour l'ouvrir. -->
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>app.pli.reprendre</string>
+		<string>app.pli.v2.reprendre</string>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>app.pli.v2.continuity</string>
+			<key>UTTypeDescription</key>
+			<string>Démo de Pli</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>pli2</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key><string>Pièce jointe</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSItemContentTypes</key><array><string>public.item</string></array>
+			<key>LSHandlerRank</key><string>None</string>
+		</dict>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key><string>Adresse e-mail</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>CFBundleURLSchemes</key><array><string>mailto</string></array>
+			<key>LSHandlerRank</key><string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleURLName</key><string>Tâche de Pli</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>CFBundleURLSchemes</key><array><string>pli</string></array>
+		</dict>
+	</array>
+</dict>
+</plist>

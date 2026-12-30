@@ -6,6 +6,14 @@
 
 *In English: Pli is an open source Gmail client that looks and feels like a chat app. No database, no tracking: your mail stays in Gmail. The interface is in French for now.*
 
+## Applications natives de Pli 2
+
+- [Pli pour Mac](mac/README.md) fonctionne à partir de macOS 14. Depuis le dossier `mac/`, lance `sh scripts/build-app.sh` puis ouvre `build/Pli.app`.
+- [Pli pour iPhone](ios/Pli.xcodeproj) fonctionne à partir d’iOS 26. Ouvre le projet dans Xcode, choisis le schéma Pli et un simulateur iPhone. Pour une compilation en ligne de commande, lance `sh scripts/build.sh` depuis `ios/`.
+- [Le moteur commun](mac/Sources/PliKit) gère Gmail, la copie locale, le tri et les brouillons. Lance `swift test` depuis `mac/` pour vérifier son fonctionnement.
+
+Sans identifiants Google, les deux apps proposent une boîte de démonstration. Sur iPhone, touche **Envoyer** pour répondre ou maintiens le bouton pour choisir **Envoyer et archiver**. Sur Mac, les autres choix sont disponibles par clic droit ou depuis le menu d’envoi. En mode tri, le bouton indique quand il archive aussi la discussion.
+
 ## Essayer sans connecter ton Gmail
 
 Il faut [Node.js](https://nodejs.org) 20 ou plus récent et [pnpm](https://pnpm.io/fr/installation).
