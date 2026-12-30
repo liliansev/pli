@@ -14,6 +14,26 @@ private func letter(id: String = UUID().uuidString, _ html: String, _ files: [Pl
 private func roles(_ html: String, _ files: [PliKit.Attachment], subject: String = "Re: Bonjour", bulk: Bool = false) -> [Piece.Role] { Reader.roles(letter(html, files, subject: subject, bulk: bulk)) }
 
 @Suite struct PlacingTests {
+    @Test func sameNameAndSizeInOneMessage() throws {
+        func message(_ prefix: String) -> Message {
+            let parts = ["1", "2"].map {
+                RawPart(mimeType: "application/pdf", filename: "plan.pdf", body: RawBody(size: 120, attachmentId: prefix + $0))
+            }
+            return Parse.message(RawMessage(id: "double", threadId: "t", payload: RawPart(parts: parts)))
+        }
+        let first = message("a")
+        let keys = first.attachments.map(\.stableKey)
+        #expect(Set(keys).count == 2)
+        #expect(message("b").attachments.map(\.stableKey) == keys)
+        #expect(OpenedFiles.standard.url(first.attachments[0]) != OpenedFiles.standard.url(first.attachments[1]))
+        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(first)) as? [String: Any])
+        var files = try #require(json["attachments"] as? [[String: Any]])
+        for i in files.indices { files[i]["occurrence"] = nil }
+        json["attachments"] = files
+        let restored = try JSONDecoder().decode(Message.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(restored.attachments.map(\.stableKey) == keys)
+    }
+
     /// L'e-mail écrit l'identifiant à sa façon, et « image1 » n'est pas « image10 ».
     @Test func everySpelling() {
         let html = #"<img src="cid:logo%40x.fr"><img src='CID:Logo@X.fr'><img src="cid:image10"><img src="cid:image1"><td background=cid:image1><div style="background:url(cid:image1)">cid:autre</div>"#
