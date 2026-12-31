@@ -16,7 +16,7 @@ public enum Landing: Hashable, Sendable {
 
 /// Les lignes de tous les jours, en haut de la barre latérale.
 public enum SideLine: String, CaseIterable, Sendable {
-    case home = "HOME", inbox = "INBOX", todos = "TODOS", contacts = "CONTACTS", news = "NEWS"
+    case home = "HOME", inbox = "INBOX", starred = "STARRED", todos = "TODOS", contacts = "CONTACTS", news = "NEWS"
 }
 
 enum Arrangement {
@@ -79,10 +79,25 @@ extension LabelRow {
 extension Mailbox {
     private func order(_ kind: SideItem.Kind) -> [String]? { preferences.sideOrder[kind.rawValue] }
 
-    public var sideLines: [SideLine] {
-        Arrangement.arranged(SideLine.allCases, order(.line), \.rawValue).filter { $0 != .news || !sideShelves.isEmpty }
+    /// Le Mac propose Favoris juste sous Inbox. Un ancien rangement explicite des dossiers reste prioritaire.
+    private var favoritesInFolders: Bool {
+        #if os(macOS)
+        order(.folder)?.contains(Folder.starred.rawValue) == true
+        #else
+        true
+        #endif
     }
-    public var sideFolders: [Folder] { Arrangement.arranged(Folder.tidy, order(.folder), \.rawValue) }
+    private var primaryLines: [SideLine] {
+        let rows = SideLine.allCases.filter { $0 != .starred || !favoritesInFolders }
+        return Arrangement.arranged(rows, order(.line), \.rawValue)
+    }
+    public var sideLines: [SideLine] {
+        primaryLines.filter { $0 != .news || !sideShelves.isEmpty }
+    }
+    public var sideFolders: [Folder] {
+        let rows = Folder.tidy.filter { $0 != .starred || favoritesInFolders }
+        return Arrangement.arranged(rows, order(.folder), \.rawValue)
+    }
     public var sideGroups: [SideGroup] { Arrangement.arranged([.folders, .views, .labels], order(.group), \.rawValue) }
     /// Notifications et les catégories choisies dans les réglages.
     public var sideShelves: [Shelf] {
@@ -94,7 +109,7 @@ extension Mailbox {
 
     private func siblings(_ item: SideItem) -> [String] {
         switch item.kind {
-        case .line: Arrangement.arranged(SideLine.allCases, order(.line), \.rawValue).map(\.rawValue)
+        case .line: primaryLines.map(\.rawValue)
         case .shelf: Arrangement.arranged(Shelf.optional, order(.shelf), \.rawValue).map(\.rawValue)
         case .folder: sideFolders.map(\.rawValue)
         case .group: sideGroups.map(\.rawValue)

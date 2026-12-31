@@ -21,11 +21,13 @@ import Testing
     @Test func theSidebarKeepsItsOrder() async throws {
         let box = try await open(Flaky())
         box.split(true)
-        #expect(box.sideLines == SideLine.allCases && !box.isRearranged)
+        #expect(!box.isRearranged)
+        // Ordre enregistré avant que Favoris ne rejoigne les accès directs du Mac.
+        box.preferences.sideOrder["folder"] = ["STARRED", "SENT", "DRAFT", "ARCHIVE", "SPAM", "TRASH"]
         box.move(SideItem(.line, "TODOS"), to: .before("INBOX"))
         box.move(SideItem(.folder, "DRAFT"), to: .before("STARRED"))
         box.move(SideItem(.group, "labels"), to: .before("folders"))
-        #expect(box.sideLines == [.home, .todos, .inbox, .contacts, .news] && box.sideFolders.first == .draft && box.sideGroups == [.labels, .folders, .views])
+        #expect(box.sideLines == [.home, .todos, .inbox, .contacts, .news] && box.sideFolders.prefix(2) == [.draft, .starred] && box.sideGroups == [.labels, .folders, .views])
         #expect(box.isRearranged)
         // D'un cran, et pas plus loin que le bout.
         #expect(box.nudge(SideItem(.line, "HOME"), down: true) && box.sideLines.prefix(2) == [.todos, .home])
@@ -38,6 +40,22 @@ import Testing
         #expect(box.sideShelves.isEmpty && !box.sideLines.contains(.news) && !box.nudge(SideItem(.line, "CONTACTS"), down: true))
         box.resetOrder()
         #expect(!box.isRearranged && box.sideGroups == [.folders, .views, .labels])
+    }
+
+    @Test func favoritesHaveOnePlace() async throws {
+        let box = try await open(Flaky())
+        box.split(true)
+        #if os(macOS)
+        #expect(box.sideLines == SideLine.allCases && !box.sideFolders.contains(.starred))
+        box.move(SideItem(.folder, "DRAFT"), to: .before("SENT"))
+        box.move(SideItem(.line, "STARRED"), to: .before("INBOX"))
+        #expect(box.sideFolders.first == .draft && !box.sideFolders.contains(.starred))
+        #expect(box.sideLines.prefix(3) == [.home, .starred, .inbox])
+        box.resetOrder()
+        #expect(box.sideLines.prefix(3) == [.home, .inbox, .starred])
+        #else
+        #expect(box.sideFolders == Folder.tidy && !box.sideLines.contains(.starred))
+        #endif
     }
 
     @Test func whereTheMousePuts() {
