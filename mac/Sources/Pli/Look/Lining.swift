@@ -101,6 +101,35 @@ struct Lining: View {
     }
 }
 
+/// Les rabats d'une enveloppe affleurent dans le coin supérieur droit.
+struct PaperFolds: View {
+    var preview = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        GeometryReader { area in
+            let height = preview ? area.size.height : min(215, area.size.height * 0.28)
+            ZStack {
+                Polygon(points: [(0, 0.66), (0.56, 0.02), (1, 0.64), (1, 1), (0, 1)]).opacity(0.14)
+                Polygon(points: [(0, 0.66), (0.56, 0.02), (0.33, 0.71)]).opacity(0.32)
+                Polygon(points: [(0.33, 0.71), (0.56, 0.02), (0.7, 0.17)]).opacity(0.21)
+                Polygon(points: [(0.33, 0.71), (1, -0.3), (1, 0.36), (0.57, 0.98)]).opacity(0.52)
+                Polygon(points: [(0.33, 0.71), (1, -0.3), (0.82, 0.33)]).opacity(0.22)
+                Polygon(points: [(0.59, 0.56), (1, 0.03), (1, 1), (0.36, 1)]).opacity(0.44)
+                Polygon(points: [(0.59, 0.56), (1, 0.03), (1, 0.38)]).opacity(0.28)
+                Polygon(points: [(0.57, 0.98), (1, 0.38), (1, 1)]).opacity(0.32)
+            }
+            .foregroundStyle(Color(red: 119/255, green: 140/255, blue: 169/255))
+            .frame(width: area.size.width * (preview ? 1 : 0.72), height: height)
+            .mask(LinearGradient(colors: [.white, .white.opacity(0.63), .clear], startPoint: .init(x: 0.5, y: 0.23), endPoint: .init(x: 0.5, y: 0.94)))
+            .mask(LinearGradient(colors: [.clear, .white], startPoint: .leading, endPoint: .init(x: 0.62, y: 0.5)))
+            .opacity(preview ? 0.9 : scheme == .dark ? 0.36 : 0.24)
+            .offset(y: preview ? 0 : -height * 0.23)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }.clipped().allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
 /// Une forme donnée par ses coins, en proportion du cadre.
 struct Polygon: Shape {
     var points: [(Double, Double)]

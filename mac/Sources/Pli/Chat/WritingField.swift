@@ -361,6 +361,7 @@ struct SendButton: View {
     /// Sans réponse, il reviendra.
     var follows = false
     var room = Room.icon
+    var recipient: String?
     var key = ""
     /// Ce qu'il fait, quand son nom ne le dit pas tout entier.
     var help: String?
@@ -372,6 +373,7 @@ struct SendButton: View {
     @State private var over = false
     private var name: String {
         if follows && archives { return "Envoyer, archiver et suivre" }
+        if let recipient, !archives && !follows { return "Envoyer à \(recipient)" }
         return follows ? "Envoyer et suivre" : archives ? "Envoyer et archiver" : "Envoyer"
     }
     private var isPlain: Bool { room == .icon && !archives && !follows }

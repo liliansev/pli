@@ -7,6 +7,7 @@ struct HomeView: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
     private enum Page: String { case today = "Aujourd’hui", recap = "À mon retour", stats = "Statistiques" }
+    @Environment(\.colorScheme) private var scheme
     @State private var page = Page.today
     @Binding var chosen: String?
     @State private var writes = 0
@@ -35,7 +36,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 0) {
                 header.padding(.horizontal, 10).padding(.bottom, area.size.height < 550 ? 6 : 16)
                 switch page {
-                case .today: today(wide: wide, short: area.size.height < 550)
+                case .today: today(size: area.size)
                 case .recap: ScrollView { ReturnSummary(box: box) }
                 case .stats:
                     ScrollView {
@@ -51,7 +52,11 @@ struct HomeView: View {
             .frame(maxWidth: 1130, maxHeight: .infinity, alignment: .topLeading)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background {
+            Theme.background.overlay(alignment: .topTrailing) {
+                if scheme == .dark, Look.shared.motif(for: scheme) == .folds { PaperFolds() }
+            }.ignoresSafeArea()
+        }
         .navigationTitle(page.rawValue)
         .modifier(ColumnTitle(inColumn: true))
         .holdsKeys($hasKeys)
@@ -93,6 +98,21 @@ struct HomeView: View {
             Text(page == .today ? Dates.today(box.now) : page.rawValue)
                 .font(.pli(25, 690)).lineLimit(1).minimumScaleFactor(0.65).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
+            if page == .today, let current, items.count > 1 {
+                let queue = items
+                if let index = queue.firstIndex(where: { $0.message.id == current.message.id }) {
+                    HStack(spacing: 3) {
+                        IconButton(title: "Demande précédente (↑)", symbol: "chevron.left", size: 28) {
+                            if index > 0 { select(queue[index - 1]) }
+                        }.disabled(index == 0)
+                        Text("\(index + 1) sur \(queue.count)").font(.pli(13)).monospacedDigit()
+                            .foregroundStyle(Theme.muted).fixedSize()
+                        IconButton(title: "Demande suivante (↓)", symbol: "chevron.right", size: 28) {
+                            if index + 1 < queue.count { select(queue[index + 1]) }
+                        }.disabled(index + 1 >= queue.count)
+                    }.padding(.trailing, 6)
+                }
+            }
             if !app.hasSidebar, box.toSort.count > 0 {
                 ViewThatFits(in: .horizontal) {
                     SortCall(box: box, isRow: false).fixedSize()
@@ -117,9 +137,10 @@ struct HomeView: View {
         }
     }
 
-    @ViewBuilder private func today(wide: Bool, short: Bool) -> some View {
+    @ViewBuilder private func today(size: CGSize) -> some View {
+        let height = size.height, wide = size.width >= 620
         let home = box.home, days = days, active = current
-        let chasesOnRight = wide && !home.answers.isEmpty
+        let short = height < 550
         if home.isEmpty {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -132,63 +153,54 @@ struct HomeView: View {
                     HomeTasks(box: box, days: days)
                 }
             }
-        } else {
+        } else if let active {
+            // Le nom, la question et la réponse gardent la même place d'une demande à l'autre.
+            AnswerBox(box: box, item: active, short: short, focus: writes) {
+                if chosen == active.message.id { chosen = nil }
+                app.focusList += 1
+            }
+            .id(active.message.id)
+            .frame(height: short ? 203 : min(262, height * 0.39))
+            .padding(.horizontal, 10)
+            Divider().padding(.horizontal, 10).padding(.vertical, short ? 8 : 17)
+            if !wide { TaskStrip(box: box, days: days) }
             HStack(alignment: .top, spacing: 0) {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !wide { TaskStrip(box: box, days: days) }
-                    if !home.answers.isEmpty { DayTitle("À répondre", home.answers.count) }
-                    ScrollViewReader { reader in
-                        ScrollView {
-                            LazyVStack(alignment: .leading, spacing: 2) {
-                                rows(home.answers, active, compact: false)
-                                if !chasesOnRight && !home.chases.isEmpty {
-                                    DayTitle("À relancer", home.chases.count)
-                                    rows(home.chases, active, compact: false)
-                                }
-                            }
-                        }
-                        .scrollBounceBehavior(.basedOnSize)
-                        .onChange(of: active?.message.id, initial: true) { _, id in if let id { reader.scrollTo(id) } }
-                    }
-                    if let active {
-                        Divider().padding(.horizontal, 10).padding(.vertical, short ? 6 : 14)
-                        AnswerBox(box: box, item: active, short: short, focus: writes) {
-                            if chosen == active.message.id { chosen = nil }
-                            app.focusList += 1
-                        }
-                        .id(active.message.id).padding(.horizontal, 10)
-                    }
-                }.frame(maxWidth: .infinity)
+                requests(active)
                 if wide {
-                    Divider().padding(.horizontal, 20)
-                    ScrollViewReader { reader in
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 18) {
-                                HomeTasks(box: box, days: days)
-                                if chasesOnRight && !home.chases.isEmpty {
-                                    Divider().padding(.horizontal, 10)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        DayTitle("À relancer", home.chases.count)
-                                        rows(home.chases, active, compact: true)
-                                    }
-                                }
-                            }
-                        }
-                        .scrollBounceBehavior(.basedOnSize)
-                        .onChange(of: active?.message.id, initial: true) { _, id in if let id { reader.scrollTo(id) } }
-                    }.frame(width: 295)
+                    Divider().padding(.horizontal, 16)
+                    ScrollView {
+                        HomeTasks(box: box, days: days)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(width: min(320, size.width * 0.34))
                 }
             }
         }
     }
 
-    @ViewBuilder private func rows(_ list: [Home.Item], _ active: Home.Item?, compact: Bool) -> some View {
-        ForEach(list) { item in
-            HomeRow(box: box, item: item, lines: compact ? 3 : 1, selected: item.message.id == active?.message.id, compact: compact) {
-                chosen = item.message.id
-                hasKeys = true
-            }.id(item.message.id)
-        }
+    private func requests(_ active: Home.Item) -> some View {
+        let queue = items
+        return VStack(alignment: .leading, spacing: 4) {
+            DayTitle("Demandes", queue.count)
+            ScrollViewReader { reader in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 1) {
+                        ForEach(queue, id: \.message.id) { item in
+                            HomeRow(box: box, item: item, selected: item.message.id == active.message.id) {
+                                select(item)
+                            }
+                        }
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .onChange(of: active.message.id, initial: true) { _, id in reader.scrollTo(id) }
+            }
+        }.frame(maxWidth: .infinity)
+    }
+
+    private func select(_ item: Home.Item) {
+        chosen = item.message.id
+        hasKeys = true
     }
 
     private func write(to item: Home.Item) {
@@ -240,7 +252,6 @@ struct HomeRow: View {
     var item: Home.Item
     var lines = 2
     var selected: Bool? = nil
-    var compact = false
     /// Y répondre d'ici, plutôt que d'ouvrir la discussion.
     var answer: (() -> Void)?
     private var over: Bool { app.pointer.row == .waiting(item.id) }
@@ -257,20 +268,25 @@ struct HomeRow: View {
     var body: some View {
         let conversation = item.conversation
         Button(action: open) {
-            HStack(alignment: .top, spacing: 11) {
-                Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: compact ? 30 : 34, ring: selected == true ? Theme.selection : Theme.background).padding(.top, 1)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(conversation.title).font(.pli(compact ? 14 : 15, 600)).lineLimit(1)
-                        Spacer(minLength: 0)
-                        Text(selected == false && box.hasReplyText(item.id) ? "Brouillon" : date).font(.pli(12.5)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1).fixedSize().opacity(over ? 0 : 1)
+            HStack(alignment: selected == nil ? .top : .center, spacing: 11) {
+                Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService,
+                       size: selected == nil ? 34 : 29, ring: selected == true ? Theme.selection : Theme.background)
+                if let selected {
+                    summary(selected: selected)
+                } else {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(conversation.title).font(.pli(15, 600)).lineLimit(1)
+                            Spacer(minLength: 0)
+                            Text(date).font(.pli(12.5)).monospacedDigit().foregroundStyle(Theme.muted).fixedSize().opacity(over ? 0 : 1)
+                        }
+                        Text(text).font(.pli(14)).foregroundStyle(Theme.foreground.opacity(0.84)).lineLimit(lines)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(text).font(.pli(compact ? 13.5 : 14)).foregroundStyle(selected == true ? Theme.foreground : Theme.foreground.opacity(0.84)).lineLimit(lines).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(.horizontal, 10).padding(.vertical, selected == nil || compact ? 8 : 12)
-            .background(selected == true ? Theme.foreground.opacity(0.075) : .clear, in: .rect(cornerRadius: 7))
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(selected == true ? Theme.selection : .clear, in: .rect(cornerRadius: 7))
             .litGround(over, radius: 7).contentShape(.rect)
         }
         .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 7))
@@ -280,7 +296,7 @@ struct HomeRow: View {
                 HStack(spacing: 2) {
                     IconButton(title: "\(item.plan) (T)", symbol: item.todo == nil ? "checklist" : "clock", size: 30) { plan() }
                     IconButton(title: item.done, symbol: "checkmark", size: 30) { box.settle(item) }
-                }.padding(.top, compact ? 0 : 5).padding(.trailing, 6).background(Theme.background, in: .rect(cornerRadius: 6))
+                }.padding(.top, selected == nil ? 5 : 7).padding(.trailing, 6).background(Theme.background, in: .rect(cornerRadius: 6))
             }
         }
         .lights(.waiting(item.id))
@@ -292,6 +308,25 @@ struct HomeRow: View {
         .accessibilityAction(.default, open)
         .accessibilityAction(named: Text(item.plan)) { plan() }
         .accessibilityAction(named: Text(item.done)) { box.settle(item) }
+    }
+
+    private func summary(selected: Bool) -> some View {
+        let draft = !selected && box.hasReplyText(item.id)
+        let subject = stripSubjectPrefix(item.message.subject)
+        let status = draft ? "Brouillon" : isChase ? "À relancer" : date
+        return HStack(spacing: 10) {
+            let name = Text(item.conversation.title).font(.pli(14, selected ? 620 : 510))
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    name.frame(width: 120, alignment: .leading)
+                    Text(subject.isEmpty ? text : subject).font(.pli(13.5)).foregroundStyle(selected ? Theme.foreground : Theme.muted)
+                        .frame(minWidth: 100, idealWidth: 100, maxWidth: .infinity, alignment: .leading)
+                }.fixedSize(horizontal: false, vertical: true)
+                name.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Text(status).font(.pli(12.5)).monospacedDigit().fixedSize()
+                .foregroundStyle(draft || isChase ? Theme.primary : Theme.muted).opacity(over ? 0 : 1)
+        }.lineLimit(1)
     }
 
     private func plan() { app.plan(item) }

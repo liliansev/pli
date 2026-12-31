@@ -4,20 +4,29 @@ import SwiftUI
 /// Le fond des discussions : un motif, sa couleur, ou une photo.
 struct BackdropSettings: View {
     @Bindable private var look = Look.shared
+    @Environment(\.colorScheme) private var scheme
+    private var current: Motif { look.motif(for: scheme) }
     @State private var refused = false
     @State private var reading = false
 
     var body: some View {
         SettingsGroup(title: "Fond") {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
-                ForEach(Motif.allCases) { motif in
-                    BackdropTile(motif: motif, selected: look.motif == motif) {
-                        if motif == .photo, look.photo == nil { choose() } else { look.motif = motif }
+            // Deux rangées équilibrées. La photo, personnalisable, occupe deux places.
+            let motifs = Motif.allCases
+            let columns = (motifs.count + 1) / 2
+            Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                ForEach([motifs.prefix(columns), motifs.dropFirst(columns)], id: \.startIndex) { row in
+                    GridRow {
+                        ForEach(row) { motif in
+                            BackdropTile(motif: motif, selected: current == motif) {
+                                if motif == .photo, look.photo == nil { choose() } else { look.motif = motif }
+                            }.gridCellColumns(motif == .photo ? 2 : 1)
+                        }
                     }
                 }
             }.padding(.top, 13)
             HStack(spacing: 6) {
-                Text(look.motif.title).font(.pli(13, 700)).foregroundStyle(Theme.primary)
+                Text(current.title).font(.pli(13, 700)).foregroundStyle(Theme.primary)
                 Text(detail).settingsHint()
                 Spacer(minLength: 0)
                 if reading { ProgressView().controlSize(.small) }
@@ -43,7 +52,7 @@ struct BackdropSettings: View {
     }
 
     private var detail: String {
-        switch look.motif {
+        switch current {
         case .varied: look.density == .zen ? "Chaque personne a le sien. En Zen, le fond reste uni." : "Chaque personne garde le sien."
         case .plain: "Une couleur, sans motif."
         case .photo: "Derrière toutes tes discussions."
@@ -86,6 +95,8 @@ private struct BackdropTile: View {
     @ViewBuilder private var picture: some View {
         let ground = Look.shared.paper.ground(Look.shared.palette)
         switch motif {
+        case .folds:
+            ground.chat.overlay { PaperFolds(preview: true) }
         case .varied:
             HStack(spacing: 0) { ForEach([Motif.waves, .cross, .rings]) { tile($0, ground) } }
         case .photo:

@@ -38,41 +38,46 @@ struct AnswerBox: View {
         .task(id: item.message.id) { question = await box.question(item) }
     }
 
-    /// Rappeler ce qui précède la demande, ou son sujet si elle est seule.
-    /// Les questions longues, coupées dans la liste, ont ici une deuxième ligne.
+    /// L'objet a déjà sa ligne à côté de l'avatar. Seul le passage qui précède la question est utile ici.
     private var context: String {
-        guard let parts = question?.parts, let hit = parts.firstIndex(where: \.hit) else { return item.text }
-        let before = parts[..<hit].map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines)
-        if before.count > 10 { return before }
-        if item.text.count > 55 { return item.text }
-        let subject = stripSubjectPrefix(item.message.subject)
-        return subject.isEmpty ? item.text : subject
+        guard let parts = question?.parts, let hit = parts.firstIndex(where: \.hit) else { return "" }
+        return parts[..<hit].map(\.text).joined().split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     private var received: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 8) {
-                Text(isChase ? "Relancer \(name)" : "Répondre à \(name)")
-                    .font(.pli(15, 620)).lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 4)
+        let conversation = item.conversation
+        let subject = stripSubjectPrefix(item.message.subject)
+        return VStack(alignment: .leading, spacing: short ? 6 : 14) {
+            HStack(spacing: 12) {
+                Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService,
+                       size: short ? 32 : 38, ring: Theme.background)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.pli(16, 620))
+                    if !subject.isEmpty {
+                        Text(subject).font(.pli(13.5)).foregroundStyle(Theme.muted)
+                    }
+                }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).tip(about)
                 Button(action: open) {
-                    let unread = item.conversation.unread, files = question?.files ?? 0
+                    let unread = conversation.unread, files = question?.files ?? 0
                     let detail = unread > 1 ? "\(unread) non lus" : files > 0 ? plural(files, "fichier") : nil
                     Text(detail.map { $0 + " · Voir le fil" } ?? "Voir le fil")
-                        .font(.pli(12.5, 500)).foregroundStyle(Theme.muted)
+                        .font(.pli(13, 500)).foregroundStyle(Theme.muted)
                 }.buttonStyle(.pliWord).fixedSize().tip(about)
                 .accessibilityLabel("Ouvrir la discussion avec \(name)")
             }
-            Button(action: open) {
-                Text(context).lineLimit(short ? 1 : 2).truncationMode(.head)
-                    .font(.pli(14)).foregroundStyle(Theme.foreground.opacity(0.82))
-                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 11)
-                    .overlay(alignment: .leading) { Theme.foreground.opacity(0.15).frame(width: 2) }
-                    .contentShape(.rect)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    if !context.isEmpty, !short {
+                        Text(context).font(.pli(15)).foregroundStyle(Theme.foreground.opacity(0.82))
+                            .lineLimit(2).truncationMode(.head)
+                    }
+                    Text(item.text).font(.pli(short ? 16 : 19, 550)).textSelection(.enabled)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contextMenu { EntryList(groups: app.entries(item)) }
             }
-            .buttonStyle(.plain).tip(about).contextMenu { EntryList(groups: app.entries(item)) }
-            .accessibilityLabel(about + ". " + item.text)
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 
@@ -83,6 +88,14 @@ struct AnswerBox: View {
                 question.flatMap { $0.files == 0 ? nil : plural($0.files, "fichier") }].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// Ne pas nommer une seule personne si le message part à plusieurs ou à une autre adresse.
+    private var recipient: String? {
+        guard !isChase, let question, question.detour.isEmpty, question.readers.count == 1,
+              question.readers[0].email == item.message.from.email, item.conversation.kind == .person else { return nil }
+        let first = firstName(item.message.from)
+        return first.count <= 12 && !first.contains("@") ? first : nil
+    }
+
     private var writing: some View {
         let key = item.id, text = Binding { box.replyText(key) } set: { value in
             var reply = box.reply(key)
@@ -90,36 +103,43 @@ struct AnswerBox: View {
             if reply.topic != topic { reply.topic = topic; box.setReply(reply, key) }
             box.setReplyText(value, key)
         }
-        return HStack(alignment: .bottom, spacing: 6) {
-            HStack(alignment: .bottom, spacing: 2) {
-                WritingField(text: text, placeholder: isChase ? "Écrire une relance…" : "Écrire une réponse…", size: 14, maxHeight: short ? 75 : 126, minLines: short ? 2 : 3, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: focus,
-                             label: isChase ? "Relancer \(name)" : "Répondre à \(name)", owner: key) {
-                    // Un fichier se joint là où on le voit : dans la discussion, avec ce qui est déjà écrit.
-                    box.attach($0, key)
-                    if !$0.files.isEmpty { open() }
-                } onSend: { other in send(archiving: other) } onEscape: { app.focusList += 1 }
-                PhraseMenu(box: box, text: text).padding(.bottom, 2)
-            }
-            .padding(.leading, 12)
-            // Une seule ligne, un seul bouton : l'autre touche est dans l'infobulle.
-            let onEnter = box.preferences.enterSends, archives = box.canArchive(answering: item)
-            SendButton(enabled: !sending && box.hasAnswer(item), key: onEnter ? "↩" : "⌘↩", from: box.notable(box.sender(answering: item))) { send(archiving: false) }
-            .withOptions(when: box.hasAnswer(item)) {
-                if archives {
-                    Button(box.endsTodo(answering: item) ? "Envoyer, archiver et cocher la tâche" : "Envoyer et archiver") { send(archiving: true) }
+        let onEnter = box.preferences.enterSends, archives = box.canArchive(answering: item)
+        let ready = box.hasAnswer(item)
+        return VStack(spacing: 2) {
+            WritingField(text: text, placeholder: isChase ? "Écrire une relance…" : "Répondre à \(name)…", size: 14.5,
+                         inset: NSSize(width: 0, height: 5), enterSends: onEnter, focus: focus,
+                         label: isChase ? "Relancer \(name)" : "Répondre à \(name)", owner: key) {
+                box.attach($0, key)
+                if !$0.files.isEmpty { open() }
+            } onSend: { other in send(archiving: other) } onEscape: { app.focusList += 1 }
+            .frame(height: short ? 34 : 51)
+            .padding(.horizontal, 6)
+            HStack(spacing: 13) {
+                Button(item.plan, systemImage: item.todo == nil ? "checkmark.square" : "clock") { app.plan(item) }
+                    .buttonStyle(.pliWord)
+                if box.isInInbox(item) {
+                    Button("Archiver", systemImage: "archivebox") { box.dismiss(item, .archive) }.buttonStyle(.pliWord)
                 }
-                Button("Préparer un envoi avec suivi…") {
-                    var reply = box.reply(key)
-                    reply.topic = .thread(item.message.threadId)
-                    reply.follow = ReminderTime.usual(now: box.clock(), waits: true)
-                    box.setReply(reply, key)
-                    open()
+                Spacer(minLength: 0)
+                PhraseMenu(box: box, text: text)
+                SendButton(enabled: !sending && ready, room: ready ? .title : .icon, recipient: app.windowSize.width >= 700 ? recipient : nil, key: onEnter ? "↩" : "⌘↩", from: box.notable(box.sender(answering: item))) { send(archiving: false) }
+                .withOptions(when: ready) {
+                    if archives {
+                        Button(box.endsTodo(answering: item) ? "Envoyer, archiver et cocher la tâche" : "Envoyer et archiver") { send(archiving: true) }
+                    }
+                    Button("Préparer un envoi avec suivi…") {
+                        var reply = box.reply(key)
+                        reply.topic = .thread(item.message.threadId)
+                        reply.follow = ReminderTime.usual(now: box.clock(), waits: true)
+                        box.setReply(reply, key)
+                        open()
+                    }
                 }
-            }
+            }.font(.pli(13, 500)).foregroundStyle(Theme.foreground.opacity(0.87))
         }
-        .padding(.trailing, 6).padding(.vertical, 5)
-        .background(Theme.foreground.opacity(0.025), in: .rect(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.foreground.opacity(0.15)).allowsHitTesting(false) }
+        .padding(.horizontal, 8).padding(.vertical, short ? 4 : 7)
+        .background(Theme.field, in: .rect(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border).allowsHitTesting(false) }
         .tip(others.isEmpty ? "" : "Lue aussi par \(others)")
     }
     /// À plusieurs, qui d'autre lira la réponse.

@@ -4,10 +4,11 @@ import SwiftUI
 
 /// Ce qu'on voit derrière les messages.
 enum Motif: String, CaseIterable, Identifiable {
-    case varied, plain, cross, waves, rings, chevrons, dashes, scales, dots, mail, leaves, photo
+    case folds, varied, plain, cross, waves, rings, chevrons, dashes, scales, dots, mail, leaves, photo
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .folds: "Plis"
         case .varied: "Varié"
         case .plain: "Uni"
         case .cross: "Croisillons"
@@ -98,14 +99,16 @@ struct Backdrop: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let look = Look.shared
+        let look = Look.shared, motif = look.motif(for: scheme)
         ZStack {
             Theme.chat
-            if look.motif == .photo, let photo = look.photo {
+            if motif == .photo, let photo = look.photo {
                 Photo(image: photo)
                 if look.softensPhoto { Self.veil(scheme) }
-            } else if look.motif != .varied {
-                Lining(motif: look.motif)
+            } else if motif == .folds {
+                PaperFolds()
+            } else if motif != .varied {
+                Lining(motif: motif)
             } else if look.density != .zen {
                 // En Zen, le fond se tait, sauf si on a choisi un motif.
                 Lining(motif: .of(seed))

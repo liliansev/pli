@@ -48,6 +48,8 @@ extension NSColor {
     static func color(_ light: OKLCH, _ dark: OKLCH) -> Color { Color(nsColor: .pair(light, dark)) }
 
     static var background: Color { now.background }
+    static var pane: Color { now.pane }
+    static var field: Color { now.field }
     static var foreground: Color { now.foreground }
     static var muted: Color { now.muted }
     static var fill: Color { now.fill }
@@ -98,8 +100,8 @@ extension NSColor {
         return made
     }
     /// Chaque personne garde sa teinte : fond de pastille et nom dans les groupes.
-    static func tint(_ hue: Double) -> Color { kept(0, hue) { color(.init(0.87, 0.075, hue), .init(0.78, 0.085, hue)) } }
-    static func onTint(_ hue: Double) -> Color { kept(1, hue) { color(.init(0.36, 0.1, hue), .init(0.27, 0.07, hue)) } }
+    static func tint(_ hue: Double) -> Color { kept(0, hue) { color(.init(0.87, 0.075, hue), .init(0.282, 0.034, hue)) } }
+    static func onTint(_ hue: Double) -> Color { kept(1, hue) { color(.init(0.36, 0.1, hue), .init(0.84, 0.078, hue)) } }
     /// Le titre d'un sujet : en sombre, une encre teintée plutôt qu'un aplat clair.
     static func band(_ hue: Double) -> Color { kept(2, hue) { color(.init(0.87, 0.075, hue), .init(0.37, 0.055, hue)) } }
     static func onBand(_ hue: Double) -> Color { kept(3, hue) { color(.init(0.36, 0.1, hue), .init(0.88, 0.08, hue)) } }
@@ -127,8 +129,11 @@ extension Font {
 
 extension View {
     func bubbleShadow() -> some View { shadow(color: Theme.shadow, radius: 1.5, y: 1) }
-    /// Mes messages sont écrits sur un papier clair, même de nuit : ce qu'ils contiennent prend les couleurs du jour.
-    func onPaper(_ mine: Bool = true) -> some View { transformEnvironment(\.colorScheme) { if mine { $0 = .light } } }
+    /// Sapin et Figue conservent un papier clair pour les messages envoyés.
+    @MainActor func onPaper(_ mine: Bool = true) -> some View {
+        let lightPaper = mine && Look.shared.theme != .postal
+        return transformEnvironment(\.colorScheme) { if lightPaper { $0 = .light } }
+    }
     /// Une pastille d'information posée sur la discussion.
     func chip() -> some View {
         padding(.horizontal, 10).padding(.vertical, 4).background(Theme.bubble, in: .capsule).bubbleShadow()

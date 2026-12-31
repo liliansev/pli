@@ -44,7 +44,7 @@ struct ReplyBar: View {
         }
         // Un clic n'importe où dans le cadre, et on écrit.
         .background { Color.clear.contentShape(shape).onTapGesture { field?.window?.makeFirstResponder(field) } }
-        .background(Theme.background, in: shape)
+        .background(Theme.field, in: shape)
         .overlay { shape.strokeBorder(Theme.foreground.opacity(0.14)).allowsHitTesting(false) }
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12).frame(maxWidth: 1000)
         // Un sujet commence par son objet, tant qu'il est vide.

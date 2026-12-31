@@ -61,7 +61,7 @@ struct ConversationList: View {
             if callsToSort { foot { SortCall(box: box, isRow: false) } }
             else if callsToClean { foot { Button { app.clean(.clutter) } label: { Label("Faire le ménage…", systemImage: "sparkles").frame(maxWidth: .infinity) }.buttonStyle(.pli).tip("Tout archiver d’un coup, ou s’en désabonner") } }
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(Theme.pane.ignoresSafeArea())
         .modifier(ColumnTitle(inColumn: titleInColumn))
         .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle((app.isNarrow ? app.showsDrawer : showsSidebar) ? "" : unread)
         .onChange(of: inboxResult, initial: true) { if let inboxResult { emptyInbox = inboxResult } }
@@ -647,7 +647,7 @@ private struct ConversationLine: View {
         let second = byTopic ? Conversations.title(conversation.kind, conversation.people) : subject
         let topic = Text(marked(second, words))
         let main = content.preferred || (!words.isEmpty && !Excerpt.has(second, words)) ? content.line : topic
-        let ring = selected ? Theme.selection : over ? Theme.fill : Theme.background
+        let ring = selected ? Theme.selection : over ? Theme.fill : Theme.pane
         let color = unread > 0 || selected ? Theme.foreground.opacity(0.88) : Theme.muted
         let details = [conversation.title, second, content.preferred ? content.spoken : nil, conversation.starred ? "Favori" : nil, todo.map(noted), named].compactMap { $0 }.joined(separator: "\n")
         Group {

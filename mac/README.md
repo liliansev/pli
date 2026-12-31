@@ -69,13 +69,13 @@ L'interface repose sur Observation, arrivé avec macOS 14. Remonter plus haut é
 | `Tests/PliKitTests` | Les essais du moteur. |
 | `Resources` | Icône, droits du bac à sable, Info.plist. |
 
-Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`. La barre latérale garde ses couleurs et ses dimensions quand on change de thème ou d’affichage. Elle suit le mode clair ou sombre et la taille de texte. En sombre, l'app Mac a sa propre palette : un anthracite neutre, et mes messages sur un papier clair. Elle s'écarte là de la « nuit bleue » de `DESIGN.md`, qui reste celle du web.
+Les affichages (Confort, Compact, Zen), les thèmes et les tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`. En mode sombre, le thème Postal s’appelle **Noir**. Les messages envoyés prennent une teinte ardoise et le jaune signale notamment les non-lus et l’envoi. Sapin et Figue gardent leurs propres couleurs. La barre latérale suit la luminosité du Mac et la taille de texte. Sa géométrie reste la même dans les trois densités.
 
 Tout ce qui se clique répond à la souris : `.pliTouch` (`Sources/Pli/Look/Choices.swift`) pose un voile sous une icône, une flèche ou une ligne sans fond, `.pliWord` sous un mot, et `IconButton` sous une icône ronde. Une icône qui ne se clique pas dit ce qu'elle signifie dans son infobulle. Une flèche qui ne changerait rien ne s'affiche pas.
 
 Ce qui est recouvert se tait. macOS suit la souris sans regarder ce qui est posé par-dessus : sous une carte, une ligne s'allumerait encore et sa bulle d'aide sortirait. On écrit donc `.pointed` et `.tip` à la place de `onHover` et `help`, et `.behind(…)` sur ce qu'une carte, un tiroir ou une question recouvre (`Sources/Pli/Look/Behind.swift`).
 
-Le fond des discussions se choisit dans **Réglages > Apparence** : un motif différent par discussion (« Varié », comme au départ), un seul motif partout, un fond uni ou une photo. Un motif prend la couleur du thème ou l'une des huit autres. `Look/Backdrop.swift` liste les fonds et `Look/Lining.swift` dessine les motifs. La photo est réduite, débarrassée du lieu et de la date, puis copiée dans le dossier de l'app (`Fond.jpg`) : elle ne quitte pas le Mac, et l'originale n'est pas touchée. En Zen, « Varié » reste uni.
+Par défaut, le fond **Plis** apparaît en haut d’Aujourd’hui et des discussions en mode sombre. En mode clair, chaque discussion retrouve son motif avec **Varié**. Le choix d’un motif, d’un fond uni ou d’une photo dans **Réglages > Apparence** reste prioritaire dans les deux modes. Un motif prend la couleur du thème ou l'une des huit autres. `Look/Backdrop.swift` liste les fonds et `Look/Lining.swift` dessine les motifs. La photo est réduite, débarrassée du lieu et de la date, puis copiée dans le dossier de l'app (`Fond.jpg`) : elle ne quitte pas le Mac, et l'originale n'est pas touchée. En Zen, « Varié » reste uni.
 
 ## Inbox, Contacts et notifications
 
@@ -115,7 +115,7 @@ Un avatar montre le logo de l'entreprise, sinon des initiales. Rond pour quelqu'
 
 ## Aujourd’hui
 
-Sur **Aujourd’hui**, clique sur une question ou une relance pour y répondre en bas de la liste. La zone de réponse reste en place et chaque discussion garde son brouillon. Avec le clavier, passe d’une personne à l’autre avec ↑ et ↓ ou K et J, puis tape R pour écrire. **Voir le fil** ouvre la discussion. **C’est bon** retire une question de la liste sans envoyer de message.
+Sur **Aujourd’hui**, sélectionne une question ou une relance dans **Demandes**. Son contexte et le champ de réponse restent au premier plan, en haut de la fenêtre. Chaque discussion garde son brouillon. Les flèches à côté de la date permettent de passer à la demande précédente ou suivante. Tu peux aussi créer une tâche ou archiver le message depuis le champ de réponse. Avec le clavier, passe d’une personne à l’autre avec ↑ et ↓ ou K et J, puis tape R pour écrire. **Voir le fil** ouvre la discussion. **C’est bon** retire une question de la liste sans envoyer de message.
 
 Les tâches sont à droite. En fenêtre étroite, la première échéance reste visible au-dessus de la liste. Le menu **…** donne accès à toutes les tâches, au bilan **À mon retour** et aux **Statistiques** si elles sont activées. Le raccourci ⇧⌘H ramène à Aujourd’hui.
 

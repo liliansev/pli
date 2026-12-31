@@ -75,15 +75,10 @@ struct HomeTasks: View {
                 Text("Rien à faire pour le moment.").font(.pli(14)).foregroundStyle(Theme.muted).padding(.horizontal, 10)
             }
             ForEach(days) { day in
-                if day.id != days.first?.id { Divider().padding(.horizontal, 10).padding(.vertical, 5) }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(day.title).font(.pli(13, 570)).foregroundStyle(day.when == .late ? Theme.destructive : day.when == .today ? Theme.vividText : Theme.muted)
-                        .padding(.horizontal, 10).padding(.vertical, 4).accessibilityAddTraits(.isHeader)
-                    ForEach(day.todos) { DueRow(box: box, todo: $0, day: day) }
-                }
+                ForEach(day.todos) { DueRow(box: box, todo: $0, day: day) }
             }
             Button("Toutes les tâches") { box.setView(Folder.todos.rawValue) }
-                .buttonStyle(.pliWord).font(.pli(13, 500)).foregroundStyle(Theme.muted).padding(10)
+                .buttonStyle(.pliWord).font(.pli(13, 500)).foregroundStyle(Theme.muted).padding(.leading, 37).padding(.vertical, 7)
         }
     }
 }
@@ -128,7 +123,7 @@ private struct DueRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if let day {
                         Text(todo.title).font(.pli(14.5)).lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        if let line = todoDetail(box, todo, in: day) { line.font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1) }
+                        schedule(day).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
                     } else {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             // Sans échéance, rien ne presse : le mot reste discret.
@@ -155,6 +150,15 @@ private struct DueRow: View {
             Button(AppModel.briefs, systemImage: "sparkles") { app.copyBrief(todo) }
             Button("Supprimer la tâche", systemImage: "trash", role: .destructive) { box.remove(todo) }
         }
+    }
+
+    private func schedule(_ day: TodoDay) -> Text {
+        if day.isSingle {
+            let date = Text(day.title).foregroundStyle(day.when == .today ? Theme.primary : Theme.muted)
+            if let detail = todoDetail(box, todo, in: day) { return date + Text(" · ") + detail }
+            return date
+        }
+        return todoDetail(box, todo) ?? Text(day.title)
     }
 
     /// La relance est revenue : personne n'a répondu.

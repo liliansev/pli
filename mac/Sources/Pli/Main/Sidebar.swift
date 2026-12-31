@@ -272,7 +272,8 @@ struct Sidebar: View {
 
 /// La barre suit la taille de texte et l'apparence du Mac, indépendamment des réglages de la discussion.
 @MainActor private enum SideStyle {
-    static let background = Theme.color(.init(0.96, 0.003, 260), .init(0.263, 0.008, 260))
+    static let background = Theme.color(.init(0.96, 0.003, 260), .init(0.113, 0.006, 260))
+    static let active = Theme.color(.init(0.888, 0.006, 260), .init(0.243, 0.019, 262))
     static let signal = Theme.color(.init(0.46, 0.11, 80), .init(0.86, 0.15, 92))
     static var scale: CGFloat { max(1, Look.shared.scale) }
     static var height: CGFloat { 34 * scale }
@@ -308,7 +309,7 @@ private struct SideHighlight: View {
     @Binding var hovered: String?
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        shape.fill(Color.primary.opacity(active ? (Look.shared.isFirm ? 0.18 : 0.095) : hovered == key ? 0.06 : 0))
+        shape.fill(active && !Look.shared.isFirm ? SideStyle.active : Color.primary.opacity(active ? 0.18 : hovered == key ? 0.06 : 0))
             .overlay { if hasKeys { shape.strokeBorder(Color.primary.opacity(0.8), lineWidth: 2) } }
             .padding(.horizontal, 10)
     }
