@@ -275,7 +275,30 @@ struct FilterPanel: View {
     private func settle() { box.filter(criteria.tidy, from: origin) }
 }
 
-/// Les pastilles sous la recherche. Ce qui filtre déjà se voit, et se retire d'un clic.
+/// L’état est porté par le soulignement. La croix signale un critère ponctuel qu'on peut retirer.
+struct FilterTab: View {
+    let title: String
+    var on = false
+    var removes = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(title).font(.pli(13, on || removes ? 600 : 500)).lineLimit(1)
+                if removes { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)) }
+            }
+            .padding(.bottom, 6).frame(height: 24).frame(maxWidth: 220).fixedSize(horizontal: true, vertical: false)
+            .foregroundStyle(on || removes ? Theme.foreground : Theme.muted)
+            .overlay(alignment: .bottom) { if on || removes { Theme.foreground.frame(height: 2) } }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.pliTouch(5)).accessibilityLabel(removes ? "Retirer le filtre \(title)" : title)
+        .accessibilityAddTraits(on ? .isSelected : []).tip(removes ? "Retirer ce filtre" : "")
+    }
+}
+
+/// Les filtres courants restent visibles et les critères supplémentaires se retirent en un clic.
 struct FilterBar: View {
     @Environment(AppModel.self) private var app
     var box: Mailbox
@@ -283,33 +306,34 @@ struct FilterBar: View {
     var body: some View {
         let criteria = box.criteria
         let parts = criteria.parts(box.labels)
-        // Dans une vue, tout ce qui filtre vient en tête. Ailleurs, les pastilles courantes gardent leur place.
+        // Dans une vue, tout ce qui filtre vient en tête. Ailleurs, les filtres courants gardent leur place.
         // Dans Inbox, les notifications ont déjà leur ligne dans la barre latérale.
         let kinds: [Criteria.Kind] = box.splits ? [] : box.view == Folder.inbox.rawValue && box.preferences.splitsInbox && !box.isSearching ? [.people] : [.people, .channel]
         let usual = { (id: String) in box.saved == nil && (id == "unread" || (id == "kind" && criteria.kind.map(kinds.contains) == true)) }
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
+            // La rangée défile au lieu d'élargir la colonne.
+            PillStrip { HStack(spacing: 17) {
+                if box.isChanged {
+                    FilterTab(title: "Rétablir") { box.restoreView() }.tip("Revenir aux filtres de la vue")
+                }
+                ForEach(parts.filter { !usual($0.id) }) { part in FilterTab(title: part.text, removes: true) { box.filter(part.without) } }
+                if box.saved == nil { FilterTab(title: "Tout", on: criteria.isEmpty) { box.filter(Criteria()) } }
+                // Ce que j'envoie est toujours lu.
+                if box.view != Folder.sent.rawValue, box.saved == nil || !criteria.unread { FilterTab(title: "Non lus", on: criteria.unread) { box.filter(criteria.with { $0.unread.toggle() }) } }
+                if box.saved == nil { ForEach(kinds, id: \.self) { kind in
+                    FilterTab(title: kind.title, on: criteria.kind == kind) { box.filter(criteria.with { $0.kind = $0.kind == kind ? nil : kind }) }
+                } }
+            }.padding(.trailing, 6) }
             Button { app.showsFilters.toggle() } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "line.3.horizontal.decrease").font(.system(size: 11, weight: .semibold))
-                    if !parts.isEmpty { Text("\(parts.count)").font(.pli(11.5, 700)).monospacedDigit() }
-                }.padding(.horizontal, 9).frame(height: 24).foregroundStyle(parts.isEmpty && !app.showsFilters ? Theme.muted : Theme.foreground).background(app.showsFilters ? Theme.selection : Theme.fill, in: .capsule).contentShape(.capsule)
+                    Image(systemName: "line.3.horizontal.decrease").font(.system(size: 13, weight: .medium))
+                    if !parts.isEmpty { Text("\(parts.count)").font(.pli(11.5, 600)).monospacedDigit() }
+                }.padding(.horizontal, 6).padding(.bottom, 5).frame(height: 24).foregroundStyle(parts.isEmpty && !app.showsFilters ? Theme.muted : Theme.foreground)
+                    .background(app.showsFilters ? Theme.selection : .clear, in: .rect(cornerRadius: 5)).contentShape(.rect)
             }
-            .buttonStyle(.pliTouch(12)).tip("Filtres (⌥⌘F)").accessibilityLabel(parts.isEmpty ? "Filtres" : "Filtres, \(parts.count) en cours").accessibilityAddTraits(app.showsFilters ? .isSelected : [])
-            // La rangée défile au lieu d'élargir la colonne.
-            PillStrip { HStack(spacing: 4) {
-                if box.isChanged {
-                    Button { box.restoreView() } label: { Label("Rétablir", systemImage: "arrow.counterclockwise").font(.pli(12, 600)).padding(.horizontal, 9).frame(height: 24).overlay { Capsule(style: .circular).strokeBorder(Theme.border) }.contentShape(.capsule) }
-                        .buttonStyle(.pliTouch(12)).tip("Revenir aux filtres de la vue")
-                }
-                ForEach(parts.filter { !usual($0.id) }) { part in Pill(part.text, removes: true) { box.filter(part.without) } }
-                if box.saved == nil { Pill("Tout", on: criteria.isEmpty) { box.filter(Criteria()) } }
-                // Ce que j'envoie est toujours lu.
-                if box.view != Folder.sent.rawValue, box.saved == nil || !criteria.unread { Pill("Non lus", on: criteria.unread) { box.filter(criteria.with { $0.unread.toggle() }) } }
-                if box.saved == nil { ForEach(kinds, id: \.self) { kind in
-                    Pill(kind.title, on: criteria.kind == kind) { box.filter(criteria.with { $0.kind = $0.kind == kind ? nil : kind }) }
-                } }
-            }.padding(.trailing, 8) }
+            .buttonStyle(.pliTouch(5)).tip("Filtres (⌥⌘F)").accessibilityLabel(parts.isEmpty ? "Filtres" : "Filtres, \(parts.count) en cours").accessibilityAddTraits(app.showsFilters ? .isSelected : [])
         }
-        .frame(height: 24).padding(.trailing, -8).accessibilityElement(children: .contain).accessibilityLabel("Filtrer les discussions")
+        .frame(height: 24).background(alignment: .bottom) { Theme.border.frame(height: 1) }
+        .padding(.leading, 10).padding(.trailing, 3).accessibilityElement(children: .contain).accessibilityLabel("Filtrer les discussions")
     }
 }

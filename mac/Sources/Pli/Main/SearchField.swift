@@ -102,7 +102,7 @@ struct SearchBar: View {
                     .buttonStyle(.pliTouch(12)).tip("Effacer la recherche").accessibilityLabel("Effacer la recherche")
             }
         }
-        .padding(.horizontal, 6).frame(height: 30).background(Theme.fill, in: .capsule(style: .circular))
-        .overlay { if focused { Capsule(style: .circular).strokeBorder(Theme.primary.opacity(0.6), lineWidth: 1.5) } }
+        .padding(.horizontal, 6).frame(height: 30).background(Theme.fill, in: .rect(cornerRadius: 7))
+        .overlay { if focused { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.primary.opacity(0.6), lineWidth: 1.5) } }
     }
 }
