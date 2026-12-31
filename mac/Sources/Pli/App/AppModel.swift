@@ -50,9 +50,6 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     var showsFilters = false
     /// La fenêtre entière : le fond s'y étend d'un bord à l'autre, sous toutes les colonnes.
     var windowSize = CGSize.zero
-    /// Où finissent la colonne de la barre latérale et celle de la liste.
-    var sideEnd: CGFloat = 0
-    var listEnd: CGFloat = 0
     /// Fenêtre étroite : la barre latérale n'a plus sa colonne, elle s'ouvre par-dessus.
     var isNarrow = false
     /// La barre latérale est à l'écran, dans sa colonne.

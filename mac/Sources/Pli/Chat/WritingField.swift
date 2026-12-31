@@ -380,11 +380,11 @@ struct SendButton: View {
             HStack(spacing: 8) {
                 if room != .icon { Text(name).font(.pli(13, 650)) } else if archives || follows { Image(systemName: follows ? "bell" : "archivebox").font(.system(size: 13, weight: .semibold)) }
                 if room == .full { Text(key).font(.pli(12, 650)).opacity(0.7).accessibilityHidden(true) }
-                Image(systemName: "paperplane.fill").font(.system(size: 14))
+                Image(systemName: isPlain ? "arrow.up" : "paperplane.fill").font(.system(size: 14, weight: .medium))
             }
             .lineLimit(1).fixedSize().padding(.leading, isPlain ? 0 : room == .icon ? 11 : 14).padding(.trailing, isPlain ? 0 : 11).frame(minWidth: 34).frame(height: 34)
-            .foregroundStyle(enabled ? Theme.onSignal : Theme.muted).background(enabled ? Theme.signal : Theme.fill, in: .capsule)
-            .brightness(over && enabled ? -0.04 : 0).contentShape(.capsule).contentShape(.focusEffect, .capsule)
+            .foregroundStyle(enabled ? Theme.onSignal : Theme.muted).background(enabled ? Theme.signal : .clear, in: .rect(cornerRadius: 7))
+            .brightness(over && enabled ? -0.04 : 0).contentShape(.rect).contentShape(.focusEffect, .rect(cornerRadius: 7))
         }.buttonStyle(.plain).disabled(!enabled).pointed { over = $0 }.tip((help ?? name) + (key.isEmpty ? "" : " (\(key))") + [other, from.map { "Depuis \($0)" }].compactMap { $0.map { "\n" + $0 } }.joined()).accessibilityLabel(help ?? name)
     }
 }

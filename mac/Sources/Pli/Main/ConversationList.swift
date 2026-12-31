@@ -21,16 +21,6 @@ private func emptiness(_ view: String) -> (title: String, text: String) {
     }
 }
 
-/// Dans la colonne centrale, le titre partage la ligne de la loupe. La fenêtre garde son nom.
-private struct ListTitle: ViewModifier {
-    var inColumn: Bool
-    func body(content: Content) -> some View {
-        if #available(macOS 15, *) {
-            content.toolbar(removing: inColumn ? .title : nil)
-        } else { content }
-    }
-}
-
 struct ConversationList: View {
     @Environment(AppModel.self) private var app
     @Bindable var box: Mailbox
@@ -72,7 +62,7 @@ struct ConversationList: View {
             else if callsToClean { foot { Button { app.clean(.clutter) } label: { Label("Faire le ménage…", systemImage: "sparkles").frame(maxWidth: .infinity) }.buttonStyle(.pli).tip("Tout archiver d’un coup, ou s’en désabonner") } }
         }
         .background(Theme.background.ignoresSafeArea())
-        .modifier(ListTitle(inColumn: titleInColumn))
+        .modifier(ColumnTitle(inColumn: titleInColumn))
         .navigationTitle(app.showsDrawer ? "" : box.title).navigationSubtitle((app.isNarrow ? app.showsDrawer : showsSidebar) ? "" : unread)
         .onChange(of: inboxResult, initial: true) { if let inboxResult { emptyInbox = inboxResult } }
         .onChange(of: draftResult, initial: true) { if let draftResult { emptyDrafts = draftResult } }

@@ -65,9 +65,8 @@ struct ChatView: View {
             }
         .background { Backdrop.Shared(seed: conversationKey) }
         .overlay { if dropping, cover?.isBehind != true { DropVeil() } }
-        .titleBand(sheer: sheer) {
-            // Le texte du nom reste à sa place, avec ou sans sa capsule.
-            heading.padding(.leading, 5).padding(.trailing, sheer ? 16 : 0).padding(.vertical, 4).sheer(.capsule).covers($onName).padding(.leading, headingStart - 5).padding(.trailing, headingEnd)
+        .titleBand {
+            heading.covers($onName).padding(.leading, headingStart).padding(.trailing, headingEnd)
         }
         .onDrop(of: canWrite ? [.fileURL] : [], isTargeted: $dropping) { cover?.isBehind != true && drop($0) }
         .onAppear {
@@ -98,13 +97,20 @@ struct ChatView: View {
             Avatar(kind: kind, people: box.identity?.people ?? [], isService: box.identity?.isService ?? false, size: 32)
                 .overlay { if let sprint = box.sorting?.sprint, sprint.key == conversationKey { SprintRing(box: box, sprint: sprint).padding(-4.5).transition(.opacity) } }
             VStack(alignment: .leading, spacing: 0) {
-                Text(box.identity?.title ?? "").font(.pli(14, 700))
-                Text(subtitle).font(.pli(11.5)).foregroundStyle(Theme.muted)
+                Text(box.identity?.title ?? "").font(.pli(15, 620))
+                Text(subtitle).font(.pli(12)).foregroundStyle(Theme.muted).tip(identityLine)
             }.lineLimit(1)
         }.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
 
     private var subtitle: String {
+        guard let conversation = box.current, conversation.key == conversationKey else { return identityLine }
+        var tags = box.labels.filter { $0.isUser && conversation.labelIds.contains($0.id) }.map(\.shortName)
+        if conversation.starred { tags.insert("Favori", at: 0) }
+        return tags.isEmpty ? identityLine : tags.joined(separator: " · ")
+    }
+
+    private var identityLine: String {
         switch kind {
         case .group: "\((box.identity?.people.count ?? 0) + 1) participants"
         case .me: "Les messages que tu t’envoies"
@@ -244,9 +250,9 @@ struct ChatView: View {
         if let day = item.day { Text(day.capitalizedFirst).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).chip().padding(.vertical, 10).accessibilityAddTraits(.isHeader) }
         if item.id == box.firstUnread {
             HStack(spacing: 10) {
-                Theme.primary.opacity(0.35).frame(height: 1)
-                Text("Nouveaux messages").font(.pli(12, 700)).foregroundStyle(Theme.onSignal).fixedSize().padding(.horizontal, 11).padding(.vertical, 3).background(Theme.signal, in: .capsule)
-                Theme.primary.opacity(0.35).frame(height: 1)
+                Theme.border.frame(height: 1)
+                Text("Nouveaux messages").font(.pli(12, 550)).foregroundStyle(Theme.muted).fixedSize().padding(.vertical, 3).background(Theme.chat, in: .rect(cornerRadius: 4))
+                Theme.border.frame(height: 1)
             }.padding(.vertical, 10)
         }
     }

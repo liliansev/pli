@@ -24,7 +24,7 @@ Elle s’ouvre sur la boîte fictive de Camille, sans connexion Google ni mise �
 
 - **⇧⌘M** fait arriver un message. Le premier ajoute un sujet dans la discussion de Karim.
 - **⌘K** puis **Facture** retrouve le PDF de Karim.
-- Le bouton **Réinitialiser la démo** sur Aujourd’hui ou **⇧⌘R** demande confirmation avant de remettre la boîte à zéro. Quitter et relancer l’app rétablit aussi les exemples. L’apparence et la taille de fenêtre sont conservées.
+- Sur Aujourd’hui, ouvre **… > Réinitialiser la démo** ou tape **⇧⌘R**. Pli te demande confirmation avant de remettre la boîte à zéro. Quitter et relancer l’app rétablit aussi les exemples. L’apparence et la taille de fenêtre sont conservées.
 
 Pour les essais automatisés, utilise `scripts/build-app.sh demo-debug` et préfixe chaque appel à `scripts/pilote.sh` par `PLI_DEMO=1`. Cette copie de test a son propre identifiant.
 
@@ -69,7 +69,7 @@ L'interface repose sur Observation, arrivé avec macOS 14. Remonter plus haut é
 | `Tests/PliKitTests` | Les essais du moteur. |
 | `Resources` | Icône, droits du bac à sable, Info.plist. |
 
-Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`. En sombre, l'app Mac a sa propre palette : un anthracite neutre, et mes messages sur un papier clair. Elle s'écarte là de la « nuit bleue » de `DESIGN.md`, qui reste celle du web.
+Affichages (Confort, Compact, Zen), thèmes (Postal, Sapin, Figue) et tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`. La barre latérale garde ses couleurs et ses dimensions quand on change de thème ou d’affichage. Elle suit le mode clair ou sombre et la taille de texte. En sombre, l'app Mac a sa propre palette : un anthracite neutre, et mes messages sur un papier clair. Elle s'écarte là de la « nuit bleue » de `DESIGN.md`, qui reste celle du web.
 
 Tout ce qui se clique répond à la souris : `.pliTouch` (`Sources/Pli/Look/Choices.swift`) pose un voile sous une icône, une flèche ou une ligne sans fond, `.pliWord` sous un mot, et `IconButton` sous une icône ronde. Une icône qui ne se clique pas dit ce qu'elle signifie dans son infobulle. Une flèche qui ne changerait rien ne s'affiche pas.
 
@@ -79,7 +79,7 @@ Le fond des discussions se choisit dans **Réglages > Apparence** : un motif dif
 
 ## Inbox, Contacts et notifications
 
-**Inbox** montre les personnes qui t'écrivent, avec le compteur des non-lus. **Contacts** (⌘9) est un carnet : on y choisit quelqu'un pour lire tous ses échanges avec toi, reçus, envoyés, archivés ou à plusieurs. Il se range par date, par nom, par adresse ou par nombre d'e-mails échangés, et son champ de recherche cherche aussi le nom dans Gmail. La liste s'affiche par pages de vingt, la suite vient à la demande.
+Dans **Inbox**, le nom en gras indique un message non lu. S’il y en a plusieurs, leur nombre figure à côté du nom. En Confort et en Compact, l’ordre chronologique regroupe les discussions par jour. Les favoris et les libellés apparaissent dans la discussion. **Contacts** (⌘9) est un carnet : on y choisit quelqu'un pour lire tous ses échanges avec toi, reçus, envoyés, archivés ou à plusieurs. Il se range par date, par nom, par adresse ou par nombre d'e-mails échangés, et son champ de recherche cherche aussi le nom dans Gmail. La liste s'affiche par pages de vingt, la suite vient à la demande.
 
 **Non lus**, à gauche de l'ordre, ne garde que les contacts dont un e-mail attend d'être lu. Ce Mac répond tout de suite depuis son index, puis `checkUnread` demande à Gmail, par paquets de quarante adresses, les anciens que ce Mac n'a jamais vus et ceux qu'on a lus ailleurs. La personne ouverte reste dans la liste, même une fois lue. Depuis ce filtre, on arrive sur le non lu, même sous des mois d'échanges déjà lus. Ce qui avait été archivé sans être lu, ici autrefois ou ailleurs, se règle d'un coup avec **Marquer les archivés comme lus**, en tête de cette liste : Pli compte dans Gmail, demande, et l'annulation rend tout.
 
@@ -115,7 +115,9 @@ Un avatar montre le logo de l'entreprise, sinon des initiales. Rond pour quelqu'
 
 ## Aujourd’hui
 
-**Priorités** montre les réponses attendues, les relances et les tâches. Tu peux répondre directement à la question affichée. **C’est bon** la retire de la liste sans envoyer de message. **À mon retour** résume la période choisie. **Statistiques** regroupe les graphiques. Le raccourci ⇧⌘H ramène à Aujourd’hui.
+Sur **Aujourd’hui**, clique sur une question ou une relance pour y répondre en bas de la liste. La zone de réponse reste en place et chaque discussion garde son brouillon. Avec le clavier, passe d’une personne à l’autre avec ↑ et ↓ ou K et J, puis tape R pour écrire. **Voir le fil** ouvre la discussion. **C’est bon** retire une question de la liste sans envoyer de message.
+
+Les tâches sont à droite. En fenêtre étroite, la première échéance reste visible au-dessus de la liste. Le menu **…** donne accès à toutes les tâches, au bilan **À mon retour** et aux **Statistiques** si elles sont activées. Le raccourci ⇧⌘H ramène à Aujourd’hui.
 
 **⌘K** ouvre les actions, personnes, tâches et pièces jointes déjà connues du Mac. Pour une recherche dans les e-mails, choisis la dernière ligne. Dans la démo, essaie « la dernière facture de Karim ». **⌘F** ouvre directement la recherche de messages.
 
@@ -125,7 +127,7 @@ Dans **Réglages > Général**, active la continuité sur les deux appareils pou
 
 ## Faire le tri
 
-La ligne jaune en bas de la barre latérale, ou ⇧⌘T, montre les discussions d'Inbox **une par une**, en plein écran, avec un compteur de ce qui reste. E archive, T en fait une tâche, B la remet à plus tard, → passe, ← revient, M laisse non lu, Échap quitte. Répondre fait avancer. À la fin, l'enveloppe se ferme et une phrase dit ce qui a été fait. La ligne jaune dit combien il en reste, et combien de temps ça te prend d'habitude (la moyenne de tes douze derniers tris, à partir de cinq discussions). Barre latérale masquée, elle passe sur l'accueil. Quand Inbox est vide, elle laisse la place à « Tout est trié ». Le petit son se coupe dans Réglages > Général. Le code est dans `Rules/Sorting.swift`, `Mailbox+Sorting.swift`, `Main/SortCall.swift` et `Main/SortView.swift`.
+**Faire le tri** en bas de la barre latérale, ou ⇧⌘T, montre les discussions d'Inbox **une par une**, en plein écran, avec un compteur de ce qui reste. E archive, T en fait une tâche, B la remet à plus tard, → passe, ← revient, M laisse non lu, Échap quitte. Répondre fait avancer. À la fin, l'enveloppe se ferme et une phrase dit ce qui a été fait. Pli indique la durée habituelle du tri d’après la moyenne des douze derniers tris à partir de cinq discussions. Le nombre de discussions est visible au survol. Barre latérale masquée, la commande passe sur l’accueil. Quand Inbox est vide, elle laisse la place à « Tout est trié ». Le petit son se coupe dans Réglages > Général. Le code est dans `Rules/Sorting.swift`, `Mailbox+Sorting.swift`, `Main/SortCall.swift` et `Main/SortView.swift`.
 
 **R** ouvre la zone de réponse, avec trois lignes de place. Tant qu'on écrit, les lettres sont du texte : les gestes du bas s'effacent, et le bouton jaune « Envoyer et archiver » est le seul qui appelle. Échap, ou « Autres actions », les ramène sans perdre ce qui est écrit ; « Répondre » devient alors « Continuer ». `ReplyBar.swift` dit à `SortBar` où est le clavier (`AppModel.writingIn`).
 
@@ -139,7 +141,7 @@ Pendant qu'on trie, Pli lit la suite d'Inbox en arrière-plan et enchaîne : les
 
 Ce qui prend moins de deux minutes se règle tout de suite. Pendant le tri, **2** ou le bouton « 2 min » lance le compteur : un anneau se vide autour de l'avatar. Réglée à temps, Pli dit « Réglé en 1 min 12 ». Sinon rien ne sonne et rien ne se ferme : « Encore 2 min », « Sans compteur », ou À faire, mis en avant. Un second appui sur 2 arrête le compteur.
 
-Les **mails rapides** portent l'étiquette « Rapide » sur l'accueil : une question courte, sans pièce jointe à lire, sans devis ni document à préparer (`Rules/Quick.swift`, sur ce Mac). Dans le doute, Pli ne dit rien.
+Survole une question pour voir si Pli la juge **rapide**. Elle doit être courte, sans pièce jointe à lire, sans devis ni document à préparer (`Rules/Quick.swift`, sur ce Mac). Dans le doute, Pli ne dit rien.
 
 ## À faire
 
@@ -186,7 +188,7 @@ Un filtre combine état, réponse attendue, expéditeur, date, libellés et mots
 
 Gmail cherche message par message. `Sources/PliKit/Store/Hunt.swift` demande donc une liste par critère, puis garde les fils présents dans toutes. Avant d'afficher « À répondre », « En attente de réponse » ou « Plus d'un mois », `Mailbox+Hunt.swift` vérifie qu'aucun autre fil avec la même personne ne dit le contraire. Tant que tout n'est pas lu, l'app affiche « 12+ » et propose « Chercher plus loin ».
 
-La barre latérale montre d'abord ce qui sert tous les jours : Aujourd’hui, Inbox, À faire, Contacts et Notifications. Les autres catégories se déplient sous Notifications, qui compte tous leurs non lus tant qu'elle est repliée. Favoris, Envoyés, Brouillons, Archives, Spam et Corbeille sont dans **Dossiers**, replié au départ. Un groupe replié garde visible la ligne où l'on se trouve. Le code est dans `Rules/SideGroup.swift` et `Main/Sidebar.swift`.
+La barre latérale donne accès à **Aujourd’hui**, **Inbox**, **Favoris** et **Notifications**. Si tu avais déjà rangé Favoris dans tes dossiers, il y reste. Les catégories se déplient sous Notifications. **Dossiers** contient notamment Envoyés, Brouillons, Archives, Spam et Corbeille. Le menu du compte permet aussi d’ouvrir les tâches et les contacts. Le code est dans `Rules/SideGroup.swift` et `Main/Sidebar.swift`.
 
 **Tout s'y déplace à la souris**, chaque ligne parmi les siennes : les lignes du haut, les catégories sous Notifications, les dossiers, les vues, les libellés et les groupes, qu'on prend par leur titre. Un trait montre où la ligne va se glisser, Échap laisse tout en place. L'ordre est gardé sur ce Mac, et une nouvelle venue se range derrière sa voisine habituelle (`Rules/Arrangement.swift`). Posé **sur** un autre, un libellé entre dedans : Pli le renomme alors dans Gmail, avec ses sous-libellés, et « Annuler » rend tout. Pour l'en sortir par le bas, on lâche plus à gauche. **Réglages > Libellés** a les mêmes gestes. Les listes de macOS ne disent pas sur quelle ligne on lâche : `Look/Movable.swift` suit donc la souris lui-même et rend les simples clics intacts.
 

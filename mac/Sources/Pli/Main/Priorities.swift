@@ -17,7 +17,14 @@ struct Priorities: View {
                 }
                 if !home.answers.isEmpty { group("À répondre", home.answers) }
                 if !home.chases.isEmpty { group("À relancer", home.chases) }
-                if !box.urgentTodos.isEmpty { DueCard(box: box, todos: box.urgentTodos) }
+                if !box.urgentTodos.isEmpty {
+                    let urgent = Set(box.urgentTodos.map(\.id))
+                    HomeTasks(box: box, days: box.todoDays.compactMap { day in
+                        var section = day
+                        section.todos.removeAll { !urgent.contains($0.id) }
+                        return section.todos.isEmpty ? nil : section
+                    })
+                }
                 if home.isEmpty && box.urgentTodos.isEmpty {
                     VStack(spacing: 12) {
                         OpenEnvelope(seed: "pli", width: 88)
@@ -27,18 +34,19 @@ struct Priorities: View {
                 }
                 Button { app.palette = true } label: {
                     HStack { Image(systemName: "magnifyingglass"); Text("Rechercher ou agir"); Spacer(); KeyHint("⌘ K") }
-                        .padding(.horizontal, 16).frame(height: 44).background(Theme.background, in: .capsule)
+                        .padding(.horizontal, 16).frame(height: 40).background(Theme.fill, in: .rect(cornerRadius: 7))
                 }.buttonStyle(.plain).foregroundStyle(Theme.muted)
             }
-            .padding(.horizontal, 20).padding(.vertical, 34).frame(maxWidth: 620)
+            .padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: 620)
             .frame(maxWidth: .infinity)
-        }.background { Backdrop.Shared(isMisty: true) }
+        }.background(Theme.background.ignoresSafeArea())
         .onAppear { box.lookHome(true) }.onDisappear { box.lookHome(false) }
     }
 
     private func group(_ title: String, _ items: [Home.Item]) -> some View {
-        HomeCard {
-            HomeTitle(text: title, count: items.count)
+        VStack(alignment: .leading, spacing: 0) {
+            Divider().padding(.horizontal, 10).padding(.bottom, 10)
+            DayTitle(title, items.count)
             ForEach(items.prefix(3)) { item in
                 HomeRow(box: box, item: item) { box.goHome(); box.open(item.id) }
             }

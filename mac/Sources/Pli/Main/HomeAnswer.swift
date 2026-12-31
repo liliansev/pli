@@ -1,74 +1,16 @@
 import PliKit
 import SwiftUI
 
-/// Ceux qui attendent un mot de moi. Le premier est ouvert : ce qu'il demande, et de quoi lui répondre sans quitter l'accueil. Une fois répondu, le suivant s'ouvre.
-struct AnswersList: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var still
-    var box: Mailbox
-    var title: String
-    var items: [Home.Item]
-    /// Le premier s'ouvre tout seul. Sinon, un clic l'ouvre.
-    var opensFirst = true
-    /// Monte pour écrire au premier.
-    var focus = 0
-    /// Combien en montrer, et la place de chaque texte, pour que l'accueil tienne à l'écran.
-    var few = HomeFit.most
-    var fit = HomeFit()
-    @State private var chosen: String?
-    @State private var all = false
-    @State private var writes = 0
-
-    /// Celui qu'on a choisi, celui à qui on avait commencé à répondre, ou le premier.
-    private var current: String? {
-        if let chosen, items.contains(where: { $0.id == chosen }) { return chosen }
-        return (items.first { box.hasReplyText($0.id) } ?? (opensFirst ? items.first : nil))?.id
-    }
-
-    var body: some View {
-        let now = current, fit = now != nil && !opensFirst ? fit.opened : fit
-        VStack(alignment: .leading, spacing: 2) {
-            HomeTitle(text: title, count: items.count) {
-                if items.count > few { Button(all ? "Réduire" : "Tout voir") { all.toggle() }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary) }
-            }
-            ForEach(all ? items : shown(now)) { item in
-                if item.id == now { AnswerBox(box: box, item: item, fit: fit, focus: writes, onSent: next).id(item.id).transition(.opacity) }
-                else { HomeRow(box: box, item: item, lines: fit.lines) { choose(item) }.transition(.opacity) }
-            }
-        }
-        .animation(still ? nil : .snappy(duration: 0.24), value: now)
-        .onChange(of: focus) { if now != nil { writes += 1 } }
-        // R sur une personne éclairée : c'est elle qui s'ouvre.
-        .onChange(of: app.pointer.answering) { _, id in if let item = items.first(where: { $0.id == id }) { app.pointer.answering = nil; choose(item) } }
-        .onChange(of: box.givenBack.count) { chosen = box.givenBack.last }
-    }
-
-    /// Les premiers, et celui qui est ouvert même s'il vient plus loin.
-    private func shown(_ now: String?) -> [Home.Item] {
-        let first = items.prefix(few)
-        guard let now, !first.contains(where: { $0.id == now }), let open = items.first(where: { $0.id == now }) else { return Array(first) }
-        return first.dropLast() + [open]
-    }
-    private func choose(_ item: Home.Item) { chosen = item.id; write() }
-    /// Le champ du suivant n'existe qu'une fois la carte ouverte.
-    private func write() { Task { try? await Task.sleep(for: .milliseconds(60)); writes += 1 } }
-    private func next() {
-        chosen = nil
-        if current != nil, opensFirst { write() } else { app.focusList += 1 }
-    }
-}
 /// Une personne, son message, et le champ pour lui répondre.
-private struct AnswerBox: View {
+struct AnswerBox: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
     var item: Home.Item
-    var fit = HomeFit()
+    var short: Bool
     var focus: Int
     var onSent: () -> Void
     @State private var sending = false
     @State private var question: Mailbox.Question?
-    @State private var field: WritingField.Field?
 
     private var isChase: Bool { box.mine.wrote(item.message) }
     private var name: String { item.conversation.title }
@@ -87,47 +29,53 @@ private struct AnswerBox: View {
                     Button("Continuer", action: open).buttonStyle(.pli).fixedSize()
                 }.padding(.leading, 10)
             } else {
-                writing
-                if box.hasReplyText(item.id) { CommitmentHint(box: box, text: box.replyText(item.id)) }
+                VStack(spacing: 0) {
+                    writing
+                    if box.hasReplyText(item.id) { CommitmentHint(box: box, text: box.replyText(item.id)) }
+                }
             }
         }
-        .padding(.top, 4).padding(.bottom, 8)
         .task(id: item.message.id) { question = await box.question(item) }
-        .animation(still ? nil : .easeOut(duration: 0.16), value: question)
     }
 
-    /// Qui, et son message avec ce qu'il demande en plus foncé : un seul bloc, qui s'éclaire et se clique d'une pièce. Il ouvre la discussion, au complet.
-    private var received: some View {
-        let parts = fit.trim(question?.parts ?? [Excerpt.Part(text: item.text, hit: true)])
-        let who = isChase ? "Toi : " : item.conversation.kind == .group ? "\(firstName(item.message.from)) : " : ""
-        return Button(action: open) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 11) {
-                    Avatar(kind: item.conversation.kind, people: item.conversation.people, isService: item.conversation.isService, size: 34, ring: Theme.fill)
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 8) { Text(name).font(.pli(15, 700)); if item.isQuick { QuickMark() } }
-                        Text(about).font(.pli(12.5)).foregroundStyle(Theme.muted)
-                    }.lineLimit(1)
-                }.padding(.trailing, 66)
-                parts.reduce(Text(who).foregroundStyle(Theme.muted)) { $0 + Text($1.text).fontWeight($1.hit ? .semibold : .regular).foregroundStyle($1.hit ? Theme.foreground : Theme.foreground.opacity(0.78)) }
-                    .font(.pli(14.5)).lineSpacing(2.5).lineLimit(fit.quote).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10).padding(.top, 9).padding(.bottom, 11)
-            .litGround(app.pointer.row == .waiting(item.id), radius: 14, always: true)
-        }
-        .buttonStyle(.pliTouch(14, veil: 0)).tip("Ouvrir la discussion")
-        .accessibilityLabel("Ouvrir la discussion avec \(name)").accessibilityValue(about + ". " + who + parts.map(\.text).joined())
-        // Hors du bouton : cliquer dessus n'ouvre pas la discussion.
-        .overlay(alignment: .topTrailing) {
-            HStack(spacing: 2) {
-                IconButton(title: "\(item.plan) (T)", symbol: item.todo == nil ? "checklist" : "clock", size: 30) { app.plan(item) }
-                IconButton(title: item.done, symbol: "checkmark", size: 30) { box.settle(item) }
-            }.padding(.top, 11).padding(.trailing, 8)
-        }
-        .lights(.waiting(item.id))
-        .contextMenu { EntryList(groups: app.entries(item)) }
+    /// Rappeler ce qui précède la demande, ou son sujet si elle est seule.
+    /// Les questions longues, coupées dans la liste, ont ici une deuxième ligne.
+    private var context: String {
+        guard let parts = question?.parts, let hit = parts.firstIndex(where: \.hit) else { return item.text }
+        let before = parts[..<hit].map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        if before.count > 10 { return before }
+        if item.text.count > 55 { return item.text }
+        let subject = stripSubjectPrefix(item.message.subject)
+        return subject.isEmpty ? item.text : subject
     }
+
+    private var received: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                Text(isChase ? "Relancer \(name)" : "Répondre à \(name)")
+                    .font(.pli(15, 620)).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 4)
+                Button(action: open) {
+                    let unread = item.conversation.unread, files = question?.files ?? 0
+                    let detail = unread > 1 ? "\(unread) non lus" : files > 0 ? plural(files, "fichier") : nil
+                    Text(detail.map { $0 + " · Voir le fil" } ?? "Voir le fil")
+                        .font(.pli(12.5, 500)).foregroundStyle(Theme.muted)
+                }.buttonStyle(.pliWord).fixedSize().tip(about)
+                .accessibilityLabel("Ouvrir la discussion avec \(name)")
+            }
+            Button(action: open) {
+                Text(context).lineLimit(short ? 1 : 2).truncationMode(.head)
+                    .font(.pli(14)).foregroundStyle(Theme.foreground.opacity(0.82))
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 11)
+                    .overlay(alignment: .leading) { Theme.foreground.opacity(0.15).frame(width: 2) }
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain).tip(about).contextMenu { EntryList(groups: app.entries(item)) }
+            .accessibilityLabel(about + ". " + item.text)
+        }
+    }
+
     private var about: String {
         let now = box.now, subject = stripSubjectPrefix(item.message.subject)
         let date = Dates.list(item.message.date, now: now)
@@ -144,16 +92,15 @@ private struct AnswerBox: View {
         }
         return HStack(alignment: .bottom, spacing: 6) {
             HStack(alignment: .bottom, spacing: 2) {
-                WritingField(text: text, placeholder: isChase ? "Relancer \(name)…" : "Répondre à \(name)…", size: 14, maxHeight: 128, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: focus,
+                WritingField(text: text, placeholder: isChase ? "Écrire une relance…" : "Écrire une réponse…", size: 14, maxHeight: short ? 75 : 126, minLines: short ? 2 : 3, inset: NSSize(width: 0, height: 8), enterSends: box.preferences.enterSends, focus: focus,
                              label: isChase ? "Relancer \(name)" : "Répondre à \(name)", owner: key) {
                     // Un fichier se joint là où on le voit : dans la discussion, avec ce qui est déjà écrit.
                     box.attach($0, key)
                     if !$0.files.isEmpty { open() }
-                } onSend: { other in send(archiving: other) } onEscape: { app.focusList += 1 } onReady: { ready in Task { field = ready } }
+                } onSend: { other in send(archiving: other) } onEscape: { app.focusList += 1 }
                 PhraseMenu(box: box, text: text).padding(.bottom, 2)
             }
-            // Sur une seule ligne, l'arrondi fait toute la hauteur : « continuous » y laisserait un trait à chaque bout.
-            .padding(.leading, 14).padding(.trailing, 4).overlay { RoundedRectangle(cornerRadius: 17, style: .circular).strokeBorder(Theme.border) }
+            .padding(.leading, 12)
             // Une seule ligne, un seul bouton : l'autre touche est dans l'infobulle.
             let onEnter = box.preferences.enterSends, archives = box.canArchive(answering: item)
             SendButton(enabled: !sending && box.hasAnswer(item), key: onEnter ? "↩" : "⌘↩", from: box.notable(box.sender(answering: item))) { send(archiving: false) }
@@ -170,6 +117,9 @@ private struct AnswerBox: View {
                 }
             }
         }
+        .padding(.trailing, 6).padding(.vertical, 5)
+        .background(Theme.foreground.opacity(0.025), in: .rect(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.foreground.opacity(0.15)).allowsHitTesting(false) }
         .tip(others.isEmpty ? "" : "Lue aussi par \(others)")
     }
     /// À plusieurs, qui d'autre lira la réponse.
@@ -196,12 +146,4 @@ private struct AnswerBox: View {
 extension Home.Item {
     var plan: String { todo == nil ? "À faire" : "Autre jour" }
     var done: String { todo == nil ? "C’est bon, retirer d’ici" : "C’est fait, ne plus attendre" }
-}
-
-/// Une question courte : deux minutes devraient suffire.
-struct QuickMark: View {
-    var body: some View {
-        HStack(spacing: 3) { Image(systemName: "timer").font(.system(size: 9.5, weight: .semibold)); Text("Rapide") }.font(.pli(11, 650)).foregroundStyle(Theme.primary)
-            .padding(.horizontal, 6).frame(height: 17).background(Theme.primary.opacity(0.12), in: .capsule).fixedSize().tip("Une question courte : 2 minutes devraient suffire")
-    }
 }

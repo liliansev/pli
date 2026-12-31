@@ -277,10 +277,12 @@ struct CheckDisc: View {
     var on: Bool
     var over: Bool
     var size: CGFloat
+    var square = false
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: square ? 4 : size / 2)
         ZStack {
-            Circle().fill(on ? Theme.primary : over ? Theme.primary.opacity(0.13) : .clear)
-            Circle().strokeBorder(on || over ? Theme.primary : Theme.muted.opacity(0.75), lineWidth: 1.5)
+            shape.fill(on ? Theme.primary : over ? Theme.primary.opacity(0.13) : .clear)
+            shape.strokeBorder(on || over ? Theme.primary : Theme.muted.opacity(0.75), lineWidth: 1.5)
             Image(systemName: "checkmark").font(.system(size: size * 0.48, weight: .bold)).foregroundStyle(on ? Theme.onPrimary : Theme.primary).opacity(on || over ? 1 : 0)
         }.frame(width: size, height: size)
     }
@@ -293,11 +295,12 @@ struct TodoCheck: View {
     var size: CGFloat = 20
     /// Dans une liste, le clavier reste sur les lignes : une lettre coche. Ailleurs, Tab vient jusqu'ici.
     var isInList = true
+    var square = false
     @State private var over = false
     @State private var leaving = false
 
     var body: some View {
-        Button(action: toggle) { CheckDisc(on: todo.done != nil || leaving, over: over, size: size).padding(5).contentShape(.circle) }
+        Button(action: toggle) { CheckDisc(on: todo.done != nil || leaving, over: over, size: size, square: square).padding(5).contentShape(.circle) }
             .buttonStyle(.plain).contentShape(.focusEffect, .circle).focusable(!isInList).pointed { over = $0 }.padding(-5)
             .tip(todo.done == nil ? "C’est fait" : "Remettre à faire").accessibilityLabel("\(todo.done == nil ? "C’est fait" : "Remettre à faire") : \(todo.title)")
     }

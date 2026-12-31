@@ -118,9 +118,8 @@ enum Density: String, CaseIterable, Identifiable {
         case .zen: "line.3.horizontal"
         }
     }
-    /// Hauteur d'une ligne de la liste, puis d'une ligne de la barre latérale.
+    /// La densité ne concerne que la liste des discussions.
     var row: Double { switch self { case .comfort: 78; case .compact: 50; case .zen: 32 } }
-    var side: Double { switch self { case .comfort: 26; case .compact: 22; case .zen: 22 } }
     var avatar: Double { switch self { case .comfort: 48; case .compact: 32; case .zen: 0 } }
 }
 

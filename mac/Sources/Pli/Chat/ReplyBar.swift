@@ -28,7 +28,7 @@ struct ReplyBar: View {
     var body: some View {
         let reply = box.reply(key)
         let text = Binding { box.replyText(key) } set: { box.setReplyText($0, key) }
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             if let target = reply.target { quoted(target, all: reply.toAll) } else if isNew(reply) { heading }
             detour
@@ -44,7 +44,8 @@ struct ReplyBar: View {
         }
         // Un clic n'importe où dans le cadre, et on écrit.
         .background { Color.clear.contentShape(shape).onTapGesture { field?.window?.makeFirstResponder(field) } }
-        .sheer(shape, plain: Theme.fill)
+        .background(Theme.background, in: shape)
+        .overlay { shape.strokeBorder(Theme.foreground.opacity(0.14)).allowsHitTesting(false) }
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12).frame(maxWidth: 1000)
         // Un sujet commence par son objet, tant qu'il est vide.
         .onChange(of: focus) { let reply = box.reply(key); if reply.target == nil, isNew(reply), reply.subject.isEmpty { isNaming = true } else { turn += 1 } }
@@ -128,9 +129,9 @@ struct ReplyBar: View {
     private func face(_ symbol: String, _ title: String?, @ViewBuilder _ more: () -> some View = { EmptyView() }) -> some View {
         HStack(spacing: 6) {
             Image(systemName: symbol).font(.system(size: 12, weight: .medium))
-            if let title { Text(title).font(.pli(12.5, 600)) }
+            if let title { Text(title).font(.pli(13, 500)) }
             more()
-        }.lineLimit(1).fixedSize().padding(.horizontal, 10).frame(height: 28).background(Theme.background, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
+        }.lineLimit(1).fixedSize().padding(.horizontal, 10).frame(height: 28).contentShape(.rect)
     }
 
     /// L'expéditeur demande qu'on lui réponde ailleurs. C'est courant, et c'est aussi comme ça qu'on détourne une réponse : autant le voir.

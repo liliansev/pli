@@ -1,68 +1,81 @@
 import PliKit
 import SwiftUI
 
-/// L'accueil : les gens qui attendent un mot, à côté ce que j'ai à faire, puis où j'en suis. Tout tient dans la fenêtre.
+/// La sélection reste sur la même demande pendant les mises à jour de la boîte.
+/// Une relance et une question peuvent concerner deux sujets d'une même personne.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var still
     var box: Mailbox
-    @State private var late = false
-    @State private var stats = false
-    @State private var recap = false
-    /// Monte pour écrire à la première personne qui attend.
+    private enum Page: String { case today = "Aujourd’hui", recap = "À mon retour", stats = "Statistiques" }
+    @State private var page = Page.today
+    @Binding var chosen: String?
     @State private var writes = 0
-    @State private var chases = 0
+    @State private var late = false
     @FocusState private var hasKeys: Bool
-    private static let gap: CGFloat = 16
-    private static let answersID = "answers", chasesID = "chases"
+
+    private var items: [Home.Item] { box.home.answers + box.home.chases }
+    private var current: Home.Item? {
+        let list = items
+        return list.first { $0.message.id == chosen }
+            ?? list.first { box.hasReplyText($0.id) && !box.isBegunElsewhere($0) }
+            ?? list.first
+    }
+    private var days: [TodoDay] {
+        let chases = Set(box.home.chases.compactMap { $0.todo?.id })
+        return box.todoDays.compactMap { day in
+            var group = day
+            group.todos.removeAll { chases.contains($0.id) }
+            return group.todos.isEmpty ? nil : group
+        }
+    }
 
     var body: some View {
-        let home = box.home, todos = box.openTodos.filter { task in !home.chases.contains { $0.todo?.id == task.id } }, keeps = box.preferences.countsWeek && stats
         GeometryReader { area in
-            let margin: CGFloat = area.size.width < 460 ? 14 : 32
-            let isWide = area.size.width >= 760
-            let full = min(area.size.width - 2 * margin, isWide ? 1080 : 620)
-            ScrollViewReader { scroller in
-                ScrollView {
-                    let air: CGFloat = area.size.height > 820 ? 28 : 12, foot: CGFloat = isWide ? 20 : 32, room = area.size.height - air - foot
-                    // Le titre et les écarts pris, les dessins gardent de quoi se lire : le reste va aux gens et aux tâches.
-                    let fit = isWide ? HomeFit(answers: home.answers.count, chases: home.chases.count, todos: todos.count, room: room - 84 - (keeps ? HomeColumn.least + Self.gap : 0), width: wide(full)) : nil
-                    HomeColumn(height: isWide ? room : 0, gap: Self.gap) {
-                        header(home, isWide).padding(.bottom, isWide ? 4 : 8)
-                        if keeps { charts(full, isWide) }
-                        else if recap { ReturnSummary(box: box) }
-                        else { waiting(home, todos, full, fit) }
+            let wide = area.size.width >= 750, margin: CGFloat = area.size.width < 500 ? 10 : 24
+            VStack(alignment: .leading, spacing: 0) {
+                header.padding(.horizontal, 10).padding(.bottom, area.size.height < 550 ? 6 : 16)
+                switch page {
+                case .today: today(wide: wide, short: area.size.height < 550)
+                case .recap: ScrollView { ReturnSummary(box: box) }
+                case .stats:
+                    ScrollView {
+                        let layout = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 16))
+                        layout {
+                            FlowCard(box: box).frame(height: wide ? 340 : 276)
+                            WeekCard(box: box).frame(height: wide ? 340 : 236)
+                        }
                     }
-                    .frame(width: full).padding(.top, air).padding(.bottom, foot).frame(maxWidth: .infinity)
-                }.scrollBounceBehavior(.basedOnSize)
-                    // R écrit au premier : on l'amène sous les yeux.
-                    .onChange(of: writes) { withAnimation(still ? nil : .snappy(duration: 0.25)) { scroller.scrollTo(Self.answersID) } }
-                    .onChange(of: chases) { withAnimation(still ? nil : .snappy(duration: 0.25)) { scroller.scrollTo(Self.chasesID) } }
+                }
             }
-            // Le fond monte jusqu'en haut : ce sont les cartes qui s'effacent en passant sous le titre.
-            .mask {
-                VStack(spacing: 0) {
-                    Color.clear.frame(height: max(0, area.safeAreaInsets.top - 8))
-                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
-                    Color.black
-                }.ignoresSafeArea()
-            }
+            .padding(.horizontal, margin).padding(.bottom, area.size.height < 550 ? 10 : 22)
+            .frame(maxWidth: 1130, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity)
         }
-        .background { Backdrop.Shared(isMisty: true) }
-        .animation(still ? nil : .snappy(duration: 0.22), value: home)
-        .animation(still ? nil : .snappy(duration: 0.22), value: todos.map(\.id))
-        .onChange(of: keeps) { Task { await box.countFlow() } }
-        // Les touches de la liste marchent d'ici aussi : N écrit, / cherche, J ouvre la première.
+        .background(Theme.background.ignoresSafeArea())
+        .navigationTitle(page.rawValue)
+        .modifier(ColumnTitle(inColumn: true))
         .holdsKeys($hasKeys)
-        .onKeyPress(characters: ["r", "R"], phases: .down) { press in
-            guard !stats, !recap, press.modifiers.isDisjoint(with: [.command, .control, .option]), !home.answers.isEmpty, app.isFront, !app.isCovered, app.question == nil, !(NSApp.keyWindow?.firstResponder is NSText) else { return .ignored }
-            writes += 1
-            return .handled
+        .onKeyPress(phases: [.down, .repeat], action: press)
+        .onChange(of: app.pointer.answering) { _, key in
+            guard let key, page == .today else { return }
+            app.pointer.answering = nil
+            if let item = items.first(where: { $0.id == key }) { write(to: item) }
         }
-        .modifier(DiscussionKeys(box: box, detail: true))
-        // « Annuler » rend le texte, et la main pour le corriger. Le champ n'existe qu'une fois la carte revenue.
-        .onChange(of: box.givenBack.count) { Task { try? await Task.sleep(for: .milliseconds(80)); if box.home.chases.contains(where: { $0.id == box.givenBack.last }) { chases += 1 } else { writes += 1 } } }
-        .task(id: app.isCovered) { for _ in 0..<12 where !Task.isCancelled && !app.isCovered && !hasKeys { hasKeys = true; try? await Task.sleep(for: .milliseconds(30)) } }
+        .onChange(of: box.givenBack.count) {
+            if let item = items.first(where: { $0.id == box.givenBack.last && !box.isBegunElsewhere($0) }) { write(to: item) }
+        }
+        .onChange(of: current?.message.id, initial: true) { _, id in
+            // Les relances locales sont souvent prêtes avant la première question.
+            if box.home.isReady || !box.home.answers.isEmpty { chosen = id }
+        }
+        .onChange(of: page) { if page == .stats { Task { await box.countFlow() } } }
+        .onChange(of: box.preferences.countsWeek) { if !box.preferences.countsWeek && page == .stats { page = .today } }
+        .task(id: app.isCovered) {
+            for _ in 0..<12 where !Task.isCancelled && !app.isCovered && !hasKeys {
+                hasKeys = true
+                try? await Task.sleep(for: .milliseconds(30))
+            }
+        }
         .onChange(of: app.focusList) { hasKeys = true }
         .onAppear { box.lookHome(true) }
         .onDisappear { box.lookHome(false) }
@@ -72,131 +85,152 @@ struct HomeView: View {
         }
     }
 
-    /// Sur une photo, le gris ne suffit plus.
-    private var quiet: Color { Look.shared.showsPhoto ? Theme.foreground : Theme.muted }
-    private func header(_ home: Home, _ isWide: Bool) -> some View {
-        // Barre latérale à l'écran, le tri y est déjà.
-        let sorts = !app.hasSidebar && box.toSort.count > 0
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 16) {
-                Text(hello).font(.pli(28, 700)).lineLimit(1).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                if sorts, isWide { SortCall(box: box, isRow: false).fixedSize() } else {
-                    // Une date coupée ne dit plus rien : en étroit, elle s'écrit plus court.
-                    ViewThatFits(in: .horizontal) { ForEach([Dates.today(box.now), Dates.tick(box.now, isMonth: false)], id: \.self) { Text($0).fixedSize() } }.font(.pli(14)).foregroundStyle(quiet).layoutPriority(-1)
+    private var header: some View {
+        HStack(spacing: 8) {
+            if page != .today {
+                IconButton(title: "Revenir à Aujourd’hui", symbol: "chevron.left") { page = .today }
+            }
+            Text(page == .today ? Dates.today(box.now) : page.rawValue)
+                .font(.pli(25, 690)).lineLimit(1).minimumScaleFactor(0.65).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if !app.hasSidebar, box.toSort.count > 0 {
+                ViewThatFits(in: .horizontal) {
+                    SortCall(box: box, isRow: false).fixedSize()
+                    Button("Trier") { app.sort() }.buttonStyle(.pliWord)
                 }
             }
-            Text(summary(home)).font(.pli(14.5)).foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
-            if sorts, !isWide { SortCall(box: box, isRow: false).padding(.top, 10) }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 16) { sections; Spacer(); add }
-                VStack(alignment: .leading, spacing: 10) { sections; add }
-            }.padding(.top, 14)
+            IconButton(title: "Rechercher partout (/)", symbol: "magnifyingglass", size: 32) { app.search() }
+            Menu {
+                Button("Aujourd’hui", systemImage: "sun.max") { page = .today }
+                Button("À mon retour", systemImage: "clock.arrow.circlepath") { page = .recap }
+                if box.preferences.countsWeek { Button("Statistiques", systemImage: "chart.bar") { page = .stats } }
+                Divider()
+                Button("Nouvelle tâche", systemImage: "plus", action: app.newTodo)
+                Button("Toutes les tâches", systemImage: "checklist") { box.setView(Folder.todos.rawValue) }
+                if app.session.isPresentation {
+                    Divider()
+                    Button("Réinitialiser la démo…", systemImage: "arrow.counterclockwise", action: app.restartDemo)
+                }
+            } label: { Image(systemName: "ellipsis").font(.system(size: 16, weight: .medium)).frame(width: 30, height: 30).contentShape(.rect) }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted)
+            .accessibilityLabel("Options d’Aujourd’hui").tip("À mon retour, statistiques et tâches")
         }
     }
 
-    private var add: some View {
-        HStack(spacing: 8) {
-            if app.session.isPresentation {
-                Button("Réinitialiser la démo", systemImage: "arrow.counterclockwise", action: app.restartDemo)
-                    .buttonStyle(.pli).fixedSize()
-                    .tip("Retrouver les messages, brouillons et tâches de départ (⇧⌘R)")
+    @ViewBuilder private func today(wide: Bool, short: Bool) -> some View {
+        let home = box.home, days = days, active = current
+        let chasesOnRight = wide && !home.answers.isEmpty
+        if home.isEmpty {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !home.isReady && !home.isCut && !box.isOffline {
+                        ProgressView().controlSize(.small).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend")
+                    } else {
+                        Text(home.isReady ? "Aucune réponse en attente." : "Impossible de vérifier les réponses pour le moment.")
+                            .foregroundStyle(Theme.muted).font(.pli(14)).padding(.horizontal, 10)
+                    }
+                    HomeTasks(box: box, days: days)
+                }
             }
-            Button("Nouvelle tâche", systemImage: "plus", action: app.newTodo)
-                .buttonStyle(.pli).fixedSize()
-        }
-    }
-
-    private var sections: some View {
-        HStack(spacing: 6) {
-            Pill("Priorités", on: !recap && !stats) { stats = false; recap = false }
-            Pill("À mon retour", on: recap) { stats = false; recap = true }
-            if box.preferences.countsWeek { Pill("Statistiques", on: stats) { recap = false; stats = true } }
-        }.onChange(of: box.preferences.countsWeek) { if !box.preferences.countsWeek { stats = false } }
-    }
-
-
-    /// Où j'en suis : l'année ou les semaines d'un côté, les jours de l'autre.
-    @ViewBuilder private func charts(_ full: CGFloat, _ isWide: Bool) -> some View {
-        if isWide {
-            HStack(spacing: Self.gap) { FlowCard(box: box).frame(width: wide(full)); WeekCard(box: box) }.layoutValue(key: HomeColumn.Fills.self, value: true)
         } else {
-            FlowCard(box: box).frame(height: 276)
-            WeekCard(box: box).frame(height: 236)
+            HStack(alignment: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !wide { TaskStrip(box: box, days: days) }
+                    if !home.answers.isEmpty { DayTitle("À répondre", home.answers.count) }
+                    ScrollViewReader { reader in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 2) {
+                                rows(home.answers, active, compact: false)
+                                if !chasesOnRight && !home.chases.isEmpty {
+                                    DayTitle("À relancer", home.chases.count)
+                                    rows(home.chases, active, compact: false)
+                                }
+                            }
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .onChange(of: active?.message.id, initial: true) { _, id in if let id { reader.scrollTo(id) } }
+                    }
+                    if let active {
+                        Divider().padding(.horizontal, 10).padding(.vertical, short ? 6 : 14)
+                        AnswerBox(box: box, item: active, short: short, focus: writes) {
+                            if chosen == active.message.id { chosen = nil }
+                            app.focusList += 1
+                        }
+                        .id(active.message.id).padding(.horizontal, 10)
+                    }
+                }.frame(maxWidth: .infinity)
+                if wide {
+                    Divider().padding(.horizontal, 20)
+                    ScrollViewReader { reader in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 18) {
+                                HomeTasks(box: box, days: days)
+                                if chasesOnRight && !home.chases.isEmpty {
+                                    Divider().padding(.horizontal, 10)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        DayTitle("À relancer", home.chases.count)
+                                        rows(home.chases, active, compact: true)
+                                    }
+                                }
+                            }
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .onChange(of: active?.message.id, initial: true) { _, id in if let id { reader.scrollTo(id) } }
+                    }.frame(width: 295)
+                }
+            }
         }
     }
 
-    /// Les gens d'un côté, mes tâches de l'autre, sur les colonnes des dessins.
-    @ViewBuilder private func waiting(_ home: Home, _ todos: [Todo], _ full: CGFloat, _ fit: HomeFit?) -> some View {
-        let isLooking = home.isEmpty && !home.isReady && !isCut(home)
-        if home.isEmpty, !isLooking {
-            DueCard(box: box, todos: todos, isTight: fit?.isTight == true)
-        } else if let fit {
-            HStack(alignment: .top, spacing: Self.gap) { people(home, fit).frame(width: wide(full)); DueCard(box: box, todos: todos, isTight: fit.isTight, fills: true) }.fixedSize(horizontal: false, vertical: true)
-        } else {
-            people(home)
-            DueCard(box: box, todos: todos)
+    @ViewBuilder private func rows(_ list: [Home.Item], _ active: Home.Item?, compact: Bool) -> some View {
+        ForEach(list) { item in
+            HomeRow(box: box, item: item, lines: compact ? 3 : 1, selected: item.message.id == active?.message.id, compact: compact) {
+                chosen = item.message.id
+                hasKeys = true
+            }.id(item.message.id)
         }
     }
-    /// Ceux à qui je dois une réponse, puis ceux qui m'en doivent une, dans un seul bloc.
-    private func people(_ home: Home, _ fit: HomeFit? = nil) -> some View {
-        let fills = fit != nil, fit = fit ?? HomeFit(), (few, more) = (fit.answers, fit.chases)
-        return HomeCard(fills: fills) {
-            if home.isEmpty { ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 96).opacity(late ? 1 : 0).accessibilityLabel("Recherche de ce qui t’attend") }
-            if !home.answers.isEmpty { AnswersList(box: box, title: "À répondre", items: home.answers, focus: writes, few: few, fit: fit).id(Self.answersID) }
-            if !home.chases.isEmpty { AnswersList(box: box, title: "À relancer", items: home.chases, opensFirst: false, focus: chases, few: more, fit: fit).padding(.top, home.answers.isEmpty ? 0 : 12).id(Self.chasesID) }
+
+    private func write(to item: Home.Item) {
+        chosen = item.message.id
+        page = .today
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            if current?.message.id == item.message.id && !app.isCovered { writes += 1 }
         }
     }
-    private func wide(_ full: CGFloat) -> CGFloat { ((full - Self.gap) * 0.62).rounded() }
 
-    private var hello: String {
-        let hour = Calendar.current.component(.hour, from: Date())
-        let name = box.me.name.split(separator: " ").first.map { " \($0)" } ?? ""
-        return ((5..<18).contains(hour) ? "Bonjour" : "Bonsoir") + name
-    }
-    private func isCut(_ home: Home) -> Bool { !home.isReady && (home.isCut || box.isOffline) }
-    private func summary(_ home: Home) -> String {
-        // Une relance arrivée est déjà comptée parmi ceux qui n'ont pas répondu.
-        let (due, later) = (box.dueTodos.count { todo in !home.chases.contains { $0.todo?.id == todo.id } }, box.laterTodos.count)
-        if home.isEmpty, due + later == 0 {
-            if isCut(home) { return "Gmail ne répond pas. Je regarderai ce qui t’attend dès son retour." }
-            return home.isReady ? "Rien ne t’attend pour l’instant." : "Je regarde ce qui t’attend."
+    private func press(_ press: KeyPress) -> KeyPress.Result {
+        guard app.isFront, !app.isCovered, !app.showsFilters, app.question == nil,
+              press.modifiers.isDisjoint(with: [.command, .control, .option]),
+              !(NSApp.keyWindow?.firstResponder is NSText) else { return .ignored }
+        let letter = press.characters.lowercased()
+        if press.phase == .down {
+            switch letter {
+            case "n": app.compose(); return .handled
+            case "/": app.search(); return .handled
+            case "?": app.showsShortcuts = true; return .handled
+            default: break
+            }
         }
-        let (answers, chases) = (home.answers.count, home.chases.count)
-        return [
-            answers == 0 ? nil : answers == 1 ? "1 réponse attendue" : "\(answers) réponses attendues",
-            chases == 0 ? nil : chases == 1 ? "1 relance" : "\(chases) relances",
-            due == 0 ? nil : due == 1 ? "1 tâche pour aujourd’hui" : "\(due) tâches pour aujourd’hui",
-            due != 0 || later == 0 ? nil : later == 1 ? "1 tâche à venir" : "\(later) tâches à venir"
-        ].compactMap { $0 }.joined(separator: "  ·  ")
+        guard page == .today, let current else { return .ignored }
+        if press.phase == .down, letter == "r" || press.key == .return { write(to: current); return .handled }
+        let step = press.key == .downArrow || letter == "j" ? 1 : press.key == .upArrow || letter == "k" ? -1 : 0
+        guard step != 0, let index = items.firstIndex(where: { $0.message.id == current.message.id }) else { return .ignored }
+        if items.indices.contains(index + step) { chosen = items[index + step].message.id }
+        return .handled
     }
-
-
 }
 
-/// Une colonne haute comme la fenêtre : les dessins prennent ce que le reste leur laisse.
-struct HomeColumn: Layout {
-    /// Un dessin plus bas ne se lit plus, plus haut il n'apprend rien de plus.
-    static let least: CGFloat = 196, most: CGFloat = 420
-    struct Fills: LayoutValueKey { static let defaultValue = false }
-    /// 0 : chacun garde sa hauteur, et l'écran défile.
-    var height: CGFloat
-    var gap: CGFloat
-
-    private func heights(_ width: CGFloat?, _ views: Subviews) -> [CGFloat] {
-        let own = views.map { $0[Fills.self] ? 0 : $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
-        let left = height - own.reduce(0, +) - gap * CGFloat(max(0, views.count - 1))
-        return zip(views, own).map { $0[Fills.self] ? min(Self.most, max(Self.least, left.rounded(.down))) : $1 }
-    }
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        CGSize(width: proposal.width ?? 0, height: heights(proposal.width, subviews).reduce(0, +) + gap * CGFloat(max(0, subviews.count - 1)))
-    }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for (view, height) in zip(subviews, heights(bounds.width, subviews)) {
-            view.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: height))
-            y += height + gap
-        }
+struct DayTitle: View {
+    var text: String
+    var count: Int
+    init(_ text: String, _ count: Int) { self.text = text; self.count = count }
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(text).font(.pli(16, 640)).accessibilityAddTraits(.isHeader)
+            if count > 0 { Text("\(count)").font(.pli(14)).monospacedDigit().foregroundStyle(Theme.muted) }
+        }.frame(minHeight: 34).padding(.horizontal, 10)
     }
 }
 
@@ -205,6 +239,8 @@ struct HomeRow: View {
     var box: Mailbox
     var item: Home.Item
     var lines = 2
+    var selected: Bool? = nil
+    var compact = false
     /// Y répondre d'ici, plutôt que d'ouvrir la discussion.
     var answer: (() -> Void)?
     private var over: Bool { app.pointer.row == .waiting(item.id) }
@@ -222,35 +258,37 @@ struct HomeRow: View {
         let conversation = item.conversation
         Button(action: open) {
             HStack(alignment: .top, spacing: 11) {
-                Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: 34, ring: over ? Theme.fill : Theme.background).padding(.top, 1)
+                Avatar(kind: conversation.kind, people: conversation.people, isService: conversation.isService, size: compact ? 30 : 34, ring: selected == true ? Theme.selection : Theme.background).padding(.top, 1)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(conversation.title).font(.pli(13.5, 650)).lineLimit(1)
-                        if item.isQuick { QuickMark() }
+                        Text(conversation.title).font(.pli(compact ? 14 : 15, 600)).lineLimit(1)
                         Spacer(minLength: 0)
-                        Text(date).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1).fixedSize().opacity(over ? 0 : 1)
+                        Text(selected == false && box.hasReplyText(item.id) ? "Brouillon" : date).font(.pli(12.5)).monospacedDigit().foregroundStyle(Theme.muted).lineLimit(1).fixedSize().opacity(over ? 0 : 1)
                     }
-                    Text(text).font(.pli(13)).foregroundStyle(Theme.foreground.opacity(0.86)).lineLimit(lines).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, over ? 62 : 0)
+                    Text(text).font(.pli(compact ? 13.5 : 14)).foregroundStyle(selected == true ? Theme.foreground : Theme.foreground.opacity(0.84)).lineLimit(lines).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .litGround(over, radius: 12).contentShape(.rect)
+            .padding(.horizontal, 10).padding(.vertical, selected == nil || compact ? 8 : 12)
+            .background(selected == true ? Theme.foreground.opacity(0.075) : .clear, in: .rect(cornerRadius: 7))
+            .litGround(over, radius: 7).contentShape(.rect)
         }
-        .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 12))
+        .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 7))
         // Hors du bouton : cliquer dessus n'ouvre pas la discussion.
-        .overlay(alignment: .trailing) {
+        .overlay(alignment: .topTrailing) {
             if over {
                 HStack(spacing: 2) {
                     IconButton(title: "\(item.plan) (T)", symbol: item.todo == nil ? "checklist" : "clock", size: 30) { plan() }
                     IconButton(title: item.done, symbol: "checkmark", size: 30) { box.settle(item) }
-                }.padding(.trailing, 8)
+                }.padding(.top, compact ? 0 : 5).padding(.trailing, 6).background(Theme.background, in: .rect(cornerRadius: 6))
             }
         }
         .lights(.waiting(item.id))
         .contextMenu { EntryList(groups: app.entries(item)) }
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
         .accessibilityLabel(spoken).accessibilityValue(text)
+        .accessibilityAddTraits(selected == true ? .isSelected : [])
+        .tip(item.isQuick ? "Réponse rapide · \(item.text)" : item.text)
         .accessibilityAction(.default, open)
         .accessibilityAction(named: Text(item.plan)) { plan() }
         .accessibilityAction(named: Text(item.done)) { box.settle(item) }

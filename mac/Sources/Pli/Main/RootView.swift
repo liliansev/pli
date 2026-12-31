@@ -2,6 +2,16 @@ import PliKit
 import QuickLook
 import SwiftUI
 
+/// Quand la colonne porte déjà le titre, la fenêtre garde son nom sans le répéter.
+struct ColumnTitle: ViewModifier {
+    var inColumn: Bool
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.toolbar(removing: inColumn ? .title : nil)
+        } else { content }
+    }
+}
+
 struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openWindow) private var openWindow
@@ -73,6 +83,8 @@ struct MailboxView: View {
     @Bindable var box: Mailbox
     // Même durée de vie que la boîte. Une déconnexion ou un changement de compte jette les pages.
     @State private var mailPages = MailPages()
+    /// Retrouver la personne choisie après « Voir le fil » ou un changement de largeur.
+    @State private var homeSelection: String?
     @AppStorage("showsSidebar") private var showsSidebar = true
     @AppStorage("focusReading") private var focusReading = false
     private var readingHidesSidebar: Bool { focusReading && box.openKey != nil && !app.keepsFolders }
@@ -86,7 +98,6 @@ struct MailboxView: View {
     /// La souris est sur le panneau des filtres, posé sur la discussion.
     @State private var filtering = false
     @FocusState private var reading: Bool
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.accessibilityVoiceOverEnabled) private var listens
     @Environment(\.accessibilitySwitchControlEnabled) private var switches
@@ -151,27 +162,22 @@ struct MailboxView: View {
                 .toolbar(removing: .sidebarToggle)
                 .toolbar { if app.hasSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.pliTouch(7, spread: 5)) } } }
                 // La largeur se dit en dernier : enveloppée, macOS ne la lit plus.
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { app.sideEnd = $0 }
                 .navigationSplitViewColumnWidth(min: 206, ideal: 230, max: 310)
         } content: {
-            Group { if box.isHome { Color.clear.navigationTitle(app.showsDrawer || box.openKey != nil ? "" : "Aujourd’hui") } else { ConversationList(box: box) } }
+            Group { if box.isHome { Color.clear.navigationTitle(app.showsDrawer || box.openKey != nil ? "" : "Aujourd’hui").modifier(ColumnTitle(inColumn: true)) } else { ConversationList(box: box) } }
                 .background { ListFold(isFolded: box.isHome) }
                 .toolbar { if !app.hasSidebar, !box.isHome { ToolbarItem(placement: .navigation) { sidebarButton } } }
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { app.listEnd = $0 }
                 .navigationSplitViewColumnWidth(min: 310, ideal: 340, max: 480)
         } detail: { Group { if box.isHome { home } else { chat } }.frame(minWidth: 320) }
-            .overlay(alignment: .leading) { if app.hasSidebar { Seam(box: box) } }
-            .overlay(alignment: .leading) { if !box.isHome { Seam(box: box, afterList: true) } }
     }
 
     /// L'accueil occupe tout ce que la barre latérale laisse. Une discussion ouverte de là glisse par-dessus, et s'y referme.
     private var home: some View {
         ZStack {
             if box.openKey == nil {
-                HomeView(box: box).navigationTitle(app.showsDrawer ? "" : "Aujourd’hui")
+                HomeView(box: box, chosen: $homeSelection)
                     .toolbar {
                         if !app.hasSidebar { ToolbarItem(placement: .navigation) { sidebarButton } }
-                        ToolbarItem(placement: .primaryAction) { Button("Rechercher", systemImage: "magnifyingglass") { app.search() }.tip("Rechercher partout (/)").disabled(app.isCovered).toolCapsule(isAlone: true) }
                     }
             } else { alone(leave: "Revenir à l’accueil (Échap)", "chevron.left") { box.close() } }
         }.slides(at: box.openKey == nil ? "accueil" : "discussion", place: box.openKey == nil ? 0 : 1)
@@ -278,8 +284,7 @@ struct MailboxView: View {
 
     private var sidebarButton: some View {
         let title = (room == .three ? app.hasSidebar : app.showsDrawer) ? "Masquer la barre latérale" : "Afficher la barre latérale"
-        let onInk = app.showsDrawer || app.hasSidebar
-        return Button { app.toggleSidebar() } label: { Image(systemName: "sidebar.left").foregroundStyle(onInk ? Theme.Side.of(scheme).text : Theme.foreground) }.tip("\(title) (⌃⌘S)").accessibilityLabel(title)
+        return Button { app.toggleSidebar() } label: { Image(systemName: "sidebar.left").foregroundStyle(Color.secondary) }.tip("\(title) (⌃⌘S)").accessibilityLabel(title)
     }
 
     /// La liste est vide et le dit déjà : proposer d'ouvrir quelque chose n'aurait pas de sens.
@@ -325,17 +330,6 @@ struct MailboxView: View {
             }
             .ignoresSafeArea()
         }
-    }
-}
-
-/// macOS trace un trait entre les colonnes : le fond passe par-dessus, et la barre latérale et la liste flottent vraiment.
-private struct Seam: View {
-    @Environment(AppModel.self) private var app
-    var box: Mailbox
-    var afterList = false
-    var body: some View {
-        Backdrop.Shared(seed: box.ground, isMisty: box.isHome && box.openKey == nil)
-            .frame(width: 1).offset(x: afterList ? app.listEnd : app.sideEnd).ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
