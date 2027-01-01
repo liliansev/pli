@@ -12,7 +12,7 @@ extension Shelf {
         }
     }
 
-    fileprivate var sidebarID: String { self == .people ? "INBOX" : "INBOX/\(rawValue)" }
+    var sidebarID: String { self == .people ? "INBOX" : "INBOX/\(rawValue)" }
 }
 
 private extension Folder {
@@ -39,8 +39,8 @@ struct Sidebar: View {
     @State private var hovered: String?
     @State private var shuffle = Shuffle()
     @FocusState private var focused: Bool
-    private static let home = "HOME"
-    private var selected: String? { box.isHome ? Self.home : box.isSearching ? nil : box.splits ? box.shelf.sidebarID : box.view }
+    private static let home = SideLine.home.rawValue
+    private var selected: String? { box.sidebarSelection }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -58,9 +58,9 @@ struct Sidebar: View {
     }
 
     private var list: some View {
-        List(selection: Binding { selected } set: { if let view = $0 { show(view) } }) {
+        List(selection: Binding { selected } set: { if let view = $0 { box.chooseSidebarItem(view) } }) {
             // Ce qui sert tous les jours. Vides ou pas, ces lignes restent : une qui apparaît ferait descendre les autres sous la souris.
-            ForEach(box.sideLines.filter { $0 != .todos && $0 != .contacts }, id: \.self) { line($0) }
+            ForEach(box.topLines, id: \.self) { line($0) }
             ForEach(box.sideGroups, id: \.self) { group($0) }
         }
         .contextMenu(forSelectionType: String.self) { ids in
@@ -116,12 +116,6 @@ struct Sidebar: View {
         Movable(box: box, shuffle: shuffle, item: SideItem(kind, id), title: title, rows: rows, tint: .primary)
     }
 
-    private func show(_ view: String) {
-        if view == Self.home { box.goHome() }
-        else if let shelf = Shelf.allCases.first(where: { $0.sidebarID == view }) { box.setView("INBOX", shelf) }
-        else { box.setView(view) }
-    }
-
     private func icon(_ symbol: String) -> some View { Image(systemName: symbol).font(.system(size: 14 * SideStyle.scale)) }
 
     /// Notifications, et sous elle les catégories choisies dans les réglages.
@@ -131,7 +125,7 @@ struct Sidebar: View {
             let title = Shelf.news.title
             foldable(row(Shelf.news.sidebarID, title, count: box.foldedNews, more: box.waitsForMore, folds: true) { icon(Shelf.news.symbol) }, isFolded: folded, folds: box.folds(Array(shelves.dropFirst())) { $0.sidebarID == selected },
                      hint: "\(folded ? "Déplier" : "Replier") les autres catégories", moves: moves(.line, SideLine.news.rawValue, title), open: { box.setView("INBOX", .news) }, toggle: { box.toggle(.news) })
-            ForEach(box.shown(Array(shelves.dropFirst()), in: .news) { $0.sidebarID == selected }, id: \.self) { shelf in
+            ForEach(box.visibleCategories, id: \.self) { shelf in
                 row(shelf.sidebarID, shelf.title, count: box.unread(Folder.inbox.rawValue, shelf), more: box.waitsForMore) { icon(shelf.symbol) }.padding(.leading, 14).modifier(moves(.shelf, shelf.rawValue, shelf.title))
             }
         } else if let shelf = shelves.first {
@@ -203,7 +197,7 @@ struct Sidebar: View {
         .accessibilityElement(children: .ignore).accessibilityLabel(title)
         .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : id == "TODOS" ? plural(count, "tâche") : (more ? "au moins " : "") + plural(count, "non lu", "non lus")) : "")
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { show(id) }
+        .accessibilityAction { box.chooseSidebarItem(id) }
         // Dans le tiroir, la ligne déjà ouverte ne change rien à l'écran : la choisir referme quand même.
         .contentShape(.rect).gesture(TapGesture().onEnded { app.showsDrawer = false }, including: isDrawer && active && !folds && id != Self.home ? .all : .subviews)
     }

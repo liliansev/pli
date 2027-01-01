@@ -39,8 +39,27 @@ struct PliCommands: Commands {
             // Dans « À faire », ⌘N écrit une tâche. Une fenêtre d'écriture devant n'est pas concernée.
             let isTodo = app.isFront && app.writesTodo
             Button(isTodo ? "Nouvelle tâche" : "Nouveau message") { if isTodo { app.newTodo() } else { app.compose() } }.keyboardShortcut("n").disabled(box == nil)
-            Button(isTodo ? "Nouveau message" : "Nouvelle tâche") { if isTodo { app.compose() } else { app.showMain(); app.newTodo() } }.disabled(isHeld)
+            Button(isTodo ? "Nouveau message" : "Nouvelle tâche") { if isTodo { app.compose() } else { app.showMain(); app.newTodo() } }.keyboardShortcut("n", modifiers: [.control, .command]).disabled(isHeld)
             Button("Relever le courrier") { Task { await box?.sync(); await box?.refresh() } }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(box == nil)
+        } }
+        CommandGroup(after: .newItem) { Live {
+            if let composition = app.composition {
+                Divider()
+                Button("Destinataires") { composition.focus(.to) }.keyboardShortcut("l", modifiers: [.command, .shift])
+                Button("Copie") { composition.focus(.cc) }.keyboardShortcut("c", modifiers: [.command, .shift])
+                Button("Copie cachée") { composition.focus(.bcc) }.keyboardShortcut("b", modifiers: [.command, .shift])
+                Button("Objet") { composition.focus(.subject) }.keyboardShortcut("o", modifiers: [.command, .shift])
+                Button("Corps du message") { composition.focus(.body) }.keyboardShortcut("e", modifiers: [.command, .shift])
+                Divider()
+                Button("Joindre des fichiers…", action: composition.attach).keyboardShortcut("a", modifiers: [.command, .shift])
+                Button("Garder le brouillon et fermer", action: composition.close).keyboardShortcut(".", modifiers: .command, localization: .custom)
+                Button("Supprimer le brouillon…", action: composition.discard).keyboardShortcut(KeyEquivalent("\u{7f}"), modifiers: [.command, .shift])
+            } else if isListening, let box, let key = box.openKey, !box.isDraftList, !app.reach.isReading {
+                Divider()
+                Button("Joindre des fichiers à la réponse…") {
+                    Task { box.attach(await LocalFile.choose(for: key), key) }
+                }.keyboardShortcut("a", modifiers: [.command, .shift])
+            }
         } }
         CommandGroup(replacing: .printItem) { Live {
             let mail = app.printable
@@ -59,6 +78,9 @@ struct PliCommands: Commands {
         } }
         CommandGroup(before: .toolbar) { Live {
             let split = app.session.preferences.splitsInbox
+            Button("Onglet suivant") { app.cycle(1) }.keyboardShortcut(.tab, modifiers: .control).disabled(!app.canCycle)
+            Button("Onglet précédent") { app.cycle(-1) }.keyboardShortcut(.tab, modifiers: [.control, .shift]).disabled(!app.canCycle)
+            Divider()
             Button("Retour") { app.goBack() }.keyboardShortcut("[").disabled(box == nil || !app.isFront)
             Button("Avancer") { app.goForward() }.keyboardShortcut("]").disabled(box == nil || !app.isFront)
             Divider()
@@ -67,7 +89,7 @@ struct PliCommands: Commands {
                 // Le carnet et les tâches sont arrivés après : les autres gardent leur chiffre.
                 let digit = Folder.allCases.filter { ![.contacts, .todos].contains($0) }.firstIndex(of: folder).map { $0 + 1 } ?? 9
                 Button(split && folder == .inbox ? Shelf.people.title : folder.title) { app.showMain(); box?.setView(folder.rawValue) }
-                    .keyboardShortcut(folder == .todos ? nil : KeyboardShortcut(KeyEquivalent(Character(String(digit))))).disabled(isHeld)
+                    .keyboardShortcut(folder == .todos ? KeyboardShortcut("t") : KeyboardShortcut(KeyEquivalent(Character(String(digit))))).disabled(isHeld)
             }
             if split {
                 Button(Shelf.news.title) { app.showMain(); box?.setView("INBOX", .news) }.keyboardShortcut("8").disabled(isHeld)
@@ -109,7 +131,7 @@ struct PliCommands: Commands {
             Button("Repartir à neuf…") { app.showMain(); app.clean(.fresh) }.disabled(isHeld)
             Divider()
             Button("Répondre") { app.focusReply += 1 }.keyboardShortcut("r").disabled(!canSort || rows.count > 1)
-            Button("Écrire dans un nouveau sujet") { if let box { app.writeAnew(box) } }.disabled(!canSort || rows.count > 1 || box?.openKey == nil)
+            Button("Écrire dans un nouveau sujet") { if let box { app.writeAnew(box) } }.keyboardShortcut("r", modifiers: [.option, .command]).disabled(!canSort || rows.count > 1 || box?.openKey == nil)
             Button("Transférer le dernier message") {
                 if let last = box?.timeline.last(where: { $0.message != nil })?.message { app.compose(forward: last) }
             }.keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!canSort || rows.count > 1)

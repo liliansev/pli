@@ -19,7 +19,7 @@ struct LabelRequest: Identifiable {
     var threads: [ThreadSummary]
 }
 
-enum SettingsTab: Hashable { case general, look, signature, vacation, filters, labels, account }
+enum SettingsTab: Hashable, CaseIterable { case general, look, signature, vacation, filters, labels, account }
 
 /// Ce que montre le volet à droite de la discussion. Un seul à la fois : deux colonnes de plus l'écraseraient.
 enum SidePanel: Hashable {
@@ -107,6 +107,8 @@ enum RuleAsked: Equatable { case sender(String), edit(FilterRule) }
     /// Les écrans vus dans cette boîte.
     @ObservationIgnored var trail = Trail()
     var settingsTab = SettingsTab.general
+    var settingsInFront = false
+    var composition: ComposeActions?
     var ruleAsked: RuleAsked?
     /// E-mails dont on a demandé les couleurs d'origine.
     var plainMails: Set<String> = []

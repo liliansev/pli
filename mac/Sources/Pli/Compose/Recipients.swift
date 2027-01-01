@@ -13,6 +13,7 @@ struct RecipientField: View {
     /// Chaque changement demande le clavier.
     var focus = 0
     var onFocus: (Bool) -> Void = { _ in }
+    var onEscape: () -> Void
     @FocusState private var focused: Bool
     @State private var picked = 0
     @State private var hushed = false
@@ -28,7 +29,10 @@ struct RecipientField: View {
             TextField("", text: $typed).textFieldStyle(.plain).font(.pli(13)).focused($focused).frame(minWidth: 130).frame(height: 24).accessibilityLabel(label)
                 .onKeyPress(.downArrow) { move(1, found) }
                 .onKeyPress(.upArrow) { move(-1, found) }
-                .onKeyPress(.escape) { if found.isEmpty { return .ignored }; hushed = true; return .handled }
+                .onKeyPress(.escape, phases: .down) { _ in
+                    if found.isEmpty { onEscape() } else { hushed = true }
+                    return .handled
+                }
                 .onKeyPress(.tab) { found.isEmpty && typed.isEmpty ? .ignored : take(found) }
                 .onKeyPress(keys: [.delete, .deleteForward]) { _ in if typed.isEmpty, !list.isEmpty { list.removeLast(); return .handled }; return .ignored }
                 .onSubmit { _ = take(found); focused = true }

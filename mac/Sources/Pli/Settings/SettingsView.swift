@@ -12,6 +12,7 @@ struct SettingsView: View {
 
 private struct SettingsTabs: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.controlActiveState) private var activity
     @State private var edits: MailEdits?
     @State private var error: String?
     @State private var attempt = 0
@@ -45,6 +46,8 @@ private struct SettingsTabs: View {
             AccountSettings()
                 .tabItem { Label("Compte", systemImage: "person.crop.circle") }.tag(SettingsTab.account)
         }
+        .onChange(of: activity, initial: true) { app.settingsInFront = activity == .key }
+        .onDisappear { app.settingsInFront = false }
         .frame(width: 580, height: 540)
         .background { Theme.background.ignoresSafeArea() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await catchUp() } }

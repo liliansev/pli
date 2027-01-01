@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct ComposeWindow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.cover) private var cover
     var id: UUID?
     /// Gardé ici : la fenêtre se referme avec un message qu'on vient de retirer de la boîte.
     @State private var model: ComposeModel?
@@ -20,7 +21,10 @@ struct ComposeWindow: View {
             if model == nil { dismiss() }
         }
         .onDisappear { if let model, !model.isDone { Task { await model.close() } } }
-        .onChange(of: model?.isDone) { _, done in if done == true { dismiss() } }
+        // Une confirmation de suppression doit avoir fini de se fermer avant sa fenêtre.
+        .onChange(of: model?.isDone == true && cover?.isBehind != true) { _, finished in
+            if finished { dismiss() }
+        }
     }
 }
 
@@ -38,9 +42,13 @@ struct ComposeForm: View {
     }
     @Environment(AppModel.self) private var app
     @Environment(\.cover) private var cover
+    @Environment(\.controlActiveState) private var activity
     @Bindable var model: ComposeModel
     var beside: Beside?
     @State private var copies = false
+    @State private var copyFocus = 0
+    @State private var blindFocus = 0
+    @State private var asksDiscard = false
     @State private var field: WritingField.Field?
     @State private var formats: Set<Format> = []
     @State private var scrolled = false
@@ -62,12 +70,12 @@ struct ComposeForm: View {
         let contacts = model.box?.contacts ?? [], answers = model.answered != nil, follows = model.canFollow && model.follow != nil
         VStack(spacing: 0) {
             line("À", rank: 3) {
-                RecipientField(list: $model.to, typed: $model.typedTo, contacts: contacts, label: "Destinataires", startsFocused: takesKeys && model.to.isEmpty, focus: peopleFocus, onFocus: track("À"))
+                RecipientField(list: $model.to, typed: $model.typedTo, contacts: contacts, label: "Destinataires", startsFocused: takesKeys && model.to.isEmpty, focus: peopleFocus, onFocus: track("À"), onEscape: leave)
                 if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.pliWord).foregroundStyle(Theme.muted).font(.pli(12, 500)).tip("Ajouter des personnes en copie") }
             }
             if copies {
-                line("Cc", rank: 2) { RecipientField(list: $model.cc, typed: $model.typedCc, contacts: contacts, label: "Copie", onFocus: track("Cc")) }
-                line("Cci", rank: 1) { RecipientField(list: $model.bcc, typed: $model.typedBcc, contacts: contacts, label: "Copie cachée", onFocus: track("Cci")) }
+                line("Cc", rank: 2) { RecipientField(list: $model.cc, typed: $model.typedCc, contacts: contacts, label: "Copie", startsFocused: copyFocus > 0, focus: copyFocus, onFocus: track("Cc"), onEscape: leave) }
+                line("Cci", rank: 1) { RecipientField(list: $model.bcc, typed: $model.typedBcc, contacts: contacts, label: "Copie cachée", startsFocused: blindFocus > 0, focus: blindFocus, onFocus: track("Cci"), onEscape: leave) }
             }
             if let mine = model.box?.me.aliases, mine.count > 1 {
                 line("De") {
@@ -79,7 +87,7 @@ struct ComposeForm: View {
                 .prompt("Objet", when: model.subject.isEmpty).font(.pli(17, 700)).accessibilityLabel("Objet")
                 .onSubmit { focus += 1 }.padding(.horizontal, margin).padding(.top, 16).padding(.bottom, 6)
             if let error = model.error { Label(error, systemImage: "exclamationmark.circle").font(.pli(12.5, 500)).foregroundStyle(Theme.destructive).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, margin).padding(.top, 3).padding(.bottom, 6) }
-            WritingField(text: $model.text, placeholder: "Écris ton message", size: Look.shared.textSize, inset: NSSize(width: margin, height: 8), maxLine: 54 * Look.shared.textSize, focus: focus, label: "Message", owner: owner, tail: tail) { add($0) } onSend: { other in send(archiving: other) } onEscape: { beside?.leave() } onReady: { ready in Task { field = ready; if takesKeys, !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
+            WritingField(text: $model.text, placeholder: "Écris ton message", size: Look.shared.textSize, inset: NSSize(width: margin, height: 8), maxLine: 54 * Look.shared.textSize, focus: focus, label: "Message", owner: owner, tail: tail) { add($0) } onSend: { other in send(archiving: other) } onEscape: { leave() } onReady: { ready in Task { field = ready; if takesKeys, !model.to.isEmpty { focus += 1 } } } onFormats: { formats = $0 } onScrolled: { scrolled = $0 }
                 // Le texte qui défile s'arrête à un filet, au lieu de buter contre l'objet.
                 .overlay(alignment: .top) { Theme.border.frame(height: 1).opacity(scrolled ? 1 : 0) }
             if let box = model.box, !model.text.isEmpty {
@@ -89,7 +97,7 @@ struct ComposeForm: View {
             HStack(spacing: 2) {
                 FormatBar(active: formats) { field?.perform($0) }
                 Theme.border.frame(width: 1, height: 16).padding(.horizontal, 6)
-                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30) { Task { add(await LocalFile.choose(for: owner)) } }
+                IconButton(title: "Joindre des fichiers", symbol: "paperclip", size: 30, action: attach)
                 if let box = model.box { PhraseMenu(box: box, text: $model.text) }
                 if follows, let box = model.box {
                     FollowButton(box: box, date: $model.follow, picks: $picksDay, size: 30, isBare: true)
@@ -109,7 +117,21 @@ struct ComposeForm: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if beside != nil { app.footing = $0 } }
         }
         .background { SendKeys(isOn: canSendByKey && !waits && !model.isBusy && !model.isBlank && cover?.isBehind != true) { other in send(archiving: other) } }
-        .onKeyPress(.escape) { guard let beside else { return .ignored }; beside.leave(); return .handled }
+        .onChange(of: handlesCommands, initial: true) {
+            if handlesCommands {
+                app.composition = ComposeActions(id: model.id, focus: move, attach: attach, close: leave, discard: { asksDiscard = true })
+            } else { releaseCommands() }
+        }
+        .onDisappear { releaseCommands() }
+        .onKeyPress(.escape, phases: .down) { _ in
+            guard takesKeys, onPeople == nil, cover?.isBehind != true else { return .ignored }
+            leave()
+            return .handled
+        }
+        .confirmationDialog("Supprimer ce brouillon ?", isPresented: $asksDiscard, titleVisibility: .visible) {
+            Button("Supprimer", role: .destructive) { model.discard() }
+            Button("Annuler", role: .cancel) {}
+        } message: { Text("Pour le reprendre plus tard, ferme simplement la fenêtre avec Échap.") }
         .onChange(of: app.focusReply) { if beside != nil, !waits { write() } }
         .disabled(waits)
         .onAppear { copies = model.hasCopies }
@@ -123,6 +145,36 @@ struct ComposeForm: View {
         .overlay { if dropping, !waits, cover?.isBehind != true { DropVeil() } }
         .announces(model.error)
         .picksFollow(model.box, $picksDay, $model.follow) { focus += 1 }
+    }
+
+    private var handlesCommands: Bool {
+        beside == nil && activity == .key && cover?.isBehind != true && !picksDay && !asksDiscard && !model.isBusy && !model.isDone
+    }
+    private func releaseCommands() {
+        // Une autre fenêtre peut déjà avoir pris le clavier.
+        if app.composition?.id == model.id { app.composition = nil }
+    }
+
+    private func move(to destination: ComposeActions.Destination) {
+        switch destination {
+        case .to: peopleFocus += 1
+        case .cc: copies = true; copyFocus += 1
+        case .bcc: copies = true; blindFocus += 1
+        case .subject: onSubject = true
+        case .body: focus += 1
+        }
+    }
+
+    private func attach() { Task { add(await LocalFile.choose(for: owner)) } }
+
+    /// La fermeture passe par le même enregistrement que le bouton rouge de la fenêtre.
+    private func leave() {
+        guard !asksDiscard, !picksDay, cover?.isBehind != true else { return }
+        if let beside { return beside.leave() }
+        // Plusieurs messages peuvent être ouverts. Fermer uniquement la fenêtre qui a le clavier.
+        guard let window = NSApp.keyWindow, app.isInComposer, window.attachedSheet == nil,
+              NSApp.currentEvent?.type != .keyDown || NSApp.currentEvent?.isARepeat != true else { return }
+        window.performClose(nil)
     }
 
     private var owner: String { model.id.uuidString }

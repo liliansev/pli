@@ -25,7 +25,7 @@ import UserNotifications
         center?.delegate = self
         center?.setNotificationCategories(NoticeAction.categories)
         QuietMenus.install()
-        TabKey.install()
+        TabKey.install(app)
         SideButtons.install(app)
         RowKeys.install(app)
         let session = app.session

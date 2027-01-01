@@ -5,12 +5,17 @@ import WebKit
 ///
 /// Le système, lui, passe aussi par les boutons cachés derrière la carte, et par ceux hors de l'écran sans y défiler.
 @MainActor enum TabKey {
-    static func install() {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in MainActor.assumeIsolated { steps(event) } ? nil : event }
+    static func install(_ app: AppModel) {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in MainActor.assumeIsolated { steps(event, app) } ? nil : event }
     }
 
-    private static func steps(_ event: NSEvent) -> Bool {
-        guard event.keyCode == 48, event.modifierFlags.isDisjoint(with: [.command, .control, .option]), let window = event.window else { return false }
+    private static func steps(_ event: NSEvent, _ app: AppModel) -> Bool {
+        guard event.keyCode == 48, event.modifierFlags.isDisjoint(with: [.command, .option]), let window = event.window else { return false }
+        // Maj-Tab émet parfois un caractère différent de Tab. La touche physique reste la même.
+        if event.modifierFlags.contains(.control) {
+            guard window === NSApp.keyWindow else { return false }
+            return app.cycle(event.modifierFlags.contains(.shift) ? -1 : 1)
+        }
         // Une carte vient de s'ouvrir, rien n'a le clavier : SwiftUI n'annonce ses boutons qu'à partir de sa propre vue.
         if ModalGuard.card(in: window) != nil, window.firstResponder === window { window.makeFirstResponder(window.contentView) }
         let isInMail = window.firstResponder is WKWebView, back = event.modifierFlags.contains(.shift)

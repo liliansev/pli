@@ -237,6 +237,24 @@ Un e-mail s'affiche sans script, sans formulaire et sans redirection. `HTML/Safe
 - Le nom d'une pièce jointe perd ses caractères invisibles. Un programme s'enregistre, mais ne s'ouvre pas depuis Pli.
 - Un e-mail fabriqué pour figer l'app est lu en un temps borné. `Tests/PliKitTests/SafetyTests.swift` garde les cas connus.
 
+## Raccourcis clavier
+
+**?** dans la liste ou **⌘/** ouvre l’aide. Tape une action comme « brouillon » ou une combinaison comme « ctrl tab » pour filtrer les résultats.
+
+Dans une fenêtre de rédaction, **Échap** ferme d’abord les suggestions de destinataires. Une fois la liste fermée, Échap, ⌘W ou ⌘. ferme la fenêtre et garde le message commencé dans Brouillons. Une fenêtre vide ne crée rien. **⇧⌘⌫** demande confirmation avant de supprimer le brouillon.
+
+| Touche | Action |
+| --- | --- |
+| ⌃Tab et ⌃⇧Tab | Parcourir les rubriques du haut dans leur ordre d’affichage ou changer d’onglet dans les Réglages |
+| ⇧⌘H et ⌘T | Ouvrir Aujourd’hui ou À faire |
+| ⌘1 à ⌘5 | Inbox, Favoris, Envoyés, Brouillons, Archives |
+| ⌘6 à ⌘9 | Spam, Corbeille, Notifications si affichées, Contacts |
+| ⌘N et ⌃⌘N | Créer un message ou une tâche. Dans À faire, les deux raccourcis s’inversent |
+| ⌥⌘R | Écrire un nouveau sujet à la personne de la discussion ouverte |
+| ⇧⌘L, ⇧⌘C et ⇧⌘B | Placer le curseur dans À, Cc ou Cci |
+| ⇧⌘O et ⇧⌘E | Passer à l’objet ou au corps du message |
+| ⇧⌘A | Joindre des fichiers au message ou à la réponse |
+
 ## Trier au clavier
 
 **Les touches visent la ligne sous la souris**, sans qu'on ait à cliquer (`App/RowKeys.swift`). Elles valent pour les discussions, les personnes et les tâches du Dashboard, la liste À faire, les brouillons et les contacts, où elles portent sur tous nos échanges. La ligne visée est celle qui s'éclaire, et elle seule. Quand elle s'en va, la suivante s'éclaire à sa place : E, E, E range sans bouger la souris. Rien d'éclairé, elles visent l'e-mail ouvert ; plusieurs lignes choisies, la sélection. ↑, ↓, J, K et ⌘A éteignent la ligne jusqu'au prochain mouvement de la souris. Dans un champ, une lettre reste une lettre.
