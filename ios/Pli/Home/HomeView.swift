@@ -34,7 +34,7 @@ struct HomeView: View {
             Section {
                 title("À faire", todos.count, more: "Détail", true) { app.place = .todos }.cardRow()
                 ForEach(todos) { todo in
-                    TodoRow(box: box, todo: todo) { box.check(todo) }.cardRow(isLast: todo.id == todos.last?.id)
+                    TodoRow(box: box, todo: todo).cardRow(isLast: todo.id == todos.last?.id)
                 }
                 if todos.isEmpty {
                     Button("Ajouter une tâche", systemImage: "plus") { app.note() }
@@ -52,7 +52,7 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showsSummary) { CatchUpView(box: box).modifier(Dress()) }
         .sheet(item: $reply) { item in HomeReply(box: box, item: item).modifier(Dress()) }
-        .motion(moves ? .snappy(duration: 0.25) : nil, value: home).motion(moves ? .snappy(duration: 0.25) : nil, value: todos.map(\.id))
+        .motion(moves ? .snappy(duration: 0.25) : nil, value: home).motion(moves ? .smooth(duration: 0.21) : nil, value: todos.map(\.id))
         .task(id: home.isReady) { if home.isReady { try? await Task.sleep(for: .milliseconds(400)); moves = true } }
         .refreshable { await box.refresh() }
         .toolbar {

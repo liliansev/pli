@@ -11,12 +11,9 @@ struct TodoRow: View {
     var todo: Todo
     /// Le groupe où elle se trouve : son titre dit peut-être déjà le jour.
     var day: TodoDay?
-    var run: () -> Void
 
     var body: some View {
-        // Les proportions de Todoist : un rond de 22, le texte à 49 points du bord, 61 points par tâche. Notre police est plus large que la sienne : 15 points ici valent 16 là-bas.
-        HStack(alignment: .top, spacing: 0) {
-            TodoCheck(todo: todo, run: run).padding(.top, max(0, (line - 19) / 2))
+        TodoLine(box: box, todo: todo, inset: max(0, (line - 19) / 2)) {
             Button { app.show(todo) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(todo.title).font(.pli(15, 450)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3)
@@ -24,30 +21,6 @@ struct TodoRow: View {
                 }.multilineTextAlignment(.leading).padding(.top, 12.5).padding(.bottom, 11).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
             }.buttonStyle(.press).allowsHitTesting(!todo.isFree || todo.done == nil)
         }.padding(.leading, 3).padding(.trailing, 14)
-    }
-}
-
-/// La case ronde d'une tâche. Elle se remplit avant que la ligne s'en aille.
-struct TodoCheck: View {
-    var todo: Todo
-    var run: () -> Void
-    @State private var leaving = false
-
-    var body: some View {
-        let on = todo.done != nil || leaving
-        Button {
-            guard !leaving else { return }
-            guard todo.done == nil else { return run() }
-            withAnimation(.easeOut(duration: 0.12)) { leaving = true }
-            Task { try? await Task.sleep(for: .milliseconds(280)); run(); leaving = false }
-        } label: {
-            ZStack {
-                Circle().fill(on ? Theme.primary : .clear)
-                Circle().strokeBorder(on ? Theme.primary : Theme.muted.opacity(0.75), lineWidth: 1.6)
-                if on { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.onPrimary) }
-            }.frame(width: 22, height: 22).frame(width: 44, height: 44).contentShape(.rect)
-        }
-        .buttonStyle(.plain).sensoryFeedback(.success, trigger: leaving) { _, now in now }.accessibilityLabel("\(todo.done == nil ? "Cocher" : "Remettre à faire") : \(todo.title)").accessibilityInputLabels(todo.done == nil ? ["Cocher", "Cocher \(todo.title)"] : ["Remettre à faire"])
     }
 }
 
@@ -62,8 +35,7 @@ struct TodoStrip: View {
         // Répondre suffit souvent : c'est celle-là qu'on propose de cocher.
         let todo = box.sortingTodo ?? list.first(where: box.isAnswered) ?? list[0], asks = box.isAnswered(todo) && box.sorting == nil, isBig = size.isAccessibilitySize
         let layout = isBig ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        HStack(spacing: 0) {
-            TodoCheck(todo: todo) { box.finish(todo) }
+        TodoLine(box: box, todo: todo, inThread: true) {
             layout { Button { app.decide(todo) } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(todo.title).font(.pli(15, 600)).foregroundStyle(Theme.foreground)

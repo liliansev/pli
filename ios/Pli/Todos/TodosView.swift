@@ -22,7 +22,7 @@ struct TodosView: View {
                 if showsDone { ForEach(done) { row($0, nil, isLast: $0.id == done.last?.id) } }
             } }
         }
-        .motion(.snappy(duration: 0.25), value: box.todos)
+        .motion(.smooth(duration: 0.21), value: box.todos)
         .sheet(isPresented: Bindable(app).postpones) {
             DateSheet(box: box, moment: nil, title: "Replanifier", allowsNone: false) { if let date = $0 { box.replan(box.openTodos.filter(box.isLate), date) } }.modifier(Dress())
         }
@@ -54,7 +54,7 @@ struct TodosView: View {
         }
     }
     private func row(_ todo: Todo, _ day: TodoDay?, isLast: Bool) -> some View {
-        TodoRow(box: box, todo: todo, day: day) { box.check(todo, todo.done == nil) }
+        TodoRow(box: box, todo: todo, day: day)
         .overlay(alignment: .bottom) { if !isLast { Theme.border.frame(height: 1).padding(.leading, 47).padding(.trailing, 14) } }.cardRow()
         .swipeActions(edge: .leading) { Button(todo.done == nil ? "C’est fait" : "À refaire", systemImage: todo.done == nil ? "checkmark" : "arrow.uturn.backward") { box.check(todo, todo.done == nil) }.tint(Theme.swipe) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
