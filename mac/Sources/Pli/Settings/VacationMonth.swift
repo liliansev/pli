@@ -4,7 +4,6 @@ import SwiftUI
 struct VacationDates: View {
     @Binding var draft: VacationDraft
     @Binding var editing: VacationCalendar?
-    @State private var hovered: VacationCalendar.Field?
 
     var body: some View {
         let dates = editing ?? VacationCalendar(draft, field: .start)
@@ -42,15 +41,15 @@ struct VacationDates: View {
                     else { draft.hasEnd = false }
                 } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 14))
-                        .foregroundStyle(Theme.muted).frame(width: 36, height: 48).contentShape(Rectangle())
+                        .frame(width: 36, height: 48).contentShape(Rectangle())
                 }
+                .buttonStyle(.pliAction(10, ink: Theme.muted))
                 .tip(field == .start ? "Retirer la date de début" : "Retirer la date de fin")
                 .accessibilityLabel(field == .start ? "Retirer la date de début" : "Retirer la date de fin")
             }
         }
-        .buttonStyle(.pliTouch(10))
-        .background(active ? Theme.selection : hovered == field ? Theme.accent : Theme.background, in: .rect(cornerRadius: 10, style: .continuous))
-        .pointed { hovered = $0 ? field : nil }
+        .buttonStyle(.pliAction(10))
+        .background(active ? Theme.selection : Theme.background, in: .rect(cornerRadius: 10, style: .continuous))
     }
 }
 
@@ -212,7 +211,7 @@ struct VacationDay: View {
         let today = date == selection.today
         let current = selection.calendar.isDate(date, equalTo: selection.month, toGranularity: .month)
         let between = selection.start.map { $0 <= date } == true && selection.end.map { date <= $0 } == true
-        let highlighted = hovered || (keyboard && date == selection.cursor)
+        let highlighted = keyboard && date == selection.cursor
         let number = selection.calendar.component(.day, from: date)
         return Button(action: choose) {
             ZStack {
@@ -221,7 +220,7 @@ struct VacationDay: View {
                     .frame(width: 32, height: 32)
                     .overlay { if highlighted { Circle().strokeBorder(Theme.primary.opacity(0.65)) } }
                 Text("\(number)").font(.pli(16, edge || today ? 700 : 500))
-                    .foregroundStyle(edge ? Theme.onPrimary : current || between ? Theme.foreground : Theme.muted)
+                    .hoverInk(hovered, ink: edge ? Theme.onPrimary : current || between ? Theme.foreground : Theme.muted, preserve: edge)
                 if today {
                     Capsule().fill(edge ? Theme.onPrimary : Theme.primary).frame(width: 12, height: 2).offset(y: 12)
                 }

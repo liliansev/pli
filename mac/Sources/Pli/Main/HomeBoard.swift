@@ -47,7 +47,7 @@ struct DueCard: View {
     var body: some View {
         HomeCard(fills: fills) {
             HomeTitle(text: "À faire", count: todos.count) {
-                if !box.todos.isEmpty { Button("Toutes les tâches") { box.setView(Folder.todos.rawValue) }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary) }
+                if !box.todos.isEmpty { Button("Toutes les tâches") { box.setView(Folder.todos.rawValue) }.buttonStyle(.pliWord(Theme.primary)).font(.pli(12.5, 600)) }
             }
             ForEach(todos) { DueRow(box: box, todo: $0, isTight: isTight).transition(.opacity) }
             if todos.isEmpty {
@@ -85,7 +85,7 @@ struct HomeTasks: View {
                 }
             }
             Button("Toutes les tâches") { box.setView(Folder.todos.rawValue) }
-                .buttonStyle(.pliWord).font(.pli(13, 500)).foregroundStyle(Theme.muted).padding(.leading, 39).padding(.vertical, 7)
+                .buttonStyle(.pliWord(Theme.muted)).font(.pli(13, 500)).padding(.leading, 39).padding(.vertical, 7)
         }
         .animation(still ? nil : .smooth(duration: 0.21), value: count)
     }
@@ -106,7 +106,7 @@ struct TaskStrip: View {
                         TodoCompletion(box: box, todo: first) { checked, toggle in
                             TodoCheck(todo: first, checked: checked, action: toggle)
                         }
-                        Button { app.show(first) } label: { Text(first.title).lineLimit(1).font(.pli(13)) }.buttonStyle(.plain).tip(first.title)
+                        Button { app.show(first) } label: { Text(first.title).lineLimit(1).font(.pli(13)) }.buttonStyle(.pliAction(6)).tip(first.title)
                     }
                     .id(first.id).transition(.opacity)
                 }
@@ -146,7 +146,7 @@ private struct DueRow: View {
             Button { app.show(todo) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     if let day {
-                        Text(todo.title).font(.pli(14.5)).lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Text(todo.title).font(.pli(14.5)).hoverInk(over && !checked).lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         schedule(day).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1).padding(.trailing, 28)
                     } else {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -154,7 +154,7 @@ private struct DueRow: View {
                             Text(label).font(isDated ? .pli(15, 750) : .pli(13)).foregroundStyle(tint).fixedSize()
                             if let more = isTight && who != nil ? [detail, who].compactMap({ $0 }).joined(separator: " · ") : detail { Text(more).font(.pli(12.5)).foregroundStyle(Theme.muted).truncationMode(.tail) }
                         }.lineLimit(1).frame(height: 22)
-                        Text(todo.title).font(.pli(13.5, 550)).lineLimit(isTight ? 1 : 2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Text(todo.title).font(.pli(13.5, 550)).hoverInk(over && !checked).lineLimit(isTight ? 1 : 2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         if !isTight, let who { Text(who).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1) }
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, day == nil ? 28 : 0).contentShape(.rect)
@@ -166,7 +166,6 @@ private struct DueRow: View {
             .accessibilityAction(named: "Replanifier") { app.deciding = todo }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .litGround(over && !checked, radius: 9)
         .overlay(alignment: day == nil ? .trailing : .bottomTrailing) {
             if over && !checked {
                 IconButton(title: "Replanifier", symbol: "clock", size: day == nil ? 28 : 24) { app.deciding = todo }
@@ -263,10 +262,9 @@ struct WeekCard: View {
                     let isToday = Calendar.current.isDate(day.date, inSameDayAs: now), isPointed = pointed == day.date && day.date <= now
                     VStack(spacing: 5) {
                         HStack(alignment: .bottom, spacing: 3) { bar(day.replies, most, tall, Self.answered, isHollow: needsShape); bar(day.treated, most, tall, Self.sorted) }.frame(height: tall, alignment: .bottom)
-                        Text(Dates.weekdayName(day.date).prefix(1).uppercased()).font(.pli(11.5, isToday ? 750 : 500)).foregroundStyle(isToday || isPointed ? Theme.foreground : Theme.muted).frame(height: 15)
+                        Text(Dates.weekdayName(day.date).prefix(1).uppercased()).font(.pli(11.5, isToday ? 750 : 500)).hoverInk(isPointed, ink: isToday ? Theme.foreground : Theme.muted).frame(height: 15)
                     }
                     .padding(.top, 8).padding(.bottom, 6).frame(maxWidth: .infinity)
-                    .background { if isPointed { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.fill).padding(.horizontal, 2) } }
                     .contentShape(.rect).pointed { pointed = $0 ? day.date : pointed == day.date ? nil : pointed }
                 }
             }

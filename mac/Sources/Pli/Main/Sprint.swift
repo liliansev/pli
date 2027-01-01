@@ -52,18 +52,16 @@ struct SprintButton: View {
                     // La place de « 2 min » : lancer le compteur ne pousse pas les boutons d'à côté.
                     Text("2 min").hidden().overlay { SprintClock(box: box, sprint: sprint) { Text(Sorting.countdown($0)).monospacedDigit().fixedSize().accessibilityLabel($0 > 0 ? "Encore \(Sorting.brief($0))" : "Temps écoulé") } }
                 } else {
-                    Image(systemName: "timer").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.primary).frame(width: 15).accessibilityHidden(true)
+                    Image(systemName: "timer").font(.system(size: 14, weight: .semibold)).frame(width: 15).accessibilityHidden(true)
                     Text("2 min").accessibilityLabel(isQuick ? "Se donner 2 minutes, réponse rapide" : "Se donner 2 minutes")
                 }
             }
             .font(.pli(13, 650)).lineLimit(1).fixedSize()
-            .foregroundStyle(verdict != nil || sprint != nil || isQuick ? Theme.primary : Theme.foreground)
             .padding(.horizontal, 12).frame(height: 32)
-            .background(verdict != nil || sprint != nil || isQuick ? Theme.primary.opacity(over ? 0.24 : 0.16) : Theme.accent, in: .capsule)
-            .overlay { Capsule().fill(.primary).opacity(over && verdict == nil && sprint == nil && !isQuick ? 0.07 : 0) }
+            .background(verdict != nil || sprint != nil || isQuick ? Theme.primary.opacity(0.16) : Theme.accent, in: .capsule)
             .contentShape(.capsule).contentShape(.focusEffect, .capsule)
         }
-        .buttonStyle(.plain).pointed { over = $0 }.tip(help(isQuick))
+        .buttonStyle(.pliAction(16, ink: verdict != nil || sprint != nil || isQuick ? Theme.primary : Theme.foreground)).pointed { over = $0 }.tip(help(isQuick))
         .animation(still ? nil : .snappy(duration: 0.2), value: verdict).animation(still ? nil : .snappy(duration: 0.2), value: sprint == nil)
     }
     private func help(_ isQuick: Bool) -> String {

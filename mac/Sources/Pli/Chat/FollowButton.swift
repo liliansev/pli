@@ -27,10 +27,10 @@ struct FollowButton: View {
                 HStack(spacing: 5) {
                     Image(systemName: "bell.fill").font(.system(size: size * 0.44, weight: .medium))
                     if !isBare { Text(Dates.dueDay(day, now: now)).font(.pli(12.5, 650)).lineLimit(1) }
-                }.fixedSize().foregroundStyle(Theme.primary).padding(.horizontal, 8).frame(height: 28).background(Theme.primary.opacity(0.12), in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
+                }.fixedSize().padding(.horizontal, 8).frame(height: 28).background(Theme.primary.opacity(0.12), in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
                     .accessibilityElement(children: .combine)
             }
-            .menuStyle(.button).buttonStyle(.pliTouch(9)).menuIndicator(.hidden).fixedSize().padding(.leading, 2)
+            .menuStyle(.button).buttonStyle(.pliAction(9, ink: Theme.primary)).menuIndicator(.hidden).fixedSize().padding(.leading, 2)
             .tip("Il revient \(Dates.moment(day, now: now)) si personne ne répond").accessibilityLabel("Message suivi").accessibilityValue("Il revient \(Dates.moment(day, now: now)) si personne ne répond")
         } else {
             IconButton(title: "Suivre : il revient dans 3 jours si personne ne répond", symbol: "bell", size: size) { date = ReminderTime.usual(now: now, waits: true) }

@@ -28,7 +28,7 @@ struct FullEmail: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let letter, !original { reading(letter) } else { page }
-                    if letter != nil { Button(original ? "Revenir à la version lisible" : "Voir la mise en page d’origine") { original.toggle() }.buttonStyle(.pliWord).font(.pli(12.5, 500)).foregroundStyle(Theme.muted).padding(.horizontal, 26).padding(.vertical, 14) }
+                    if letter != nil { Button(original ? "Revenir à la version lisible" : "Voir la mise en page d’origine") { original.toggle() }.buttonStyle(.pliWord(Theme.muted)).font(.pli(12.5, 500)).padding(.horizontal, 26).padding(.vertical, 14) }
                     if !pieces.isEmpty { EnclosureCard(box: box, pieces: pieces, most: 340) { EmptyView() }.padding(.horizontal, 26).padding(.vertical, 16) }
                 }.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
             }.frame(maxHeight: tall)
@@ -84,7 +84,7 @@ struct FullEmail: View {
                         else {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(people(name, Array(list.prefix(Self.few))))
-                                Button("et \(list.count - Self.few) autres") { showsEveryone = true }.buttonStyle(.pliWord).fontWeight(.semibold).foregroundStyle(Theme.primary)
+                                Button("et \(list.count - Self.few) autres") { showsEveryone = true }.buttonStyle(.pliWord(Theme.primary)).fontWeight(.semibold)
                             }
                         }
                     }
@@ -121,7 +121,7 @@ struct FullEmail: View {
                         Text(letter.history.count > 1 ? "\(letter.history.count) messages précédents" : "Message précédent")
                         Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .bold)).rotationEffect(.degrees(unfolded ? 180 : 0))
                     }.font(.pli(12.5, 600)).padding(.horizontal, 12).frame(height: 30).background(Theme.secondary, in: .rect(cornerRadius: 9)).contentShape(.rect)
-                }.buttonStyle(.pliTouch(9)).accessibilityValue(unfolded ? "ouvert" : "replié")
+                }.buttonStyle(.pliAction(9)).accessibilityValue(unfolded ? "ouvert" : "replié")
                 if unfolded { history(letter.history) }
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 26).padding(.vertical, 20)

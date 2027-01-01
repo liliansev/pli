@@ -57,6 +57,7 @@ private struct Swatch: View {
 private struct LabelEditor: View {
     let box: Mailbox
     @State var draft: LabelDraft
+    @State private var hovered: String?
     let finish: (MailLabel?) -> Void
     @FocusState private var naming: Bool
     @State private var deleting = false
@@ -134,10 +135,14 @@ private struct LabelEditor: View {
                     let on = choice.color == draft.color
                     Button { draft.color = choice.color } label: {
                         Swatch(color: choice.color, size: 26).padding(3)
-                            .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(on ? Color.primary : Color.clear, lineWidth: 1.5) }
+                            .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(on ? Color.primary : hovered == choice.name ? Theme.vividText : .clear, lineWidth: 1.5) }
                             .frame(maxWidth: .infinity, minHeight: 34).contentShape(.rect)
                     }
-                    .buttonStyle(.pliTouch(10)).tip(choice.name)
+                    .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 10)).tip(choice.name)
+                    .pointed { over in
+                        if over { hovered = choice.name }
+                        else if hovered == choice.name { hovered = nil }
+                    }
                     .accessibilityLabel(choice.name).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }.padding(.horizontal, -6)

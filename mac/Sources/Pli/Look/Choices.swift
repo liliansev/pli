@@ -21,7 +21,7 @@ struct PliCheck: ToggleStyle {
                     Tick(on: configuration.isOn)
                     configuration.label
                 }.frame(minHeight: 26).contentShape(.rect)
-            }.buttonStyle(.pliTouch(7, spread: 4))
+            }.buttonStyle(.pliAction(7))
                 .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
         }
     }
@@ -73,67 +73,27 @@ struct PliRadios<Value: Hashable>: View {
                         Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 15)).foregroundStyle(on ? Theme.primary : Theme.muted).frame(width: 20)
                         Text(name).font(.pli(13, on ? 600 : 500)).lineLimit(1).truncationMode(.middle)
                     }.frame(minHeight: 26).contentShape(.rect)
-                }.buttonStyle(.pliTouch(7, spread: 4))
+                }.buttonStyle(.pliAction(7))
             }
         }
         .accessibilityRepresentation { Picker(title, selection: $selection) { ForEach(choices, id: \.value) { Text($0.name).tag($0.value) } }.pickerStyle(.radioGroup) }
     }
 }
 
-/// Un bouton sans fond : une icône, une ligne, une flèche. Un voile sous la souris dit qu'il se clique, un voile plus net que le clic est pris.
-struct PliTouch: ButtonStyle {
-    var radius: CGFloat = 7
-    /// Le voile déborde du contenu, qui garde sa place.
-    var spread: CGFloat = 0
-    /// Plus léger sur une grande surface, où il pèserait.
-    var veil = 0.11
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, style: self) }
-    private struct Face: View {
-        let configuration: Configuration
-        let style: PliTouch
-        @Environment(\.isEnabled) private var enabled
-        @State private var over = false
-        var body: some View {
-            let shape = RoundedRectangle(cornerRadius: style.radius, style: .continuous)
-            configuration.label.opacity(enabled ? 1 : Theme.off).contentShape(.rect)
-                // Par-dessus, pour se voir aussi quand le contenu a déjà un fond.
-                .overlay { shape.fill(.primary).opacity(!enabled ? 0 : configuration.isPressed ? style.veil + 0.09 : over ? style.veil : 0).padding(.horizontal, -style.spread).allowsHitTesting(false) }
-                .contentShape(.focusEffect, shape).pointed { over = $0 }
-        }
-    }
-}
-extension ButtonStyle where Self == PliTouch {
-    static var pliTouch: PliTouch { PliTouch() }
-    static func pliTouch(_ radius: CGFloat, spread: CGFloat = 0, veil: Double = 0.11) -> PliTouch { PliTouch(radius: radius, spread: spread, veil: veil) }
-}
-
-/// Dans une ligne de texte, les liens gardent leur couleur et les actions suivent les barres d'outils.
+/// Une action dans une phrase. La cible déborde du texte sans déplacer les mots voisins.
 struct PliWord: ButtonStyle {
-    var isAction = false
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, isAction: isAction) }
-    private struct Face: View {
-        let configuration: Configuration
-        let isAction: Bool
-        @Environment(\.isEnabled) private var enabled
-        @State private var over = false
-        var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-            let label = configuration.label.lineLimit(1).padding(.horizontal, 7).frame(minHeight: 26)
-                .contentShape(shape).contentShape(.focusEffect, shape)
-            Group {
-                if isAction {
-                    label.modifier(ActionInk(pressed: configuration.isPressed, ink: Theme.foreground.opacity(0.87)))
-                } else {
-                    label.underline(enabled && (over || configuration.isPressed))
-                        .opacity(!enabled ? Theme.off : configuration.isPressed ? 0.64 : 1).pointed { over = $0 }
-                }
-            }
-            // La cible déborde du texte sans déplacer les mots voisins.
+    var ink: Color = Theme.foreground
+    var preserve = false
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        configuration.label.lineLimit(1).padding(.horizontal, 7).frame(minHeight: 26)
+            .contentShape(shape).contentShape(.focusEffect, shape)
+            .modifier(ActionInk(pressed: configuration.isPressed, ink: ink, destructive: configuration.role == .destructive, preserve: preserve))
             .padding(.horizontal, -7).padding(.vertical, -4)
-        }
     }
 }
 extension ButtonStyle where Self == PliWord {
     static var pliWord: PliWord { PliWord() }
-    static var pliInlineAction: PliWord { PliWord(isAction: true) }
+    static func pliWord(_ ink: Color, preserve: Bool = false) -> PliWord { PliWord(ink: ink, preserve: preserve) }
+    static var pliInlineAction: PliWord { PliWord(ink: Theme.foreground.opacity(0.87)) }
 }

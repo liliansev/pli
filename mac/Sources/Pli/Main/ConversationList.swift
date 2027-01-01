@@ -340,7 +340,7 @@ struct ConversationList: View {
                         let selected = box.selection.contains(conversation.key)
                         ConversationRow(box: box, conversation: conversation, selected: selected, grouped: day.id != nil).tag(conversation.key)
                             .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
-                            .listRowBackground(RowHighlight(pointer: app.pointer, selected: selected, row: .talk(conversation.key), joins: joins[conversation.key] ?? [], hasKeys: NSApp.isFullKeyboardAccessEnabled && focused))
+                            .listRowBackground(RowHighlight(selected: selected, joins: joins[conversation.key] ?? [], hasKeys: NSApp.isFullKeyboardAccessEnabled && focused))
                             .swipeActions(edge: .trailing) { trailing(conversation) }
                             .swipeActions(edge: .leading) { leading(conversation) }
                     }
@@ -465,11 +465,7 @@ struct DiscussionKeys: ViewModifier {
 struct RowHighlight: View {
     /// Le bord de toute la colonne : titre, recherche, filtres et lignes s'y alignent.
     static let edge: CGFloat = 10
-    /// Donné à la main : macOS dessine le fond d'une ligne à part, sans l'environnement de la liste.
-    var pointer: Pointer
     var selected: Bool
-    /// Comparée ici, pas dans la liste : la souris ne redessine que des fonds.
-    var row: Pointer.Row
     var joins: Edge.Set = []
     /// Le clavier est dans cette liste. Ne se voit que si le Mac se pilote au clavier : sinon, on sait où l'on a cliqué.
     var hasKeys = false
@@ -490,7 +486,7 @@ struct RowHighlight: View {
         let top = joins.contains(.top) ? 0 : radius
         let bottom = joins.contains(.bottom) ? 0 : radius
         UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
-            .fill(selected ? Theme.selection : pointer.row == row ? Theme.fill : .clear)
+            .fill(selected ? Theme.selection : .clear)
             .overlay { if hasKeys, selected { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.primary, lineWidth: 2) } }
             .padding(.horizontal, Self.edge)
             .padding(.top, top == 0 ? 0 : 2)
@@ -604,7 +600,7 @@ private struct ConversationLine: View {
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(marked(conversation.title, words))
                 .font(.pli((look.density == .comfort ? 14.5 : 13.5) * scale, unread > 0 ? 750 : 400))
-                .foregroundStyle(Theme.foreground)
+                .hoverInk(over)
             if unread > 1 {
                 Text(unread > 99 ? "99+" : String(unread))
                     .font(.pli(12 * scale, 650)).monospacedDigit().foregroundStyle(Self.countInk).fixedSize()
@@ -647,7 +643,7 @@ private struct ConversationLine: View {
         let second = byTopic ? Conversations.title(conversation.kind, conversation.people) : subject
         let topic = Text(marked(second, words))
         let main = content.preferred || (!words.isEmpty && !Excerpt.has(second, words)) ? content.line : topic
-        let ring = selected ? Theme.selection : over ? Theme.fill : Theme.pane
+        let ring = selected ? Theme.selection : Theme.pane
         let color = unread > 0 || selected ? Theme.foreground.opacity(0.88) : Theme.muted
         let details = [conversation.title, second, content.preferred ? content.spoken : nil, conversation.starred ? "Favori" : nil, todo.map(noted), named].compactMap { $0 }.joined(separator: "\n")
         Group {
@@ -732,7 +728,7 @@ private struct DraftList: View {
                         let selected = box.pickedDrafts.contains(draft.id)
                         DraftRow(box: box, draft: draft, selected: selected).tag(draft.id)
                             .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
-                            .listRowBackground(RowHighlight(pointer: app.pointer, selected: selected, row: .draft(draft.id), joins: joins[draft.id] ?? []))
+                            .listRowBackground(RowHighlight(selected: selected, joins: joins[draft.id] ?? []))
                             .swipeActions(edge: .trailing) { Button("Supprimer", systemImage: "trash", role: .destructive) { box.delete([draft]) } }
                     }
                     if box.draftsNext != nil {
@@ -791,7 +787,7 @@ private struct DraftLine: View {
 
     var body: some View {
         let people = draft.message.to + draft.message.cc, scale = look.scale
-        let name = Text(people.isEmpty ? "Sans destinataire" : people.map(displayName).joined(separator: ", ")).font(.pli((look.density == .comfort ? 14 : 13) * scale, look.density == .zen ? 500 : 600))
+        let name = Text(people.isEmpty ? "Sans destinataire" : people.map(displayName).joined(separator: ", ")).font(.pli((look.density == .comfort ? 14 : 13) * scale, look.density == .zen ? 500 : 600)).hoverInk(over)
         let subject = Text(draft.message.subject.isEmpty ? "Sans objet" : draft.message.subject)
         let start = Text(draft.message.snippet.isEmpty ? "vide" : draft.message.snippet).foregroundStyle(Theme.muted)
         let date = Text(Dates.list(draft.message.date)).font(.pli(11.5 * scale)).foregroundStyle(Theme.muted)
@@ -799,7 +795,7 @@ private struct DraftLine: View {
             if look.density == .zen {
                 ZenLine(name: name, subject: subject) { date }
             } else {
-                Avatar(kind: people.count > 1 ? .group : .person, people: people.isEmpty ? [Address(name: box.me.name, email: box.me.email)] : people, size: look.density.avatar * scale, ring: selected ? Theme.selection : over ? Theme.fill : Theme.background)
+                Avatar(kind: people.count > 1 ? .group : .person, people: people.isEmpty ? [Address(name: box.me.name, email: box.me.email)] : people, size: look.density.avatar * scale, ring: selected ? Theme.selection : Theme.background)
                 VStack(alignment: .leading, spacing: look.density == .comfort ? 2 : 0) {
                     HStack(alignment: .firstTextBaseline) { name; Spacer(minLength: 4); date.layoutPriority(1) }
                     if look.density == .comfort {

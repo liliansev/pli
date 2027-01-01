@@ -71,7 +71,7 @@ struct ComposeForm: View {
         VStack(spacing: 0) {
             line("À", rank: 3) {
                 RecipientField(list: $model.to, typed: $model.typedTo, contacts: contacts, label: "Destinataires", startsFocused: takesKeys && model.to.isEmpty, focus: peopleFocus, onFocus: track("À"), onEscape: leave)
-                if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.pliWord).foregroundStyle(Theme.muted).font(.pli(12, 500)).tip("Ajouter des personnes en copie") }
+                if !copies { Button("Cc / Cci") { copies = true }.buttonStyle(.pliWord(Theme.muted)).font(.pli(12, 500)).tip("Ajouter des personnes en copie") }
             }
             if copies {
                 line("Cc", rank: 2) { RecipientField(list: $model.cc, typed: $model.typedCc, contacts: contacts, label: "Copie", startsFocused: copyFocus > 0, focus: copyFocus, onFocus: track("Cc"), onEscape: leave) }

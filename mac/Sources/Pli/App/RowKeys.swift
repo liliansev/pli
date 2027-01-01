@@ -69,11 +69,6 @@ import SwiftUI
 extension View {
     /// Une ligne qui s'éclaire sous la souris, et que les touches visent alors.
     func lights(_ row: Pointer.Row) -> some View { modifier(Lit(row: row)) }
-    /// Son fond, sur l'accueil. La personne ouverte en a un en permanence (`always`) : un voile de plus dit laquelle les touches visent.
-    func litGround(_ isLit: Bool, radius: CGFloat, always: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(.primary.opacity(isLit ? 0.05 : 0), in: shape).background(isLit || always ? Theme.fill : .clear, in: shape)
-    }
 }
 
 private struct Lit: ViewModifier {

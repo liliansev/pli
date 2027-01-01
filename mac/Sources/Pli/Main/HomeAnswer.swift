@@ -61,8 +61,8 @@ struct AnswerBox: View {
                     let unread = conversation.unread, files = question?.files ?? 0
                     let detail = unread > 1 ? "\(unread) non lus" : files > 0 ? plural(files, "fichier") : nil
                     Text(detail.map { $0 + " · Voir le fil" } ?? "Voir le fil")
-                        .font(.pli(13, 500)).foregroundStyle(Theme.muted)
-                }.buttonStyle(.pliWord).fixedSize().tip(about)
+                        .font(.pli(13, 500))
+                }.buttonStyle(.pliWord(Theme.muted)).fixedSize().tip(about)
                 .accessibilityLabel("Ouvrir la discussion avec \(name)")
             }
             ScrollView {

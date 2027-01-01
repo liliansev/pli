@@ -604,7 +604,7 @@ struct MailWeb: View {
             Spacer(minLength: 0)
             Button("Afficher") { showsImages = true }.fixedSize()
             if let always { Button(always) { box.trustImages(sender) }.fixedSize().tip("Toujours afficher les images de \(sender)") }
-        }.buttonStyle(.pliWord).padding(.horizontal, gap)
+        }.buttonStyle(.pliWord(Theme.primary)).padding(.horizontal, gap)
     }
 }
 

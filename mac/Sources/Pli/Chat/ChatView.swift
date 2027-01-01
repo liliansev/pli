@@ -17,7 +17,7 @@ private struct ToBottom: View {
     var scroll: ChatScroll
     var body: some View {
         Button { scroll.toBottom() } label: { Image(systemName: "arrow.down").font(.system(size: 14, weight: .semibold)).frame(width: 36, height: 36).sheer(.circle, plain: Theme.background).shadow(color: .black.opacity(Sheer.isOn ? 0 : 0.18), radius: 5, y: 2) }
-            .buttonStyle(.pliTouch(18)).tip("Aller au dernier message").accessibilityLabel("Aller au dernier message").padding(16)
+            .buttonStyle(.pliAction(18)).tip("Aller au dernier message").accessibilityLabel("Aller au dernier message").padding(16)
             .opacity(scroll.isAway ? 1 : 0).disabled(!scroll.isAway).animation(.easeOut(duration: 0.15), value: scroll.isAway)
     }
 }

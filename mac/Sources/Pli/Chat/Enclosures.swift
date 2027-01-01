@@ -24,13 +24,14 @@ struct FileBadge: View {
 struct FileFace<Detail: View>: View {
     var name: String
     var mime: String
+    var over = false
     @ViewBuilder var detail: Detail
 
     var body: some View {
         HStack(spacing: 10) {
             FileBadge(name: name, mime: mime)
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.pli(12.5, 600)).foregroundStyle(Theme.foreground).truncationMode(.middle)
+                Text(name).font(.pli(12.5, 600)).hoverInk(over).truncationMode(.middle)
                 detail.font(.pli(11.5)).foregroundStyle(Theme.muted)
             }.lineLimit(1)
             Spacer(minLength: 0)
@@ -57,10 +58,10 @@ struct FileRow<Detail: View>: View {
 
     var body: some View {
         // Le bouton du message ne vient qu'au survol : dans une bulle, il n'existe pas.
-        let tools: CGFloat = go != nil && over ? 60 : 30
+        let tools: CGFloat = go != nil ? 60 : 30
         Button(action: show) {
-            FileFace(name: file.title, mime: file.mime) { detail }
-                .padding(.trailing, tools).padding(8).background(over ? Theme.accent : fill, in: .rect(cornerRadius: 11, style: .continuous)).contentShape(.rect)
+            FileFace(name: file.title, mime: file.mime, over: over) { detail }
+                .padding(.trailing, tools).padding(8).background(fill, in: .rect(cornerRadius: 11, style: .continuous)).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .overlay(alignment: .trailing) {
@@ -251,7 +252,7 @@ struct EnclosureCard<Foot: View>: View {
                     ForEach(folds ? Array(pieces.files.prefix(Self.few - 1)) : pieces.files, id: \.stableKey) { FileRow(box: box, file: $0) }
                     if pieces.files.count > Self.few {
                         Button(unfolded ? "Réduire" : "Voir les \(pieces.files.count - Self.few + 1) autres fichiers") { unfolded.toggle() }
-                            .buttonStyle(.pliWord).font(.pli(12, 600)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).frame(height: 32)
+                            .buttonStyle(.pliWord(Theme.muted)).font(.pli(12, 600)).frame(maxWidth: .infinity).frame(height: 32)
                     }
                 }.padding(4)
             }
@@ -270,7 +271,7 @@ struct EnclosureCard<Foot: View>: View {
             // Dans une discussion étroite, le mot court plutôt qu'une ligne coupée en deux.
             ViewThatFits(in: .horizontal) { ForEach(["pièces jointes", "fichiers"], id: \.self) { Text("\(pieces.count) \($0)").lineLimit(1).fixedSize() } }
                 .font(.pli(12, 600)).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
-            Button("Tout enregistrer") { Task { await Files.save(pieces.all, box) } }.buttonStyle(.pliWord).font(.pli(12, 600)).foregroundStyle(Theme.foreground).fixedSize().contentShape(.rect)
+            Button("Tout enregistrer") { Task { await Files.save(pieces.all, box) } }.buttonStyle(.pliWord).font(.pli(12, 600)).fixedSize().contentShape(.rect)
         }.foregroundStyle(Theme.muted).padding(.leading, 12).padding(.trailing, 14).frame(height: 32)
     }
 }

@@ -35,7 +35,7 @@ struct Priorities: View {
                 Button { app.palette = true } label: {
                     HStack { Image(systemName: "magnifyingglass"); Text("Rechercher ou agir"); Spacer(); KeyHint("⌘ K") }
                         .padding(.horizontal, 16).frame(height: 40).background(Theme.fill, in: .rect(cornerRadius: 7))
-                }.buttonStyle(.plain).foregroundStyle(Theme.muted)
+                }.buttonStyle(.pliAction(10, ink: Theme.muted))
             }
             .padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: 620)
             .frame(maxWidth: .infinity)

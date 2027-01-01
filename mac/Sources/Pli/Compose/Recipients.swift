@@ -74,7 +74,7 @@ struct RecipientField: View {
                             Text(person.email).font(.pli(11.5)).foregroundStyle(Theme.muted)
                         }.lineLimit(1)
                         Spacer(minLength: 0)
-                    }.padding(.horizontal, 7).frame(height: 40).background(i == picked ? Theme.accent : .clear, in: .rect(cornerRadius: 8)).contentShape(.rect)
+                    }.padding(.horizontal, 7).frame(height: 40).hoverInk(i == picked).contentShape(.rect)
                 }.buttonStyle(.plain).focusable(false).pointed { if $0 { picked = i } }.accessibilityAddTraits(i == picked ? .isSelected : [])
             }
         }

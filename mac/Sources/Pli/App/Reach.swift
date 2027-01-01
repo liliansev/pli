@@ -88,7 +88,7 @@ struct ReachLine: View {
         }.font(.pli(13, 500)).lineLimit(1)
     }
     private func word(_ title: String, _ run: @escaping () -> Void) -> some View {
-        Button(title, action: run).buttonStyle(.pliWord).font(.pli(13, 600)).foregroundStyle(Theme.primary)
+        Button(title, action: run).buttonStyle(.pliWord(Theme.primary)).font(.pli(13, 600))
     }
     private var offer: String {
         if box.isDraftList { return box.draftCount > box.shownDrafts.count ? "Sélectionner les \(box.draftCount) brouillons" : "Sélectionner tous les brouillons" }

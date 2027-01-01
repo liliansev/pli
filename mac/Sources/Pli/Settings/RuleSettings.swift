@@ -126,7 +126,7 @@ private struct RuleForm: View {
                 } else if let failed {
                     HStack(spacing: 10) {
                         Text(failed).settingsHint()
-                        Button("Réessayer") { attempt += 1 }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary).fixedSize()
+                        Button("Réessayer") { attempt += 1 }.buttonStyle(.pliWord(Theme.primary)).font(.pli(12.5, 600)).fixedSize()
                     }
                 } else {
                     Text(found).settingsHint()
@@ -236,8 +236,8 @@ private struct RuleForm: View {
                     }
                     option("Transférer à") { forwarding }
                     } else {
-                        Button { unfolded = true } label: { Label("Plus d’options", systemImage: "chevron.down").font(.pli(13, 600)).foregroundStyle(Theme.primary).frame(height: 24) }
-                            .buttonStyle(.pliWord).padding(.top, 6).tip("Importance, catégorie Gmail, transfert et spam")
+                        Button { unfolded = true } label: { Label("Plus d’options", systemImage: "chevron.down").font(.pli(13, 600)).frame(height: 24) }
+                            .buttonStyle(.pliWord(Theme.primary)).padding(.top, 6).tip("Importance, catégorie Gmail, transfert et spam")
                     }
                 }
             }.padding(.vertical, 10)

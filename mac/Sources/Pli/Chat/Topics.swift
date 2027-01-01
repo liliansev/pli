@@ -12,7 +12,6 @@ struct TopicTag: View {
     var isAlone = true
     var onReply: (() -> Void)?
     @State private var over = false
-    @State private var overClip = false
 
     static let height: CGFloat = 30
 
@@ -29,7 +28,7 @@ struct TopicTag: View {
                 Menu { EntryList(groups: Self.entries(app, box, thread, onReply)) } label: {
                     HStack(spacing: 7) {
                         // Au survol, l'icône annonce les actions sans que l'étiquette change de taille.
-                        Image(systemName: over ? "ellipsis" : resumes ? "arrow.turn.down.right" : "envelope.fill").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(isPlain ? Theme.muted : ink).frame(width: 15)
+                        Image(systemName: over ? "ellipsis" : resumes ? "arrow.turn.down.right" : "envelope.fill").font(.system(size: 11.5, weight: .semibold)).frame(width: 15)
                         Text(subjectOf(thread)).font(.pli(13.5, 700)).layoutPriority(1)
                         if !others.isEmpty { Text("avec \(others.map(firstName).joined(separator: ", "))").font(.pli(12, 500)).opacity(0.85) }
                     }
@@ -37,7 +36,7 @@ struct TopicTag: View {
                     // Un seul arrêt pour VoiceOver : sinon chaque morceau du titre redit tout.
                     .accessibilityElement(children: .combine)
                 }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).pointed { over = $0 }
+                .menuStyle(.button).buttonStyle(.pliAction(10, ink: ink)).menuIndicator(.hidden).pointed { over = $0 }
                 .tip("\(subjectOf(thread))\n\(plural(shown, "message"))")
                 .accessibilityLabel("Sujet : \(subjectOf(thread))\(resumes ? ", suite" : ""), \(plural(shown, "message"))").accessibilityAddTraits(.isHeader)
                 if files > 0 { clip(files, ink).fixedSize() }
@@ -52,9 +51,9 @@ struct TopicTag: View {
         Button { app.show(.files, topic: thread.id) } label: {
             HStack(spacing: 3) { Image(systemName: "paperclip").font(.system(size: 11, weight: .semibold)); Text("\(count)").font(.pli(12, 650)).monospacedDigit() }
                 .padding(.horizontal, 7).frame(height: 22)
-                .background(ink.opacity(overClip ? 0.2 : 0.1), in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect)
+                .background(ink.opacity(0.1), in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect)
         }
-        .buttonStyle(.plain).pointed { overClip = $0 }.padding(.trailing, 4)
+        .buttonStyle(.pliAction(8, ink: ink)).padding(.trailing, 4)
         .tip("Voir les pièces jointes de ce sujet").accessibilityLabel("\(plural(count, "pièce jointe", "pièces jointes")) dans ce sujet")
     }
 

@@ -160,7 +160,7 @@ struct MailboxView: View {
         NavigationSplitView(columnVisibility: columns) {
             Sidebar(box: box)
                 .toolbar(removing: .sidebarToggle)
-                .toolbar { if app.hasSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.pliTouch(7, spread: 5)) } } }
+                .toolbar { if app.hasSidebar, room == .three { ToolbarItem { sidebarButton.buttonStyle(.pliAction(7, ink: .secondary)) } } }
                 // La largeur se dit en dernier : enveloppée, macOS ne la lit plus.
                 .navigationSplitViewColumnWidth(min: 206, ideal: 230, max: 310)
         } content: {
@@ -284,7 +284,7 @@ struct MailboxView: View {
 
     private var sidebarButton: some View {
         let title = (room == .three ? app.hasSidebar : app.showsDrawer) ? "Masquer la barre latérale" : "Afficher la barre latérale"
-        return Button { app.toggleSidebar() } label: { Image(systemName: "sidebar.left").foregroundStyle(Color.secondary) }.tip("\(title) (⌃⌘S)").accessibilityLabel(title)
+        return Button { app.toggleSidebar() } label: { Image(systemName: "sidebar.left") }.tip("\(title) (⌃⌘S)").accessibilityLabel(title)
     }
 
     /// La liste est vide et le dit déjà : proposer d'ouvrir quelque chose n'aurait pas de sens.
@@ -413,8 +413,6 @@ private struct SelectionCard: View {
 
 private struct SelectionAction: View {
     var entry: Entry
-    @Environment(\.isEnabled) private var enabled
-    @State private var over = false
     var body: some View {
         Button(role: entry.destructive ? .destructive : nil, action: entry.run) {
             HStack(spacing: 10) {
@@ -423,10 +421,9 @@ private struct SelectionAction: View {
                 Spacer(minLength: 8)
                 if let key = entry.shortcut { KeyHint(key) }
             }
-            .foregroundStyle(entry.destructive ? Theme.destructive : Theme.foreground)
             .padding(.horizontal, 10).frame(height: 34)
-            .background(over && enabled ? Theme.fill : .clear, in: .rect(cornerRadius: 9, style: .continuous)).opacity(enabled ? 1 : Theme.off).contentShape(.rect)
-        }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 9)).pointed { over = $0 }.accessibilityLabel(entry.title)
+            .contentShape(.rect)
+        }.buttonStyle(.pliAction(9)).accessibilityLabel(entry.title)
             .tip(entry.shortcut.map { "\(entry.title) (\($0))" } ?? entry.title)
     }
 }
@@ -449,7 +446,7 @@ struct NoticeBar: View {
                 HStack(spacing: 12) {
                     if notice.isError { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.white.opacity(0.85)).accessibilityLabel("Erreur") }
                     Text(notice.text).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                    if let action = notice.action { Button(action) { box.runNoticeAction() }.buttonStyle(.pliWord).font(.pli(13, 700)).foregroundStyle(Theme.signal).fixedSize() }
+                    if let action = notice.action { Button(action) { box.runNoticeAction() }.buttonStyle(.pliWord(Theme.signal, preserve: true)).font(.pli(13, 700)).fixedSize() }
                 }
                 .foregroundStyle(.white).environment(\.colorScheme, .dark).padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: Self.height)
                 .background(Theme.deep, in: shape).overlay { shape.strokeBorder(.white.opacity(0.14)) }

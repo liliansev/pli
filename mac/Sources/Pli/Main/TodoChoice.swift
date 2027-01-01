@@ -131,14 +131,14 @@ struct TodoChoice: View {
     private func row(_ line: Line) -> some View {
         Button(action: line.run) {
             HStack(spacing: 11) {
-                Image(systemName: line.symbol).font(.system(size: 13.5, weight: .medium)).frame(width: 20).foregroundStyle(line.isRed ? Theme.destructive : Theme.primary)
-                Text(line.id).font(.pli(13.5, 600)).foregroundStyle(line.isRed ? Theme.destructive : Theme.foreground)
+                Image(systemName: line.symbol).font(.system(size: 13.5, weight: .medium)).frame(width: 20).hoverInk(aimed == line.id, ink: line.isRed ? Theme.destructive : Theme.primary, preserve: line.isRed)
+                Text(line.id).font(.pli(13.5, 600)).hoverInk(aimed == line.id, ink: line.isRed ? Theme.destructive : Theme.foreground, preserve: line.isRed)
                 if line.key != nil, let detail = line.detail { Text(detail).font(.pli(13)).foregroundStyle(Theme.muted).padding(.leading, -6) }
                 Spacer(minLength: 8)
                 if let key = line.key { KeyHint(key) } else if let detail = line.detail { Text(detail).font(.pli(13)).monospacedDigit().foregroundStyle(Theme.muted) }
             }
             .lineLimit(1).padding(.horizontal, 10).frame(height: 36)
-            .background(aimed == line.id ? Theme.fill : .clear, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain).focusable(false).pointed { if $0 { aimed = line.id } }
         .accessibilityLabel(line.id).accessibilityValue(line.detail ?? "")

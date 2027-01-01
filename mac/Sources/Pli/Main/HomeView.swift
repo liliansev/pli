@@ -132,7 +132,7 @@ struct HomeView: View {
                     Button("Réinitialiser la démo…", systemImage: "arrow.counterclockwise", action: app.restartDemo)
                 }
             } label: { Image(systemName: "ellipsis").font(.system(size: 16, weight: .medium)).frame(width: 30, height: 30).contentShape(.rect) }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted)
+            .menuStyle(.button).buttonStyle(.pliAction(10, ink: Theme.muted)).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel("Options d’Aujourd’hui").tip("À mon retour, statistiques et tâches")
         }
     }
@@ -276,7 +276,7 @@ struct HomeRow: View {
                 } else {
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(conversation.title).font(.pli(15, 600)).lineLimit(1)
+                            Text(conversation.title).font(.pli(15, 600)).hoverInk(over).lineLimit(1)
                             Spacer(minLength: 0)
                             Text(date).font(.pli(12.5)).monospacedDigit().foregroundStyle(Theme.muted).fixedSize().opacity(over ? 0 : 1)
                         }
@@ -287,7 +287,7 @@ struct HomeRow: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .background(selected == true ? Theme.selection : .clear, in: .rect(cornerRadius: 7))
-            .litGround(over, radius: 7).contentShape(.rect)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 7))
         // Hors du bouton : cliquer dessus n'ouvre pas la discussion.
@@ -296,7 +296,8 @@ struct HomeRow: View {
                 HStack(spacing: 2) {
                     IconButton(title: "\(item.plan) (T)", symbol: item.todo == nil ? "checklist" : "clock", size: 30) { plan() }
                     IconButton(title: item.done, symbol: "checkmark", size: 30) { box.settle(item) }
-                }.padding(.top, selected == nil ? 5 : 7).padding(.trailing, 6).background(Theme.background, in: .rect(cornerRadius: 6))
+                }.padding(.top, selected == nil ? 5 : 7).padding(.trailing, 6)
+                    .background(selected == true ? Theme.selection : Theme.background, in: .rect(cornerRadius: 7))
             }
         }
         .lights(.waiting(item.id))
@@ -315,7 +316,7 @@ struct HomeRow: View {
         let subject = stripSubjectPrefix(item.message.subject)
         let status = draft ? "Brouillon" : isChase ? "À relancer" : date
         return HStack(spacing: 10) {
-            let name = Text(item.conversation.title).font(.pli(14, selected ? 620 : 510))
+            let name = Text(item.conversation.title).font(.pli(14, selected ? 620 : 510)).hoverInk(over)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     name.frame(width: 120, alignment: .leading)
@@ -344,5 +345,5 @@ struct HomeRow: View {
 @MainActor @ViewBuilder func hint(_ text: String, _ key: String, _ run: (() -> Void)? = nil) -> some View {
     let line = HStack { Text(text).font(.pli(13)); Spacer(minLength: 12); KeyHint(key) }.accessibilityElement(children: .combine)
     // Ce qui peut se faire tout de suite se clique aussi.
-    if let run { Button(action: run) { line.padding(.vertical, 3).contentShape(.rect) }.buttonStyle(.pliTouch(8, spread: 8)).padding(.vertical, -3) } else { line }
+    if let run { Button(action: run) { line.padding(.vertical, 3).contentShape(.rect) }.buttonStyle(.pliAction(8)).padding(.vertical, -3) } else { line }
 }

@@ -1,27 +1,48 @@
 import SwiftUI
 
-/// Le survol change l'encre, sans déplacer le texte ni réduire la cible.
+extension EnvironmentValues {
+    /// Les pictogrammes qui ont leur propre couleur au repos rejoignent le texte sous la souris.
+    @Entry var actionTint: Color?
+}
+
+/// Les listes et les boutons partagent le rendu, même quand le clavier pilote la ligne visée.
+private struct HoverInk: ViewModifier {
+    let lit: Bool
+    let ink: Color
+    let preserve: Bool
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
+    @Environment(\.accessibilityReduceMotion) private var still
+    func body(content: Content) -> some View {
+        let strong = Look.shared.isFirm
+        let tint = lit && !strong && !preserve ? Theme.vividText : nil
+        let color = tint ?? ink
+        content.foregroundStyle(color)
+            .environment(\.actionTint, tint)
+            // Garder le rouge des suppressions et le contraste des choix à fond plein.
+            .overlay(alignment: .bottom) {
+                if lit && (distinguish || strong || preserve) {
+                    color.frame(height: 1.5).padding(.horizontal, 3).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .animation(still ? nil : .easeOut(duration: 0.12), value: lit)
+    }
+}
+extension View {
+    func hoverInk(_ lit: Bool, ink: Color = Theme.foreground, preserve: Bool = false) -> some View {
+        modifier(HoverInk(lit: lit, ink: ink, preserve: preserve))
+    }
+}
+
 struct ActionInk: ViewModifier {
     let pressed: Bool
     var ink: Color = Theme.foreground
     var destructive = false
+    var preserve = false
     @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
-    @Environment(\.accessibilityReduceMotion) private var still
     @State private var over = false
 
     func body(content: Content) -> some View {
-        let lit = enabled && (over || pressed)
-        let strong = Look.shared.isFirm
-        let color = destructive ? Theme.destructive : lit && !strong ? Theme.vividText : ink
-        content.foregroundStyle(color)
-            // Le rouge garde son sens. Un trait signale aussi le survol sans la couleur.
-            .overlay(alignment: .bottom) {
-                if lit && (distinguish || strong || destructive) {
-                    color.frame(height: 1.5).padding(.horizontal, 7).padding(.bottom, 2).allowsHitTesting(false)
-                }
-            }
-            .animation(still ? nil : .easeOut(duration: 0.12), value: lit)
+        content.hoverInk(enabled && (over || pressed), ink: destructive ? Theme.destructive : ink, preserve: destructive || preserve)
             .opacity(!enabled ? Theme.off : pressed ? 0.64 : 1)
             .pointed { over = $0 }
     }
@@ -31,13 +52,16 @@ struct ActionInk: ViewModifier {
 struct PliAction: ButtonStyle {
     var radius: CGFloat
     var ink: Color = Theme.foreground
+    var preserve = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.contentShape(.rect).contentShape(.focusEffect, .rect(cornerRadius: radius))
-            .modifier(ActionInk(pressed: configuration.isPressed, ink: ink, destructive: configuration.role == .destructive))
+            .modifier(ActionInk(pressed: configuration.isPressed, ink: ink, destructive: configuration.role == .destructive, preserve: preserve))
     }
 }
 extension ButtonStyle where Self == PliAction {
-    static func pliAction(_ radius: CGFloat, ink: Color = Theme.foreground) -> PliAction { PliAction(radius: radius, ink: ink) }
+    static func pliAction(_ radius: CGFloat, ink: Color = Theme.foreground, preserve: Bool = false) -> PliAction {
+        PliAction(radius: radius, ink: ink, preserve: preserve)
+    }
 }
 
 /// Les boutons de Pli. Un seul bouton principal par écran.
@@ -94,10 +118,10 @@ struct Segments<Value: Hashable>: View {
             ForEach(choices, id: \.value) { name, value in
                 let on = value == selection
                 Button { selection = value } label: {
-                    Text(name).font(.pli(12.5, on ? 650 : 500)).foregroundStyle(on ? Theme.foreground : Theme.muted).lineLimit(1)
+                    Text(name).font(.pli(12.5, on ? 650 : 500)).lineLimit(1)
                         .frame(maxWidth: .infinity).frame(height: 26)
                         .background(on ? Theme.selection : .clear, in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect)
-                }.buttonStyle(.pliTouch(8))
+                }.buttonStyle(.pliAction(8, ink: on ? Theme.foreground : Theme.muted))
             }
         }
         .padding(3).background(Theme.background, in: .rect(cornerRadius: 11, style: .continuous))

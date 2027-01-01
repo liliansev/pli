@@ -92,7 +92,7 @@ struct SettingsList<Row: Identifiable, Content: View>: View where Row.ID == Stri
                 Spacer(minLength: 4)
                 // Réserver la même place au survol pour que les noms longs ne bougent pas.
                 ZStack(alignment: .trailing) {
-                    Text("Modifier").font(.pli(12.5, 600)).foregroundStyle(Theme.primary).opacity(active ? 1 : 0)
+                    Text("Modifier").font(.pli(12.5, 600)).opacity(active ? 1 : 0)
                     if let hint = detail(row) {
                         Text(hint).font(.pli(12)).foregroundStyle(Theme.muted).opacity(active ? 0 : 1)
                     }
@@ -102,10 +102,10 @@ struct SettingsList<Row: Identifiable, Content: View>: View where Row.ID == Stri
             .frame(minHeight: 46).contentShape(.rect)
             .background {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(active ? Theme.selection : .clear).padding(.horizontal, 5).padding(.vertical, 4)
+                    .fill(row.id == focused ? Theme.selection : .clear).padding(.horizontal, 5).padding(.vertical, 4)
             }
         }
-        .buttonStyle(.plain).focused($focused, equals: row.id).focusEffectDisabled()
+        .buttonStyle(.plain).hoverInk(active).focused($focused, equals: row.id).focusEffectDisabled()
         .accessibilityLabel(accessibilityName(row))
         .pointed { over in
             if over { picked = row.id }

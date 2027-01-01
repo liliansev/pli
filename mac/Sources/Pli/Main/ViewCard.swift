@@ -111,15 +111,14 @@ struct ViewCard: View {
 private struct ExampleRow: View {
     var example: SavedView
     var pick: () -> Void
-    @State private var over = false
     var body: some View {
         Button(action: pick) {
             HStack(spacing: 10) {
-                Image(systemName: example.symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).frame(width: 20)
+                Image(systemName: example.symbol).font(.system(size: 12, weight: .medium)).frame(width: 20)
                 Text(example.name).font(.pli(13, 550))
                 Spacer(minLength: 8)
-                Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted).opacity(over ? 1 : 0.6)
-            }.padding(.horizontal, 10).frame(height: 32).background(over ? Theme.selection : .clear, in: .rect(cornerRadius: 9, style: .continuous)).contentShape(.rect)
-        }.buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 9)).pointed { over = $0 }.accessibilityLabel("Partir de l’exemple \(example.name)")
+                Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).opacity(0.75)
+            }.padding(.horizontal, 10).frame(height: 32).contentShape(.rect)
+        }.buttonStyle(.pliAction(9)).accessibilityLabel("Partir de l’exemple \(example.name)")
     }
 }

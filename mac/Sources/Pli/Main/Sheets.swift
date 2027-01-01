@@ -46,12 +46,12 @@ struct LabelPicker: View {
                                     Spacer()
                                     Tick(on: on, partly: !on && state.some && changed[label.id] == nil)
                                 }.padding(.horizontal, 9).frame(height: 30).background(i == picked ? Theme.accent : .clear, in: .rect(cornerRadius: 7)).contentShape(.rect)
-                            }.buttonStyle(.pliTouch(7)).accessibilityValue(on ? "ajouté" : state.some ? "ajouté à certains sujets" : "non ajouté")
+                            }.buttonStyle(.pliAction(7)).accessibilityValue(on ? "ajouté" : state.some ? "ajouté à certains sujets" : "non ajouté")
                         }
                         if canCreate {
                             Button { create(name, box) } label: {
                                 Label("Créer « \(name) »", systemImage: "plus").font(.pli(13, 600)).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 9).frame(height: 30).background(picked == found.count ? Theme.accent : .clear, in: .rect(cornerRadius: 7)).contentShape(.rect)
-                            }.buttonStyle(.pliTouch(7)).disabled(busy)
+                            }.buttonStyle(.pliAction(7)).disabled(busy)
                         }
                         if found.isEmpty, name.isEmpty { Text("Tape un nom pour créer ton premier libellé.").font(.pli(12.5)).foregroundStyle(Theme.muted).padding(12) }
                     }
@@ -122,7 +122,7 @@ struct ShortcutsView: View {
                     .textFieldStyle(.plain).focused($focused)
                 if !query.isEmpty {
                     Button { query = ""; focused = true } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).accessibilityLabel("Effacer la recherche")
+                        .buttonStyle(.pliAction(7, ink: Theme.muted)).accessibilityLabel("Effacer la recherche")
                 }
             }
             .font(.pli(13)).padding(.horizontal, 10).frame(height: 32)

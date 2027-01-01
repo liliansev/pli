@@ -92,7 +92,7 @@ struct CommandPalette: View {
                                 }.lineLimit(1).padding(.horizontal, 12).frame(height: 40)
                                 .background(selected == i ? Theme.selection : Color.clear, in: .rect(cornerRadius: 10))
                                 .contentShape(.rect)
-                            }.buttonStyle(.plain).id(i)
+                            }.buttonStyle(.pliAction(10)).id(i)
                             .accessibilityAddTraits(selected == i ? .isSelected : [])
                         }
                     }.padding(8)

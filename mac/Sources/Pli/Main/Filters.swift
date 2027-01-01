@@ -22,12 +22,11 @@ struct Pill<Mark: View>: View {
             .font(.pli(12, lit || outlined ? 600 : 500)).padding(.horizontal, outlined ? 10 : 8.5).frame(height: outlined ? 26 : 24).frame(maxWidth: 220)
             .fixedSize(horizontal: true, vertical: false)
             // Au-dessus de la liste, un état ne crie pas. Dans un formulaire, un choix pris doit sauter aux yeux.
-            .foregroundStyle(lit && outlined ? Theme.onPrimary : lit || outlined ? Theme.foreground : Theme.muted)
             .background(lit ? (outlined ? Theme.primary : Theme.selection) : outlined ? .clear : Theme.fill, in: .capsule(style: .circular))
             .overlay { if outlined, !lit { Capsule(style: .circular).strokeBorder(Theme.border) } }
             .contentShape(.capsule)
         }
-        .buttonStyle(.pliTouch(13)).accessibilityLabel(removes ? "Retirer le filtre \(title)" : title).accessibilityAddTraits(on ? .isSelected : []).tip(removes ? "Retirer ce filtre" : "")
+        .buttonStyle(.pliAction(13, ink: lit && outlined ? Theme.onPrimary : lit || outlined ? Theme.foreground : Theme.muted, preserve: lit && outlined)).accessibilityLabel(removes ? "Retirer le filtre \(title)" : title).accessibilityAddTraits(on ? .isSelected : []).tip(removes ? "Retirer ce filtre" : "")
     }
 }
 extension Pill where Mark == EmptyView {
@@ -289,11 +288,10 @@ struct FilterTab: View {
                 if removes { Image(systemName: "xmark").font(.system(size: 9, weight: .medium)) }
             }
             .padding(.bottom, 6).frame(height: 24).frame(maxWidth: 220).fixedSize(horizontal: true, vertical: false)
-            .foregroundStyle(on || removes ? Theme.foreground : Theme.muted)
             .overlay(alignment: .bottom) { if on || removes { Theme.foreground.frame(height: 2) } }
             .contentShape(.rect)
         }
-        .buttonStyle(.pliTouch(5)).accessibilityLabel(removes ? "Retirer le filtre \(title)" : title)
+        .buttonStyle(.pliAction(5, ink: on || removes ? Theme.foreground : Theme.muted)).accessibilityLabel(removes ? "Retirer le filtre \(title)" : title)
         .accessibilityAddTraits(on ? .isSelected : []).tip(removes ? "Retirer ce filtre" : "")
     }
 }

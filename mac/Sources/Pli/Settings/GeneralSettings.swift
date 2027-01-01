@@ -60,7 +60,7 @@ struct GeneralSettings: View {
                 Divider()
                 SettingsToggle(title: "Montrer mes chiffres", detail: "La courbe de tes mails et ta semaine, dans Aujourd’hui, sous « Statistiques ». Rien que des nombres, gardés sur ce Mac.", isOn: $preferences.countsWeek)
                 if let box = app.box, !box.journal.isEmpty {
-                    Button("Repartir de zéro…") { forgets = true }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary).padding(.bottom, 10)
+                    Button("Repartir de zéro…") { forgets = true }.buttonStyle(.pliWord(Theme.primary)).font(.pli(12.5, 600)).padding(.bottom, 10)
                         .alert("Repartir de zéro ?", isPresented: $forgets) {
                             Button("Effacer", role: .destructive) { box.clearJournal() }
                             Button("Annuler", role: .cancel) {}
@@ -169,7 +169,7 @@ struct AccessRefused: View {
             Text(text).font(.pli(12.5)).foregroundStyle(Theme.destructive).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button("Autoriser…") { if let url = URL(string: "x-apple.systempreferences:\(page)") { NSWorkspace.shared.open(url) } }
-                .buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary).fixedSize()
+                .buttonStyle(.pliWord(Theme.primary)).font(.pli(12.5, 600)).fixedSize()
         }
     }
 }

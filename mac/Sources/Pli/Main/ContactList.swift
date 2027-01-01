@@ -96,7 +96,7 @@ struct ContactList: View {
         return ContactRow(contact: contact, order: box.contactOrder, selected: selected, words: isSearching ? Excerpt.words(box.contactText) : []).tag(contact.id)
             .accessibilityAction { box.open(contact.id) }
             .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
-            .listRowBackground(RowHighlight(pointer: app.pointer, selected: selected, row: .contact(contact.id)))
+            .listRowBackground(RowHighlight(selected: selected))
     }
 
     /// La suite vient quand on la demande. Le carnet, lui, se remplit en remontant mes envois : on dit où il en est.
@@ -132,6 +132,7 @@ struct ContactList: View {
 }
 
 private struct ContactRow: View {
+    @Environment(AppModel.self) private var app
     var contact: Contact
     var order: ContactOrder
     var selected: Bool
@@ -142,7 +143,7 @@ private struct ContactRow: View {
         let scale = look.scale
         let zen = look.density == .zen, waits = contact.unread > 0
         // Rien n'est gras tant que rien n'attend : le poids du nom dit la même chose que dans Inbox.
-        let name = Text(marked(contact.name, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, waits ? 700 : zen ? 500 : 560)).foregroundStyle(Theme.foreground)
+        let name = Text(marked(contact.name, words)).font(.pli((look.density == .comfort ? 14 : 13) * scale, waits ? 700 : zen ? 500 : 560)).hoverInk(app.pointer.row == .contact(contact.id))
         let email = Text(marked(contact.address.email, words)).font(.pli((look.density == .comfort ? 12.5 : 12) * scale)).foregroundStyle(Theme.muted)
         // À droite, ce qui range la liste : le nombre d'e-mails, ou la date du dernier.
         let date = Text(order == .mails ? count ?? "" : Dates.list(contact.last)).font(.pli(11.5 * scale)).monospacedDigit().foregroundStyle(Theme.muted)

@@ -23,7 +23,7 @@ struct SortCall: View {
             Button { app.sort() } label: {
                 SideCommand(title: "Faire le tri", symbol: Self.symbol, detail: detail)
             }
-            .buttonStyle(.pliTouch(6, veil: 0.06))
+            .buttonStyle(.pliAction(6, ink: .primary))
             .tip((hint.isEmpty ? "Traiter Inbox une discussion à la fois" : hint) + " (⇧⌘T)")
             .accessibilityLabel("Faire le tri").accessibilityValue(hint)
         }

@@ -118,7 +118,7 @@ struct SortBar: View {
                 Text(key).font(.pli(11.5, 650)).opacity(0.75)
             }
         }
-        .buttonStyle(PliButton(kind: leads ? .primary : .secondary, isTight: room == .tight))
+        .buttonStyle(PliButton(kind: leads ? .primary : .quiet, isTight: room == .tight))
         .overlay { if hints { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.primary.opacity(0.75), lineWidth: 1.5).allowsHitTesting(false) } }
         .tip("\(help ?? title) (\(key))").accessibilityLabel(help ?? title)
     }

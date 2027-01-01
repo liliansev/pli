@@ -57,10 +57,10 @@ private struct Choice<Picture: View>: View {
                     .padding(3)
                     .overlay {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(selected ? Theme.primary : hovering ? Theme.muted : Theme.border, lineWidth: selected ? 2 : 1)
+                            .strokeBorder(selected ? Theme.primary : hovering ? Theme.vividText : Theme.border, lineWidth: selected ? 2 : 1)
                     }
                 VStack(spacing: 1) {
-                    Text(title).font(.pli(13, selected ? 700 : 500)).foregroundStyle(selected ? Theme.primary : Theme.foreground)
+                    Text(title).font(.pli(13, selected ? 700 : 500)).hoverInk(hovering, ink: selected ? Theme.primary : Theme.foreground)
                         .overlay(alignment: .leading) {
                             if selected {
                                 Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))

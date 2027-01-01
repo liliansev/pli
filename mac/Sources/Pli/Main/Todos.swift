@@ -330,9 +330,9 @@ struct TodoList: View {
                                 Text("Faites").font(.pli(12, 700))
                                 Text("\(done.count)").font(.pli(12, 600)).monospacedDigit()
                                 Spacer(minLength: 0)
-                            }.foregroundStyle(Theme.muted).padding(.leading, 12).frame(height: 34).contentShape(.rect)
+                            }.padding(.leading, 12).frame(height: 34).contentShape(.rect)
                         }
-                        .buttonStyle(.pliTouch(8)).listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden).selectionDisabled()
+                        .buttonStyle(.pliAction(8, ink: Theme.muted)).listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden).selectionDisabled()
                         .accessibilityLabel("Tâches faites, \(done.count)").accessibilityValue(showsDone ? "Affichées" : "Masquées").tip("Gardées un mois, puis effacées")
                         if showsDone { ForEach(done) { row($0) } }
                     }
@@ -422,7 +422,7 @@ struct TodoList: View {
                 TodoCheck(todo: todo, checked: checked, size: 20, inList: true, action: toggle)
             }.padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
-                Text(todo.title).font(.pli(13.5 * scale, 550)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                Text(todo.title).font(.pli(13.5 * scale, 550)).strikethrough(todo.done != nil, color: Theme.muted).hoverInk(over, ink: todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 todoDetail(box, todo, in: day)?.font(.pli(12 * scale)).foregroundStyle(Theme.muted).lineLimit(1)
             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                 // Déjà choisie, un clic de plus ne passe plus par la liste.
@@ -443,7 +443,7 @@ struct TodoList: View {
         .lights(.todo(todo.id))
         .tag(todo.id)
         .listRowInsets(EdgeInsets(top: 0, leading: -4, bottom: 0, trailing: -4)).listRowSeparator(.hidden)
-        .listRowBackground(RowHighlight(pointer: app.pointer, selected: selected, row: .todo(todo.id)))
+        .listRowBackground(RowHighlight(selected: selected))
         .accessibilityElement(children: .ignore).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel(todo.title).accessibilityValue(todoDetail(box, todo) ?? Text("Sans date"))
         .accessibilityAction { box.open(todo); if app.isSingle, todo.isFree { app.show(todo) } }
@@ -540,7 +540,7 @@ private struct TodoTick: View {
                     if let key { Text(key).font(.pli(11.5, 650)).foregroundStyle(Theme.muted).padding(.leading, -2) }
                 }.padding(.horizontal, 8).frame(height: 28).contentShape(.rect)
             }
-            .buttonStyle(.pliTouch(8)).pointed { over = $0 }
+            .buttonStyle(.pliAction(8)).pointed { over = $0 }
             .tip("\(todo.title)\nC’est fait\(closes ? " : cocher, et archiver la discussion" : "")\(key.map { " (\($0))" } ?? "")")
             .accessibilityLabel("C’est fait").accessibilityValue(todo.title + (question.map { ". \($0)" } ?? "")).accessibilityHint(closes ? "Archive aussi la discussion" : "")
         }

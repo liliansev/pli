@@ -190,7 +190,7 @@ struct ReplyBar: View {
         return Button { opening = true; Task { await app.resume(draft); opening = false } } label: {
             face("doc.text", room.isBare ? nil : opening ? "Ouverture…" : room == .full ? "Reprendre le brouillon" : "Brouillon")
         }
-        .buttonStyle(.pliTouch(9)).disabled(opening).tip(text.isEmpty ? "Reprendre ton brouillon" : "Ton brouillon : « \(text) »").accessibilityLabel("Reprendre le brouillon").accessibilityValue(text)
+        .buttonStyle(.pliAction(9)).disabled(opening).tip(text.isEmpty ? "Reprendre ton brouillon" : "Ton brouillon : « \(text) »").accessibilityLabel("Reprendre le brouillon").accessibilityValue(text)
     }
 
     /* --- Le sujet --- */

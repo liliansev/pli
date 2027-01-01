@@ -88,7 +88,7 @@ struct RuleCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("Déjà en place : \(old.words(box.labels).then).").font(.pli(12.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    Button("Modifier…") { close(); app.settings(.filters, rule: .edit(old)) }.buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary)
+                    Button("Modifier…") { close(); app.settings(.filters, rule: .edit(old)) }.buttonStyle(.pliWord(Theme.primary)).font(.pli(12.5, 600))
                 }
             }
             VStack(spacing: 2) { ForEach(Step.allCases) { step in row(step) } }.padding(4).background(Theme.fill, in: .rect(cornerRadius: 12, style: .continuous))
@@ -107,12 +107,12 @@ struct RuleCard: View {
         return HStack(spacing: 0) {
             Button { if isMissing { close(); app.settings(.labels) } else { toggle(step) } } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: step.symbol).font(.system(size: 13)).foregroundStyle(on ? Theme.primary : Theme.muted).frame(width: 20)
+                    Image(systemName: step.symbol).font(.system(size: 13)).frame(width: 20)
                     Text(isMissing ? "Créer un libellé…" : step.title).font(.pli(13, on ? 600 : 500)).lineLimit(1)
                     Spacer(minLength: 8)
                     if isMissing { Text("Aucun libellé pour l’instant").font(.pli(12)).foregroundStyle(Theme.muted) } else if step != .label || !on { Tick(on: on) }
                 }.padding(.horizontal, 10).frame(height: 34).contentShape(.rect)
-            }.buttonStyle(.pliTouch(9)).accessibilityValue(isMissing ? "" : on ? "coché" : "décoché")
+            }.buttonStyle(.pliAction(9)).accessibilityValue(isMissing ? "" : on ? "coché" : "décoché")
             if step == .label, on {
                 PliMenu("Libellé", selection: $label, [("Choisir…", "")] + own.map { ($0.name, $0.id) }).frame(maxWidth: 190, alignment: .trailing).padding(.trailing, 5)
             }

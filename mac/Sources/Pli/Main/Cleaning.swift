@@ -161,7 +161,7 @@ private struct SortTile: View {
             .padding(.leading, 12).padding(.trailing, 8).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
             .background(on || partly ? Theme.selection : Theme.fill, in: shape).contentShape(shape)
         }
-        .buttonStyle(.pliTouch(12)).disabled(all == 0).opacity(all == 0 ? Theme.off : 1)
+        .buttonStyle(.pliAction(12)).disabled(all == 0)
         .accessibilityLabel("\(shelf.title), \(plural(all, "sujet"))").accessibilityValue(on ? "tout coché" : partly ? "coché en partie, \(some) sur \(all)" : "décoché")
     }
 }
@@ -176,14 +176,13 @@ private struct ClutterLine: View {
     var now: Date
     var leave: (@MainActor () -> Void)?
     var toggle: () -> Void
-    @State private var over = false
 
     var body: some View {
         HStack(spacing: 4) {
             Button(action: toggle) {
                 HStack(spacing: 10) {
                     Tick(on: on)
-                    Avatar(kind: row.kind, people: row.people, isService: row.isService, size: 32, ring: over ? Theme.fill : Theme.background)
+                    Avatar(kind: row.kind, people: row.people, isService: row.isService, size: 32, ring: Theme.background)
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(row.title).font(.pli(13.5, 650)).lineLimit(1)
@@ -194,7 +193,7 @@ private struct ClutterLine: View {
                     Spacer(minLength: 8)
                     Text(Dates.list(row.last.date, now: now)).font(.pli(12)).monospacedDigit().foregroundStyle(Theme.muted).fixedSize()
                 }.contentShape(.rect)
-            }.buttonStyle(.plain).accessibilityLabel("\(row.title), \(plural(row.threads.count, "sujet"))").accessibilityValue("\(on ? "coché" : "décoché"), \(note ?? row.subject), \(Dates.list(row.last.date, now: now))")
+            }.buttonStyle(.pliAction(10)).accessibilityLabel("\(row.title), \(plural(row.threads.count, "sujet"))").accessibilityValue("\(on ? "coché" : "décoché"), \(note ?? row.subject), \(Dates.list(row.last.date, now: now))")
             // Toujours à sa place : les dates restent alignées.
             ZStack {
                 if isAsking { ProgressView().controlSize(.small) }
@@ -202,7 +201,6 @@ private struct ClutterLine: View {
             }.frame(width: 32, height: 32)
         }
         .padding(.leading, 10).padding(.trailing, 4).frame(maxHeight: .infinity)
-        .background(over ? Theme.fill : .clear, in: .rect(cornerRadius: 10, style: .continuous)).pointed { over = $0 }
     }
 }
 

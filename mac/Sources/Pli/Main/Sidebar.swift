@@ -36,7 +36,6 @@ struct Sidebar: View {
     var box: Mailbox
     /// Par-dessus la liste, dans une fenêtre étroite.
     var isDrawer = false
-    @State private var hovered: String?
     @State private var shuffle = Shuffle()
     @FocusState private var focused: Bool
     private static let home = SideLine.home.rawValue
@@ -167,7 +166,7 @@ struct Sidebar: View {
     private func heading(_ group: SideGroup, _ title: String, folds: Bool, @ViewBuilder _ action: () -> some View = { EmptyView() }) -> some View {
         HStack(spacing: 0) {
             SideTitle(title: title, isFolded: box.isFolded(group), folds: folds) { box.toggle(group) }
-                .buttonStyle(group == .views ? .pliTouch(8) : .pliTouch(8, veil: 0))
+                .buttonStyle(.pliAction(8, ink: .secondary))
             action()
         }.foregroundStyle(Color.secondary).modifier(moves(.group, group.rawValue, title)).padding(.vertical, -3).padding(.trailing, 8)
     }
@@ -190,10 +189,10 @@ struct Sidebar: View {
             Spacer(minLength: 4)
             if count > 0 { Text("\(count)\(more ? "+" : "")").font(.pli(12 * scale, loud ? 600 : 400)).monospacedDigit().foregroundStyle(loud ? SideStyle.signal : Color.secondary) }
         }
-        .foregroundStyle(Color.primary.opacity(active || Look.shared.isFirm ? 1 : 0.84))
-        .frame(height: SideStyle.height - 8).background(NoSystemSelection()).tag(id)
-        .pointed { inside in if inside { hovered = id } else if hovered == id { hovered = nil } }
-        .listRowBackground(SideHighlight(active: active, key: id, hasKeys: active && NSApp.isFullKeyboardAccessEnabled && focused, hovered: $hovered))
+        .frame(height: SideStyle.height - 8).contentShape(.rect)
+        .modifier(ActionInk(pressed: false, ink: Color.primary.opacity(active || Look.shared.isFirm ? 1 : 0.84)))
+        .background(NoSystemSelection()).tag(id)
+        .listRowBackground(SideHighlight(active: active, hasKeys: active && NSApp.isFullKeyboardAccessEnabled && focused))
         .accessibilityElement(children: .ignore).accessibilityLabel(title)
         .accessibilityValue(count > 0 ? (id == "DRAFT" ? plural(count, "brouillon") : id == "TODOS" ? plural(count, "tâche") : (more ? "au moins " : "") + plural(count, "non lu", "non lus")) : "")
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
@@ -207,7 +206,7 @@ struct Sidebar: View {
             Button { app.showsDrawer = false; app.write() } label: {
                 SideCommand(title: app.writesTodo ? "Nouvelle tâche" : "Écrire", symbol: app.writesTodo ? "plus" : "square.and.pencil", detail: "⌘N", marked: !app.writesTodo)
             }
-            .buttonStyle(.pliTouch(6, veil: 0.06))
+            .buttonStyle(.pliAction(6, ink: .primary))
             .tip(app.writesTodo ? "Nouvelle tâche (⌘N)" : "Nouveau message (⌘N)")
             Divider().padding(.horizontal, 8)
         }.padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 6)
@@ -219,7 +218,7 @@ struct Sidebar: View {
             SortCall(box: box)
             if Updates.shared.isReady {
                 Button { Updates.shared.act() } label: { SideCommand(title: "Mettre à jour", symbol: "arrow.down.circle") }
-                    .buttonStyle(.pliTouch(6, veil: 0.06)).tip("Une nouvelle version est prête : Pli se relance avec. Sinon, elle s’installera quand tu quitteras.")
+                    .buttonStyle(.pliAction(6, ink: .primary)).tip("Une nouvelle version est prête : Pli se relance avec. Sinon, elle s’installera quand tu quitteras.")
             }
             Divider().padding(.horizontal, 8)
             account
@@ -258,7 +257,7 @@ struct Sidebar: View {
                 Spacer(minLength: 0)
                 Image(systemName: "ellipsis").font(.system(size: 14)).foregroundStyle(Color.secondary)
             }.padding(.horizontal, 7).frame(height: 40 * SideStyle.scale).contentShape(.rect)
-        }.menuStyle(.button).buttonStyle(.pliTouch(6, veil: 0.06)).menuIndicator(.hidden)
+        }.menuStyle(.button).buttonStyle(.pliAction(6, ink: .primary)).menuIndicator(.hidden)
             .accessibilityLabel("\(name), compte et réglages").accessibilityValue(subtitle)
             .tip(demo ? "Réglages (⌘,) et commandes de la démo" : "Compte et réglages (⌘,)")
     }
@@ -275,6 +274,7 @@ struct Sidebar: View {
 
 /// Les commandes suivent les mêmes alignements que les destinations de la liste.
 struct SideCommand: View {
+    @Environment(\.actionTint) private var tint
     let title: String
     let symbol: String
     var detail = ""
@@ -283,7 +283,7 @@ struct SideCommand: View {
         let scale = SideStyle.scale
         HStack(spacing: 9) {
             Image(systemName: symbol).font(.system(size: 14 * scale)).frame(width: 18)
-                .foregroundStyle(marked ? SideStyle.signal : Color.primary.opacity(0.84))
+                .foregroundStyle(tint ?? (marked ? SideStyle.signal : Color.primary.opacity(0.84)))
             Text(title).font(.pli(14 * scale, 500)).lineLimit(1)
             if !detail.isEmpty {
                 ViewThatFits(in: .horizontal) {
@@ -291,19 +291,17 @@ struct SideCommand: View {
                     Color.clear.frame(width: 0, height: 0)
                 }.frame(maxWidth: .infinity, alignment: .trailing).layoutPriority(-1).accessibilityHidden(true)
             } else { Spacer(minLength: 0) }
-        }.foregroundStyle(Color.primary).padding(.horizontal, 9).frame(height: SideStyle.height).contentShape(.rect)
+        }.padding(.horizontal, 9).frame(height: SideStyle.height).contentShape(.rect)
     }
 }
 
-/// Le fond d'une ligne. Comparé ici, pas dans la barre : la souris ne redessine que des fonds.
+/// Le fond est réservé à la destination ouverte.
 private struct SideHighlight: View {
     var active: Bool
-    var key: String
     var hasKeys = false
-    @Binding var hovered: String?
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        shape.fill(active && !Look.shared.isFirm ? SideStyle.active : Color.primary.opacity(active ? 0.18 : hovered == key ? 0.06 : 0))
+        shape.fill(active && !Look.shared.isFirm ? SideStyle.active : Color.primary.opacity(active ? 0.18 : 0))
             .overlay { if hasKeys { shape.strokeBorder(Color.primary.opacity(0.8), lineWidth: 2) } }
             .padding(.horizontal, 10)
     }

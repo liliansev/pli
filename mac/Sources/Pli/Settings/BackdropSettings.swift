@@ -84,7 +84,7 @@ private struct BackdropTile: View {
                 .padding(3)
                 .overlay {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(selected ? Theme.primary : hovering ? Theme.muted : Theme.border, lineWidth: selected ? 2 : 1)
+                        .strokeBorder(selected ? Theme.primary : hovering ? Theme.vividText : Theme.border, lineWidth: selected ? 2 : 1)
                 }
                 .contentShape(.rect)
         }
@@ -133,7 +133,7 @@ private struct PaperDot: View {
             Circle().fill(paper.swatch(Look.shared.theme)).frame(width: 22, height: 22)
                 .overlay { Circle().strokeBorder(.black.opacity(0.08)) }
                 .padding(3)
-                .overlay { Circle().strokeBorder(selected ? Theme.primary : hovering ? Theme.muted : .clear, lineWidth: 2) }
+                .overlay { Circle().strokeBorder(selected ? Theme.primary : hovering ? Theme.vividText : .clear, lineWidth: 2) }
                 .contentShape(.circle)
         }
         .buttonStyle(.plain).pointed { hovering = $0 }.tip(paper.title)

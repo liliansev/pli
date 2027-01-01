@@ -167,7 +167,7 @@ struct Bubble: View {
                 Text(displayName(quoted.from)).font(.pli(12, 600))
                 Text(quoted.snippet).font(.pli(12)).opacity(0.8).lineLimit(2).multilineTextAlignment(.leading)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 6).background(.primary.opacity(0.08), in: .rect(cornerRadius: 11)).contentShape(.rect)
-        }.buttonStyle(.pliTouch(10)).frame(minWidth: 170).padding([.horizontal, .top], 6).fillsBubble().accessibilityLabel("Répond à \(displayName(quoted.from)) : \(quoted.snippet)")
+        }.buttonStyle(.pliAction(10, ink: inked ? Theme.onMine : Theme.foreground)).frame(minWidth: 170).padding([.horizontal, .top], 6).fillsBubble().accessibilityLabel("Répond à \(displayName(quoted.from)) : \(quoted.snippet)")
     }
 
     private func words(_ parsed: MessageBody?) -> NSAttributedString? {
@@ -192,7 +192,7 @@ struct Bubble: View {
             if text.forwarded {
                 Button { app.view(message) } label: {
                     Label("Lire le message transféré", systemImage: "arrowshape.turn.up.right").font(.pli(12.5, 600)).padding(.horizontal, 10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 34).background(.primary.opacity(0.08), in: .rect(cornerRadius: 11)).contentShape(.rect)
-                }.buttonStyle(.pliTouch(10)).frame(minWidth: 210).padding([.horizontal, .top], 6).fillsBubble()
+                }.buttonStyle(.pliAction(10, ink: inked ? Theme.onMine : Theme.foreground)).frame(minWidth: 210).padding([.horizontal, .top], 6).fillsBubble()
             }
         }
     }
@@ -209,7 +209,7 @@ struct Bubble: View {
     private func footer(_ parsed: MessageBody?, _ bare: Bool, signs: Bool = false) -> some View {
         HStack(spacing: 4) {
             if signs {
-                Button(isOpen ? "Voir moins" : "Voir plus") { holdFoot(); isOpen.toggle() }.buttonStyle(.pliWord).font(.pli(12, 600)).focused($reached).fixedSize().tip(isOpen ? "Cacher la signature" : "Voir la signature")
+                Button(isOpen ? "Voir moins" : "Voir plus") { holdFoot(); isOpen.toggle() }.buttonStyle(.pliWord(bare ? Theme.foreground : inked ? Theme.mineMuted : Theme.muted)).font(.pli(12, 600)).focused($reached).fixedSize().tip(isOpen ? "Cacher la signature" : "Voir la signature")
                 Spacer(minLength: 14)
             }
             if case .text(let text) = parsed, text.hasMore, !text.forwarded, !fromMe, let message = item.message {
@@ -332,7 +332,7 @@ private struct FoldBar<Stamp: View>: View {
                         .tip("Voir en grand (Espace)").accessibilityLabel("Voir en grand")
                 }
             }
-            .buttonStyle(.pliTouch(9)).foregroundStyle(ink).background(inked ? Theme.onMine.opacity(0.1) : Theme.accent, in: .rect(cornerRadius: 9, style: .continuous)).fixedSize()
+            .buttonStyle(.pliAction(9, ink: ink)).background(inked ? Theme.onMine.opacity(0.1) : Theme.accent, in: .rect(cornerRadius: 9, style: .continuous)).fixedSize()
             Spacer(minLength: 14)
             stamp.foregroundStyle(inked ? Theme.mineMuted : Theme.muted).fixedSize()
         }.padding(.leading, 12).padding(.trailing, 12).padding(.top, 6).padding(.bottom, 8)
@@ -405,7 +405,7 @@ struct PendingBubble: View {
                     Button("Modifier", action: recall).font(.pli(12.5, 700))
                 case .waiting:
                     Button("Annuler l’envoi", systemImage: "arrow.uturn.backward", action: recall).font(.pli(12.5, 700))
-                    Button("Envoyer maintenant") { box.sendNow(pending.id) }.foregroundStyle(Theme.muted)
+                    Button("Envoyer maintenant") { box.sendNow(pending.id) }.buttonStyle(.pliWord(Theme.muted))
                 case .sending: Text("Envoi…").foregroundStyle(Theme.muted)
                 }
             }.buttonStyle(.pliWord).font(.pli(12.5, 500)).chip()

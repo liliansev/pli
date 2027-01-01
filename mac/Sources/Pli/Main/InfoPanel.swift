@@ -75,7 +75,7 @@ struct InfoPanel: View {
             } label: { VStack(alignment: .leading, spacing: 1) {
                 Text(subjectOf(thread)).font(.pli(13, 600))
                 Text([plural(thread.messages.count, "message"), thread.messages.last.map { Dates.list($0.date) }, inbox || box.isElsewhere ? nil : "archivé"].compactMap { $0 }.joined(separator: " · ")).font(.pli(11.5)).foregroundStyle(Theme.muted)
-            }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 3).contentShape(.rect) }.buttonStyle(.pliTouch(8, spread: 6)).padding(.vertical, -3).tip("Aller à ce sujet dans la discussion")
+            }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 3).contentShape(.rect) }.buttonStyle(.pliAction(8)).padding(.vertical, -3).tip("Aller à ce sujet dans la discussion")
             Menu { EntryList(groups: TopicTag.entries(app, box, thread)) } label: { Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(.rect) }
                 .menuStyle(.button).buttonStyle(.pliAction(12, ink: Theme.muted)).menuIndicator(.hidden).fixedSize().accessibilityLabel("Actions du sujet \(subjectOf(thread))")
         }
@@ -86,7 +86,7 @@ struct InfoPanel: View {
             HStack {
                 Text(title).font(.pli(12, 600)).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if let action { Button(action.0, action: action.1).buttonStyle(.pliWord).font(.pli(12, 600)).foregroundStyle(Theme.primary) }
+                if let action { Button(action.0, action: action.1).buttonStyle(.pliWord(Theme.primary)).font(.pli(12, 600)) }
             }
             content()
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 14).overlay(alignment: .top) { Theme.border.frame(height: 1) }

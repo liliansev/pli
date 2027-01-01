@@ -102,7 +102,7 @@ struct FilesPanel: View {
                 HStack(spacing: 8) {
                     Pill(subjectOf(topic), removes: true) { app.filesTopic = nil }
                     Spacer(minLength: 0)
-                    if all.count > 1 { Button("Tout enregistrer") { Task { await Files.save(all.map(\.file), box) } }.buttonStyle(.pliWord).font(.pli(12, 600)).foregroundStyle(Theme.primary).fixedSize() }
+                    if all.count > 1 { Button("Tout enregistrer") { Task { await Files.save(all.map(\.file), box) } }.buttonStyle(.pliWord(Theme.primary)).font(.pli(12, 600)).fixedSize() }
                 }
             }
             if all.count >= 8 || !text.isEmpty { SearchBar(text: $text, prompt: "Nom du fichier ou sujet") }
@@ -171,7 +171,7 @@ struct FilesPanel: View {
     private func note(_ text: String?, _ action: String? = nil, _ run: @escaping () -> Void = {}) -> some View {
         VStack(spacing: 6) {
             if let text { Text(text).font(.pli(12)).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
-            if let action { Button(action, action: run).buttonStyle(.pliWord).font(.pli(12.5, 600)).foregroundStyle(Theme.primary) }
+            if let action { Button(action, action: run).buttonStyle(.pliWord(Theme.primary)).font(.pli(12.5, 600)) }
         }.frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.top, 18)
     }
 
@@ -206,7 +206,7 @@ struct FilesPanel: View {
                 Text(title)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .bold)).rotationEffect(.degrees(isOpen.wrappedValue ? 180 : 0))
-            }.font(.pli(12, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 16).frame(height: 38).contentShape(.rect)
-        }.buttonStyle(.pliTouch(8, spread: -8)).accessibilityValue(isOpen.wrappedValue ? "ouvert" : "replié")
+            }.font(.pli(12, 550)).padding(.horizontal, 16).frame(height: 38).contentShape(.rect)
+        }.buttonStyle(.pliAction(8, ink: Theme.muted)).accessibilityValue(isOpen.wrappedValue ? "ouvert" : "replié")
     }
 }
