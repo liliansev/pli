@@ -272,50 +272,6 @@ struct TodoCard: View {
     }
 }
 
-/// Le rond d'une case : vide, visé, coché.
-struct CheckDisc: View {
-    var on: Bool
-    var over: Bool
-    var size: CGFloat
-    var square = false
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: square ? 4 : size / 2)
-        ZStack {
-            shape.fill(on ? Theme.primary : over ? Theme.primary.opacity(0.13) : .clear)
-            shape.strokeBorder(on || over ? Theme.primary : Theme.muted.opacity(0.75), lineWidth: 1.5)
-            Image(systemName: "checkmark").font(.system(size: size * 0.48, weight: .bold)).foregroundStyle(on ? Theme.onPrimary : Theme.primary).opacity(on || over ? 1 : 0)
-        }.frame(width: size, height: size)
-    }
-}
-
-/// La case ronde d'une tâche. On la coche d'un clic, elle se remplit avant que la ligne s'en aille.
-struct TodoCheck: View {
-    var box: Mailbox
-    var todo: Todo
-    var size: CGFloat = 20
-    /// Dans une liste, le clavier reste sur les lignes : une lettre coche. Ailleurs, Tab vient jusqu'ici.
-    var isInList = true
-    var square = false
-    @State private var over = false
-    @State private var leaving = false
-
-    var body: some View {
-        Button(action: toggle) { CheckDisc(on: todo.done != nil || leaving, over: over, size: size, square: square).padding(5).contentShape(.circle) }
-            .buttonStyle(.plain).contentShape(.focusEffect, .circle).focusable(!isInList).pointed { over = $0 }.padding(-5)
-            .tip(todo.done == nil ? "C’est fait" : "Remettre à faire").accessibilityLabel("\(todo.done == nil ? "C’est fait" : "Remettre à faire") : \(todo.title)")
-    }
-    private func toggle() {
-        guard todo.done == nil else { return box.check(todo, false) }
-        guard !leaving else { return }
-        withAnimation(.easeOut(duration: 0.12)) { leaving = true }
-        Task {
-            try? await Task.sleep(for: .milliseconds(260))
-            box.check(todo)
-            leaving = false
-        }
-    }
-}
-
 /// Quand s'y mettre, ou quand l'e-mail revient. `nil` : aucune date.
 /// `day` : le groupe où elle est montrée. Ce que dit son titre ne se redit pas.
 @MainActor func todoWhen(_ box: Mailbox, _ todo: Todo, in day: TodoDay? = nil) -> Text? {
@@ -347,6 +303,7 @@ struct TodoCheck: View {
 
 /// La liste « À faire », à la place des discussions.
 struct TodoList: View {
+    @Environment(\.accessibilityReduceMotion) private var still
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var focused: FocusState<Bool>.Binding
@@ -381,6 +338,7 @@ struct TodoList: View {
                     }
                 }
                 .listStyle(.inset).scrollContentBackground(.hidden).focused(focused)
+                .animation(still ? nil : .smooth(duration: 0.21), value: done.count)
                 .contextMenu(forSelectionType: UUID.self) { ids in
                     if let todo = box.todos.first(where: { ids.contains($0.id) }) { EntryList(groups: entries(todo)) }
                 } primaryAction: { _ in answer() }
@@ -460,7 +418,9 @@ struct TodoList: View {
     private func row(_ todo: Todo, in day: TodoDay? = nil) -> some View {
         let selected = box.pickedTodo == todo.id, over = app.pointer.row == .todo(todo.id), scale = Look.shared.scale
         return HStack(alignment: .top, spacing: 11) {
-            TodoCheck(box: box, todo: todo).padding(.top, 1)
+            TodoCompletion(box: box, todo: todo) { checked, toggle in
+                TodoCheck(todo: todo, checked: checked, size: 20, inList: true, action: toggle)
+            }.padding(.top, 1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(todo.title).font(.pli(13.5 * scale, 550)).strikethrough(todo.done != nil, color: Theme.muted).foregroundStyle(todo.done == nil ? Theme.foreground : Theme.muted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 todoDetail(box, todo, in: day)?.font(.pli(12 * scale)).foregroundStyle(Theme.muted).lineLimit(1)
@@ -568,29 +528,21 @@ private struct TodoTick: View {
     var question: String?
     var key: String?
     @State private var over = false
-    @State private var leaving = false
 
     var body: some View {
         let closes = box.sorting != nil && box.closes(todo)
-        Button(action: check) {
-            HStack(spacing: 10) {
-                CheckDisc(on: leaving, over: over, size: 18)
-                Text(todo.title).font(.pli(13, 600)).lineLimit(1)
-                if let question { Text(question).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1).fixedSize() }
-                if let key { Text(key).font(.pli(11.5, 650)).foregroundStyle(Theme.muted).padding(.leading, -2) }
-            }.padding(.horizontal, 8).frame(height: 28).contentShape(.rect)
-        }
-        .buttonStyle(.pliTouch(8)).pointed { over = $0 }
-        .tip("\(todo.title)\nC’est fait\(closes ? " : cocher, et archiver la discussion" : "")\(key.map { " (\($0))" } ?? "")")
-        .accessibilityLabel("C’est fait").accessibilityValue(todo.title + (question.map { ". \($0)" } ?? "")).accessibilityHint(closes ? "Archive aussi la discussion" : "")
-    }
-    private func check() {
-        guard !leaving else { return }
-        withAnimation(.easeOut(duration: 0.12)) { leaving = true }
-        Task {
-            try? await Task.sleep(for: .milliseconds(260))
-            box.finish(todo)
-            leaving = false
+        TodoCompletion(box: box, todo: todo, inThread: true) { checked, toggle in
+            Button(action: toggle) {
+                HStack(spacing: 10) {
+                    CheckDisc(on: checked, over: over, size: 18)
+                    Text(todo.title).font(.pli(13, 600)).lineLimit(1)
+                    if let question { Text(question).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1).fixedSize() }
+                    if let key { Text(key).font(.pli(11.5, 650)).foregroundStyle(Theme.muted).padding(.leading, -2) }
+                }.padding(.horizontal, 8).frame(height: 28).contentShape(.rect)
+            }
+            .buttonStyle(.pliTouch(8)).pointed { over = $0 }
+            .tip("\(todo.title)\nC’est fait\(closes ? " : cocher, et archiver la discussion" : "")\(key.map { " (\($0))" } ?? "")")
+            .accessibilityLabel("C’est fait").accessibilityValue(todo.title + (question.map { ". \($0)" } ?? "")).accessibilityHint(closes ? "Archive aussi la discussion" : "")
         }
     }
 }

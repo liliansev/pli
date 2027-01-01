@@ -43,6 +43,7 @@ struct DueCard: View {
     var isTight = false
     /// Descend aussi bas que sa voisine.
     var fills = false
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         HomeCard(fills: fills) {
             HomeTitle(text: "À faire", count: todos.count) {
@@ -56,18 +57,21 @@ struct DueCard: View {
                 }.font(.pli(13)).padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 6)
             }
         }
+        .animation(still ? nil : .smooth(duration: 0.21), value: todos.count)
     }
 }
 
 /// Toutes les échéances restent accessibles, même si les demandes défilent à gauche.
 struct HomeTasks: View {
+    @Environment(\.accessibilityReduceMotion) private var still
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var days: [TodoDay]
     var body: some View {
+        let count = days.reduce(0) { $0 + $1.todos.count }
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                DayTitle("À faire", days.reduce(0) { $0 + $1.todos.count })
+                DayTitle("À faire", count)
                 Spacer()
                 IconButton(title: "Nouvelle tâche", symbol: "plus", size: 32, action: app.newTodo)
             }
@@ -75,16 +79,21 @@ struct HomeTasks: View {
                 Text("Rien à faire pour le moment.").font(.pli(14)).foregroundStyle(Theme.muted).padding(.horizontal, 10)
             }
             ForEach(days) { day in
-                ForEach(day.todos) { DueRow(box: box, todo: $0, day: day) }
+                ForEach(day.todos) { todo in
+                    DueRow(box: box, todo: todo, day: day)
+                        .transition(.opacity)
+                }
             }
             Button("Toutes les tâches") { box.setView(Folder.todos.rawValue) }
-                .buttonStyle(.pliWord).font(.pli(13, 500)).foregroundStyle(Theme.muted).padding(.leading, 37).padding(.vertical, 7)
+                .buttonStyle(.pliWord).font(.pli(13, 500)).foregroundStyle(Theme.muted).padding(.leading, 39).padding(.vertical, 7)
         }
+        .animation(still ? nil : .smooth(duration: 0.21), value: count)
     }
 }
 
 /// En largeur réduite, l'échéance la plus proche reste au-dessus de la liste.
 struct TaskStrip: View {
+    @Environment(\.accessibilityReduceMotion) private var still
     @Environment(AppModel.self) private var app
     var box: Mailbox
     var days: [TodoDay]
@@ -92,14 +101,20 @@ struct TaskStrip: View {
         VStack(spacing: 9) {
             HStack(spacing: 10) {
                 if let day = days.first, let first = day.todos.first {
-                    Text(day.title).font(.pli(12.5, 550)).foregroundStyle(day.when == .late ? Theme.destructive : Theme.vividText).lineLimit(1)
-                    TodoCheck(box: box, todo: first, size: 16, isInList: false, square: true)
-                    Button { app.show(first) } label: { Text(first.title).lineLimit(1).font(.pli(13)) }.buttonStyle(.plain).tip(first.title)
+                    HStack(spacing: 10) {
+                        Text(day.title).font(.pli(12.5, 550)).foregroundStyle(day.when == .late ? Theme.destructive : Theme.vividText).lineLimit(1)
+                        TodoCompletion(box: box, todo: first) { checked, toggle in
+                            TodoCheck(todo: first, checked: checked, action: toggle)
+                        }
+                        Button { app.show(first) } label: { Text(first.title).lineLimit(1).font(.pli(13)) }.buttonStyle(.plain).tip(first.title)
+                    }
+                    .id(first.id).transition(.opacity)
                 }
                 Spacer(minLength: 0)
                 Button("Tâches") { box.setView(Folder.todos.rawValue) }.buttonStyle(.pliWord).fixedSize()
                 IconButton(title: "Nouvelle tâche", symbol: "plus", action: app.newTodo)
             }
+            .animation(still ? nil : .easeOut(duration: 0.15), value: days.first?.todos.first?.id)
             Divider()
         }.padding(.horizontal, 10).padding(.bottom, 6)
     }
@@ -112,18 +127,27 @@ private struct DueRow: View {
     var todo: Todo
     var isTight = false
     var day: TodoDay?
-    private var over: Bool { app.pointer.row == .todo(todo.id) }
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var aimsAtCheck = false
+    private var over: Bool { app.pointer.row == .todo(todo.id) && !aimsAtCheck }
 
     var body: some View {
+        TodoCompletion(box: box, todo: todo) { checked, toggle in
+            row(checked: checked, toggle: toggle)
+        }
+    }
+
+    private func row(checked: Bool, toggle: @escaping () -> Void) -> some View {
         let (label, detail, tint) = deadline, who = todo.isFree ? nil : todo.who + (box.isAnswered(todo) ? " · tu as répondu" : ""), isDated = todo.moment != nil || isBack
-        HStack(alignment: .top, spacing: 11) {
-            // Dans la colonne des avatars : les textes restent alignés d'une carte à l'autre.
-            TodoCheck(box: box, todo: todo, size: day == nil ? 22 : 16, isInList: false, square: day != nil).frame(width: day == nil ? 34 : 16).padding(.top, day == nil ? 0 : 2)
+        return HStack(alignment: .top, spacing: 11) {
+            TodoCheck(todo: todo, checked: checked, size: day == nil ? 20 : 18, action: toggle)
+                .frame(width: day == nil ? 34 : 18)
+                .pointed { aimsAtCheck = $0 }
             Button { app.show(todo) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     if let day {
                         Text(todo.title).font(.pli(14.5)).lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        schedule(day).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
+                        schedule(day).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1).padding(.trailing, 28)
                     } else {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             // Sans échéance, rien ne presse : le mot reste discret.
@@ -133,18 +157,28 @@ private struct DueRow: View {
                         Text(todo.title).font(.pli(13.5, 550)).lineLimit(isTight ? 1 : 2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         if !isTight, let who { Text(who).font(.pli(12.5)).foregroundStyle(Theme.muted).lineLimit(1) }
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, over ? 34 : 0).contentShape(.rect)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, day == nil ? 28 : 0).contentShape(.rect)
+                    .opacity(checked ? 0.48 : 1)
+                    .animation(still ? nil : .easeOut(duration: 0.14).delay(0.1), value: checked)
             }
             .buttonStyle(.plain).contentShape(.focusEffect, .rect(cornerRadius: 8)).tip(todo.isFree ? "Modifier la tâche" : "Ouvrir l’e-mail")
             .accessibilityLabel("À faire : \(todo.title)").accessibilityValue([label, detail, who].compactMap { $0 }.joined(separator: ", "))
             .accessibilityAction(named: "Replanifier") { app.deciding = todo }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .litGround(over, radius: 12)
-        .overlay(alignment: .trailing) { if over { IconButton(title: "Replanifier", symbol: "clock", size: 30) { app.deciding = todo }.padding(.trailing, 8) } }
+        .litGround(over && !checked, radius: 9)
+        .overlay(alignment: day == nil ? .trailing : .bottomTrailing) {
+            if over && !checked {
+                IconButton(title: "Replanifier", symbol: "clock", size: day == nil ? 28 : 24) { app.deciding = todo }
+                    .padding(.trailing, 8).padding(.bottom, day == nil ? 0 : 4)
+            }
+        }
+        // La ligne est déjà effacée quand sa voisine vient prendre sa place.
+        .opacity(checked ? 0 : 1)
+        .animation(still ? nil : .easeIn(duration: 0.1).delay(0.24), value: checked)
         .lights(.todo(todo.id))
         .contextMenu {
-            Button("C’est fait", systemImage: "checkmark") { box.check(todo) }
+            Button("C’est fait", systemImage: "checkmark", action: toggle)
             Button("Replanifier…", systemImage: "clock") { app.deciding = todo }
             Button("Modifier…", systemImage: "pencil") { app.edit(todo) }
             Button(AppModel.briefs, systemImage: "sparkles") { app.copyBrief(todo) }
