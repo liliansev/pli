@@ -1,6 +1,46 @@
 import SwiftUI
 
-/// Les boutons de Pli : même hauteur, mêmes coins, trois voix. Un seul bouton principal par écran.
+/// Le survol change l'encre, sans déplacer le texte ni réduire la cible.
+struct ActionInk: ViewModifier {
+    let pressed: Bool
+    var ink: Color = Theme.foreground
+    var destructive = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var distinguish
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var over = false
+
+    func body(content: Content) -> some View {
+        let lit = enabled && (over || pressed)
+        let strong = Look.shared.isFirm
+        let color = destructive ? Theme.destructive : lit && !strong ? Theme.vividText : ink
+        content.foregroundStyle(color)
+            // Le rouge garde son sens. Un trait signale aussi le survol sans la couleur.
+            .overlay(alignment: .bottom) {
+                if lit && (distinguish || strong || destructive) {
+                    color.frame(height: 1.5).padding(.horizontal, 7).padding(.bottom, 2).allowsHitTesting(false)
+                }
+            }
+            .animation(still ? nil : .easeOut(duration: 0.12), value: lit)
+            .opacity(!enabled ? Theme.off : pressed ? 0.64 : 1)
+            .pointed { over = $0 }
+    }
+}
+
+/// Pour les outils qui définissent déjà les dimensions de leur libellé.
+struct PliAction: ButtonStyle {
+    var radius: CGFloat
+    var ink: Color = Theme.foreground
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.contentShape(.rect).contentShape(.focusEffect, .rect(cornerRadius: radius))
+            .modifier(ActionInk(pressed: configuration.isPressed, ink: ink, destructive: configuration.role == .destructive))
+    }
+}
+extension ButtonStyle where Self == PliAction {
+    static func pliAction(_ radius: CGFloat, ink: Color = Theme.foreground) -> PliAction { PliAction(radius: radius, ink: ink) }
+}
+
+/// Les boutons de Pli. Un seul bouton principal par écran.
 struct PliButton: ButtonStyle {
     enum Kind { case primary, secondary, quiet }
     var kind = Kind.secondary
@@ -18,16 +58,19 @@ struct PliButton: ButtonStyle {
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-            // Éteint, un bouton principal redevient un bouton comme les autres.
-            let filled = kind == .primary && enabled
-            let ink = filled ? Theme.onPrimary : configuration.role == .destructive ? Theme.destructive : Theme.foreground
-            configuration.label.font(.pli(13, 600)).lineLimit(1)
+            let label = configuration.label.font(.pli(13, kind == .quiet ? 550 : 600)).lineLimit(1)
                 .padding(.horizontal, isTight ? 9 : kind == .quiet ? 10 : 14).frame(minWidth: 32).frame(height: 32)
-                .foregroundStyle(ink)
-                .background(filled ? Theme.primary : kind == .quiet ? .clear : Theme.accent, in: shape)
-                .overlay { shape.fill(ink.opacity(!enabled ? 0 : configuration.isPressed ? 0.14 : over ? 0.07 : 0)) }
-                .opacity(enabled ? 1 : Theme.off).contentShape(shape).contentShape(.focusEffect, shape)
-                .pointed { over = $0 }
+                .contentShape(shape).contentShape(.focusEffect, shape)
+            if kind == .primary {
+                // Éteint, un bouton principal redevient un bouton comme les autres.
+                let ink = enabled ? Theme.onPrimary : Theme.foreground
+                label.foregroundStyle(ink).background(enabled ? Theme.primary : Theme.accent, in: shape)
+                    .overlay { shape.fill(ink.opacity(!enabled ? 0 : configuration.isPressed ? 0.14 : over ? 0.07 : 0)) }
+                    .opacity(enabled ? 1 : Theme.off).pointed { over = $0 }
+            } else {
+                label.background(kind == .quiet ? .clear : Theme.accent, in: shape)
+                    .modifier(ActionInk(pressed: configuration.isPressed, destructive: configuration.role == .destructive))
+            }
         }
     }
 }

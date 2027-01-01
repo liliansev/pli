@@ -124,7 +124,7 @@ struct ReplyBar: View {
                 // Dans le champ, une lettre s'écrit.
                 if room == .full, !isTyping { Text(letter).font(.pli(11.5, 600)).foregroundStyle(Theme.muted).accessibilityHidden(true) }
             }
-        }.buttonStyle(.pliTouch(9)).tip("\(tip ?? title) (\(letter))").accessibilityLabel(tip ?? title)
+        }.buttonStyle(.pliAction(9)).tip("\(tip ?? title) (\(letter))").accessibilityLabel(tip ?? title)
     }
     private func face(_ symbol: String, _ title: String?, @ViewBuilder _ more: () -> some View = { EmptyView() }) -> some View {
         HStack(spacing: 6) {
@@ -243,7 +243,7 @@ struct ReplyBar: View {
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
                 }.padding(.horizontal, 8).frame(height: 28).contentShape(.rect).accessibilityElement(children: .combine)
             }
-            .menuStyle(.button).buttonStyle(.pliTouch(9)).menuIndicator(.hidden)
+            .menuStyle(.button).buttonStyle(.pliAction(9)).menuIndicator(.hidden)
         }.tip("Le sujet qui recevra ta réponse : « \(name) »").accessibilityLabel("Sujet de la réponse").accessibilityValue(name)
     }
 }

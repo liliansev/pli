@@ -366,18 +366,18 @@ private struct SelectionBar: View {
             ReachLine(box: box, short: true)
             Spacer(minLength: 4)
             Group {
-                if !drafts.isEmpty { Button("Supprimer…", systemImage: "trash") { app.askDiscard(drafts) }.buttonStyle(.pli).tip("Supprimer la sélection (⌫)") }
+                if !drafts.isEmpty { Button("Supprimer…", systemImage: "trash") { app.askDiscard(drafts) }.buttonStyle(.pliQuiet).tip("Supprimer la sélection (⌫)") }
                 else if !box.isElsewhere, rows.contains(where: { box.scope($0).contains(where: \.inInbox) }) {
                     Button { app.dismiss(rows, .archive) } label: {
                         HStack(spacing: 7) {
                             Label("Archiver", systemImage: "archivebox")
                             KeyHint("E")
                         }
-                    }.buttonStyle(.pli).tip("Archiver la sélection (E)")
+                    }.buttonStyle(.pliQuiet).tip("Archiver la sélection (E)")
                 }
                 if drafts.isEmpty {
                     Menu { EntryList(groups: app.entries(rows)) } label: { Image(systemName: "ellipsis.circle").font(.system(size: 17)).frame(width: 28, height: 28).contentShape(.rect) }
-                        .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.pliTouch(14)).fixedSize().tip("Autres actions").accessibilityLabel("Autres actions")
+                        .menuIndicator(.hidden).menuStyle(.button).buttonStyle(.pliAction(14)).fixedSize().tip("Autres actions").accessibilityLabel("Autres actions")
                 }
             }.disabled(app.reach.isReading)
         }

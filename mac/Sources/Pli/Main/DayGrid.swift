@@ -17,7 +17,7 @@ struct DayGrid: View {
             HStack(spacing: 2) {
                 Text(month.capitalizedFirst).font(.pli(15, 700)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                IconButton(title: "Mois précédent", symbol: "chevron.left") { day.move(months: -1) }.disabled(isFirstMonth).opacity(isFirstMonth ? Theme.off : 1)
+                IconButton(title: "Mois précédent", symbol: "chevron.left") { day.move(months: -1) }.disabled(isFirstMonth)
                 IconButton(title: "Mois suivant", symbol: "chevron.right") { day.move(months: 1) }
             }.padding(.leading, 8).frame(height: 34)
             HStack(spacing: 0) {

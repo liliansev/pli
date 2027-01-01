@@ -69,10 +69,10 @@ struct PillStrip<Content: View>: View {
             target.move(x: forward ? step : -step)
         } label: {
             Image(systemName: forward ? "chevron.right" : "chevron.left")
-                .font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.muted)
+                .font(.system(size: 10, weight: .semibold))
                 .frame(width: 22, height: 24).contentShape(.rect)
         }
-        .buttonStyle(.pliTouch).accessibilityLabel(title).tip(title)
+        .buttonStyle(.pliAction(7, ink: Theme.muted)).accessibilityLabel(title).tip(title)
         .background {
             LinearGradient(colors: [Theme.background.opacity(0), Theme.background, Theme.background],
                            startPoint: forward ? .leading : .trailing, endPoint: forward ? .trailing : .leading)
@@ -143,8 +143,8 @@ struct CriteriaForm: View {
             }
             if !folds || unfolded || criteria.period != nil || !criteria.labels.isEmpty || !criteria.without.isEmpty { rare }
             else {
-                Button { unfolded = true } label: { Label("Plus de critères", systemImage: "chevron.down").font(.pli(13, 600)).foregroundStyle(Theme.primary).frame(height: 24).contentShape(.rect) }
-                    .buttonStyle(.pliTouch(7, spread: 7)).tip("Date, libellés et mots à exclure")
+                Button { unfolded = true } label: { Label("Plus de critères", systemImage: "chevron.down").font(.pli(13, 600)).frame(height: 24).contentShape(.rect) }
+                    .buttonStyle(.pliAction(7, ink: Theme.primary)).tip("Date, libellés et mots à exclure")
             }
         }
     }
@@ -328,10 +328,10 @@ struct FilterBar: View {
                 HStack(spacing: 4) {
                     Image(systemName: "line.3.horizontal.decrease").font(.system(size: 13, weight: .medium))
                     if !parts.isEmpty { Text("\(parts.count)").font(.pli(11.5, 600)).monospacedDigit() }
-                }.padding(.horizontal, 6).padding(.bottom, 5).frame(height: 24).foregroundStyle(parts.isEmpty && !app.showsFilters ? Theme.muted : Theme.foreground)
+                }.padding(.horizontal, 6).padding(.bottom, 5).frame(height: 24)
                     .background(app.showsFilters ? Theme.selection : .clear, in: .rect(cornerRadius: 5)).contentShape(.rect)
             }
-            .buttonStyle(.pliTouch(5)).tip("Filtres (⌥⌘F)").accessibilityLabel(parts.isEmpty ? "Filtres" : "Filtres, \(parts.count) en cours").accessibilityAddTraits(app.showsFilters ? .isSelected : [])
+            .buttonStyle(.pliAction(5, ink: parts.isEmpty && !app.showsFilters ? Theme.muted : Theme.foreground)).tip("Filtres (⌥⌘F)").accessibilityLabel(parts.isEmpty ? "Filtres" : "Filtres, \(parts.count) en cours").accessibilityAddTraits(app.showsFilters ? .isSelected : [])
         }
         .frame(height: 24).background(alignment: .bottom) { Theme.border.frame(height: 1) }
         .padding(.leading, 10).padding(.trailing, 3).accessibilityElement(children: .contain).accessibilityLabel("Filtrer les discussions")

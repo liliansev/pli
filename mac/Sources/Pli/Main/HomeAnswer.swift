@@ -116,9 +116,9 @@ struct AnswerBox: View {
             .padding(.horizontal, 6)
             HStack(spacing: 13) {
                 Button(item.plan, systemImage: item.todo == nil ? "checkmark.square" : "clock") { app.plan(item) }
-                    .buttonStyle(.pliWord)
+                    .buttonStyle(.pliInlineAction)
                 if box.isInInbox(item) {
-                    Button("Archiver", systemImage: "archivebox") { box.dismiss(item, .archive) }.buttonStyle(.pliWord)
+                    Button("Archiver", systemImage: "archivebox") { box.dismiss(item, .archive) }.buttonStyle(.pliInlineAction)
                 }
                 Spacer(minLength: 0)
                 PhraseMenu(box: box, text: text)

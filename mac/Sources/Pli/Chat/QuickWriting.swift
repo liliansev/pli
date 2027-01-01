@@ -10,7 +10,7 @@ extension SendButton {
                 Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold))
                     .frame(width: 30, height: 34).contentShape(.rect)
             }
-            .menuStyle(.button).buttonStyle(.pliTouch(12)).menuIndicator(.hidden).fixedSize()
+            .menuStyle(.button).buttonStyle(.pliAction(12, ink: Theme.muted)).menuIndicator(.hidden).fixedSize()
             .tip("Autres options d’envoi").accessibilityLabel("Autres options d’envoi")
             .disabled(!enabled)
         }
@@ -36,7 +36,7 @@ struct PhraseMenu: View {
         } label: {
             Image(systemName: "text.bubble").font(.system(size: 15)).frame(width: 30, height: 30).contentShape(.rect)
         }
-        .menuStyle(.button).buttonStyle(.pliTouch(12)).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.pliAction(12, ink: Theme.muted)).menuIndicator(.hidden).fixedSize()
         .tip("Réponses rapides").accessibilityLabel("Réponses rapides")
         .sheet(isPresented: $edits) { PhraseEditor(box: box) { revision += 1 }.inFront() }
     }

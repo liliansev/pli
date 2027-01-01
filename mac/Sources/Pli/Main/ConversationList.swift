@@ -156,7 +156,7 @@ struct ConversationList: View {
                 }
                 if !app.hasSidebar { IconButton(title: app.writesTodo ? "Nouvelle tâche (⌘N)" : "Nouveau message (⌘N)", symbol: app.writesTodo ? "plus" : "square.and.pencil", size: 28) { app.write() } }
                 Menu { EntryList(groups: folderEntries) } label: { Image(systemName: "ellipsis").font(.system(size: 15)).frame(width: 28, height: 28).contentShape(.rect) }
-                    .menuStyle(.button).buttonStyle(.pliTouch(6)).menuIndicator(.hidden).fixedSize().foregroundStyle(Theme.muted)
+                    .menuStyle(.button).buttonStyle(.pliAction(6, ink: Theme.muted)).menuIndicator(.hidden).fixedSize()
                     .tip("Autres actions").accessibilityLabel("Autres actions")
             }
             if box.isDirectory { ContactOrderBar(box: box) }
@@ -625,10 +625,10 @@ private struct ConversationLine: View {
             .overlay(alignment: .trailing) {
                 if showArchive {
                     Button { app.run(.archive, on: .talk(conversation.key), in: box) } label: {
-                        Image(systemName: "archivebox").font(.system(size: 12 * scale)).foregroundStyle(Theme.primary)
+                        Image(systemName: "archivebox").font(.system(size: 12 * scale))
                             .frame(width: 28, height: look.density == .compact ? 19 : 24).contentShape(.rect)
                     }
-                    .buttonStyle(.pliTouch(5)).tip("Archiver (E)").accessibilityHidden(true)
+                    .buttonStyle(.pliAction(5, ink: Theme.primary)).tip("Archiver (E)").accessibilityHidden(true)
                 }
             }
     }

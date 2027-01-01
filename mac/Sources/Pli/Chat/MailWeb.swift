@@ -585,8 +585,8 @@ struct MailWeb: View {
         .shadow(color: .black.opacity(0.14), radius: 5, y: 1).focused($reached).opacity(over || reached ? 1 : 0).padding(8) }
     }
     private func tool(_ title: String, _ symbol: String, keys: String = "", action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.foreground).frame(width: 30, height: 28).contentShape(.rect) }
-            .buttonStyle(.pliTouch(14)).tip(title + keys).accessibilityLabel(title)
+        Button(action: action) { Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).frame(width: 30, height: 28).contentShape(.rect) }
+            .buttonStyle(.pliAction(14)).tip(title + keys).accessibilityLabel(title)
     }
 
     /// À l'étroit, le nom de l'expéditeur attend dans l'infobulle.

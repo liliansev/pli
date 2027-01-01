@@ -92,14 +92,12 @@ struct IconButton: View {
     var size: CGFloat = 28
     var isOn = false
     var action: () -> Void
-    @Environment(\.isEnabled) private var enabled
-    @State private var over = false
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: size * 0.5, weight: isOn ? .bold : .regular)).frame(width: size, height: size)
-                .background { Circle().fill(isOn ? Theme.accent : .clear).overlay { Circle().fill(.primary).opacity(over && enabled ? 0.13 : 0) } }.contentShape(.circle)
+                .background(isOn ? Theme.accent : .clear, in: .circle).contentShape(.circle)
         }
-        .buttonStyle(.plain).foregroundStyle(isOn ? Theme.foreground : Theme.muted).pointed { over = $0 }.tip(title).accessibilityLabel(title)
+        .buttonStyle(.pliAction(size / 2, ink: isOn ? Theme.foreground : Theme.muted)).tip(title).accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

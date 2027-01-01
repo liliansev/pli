@@ -223,9 +223,9 @@ struct TodoCard: View {
                     if cadence != nil { Image(systemName: "repeat").font(.system(size: 11, weight: .semibold)) }
                     Text(cadence.map { $0.name.capitalizedFirst } ?? "Jamais").font(.pli(13, 600)).lineLimit(1)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).opacity(0.7)
-                }.foregroundStyle(cadence == nil ? Theme.muted : Theme.primary).padding(.horizontal, 10).frame(height: 28).contentShape(.rect).accessibilityElement(children: .combine)
+                }.padding(.horizontal, 10).frame(height: 28).contentShape(.rect).accessibilityElement(children: .combine)
             }
-            .menuStyle(.button).buttonStyle(.pliTouch(8)).menuIndicator(.hidden).fixedSize().padding(.trailing, -10)
+            .menuStyle(.button).buttonStyle(.pliAction(8, ink: cadence == nil ? Theme.muted : Theme.primary)).menuIndicator(.hidden).fixedSize().padding(.trailing, -10)
             .accessibilityLabel("Répéter : \(cadence?.name ?? "jamais")")
         }
     }
@@ -409,8 +409,8 @@ struct TodoList: View {
             if day.when == .late, day.todos.count > 1 {
                 Menu {
                     ForEach(ReminderTime.choices(now: box.now)) { one in Button(one.title) { box.replan(day.todos, one.date) } }
-                } label: { Text("Tout replanifier").font(.pli(12, 600)).foregroundStyle(Theme.primary).padding(.horizontal, 8).frame(height: 26).contentShape(.rect) }
-                    .menuStyle(.button).buttonStyle(.pliTouch(8)).menuIndicator(.hidden).fixedSize().padding(.trailing, 4).focusable(false)
+                } label: { Text("Tout replanifier").font(.pli(12, 600)).padding(.horizontal, 8).frame(height: 26).contentShape(.rect) }
+                    .menuStyle(.button).buttonStyle(.pliAction(8, ink: Theme.primary)).menuIndicator(.hidden).fixedSize().padding(.trailing, 4).focusable(false)
             }
         }.foregroundStyle(Theme.muted).padding(.leading, 12).frame(height: 34)
     }
@@ -517,7 +517,7 @@ struct TodoBar: View {
                 text.font(.pli(12.5, 600))
                 if let key { Text(key).font(.pli(11.5, 650)).foregroundStyle(Theme.muted).padding(.leading, 2) }
             }.lineLimit(1).fixedSize().padding(.horizontal, 9).frame(height: 26).background(Theme.background, in: .rect(cornerRadius: 8, style: .continuous)).contentShape(.rect)
-        }.buttonStyle(.pliTouch(8)).tip(key.map { "\(help) (\($0))" } ?? help).accessibilityLabel(help).accessibilityValue(text)
+        }.buttonStyle(.pliAction(8)).tip(key.map { "\(help) (\($0))" } ?? help).accessibilityLabel(help).accessibilityValue(text)
     }
 }
 

@@ -52,8 +52,8 @@ struct RecipientField: View {
         HStack(spacing: 5) {
             Avatar(kind: .person, people: [person], size: 18)
             Text(displayName(person)).font(.pli(12.5, 500)).lineLimit(1)
-            Button { list.removeAll { $0.email == person.email } } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.muted).frame(width: 24, height: 24).contentShape(.rect) }
-                .buttonStyle(.pliTouch(12)).padding(.horizontal, -5).tip("Retirer").focusable(false).accessibilityLabel("Retirer \(displayName(person))")
+            Button { list.removeAll { $0.email == person.email } } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).frame(width: 24, height: 24).contentShape(.rect) }
+                .buttonStyle(.pliAction(12, ink: Theme.muted)).padding(.horizontal, -5).tip("Retirer").focusable(false).accessibilityLabel("Retirer \(displayName(person))")
         }
         .padding(.leading, 3).padding(.trailing, 5).frame(height: 24).background(Theme.accent, in: .capsule).tip(person.email)
         .contextMenu {

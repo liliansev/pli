@@ -27,15 +27,9 @@ extension View {
 
 /// Un bouton de la barre du haut : l'icône seule, un rond sous la souris.
 struct ToolButton: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
-    private struct Face: View {
-        let configuration: Configuration
-        @Environment(\.isEnabled) private var enabled
-        @State private var over = false
-        var body: some View {
-            configuration.label.labelStyle(.iconOnly).font(.system(size: 15)).foregroundStyle(Theme.foreground).opacity(enabled ? 1 : Theme.off).frame(width: 34, height: 30)
-                .background { Capsule().fill(.primary).opacity(!enabled ? 0 : configuration.isPressed ? 0.2 : over ? 0.11 : 0) }
-                .contentShape(.capsule).contentShape(.focusEffect, .capsule).pointed { over = $0 }
-        }
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.labelStyle(.iconOnly).font(.system(size: 15)).frame(width: 34, height: 30)
+            .contentShape(.capsule).contentShape(.focusEffect, .capsule)
+            .modifier(ActionInk(pressed: configuration.isPressed, destructive: configuration.role == .destructive))
     }
 }

@@ -43,7 +43,7 @@ struct PliMenu<Value: Hashable>: View {
     private var now: String { choices.first { $0.value == selection }?.name ?? "" }
 
     var body: some View {
-        Group { if isQuiet { menu.buttonStyle(.pliTouch(7, spread: 6)) } else { menu.buttonStyle(.pli) } }
+        Group { if isQuiet { menu.buttonStyle(.pliAction(7)) } else { menu.buttonStyle(.pli) } }
             .fixedSize(horizontal: !fills, vertical: true).accessibilityLabel(title).accessibilityValue(now)
     }
     private var menu: some View {
@@ -107,21 +107,33 @@ extension ButtonStyle where Self == PliTouch {
     static func pliTouch(_ radius: CGFloat, spread: CGFloat = 0, veil: Double = 0.11) -> PliTouch { PliTouch(radius: radius, spread: spread, veil: veil) }
 }
 
-/// Un mot sur lequel on clique, dans une phrase ou une notification : une vraie cible, et un fond sous la souris.
+/// Dans une ligne de texte, les liens gardent leur couleur et les actions suivent les barres d'outils.
 struct PliWord: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
+    var isAction = false
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, isAction: isAction) }
     private struct Face: View {
         let configuration: Configuration
+        let isAction: Bool
         @Environment(\.isEnabled) private var enabled
         @State private var over = false
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-            configuration.label.lineLimit(1).padding(.horizontal, 7).frame(minHeight: 26)
-                .background { shape.fill(.primary).opacity(!enabled ? 0 : configuration.isPressed ? 0.18 : over ? 0.1 : 0) }
-                .opacity(enabled ? 1 : Theme.off).contentShape(shape).contentShape(.focusEffect, shape).pointed { over = $0 }
-                // Le fond déborde du texte : les mots gardent leur place dans la phrase.
-                .padding(.horizontal, -7).padding(.vertical, -4)
+            let label = configuration.label.lineLimit(1).padding(.horizontal, 7).frame(minHeight: 26)
+                .contentShape(shape).contentShape(.focusEffect, shape)
+            Group {
+                if isAction {
+                    label.modifier(ActionInk(pressed: configuration.isPressed, ink: Theme.foreground.opacity(0.87)))
+                } else {
+                    label.underline(enabled && (over || configuration.isPressed))
+                        .opacity(!enabled ? Theme.off : configuration.isPressed ? 0.64 : 1).pointed { over = $0 }
+                }
+            }
+            // La cible déborde du texte sans déplacer les mots voisins.
+            .padding(.horizontal, -7).padding(.vertical, -4)
         }
     }
 }
-extension ButtonStyle where Self == PliWord { static var pliWord: PliWord { PliWord() } }
+extension ButtonStyle where Self == PliWord {
+    static var pliWord: PliWord { PliWord() }
+    static var pliInlineAction: PliWord { PliWord(isAction: true) }
+}

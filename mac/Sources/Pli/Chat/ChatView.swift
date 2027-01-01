@@ -302,8 +302,8 @@ struct ChatView: View {
             if let conversation = box.current {
                 HStack(spacing: 8) {
                     Button(box.view == "SPAM" ? "Pas un spam" : "Restaurer") { if box.view == "SPAM" { box.notSpam(box.scope(conversation)) } else { box.untrash(box.scope(conversation)) } }
-                    Button("Supprimer définitivement…", role: .destructive) { app.askDestroy([conversation]) }.buttonStyle(.pliQuiet)
-                }.buttonStyle(.pli).tray()
+                    Button("Supprimer définitivement…", role: .destructive) { app.askDestroy([conversation]) }
+                }.buttonStyle(.pliQuiet).tray()
             }
         } else if canWrite {
             VStack(spacing: 0) {
@@ -334,7 +334,7 @@ struct ChatView: View {
     }
     private var channelButtons: some View {
         HStack(spacing: 4) {
-            if let conversation = box.current, box.scope(conversation).contains(where: \.inInbox) { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.buttonStyle(.pli).tip("Archiver (E)") }
+            if let conversation = box.current, box.scope(conversation).contains(where: \.inInbox) { Button("Archiver", systemImage: "archivebox") { box.dismiss([conversation], .archive) }.tip("Archiver (E)") }
             if let conversation = box.current, !isPlanned { Button("À faire", systemImage: "checklist") { app.plan([conversation]) }.tip("À faire (T)") }
             if let found = unsubscribe, let leave = found.unsubscribe { Button("Se désabonner…", systemImage: "bell.slash") { app.askLeave(leave, box.identity?.title ?? "ce canal", from: box.sender(of: found.meta)) }.tip("Se désabonner…") }
             if let sender = box.identity?.people.first { Button("Créer une règle…", systemImage: "wand.and.stars") { app.rule(for: sender) }.tip("Ranger tout seul les e-mails de cet expéditeur") }

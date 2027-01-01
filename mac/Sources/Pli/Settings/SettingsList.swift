@@ -127,7 +127,7 @@ struct SettingsList<Row: Identifiable, Content: View>: View where Row.ID == Stri
     private var searchField: some View {
         HStack(spacing: 8) {
             Button(placeholder, systemImage: "magnifyingglass") { searching = true }
-                .labelStyle(IconLabel()).buttonStyle(.pliTouch(12)).foregroundStyle(Theme.muted).padding(.horizontal, -4)
+                .labelStyle(IconLabel()).buttonStyle(.pliAction(12, ink: Theme.muted)).padding(.horizontal, -4)
                 .keyboardShortcut("f").tip("\(placeholder) (⌘F)")
             TextField("", text: $search)
                 .textFieldStyle(.plain).focused($searching).autocorrectionDisabled().accessibilityLabel(placeholder)
@@ -135,7 +135,7 @@ struct SettingsList<Row: Identifiable, Content: View>: View where Row.ID == Stri
                 .onExitCommand { if search.isEmpty { searching = false } else { search = "" } }
             if !search.isEmpty {
                 Button("Effacer la recherche", systemImage: "xmark.circle.fill") { search = ""; searching = true }
-                    .labelStyle(IconLabel()).buttonStyle(.pliTouch(12)).foregroundStyle(Theme.muted).padding(.trailing, -5).tip("Effacer la recherche (Échap)")
+                    .labelStyle(IconLabel()).buttonStyle(.pliAction(12, ink: Theme.muted)).padding(.trailing, -5).tip("Effacer la recherche (Échap)")
             }
         }.fieldFrame(focused: searching)
     }

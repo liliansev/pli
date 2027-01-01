@@ -13,7 +13,7 @@ struct Priorities: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Aujourd’hui").font(.pli(25, 750))
                     Spacer()
-                    Button("Tout voir", systemImage: "arrow.up.right") { box.goHome() }.buttonStyle(.pliWord)
+                    Button("Tout voir", systemImage: "arrow.up.right") { box.goHome() }.buttonStyle(.pliInlineAction)
                 }
                 if !home.answers.isEmpty { group("À répondre", home.answers) }
                 if !home.chases.isEmpty { group("À relancer", home.chases) }

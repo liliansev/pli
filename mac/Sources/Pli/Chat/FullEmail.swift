@@ -40,7 +40,7 @@ struct FullEmail: View {
             if !box.isElsewhere {
                 // Petite fenêtre : le mot serait coupé, et le sujet aussi.
                 if app.isSingle { tool("Répondre dans la discussion", "arrowshape.turn.up.left") { close(); reply() } }
-                else { Button("Répondre", systemImage: "arrowshape.turn.up.left") { close(); reply() }.buttonStyle(.pli).fixedSize().tip("Répondre dans la discussion").padding(.trailing, 6) }
+                else { Button("Répondre", systemImage: "arrowshape.turn.up.left") { close(); reply() }.buttonStyle(.pliQuiet).fixedSize().tip("Répondre dans la discussion").padding(.trailing, 6) }
             }
             if let todo = box.sortingTodo { tool("C’est fait (E)", "checkmark.circle") { close(); box.finish(todo) }.keyboardShortcut("e", modifiers: []).padding(.trailing, 2) }
             else if isInInbox { tool("Archiver (E)", "archivebox") { close(); box.dismiss(box.selected, .archive) }.keyboardShortcut("e", modifiers: []).padding(.trailing, 2) }

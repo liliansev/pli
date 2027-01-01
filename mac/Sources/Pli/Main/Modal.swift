@@ -101,9 +101,8 @@ struct CloseButton: View {
     var title = "Fermer"
     var keys = "Échap"
     var close: () -> Void
-    @State private var over = false
     var body: some View {
-        Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(over ? Theme.foreground : Theme.muted).frame(width: 28, height: 28).background(over ? Theme.selection : Theme.accent, in: .circle).contentShape(.circle) }
-            .buttonStyle(.plain).pointed { over = $0 }.tip("\(title) (\(keys))").accessibilityLabel(title)
+        Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).frame(width: 28, height: 28).background(Theme.accent, in: .circle).contentShape(.circle) }
+            .buttonStyle(.pliAction(14, ink: Theme.muted)).tip("\(title) (\(keys))").accessibilityLabel(title)
     }
 }

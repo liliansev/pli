@@ -214,7 +214,7 @@ struct Bubble: View {
             }
             if case .text(let text) = parsed, text.hasMore, !text.forwarded, !fromMe, let message = item.message {
                 Button { app.view(message) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 9.5, weight: .semibold)).frame(width: 24, height: 24).contentShape(.rect) }
-                    .buttonStyle(.pliTouch).focused($reached).padding(.vertical, -5).opacity(over ? 1 : 0).tip("Voir en grand (Espace)").accessibilityLabel("Voir en grand")
+                    .buttonStyle(.pliAction(7, ink: bare ? Theme.foreground : inked ? Theme.mineMuted : Theme.muted)).focused($reached).padding(.vertical, -5).opacity(over ? 1 : 0).tip("Voir en grand (Espace)").accessibilityLabel("Voir en grand")
             }
             stamp
         }
@@ -255,8 +255,8 @@ struct Bubble: View {
     private var chevron: some View {
         Menu {
             if let message = item.message { reactMenu(message); EntryList(groups: entries(message)) }
-        } label: { Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.muted).frame(width: 24, height: 24).background(Theme.background.opacity(0.85), in: .circle) }
-            .menuStyle(.button).buttonStyle(.pliTouch(12)).menuIndicator(.hidden).focused($reached).fixedSize().opacity(over && item.message != nil ? 1 : 0).padding(.bottom, 4)
+        } label: { Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).frame(width: 24, height: 24).background(Theme.background.opacity(0.85), in: .circle) }
+            .menuStyle(.button).buttonStyle(.pliAction(12, ink: Theme.muted)).menuIndicator(.hidden).focused($reached).fixedSize().opacity(over && item.message != nil ? 1 : 0).padding(.bottom, 4)
             .accessibilityHidden(true)
     }
 

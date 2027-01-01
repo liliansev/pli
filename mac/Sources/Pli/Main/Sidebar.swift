@@ -160,7 +160,7 @@ struct Sidebar: View {
             .overlay(alignment: .trailing) {
                 Button(action: toggle) {
                     SideChevron(isFolded: isFolded).frame(width: 22, height: 22).contentShape(.rect)
-                }.buttonStyle(.pliTouch).foregroundStyle(Color.secondary).tip(hint).accessibilityLabel(hint).opacity(folds ? 1 : 0).disabled(!folds).accessibilityHidden(!folds)
+                }.buttonStyle(.pliAction(7, ink: .secondary)).tip(hint).accessibilityLabel(hint).opacity(folds ? 1 : 0).disabled(!folds).accessibilityHidden(!folds)
             }
     }
     /// Le titre d'un groupe. Quand il cache ou montre quelque chose, il se clique ; sinon, c'est un simple titre.
@@ -172,7 +172,7 @@ struct Sidebar: View {
         }.foregroundStyle(Color.secondary).modifier(moves(.group, group.rawValue, title)).padding(.vertical, -3).padding(.trailing, 8)
     }
     private func headingButton(_ help: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Image(systemName: symbol).frame(width: 26, height: 24).contentShape(.rect) }.buttonStyle(.pliTouch).tip(help).accessibilityLabel(help)
+        Button(action: run) { Image(systemName: symbol).frame(width: 26, height: 24).contentShape(.rect) }.buttonStyle(.pliAction(7, ink: .secondary)).tip(help).accessibilityLabel(help)
     }
     private func entries(_ id: String) -> [[Entry]] {
         if let view = box.views.first(where: { $0.id == id }) {
