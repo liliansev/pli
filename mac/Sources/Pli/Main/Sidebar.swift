@@ -272,8 +272,8 @@ struct Sidebar: View {
 
 /// La barre suit la taille de texte et l'apparence du Mac, indépendamment des réglages de la discussion.
 @MainActor private enum SideStyle {
-    static let background = Theme.color(.init(0.96, 0.003, 260), .init(0.113, 0.006, 260))
-    static let active = Theme.color(.init(0.888, 0.006, 260), .init(0.243, 0.019, 262))
+    static let background = Theme.color(.init(0.96, 0.003, 260), Anthracite.raised)
+    static let active = Theme.color(.init(0.888, 0.006, 260), Anthracite.selectedSide)
     static let signal = Theme.color(.init(0.46, 0.11, 80), .init(0.86, 0.15, 92))
     static var scale: CGFloat { max(1, Look.shared.scale) }
     static var height: CGFloat { 34 * scale }

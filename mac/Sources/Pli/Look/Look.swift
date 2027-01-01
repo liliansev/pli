@@ -154,9 +154,21 @@ enum ThemeChoice: String, CaseIterable, Identifiable {
     @MainActor private static let plain = all(false)
     @MainActor private static let firm = all(true)
     private static func all(_ firm: Bool) -> (postal: Palette, sapin: Palette, figue: Palette) { (
-        postal: Palette(hue: Self.postal.hue, firm: firm, ink: 0.12, side: 0.085, night: 0.004, mine: (.init(0.91, 0.125, 95), .init(0.331, 0.027, 262)), signal: (.init(0.86, 0.17, 92), .init(0.883, 0.147, 89)), warm: 80, black: true),
+        postal: Palette(hue: Self.postal.hue, firm: firm, ink: 0.12, side: 0.085, night: 0.004, mine: (.init(0.91, 0.125, 95), .init(0.3804, 0.0268, 259)), signal: (.init(0.86, 0.17, 92), .init(0.883, 0.147, 89)), warm: 80, anthracite: true),
         sapin: Palette(hue: Self.sapin.hue, firm: firm, ink: 0.075, side: 0.05, night: 0.006, mine: (.init(0.91, 0.105, 122), .init(0.86, 0.1, 124)), signal: (.init(0.87, 0.175, 122), .init(0.86, 0.16, 122)), warm: 128),
         figue: Palette(hue: Self.figue.hue, firm: firm, ink: 0.115, side: 0.075, night: 0.006, mine: (.init(0.895, 0.075, 62), .init(0.84, 0.085, 60)), signal: (.init(0.83, 0.125, 62), .init(0.83, 0.12, 62)), warm: 50)) }
+}
+
+/// Gris de l’interface sombre de Postal. La barre latérale reste la même dans les trois thèmes.
+enum Anthracite {
+    static let page = OKLCH(0.2266, 0.006, 271)      // #1b1c1f
+    static let pane = OKLCH(0.2395, 0.0059, 271)     // #1e1f22
+    static let raised = OKLCH(0.2641, 0.008, 264)    // #232529
+    static let chat = OKLCH(0.2126, 0.0067, 258)     // #17191c
+    static let bubble = OKLCH(0.3012, 0.0094, 268)   // #2c2e33
+    // Le même voile blanc de 8 % sur le fond principal et sur le gris plus clair de la barre.
+    static let selected = OKLCH(0.3013, 0.0056, 271)
+    static let selectedSide = OKLCH(0.3325, 0.0075, 264)
 }
 
 /// Toutes les couleurs d'un thème, en clair et en sombre, à partir d'une teinte de fond et de la couleur de mes messages.
@@ -170,48 +182,48 @@ struct Palette {
     /// Encre foncée posée sur du blanc, même en sombre : le bas d'un e-mail, un message bref.
     let deep: Color
 
-    /// En sombre, Postal passe au noir. Sapin et Figue gardent leurs papiers colorés.
+    /// En sombre, Postal passe au gris anthracite. Sapin et Figue gardent leurs papiers colorés.
     /// `strong` : les mêmes, quand le Mac demande d'augmenter le contraste.
-    init(hue h: Double, firm: Bool, ink c: Double, side s: Double, night n: Double, mine: (OKLCH, OKLCH), signal: (OKLCH, OKLCH), warm: Double, black: Bool = false) {
+    init(hue h: Double, firm: Bool, ink c: Double, side s: Double, night n: Double, mine: (OKLCH, OKLCH), signal: (OKLCH, OKLCH), warm: Double, anthracite: Bool = false) {
         func shade(_ light: OKLCH, _ dark: OKLCH, strong: (OKLCH, OKLCH)) -> NSColor { firm ? .pair(strong.0, strong.1) : .pair(light, dark) }
         func pair(_ light: OKLCH, _ dark: OKLCH) -> Color { Color(nsColor: .pair(light, dark)) }
         func pair(_ light: OKLCH, _ dark: OKLCH, strong: (OKLCH, OKLCH)) -> Color { Color(nsColor: shade(light, dark, strong: strong)) }
         func fixed(_ l: Double, _ c: Double) -> Color { Color(nsColor: OKLCH(l, c, h).nsColor) }
         let handwriting = OKLCH(0.26, 0.05, warm - 5)
-        let text = black ? OKLCH(0.973, 0.005, 95) : OKLCH(0.95, n, h)
-        mineInk = black ? .pair(handwriting, text) : handwriting.nsColor
+        let text = anthracite ? OKLCH(0.967, 0.0029, 265) : OKLCH(0.95, n, h)
+        mineInk = anthracite ? .pair(handwriting, text) : handwriting.nsColor
         bubbleInk = .pair(.init(0.24, 0.045, h), text)
-        mutedInk = shade(.init(0.49, 0.032, h), black ? .init(0.742, 0.024, 269) : .init(0.735, n, h), strong: (.init(0.37, 0.04, h), .init(0.87, n, h)))
+        mutedInk = shade(.init(0.49, 0.032, h), anthracite ? .init(0.7223, 0.0134, 271) : .init(0.735, n, h), strong: (.init(0.37, 0.04, h), .init(0.87, n, h)))
         linkInk = .pair(.init(0.42, c + 0.02, h - 2), .init(0.8, 0.09, h - 2))
         (foreground, muted, onMine) = (Color(nsColor: bubbleInk), Color(nsColor: mutedInk), Color(nsColor: mineInk))
 
         let page = OKLCH(0.995, 0.002, h)
-        background = pair(page, black ? .init(0.121, 0.004, 245) : .init(0.225, n, h))
-        pane = black ? pair(page, .init(0.155, 0.007, 271)) : background
-        field = black ? pair(page, .init(0.177, 0.009, 264)) : background
-        fill = pair(.init(0.96, 0.01, h), black ? .init(0.19, 0.011, 264) : .init(0.275, n, h), strong: (.init(0.915, 0.02, h), .init(0.35, n, h)))
+        background = pair(page, anthracite ? Anthracite.page : .init(0.225, n, h))
+        pane = anthracite ? pair(page, Anthracite.pane) : background
+        field = anthracite ? pair(page, Anthracite.raised) : background
+        fill = pair(.init(0.96, 0.01, h), anthracite ? Anthracite.raised : .init(0.275, n, h), strong: (.init(0.915, 0.02, h), .init(0.35, n, h)))
         accent = pair(.init(0.948, 0.017, h), .init(1, 0, 0, 0.1)) // Un voile : il ressort sur la page comme sur une bulle.
-        selection = pair(.init(0.915, 0.035, h), black ? .init(0.243, 0.019, 262) : .init(0.335, n, h), strong: (.init(0.82, 0.07, h), .init(0.45, n, h)))
-        secondary = pair(.init(0.95, 0.014, h), black ? .init(0.225, 0.016, 257) : .init(0.3, n, h))
-        border = pair(.init(0.905, 0.014, h), black ? .init(0.308, 0.022, 262) : .init(0.31, n, h), strong: (.init(0.58, 0.03, h), .init(0.62, n, h)))
-        primary = pair(.init(0.36, c, h), black ? .init(0.834, 0.082, 266) : .init(0.86, 0.035, h))
+        selection = pair(.init(0.915, 0.035, h), anthracite ? Anthracite.selected : .init(0.335, n, h), strong: (.init(0.82, 0.07, h), .init(0.45, n, h)))
+        secondary = pair(.init(0.95, 0.014, h), anthracite ? Anthracite.bubble : .init(0.3, n, h))
+        border = pair(.init(0.905, 0.014, h), anthracite ? .init(0.3484, 0.0091, 268) : .init(0.31, n, h), strong: (.init(0.58, 0.03, h), .init(0.62, n, h)))
+        primary = pair(.init(0.36, c, h), anthracite ? .init(0.839, 0.0557, 258) : .init(0.86, 0.035, h))
         onPrimary = pair(.init(0.99, 0.004, h), .init(0.22, 0.01, h))
 
         vivid = pair(.init(0.55, 0.16, h), .init(0.73, 0.13, h))
         vividText = pair(.init(0.47, 0.15, h), .init(0.76, 0.13, h))
 
-        chat = pair(.init(0.935, 0.02, h - 4), black ? .init(0.096, 0.009, 259) : .init(0.195, n, h))
+        chat = pair(.init(0.935, 0.02, h - 4), anthracite ? Anthracite.chat : .init(0.195, n, h))
         lining = pair(.init(0.8, 0.055, h - 4, 0.42), .init(0.34, n, h, 0.32))
-        bubble = pair(.init(1, 0, 0), black ? .init(0.225, 0.016, 257) : .init(0.3, n, h))
+        bubble = pair(.init(1, 0, 0), anthracite ? Anthracite.bubble : .init(0.3, n, h))
         self.mine = pair(mine.0, mine.1)
         let stamp = OKLCH(0.44, 0.06, warm)
-        mineMuted = black ? pair(stamp, .init(firm ? 0.94 : 0.83, 0.015, h)) : Color(nsColor: stamp.nsColor)
+        mineMuted = anthracite ? pair(stamp, .init(firm ? 0.94 : 0.83, 0.015, h)) : Color(nsColor: stamp.nsColor)
         self.signal = pair(signal.0, signal.1)
         signalEdge = pair(.init(0.55, 0.11, signal.0.h - 12), .init(0, 0, 0, 0))
         onSignal = pair(.init(0.27, 0.07, h), .init(0.24, 0.03, h))
         shadow = pair(.init(0.3, 0.06, h, 0.13), .init(0, 0, 0, 0.35))
         day = Theme.Side(background: fixed(0.29, s), text: fixed(0.9, 0.025), accent: fixed(0.4, s + 0.015), lining: fixed(0.36, s + 0.005))
-        night = Theme.Side(background: fixed(0.18, n), text: fixed(0.84, n), accent: fixed(0.29, n), lining: fixed(0.225, n))
+        night = Theme.Side(background: Color(nsColor: Anthracite.raised.nsColor), text: fixed(0.84, n), accent: fixed(0.29, n), lining: fixed(0.225, n))
         deep = pair(.init(0.29, s, h), .init(0.36, n, h))
     }
 }

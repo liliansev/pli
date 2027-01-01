@@ -69,7 +69,7 @@ L'interface repose sur Observation, arrivé avec macOS 14. Remonter plus haut é
 | `Tests/PliKitTests` | Les essais du moteur. |
 | `Resources` | Icône, droits du bac à sable, Info.plist. |
 
-Les affichages (Confort, Compact, Zen), les thèmes et les tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`. En mode sombre, le thème Postal s’appelle **Noir**. Les messages envoyés prennent une teinte ardoise et le jaune signale notamment les non-lus et l’envoi. Sapin et Figue gardent leurs propres couleurs. La barre latérale suit la luminosité du Mac et la taille de texte. Sa géométrie reste la même dans les trois densités.
+Les affichages (Confort, Compact, Zen), les thèmes et les tailles de texte sont définis dans `Sources/Pli/Look/Look.swift`. En mode sombre, le thème Postal s’appelle **Anthracite**. Le fond gris foncé s’éclaircit légèrement sous le champ de réponse et dans la barre latérale. Les messages envoyés prennent une teinte ardoise et le jaune signale notamment les non-lus et l’envoi. Sapin et Figue gardent leurs propres couleurs. La barre latérale suit la luminosité du Mac et la taille de texte. Sa géométrie reste la même dans les trois densités.
 
 Tout ce qui se clique répond à la souris : `.pliTouch` (`Sources/Pli/Look/Choices.swift`) pose un voile sous une icône, une flèche ou une ligne sans fond, `.pliWord` sous un mot, et `IconButton` sous une icône ronde. Une icône qui ne se clique pas dit ce qu'elle signifie dans son infobulle. Une flèche qui ne changerait rien ne s'affiche pas.
 

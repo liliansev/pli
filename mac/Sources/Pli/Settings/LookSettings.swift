@@ -11,7 +11,7 @@ struct LookSettings: View {
             SettingsGroup(title: "Thème") {
                 HStack(spacing: 12) {
                     ForEach(ThemeChoice.allCases) { theme in
-                        Choice(title: scheme == .dark && theme == .postal ? "Noir" : theme.title, selected: look.theme == theme) { look.theme = theme } picture: {
+                        Choice(title: scheme == .dark && theme == .postal ? "Anthracite" : theme.title, selected: look.theme == theme) { look.theme = theme } picture: {
                             ThemePicture(palette: theme.palette, isDark: scheme == .dark)
                         }
                     }
