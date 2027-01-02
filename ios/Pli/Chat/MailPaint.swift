@@ -167,8 +167,15 @@ struct MailPaint: Equatable {
     /// Haut et bas des lignes de texte de l'aperçu : il s'arrête entre deux lignes, jamais au milieu d'un titre.
     static let lines = """
         const lines = [], pictures = [], seen = new Set();
+        let corner = height;
         {
             const start = body.getBoundingClientRect().top;
+            // Dans le coin du bouton, protéger aussi les liens portés par une image.
+            const right = root.clientWidth - control;
+            for (const link of document.links) {
+                const r = link.getBoundingClientRect();
+                if (r.right > right && r.height > 0) corner = Math.min(corner, Math.floor(r.top - start));
+            }
             for (const img of document.images) { const box = img.getBoundingClientRect(), bottom = Math.ceil(box.bottom - start); if (box.height > 40 && bottom > 120 && bottom < 760 && pictures.length < 20) pictures.push(bottom); }
             const range = document.createRange(), walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
             for (let node, left = 1500; left-- && (node = walker.nextNode());) {
@@ -176,6 +183,7 @@ struct MailPaint: Equatable {
                 range.selectNodeContents(node);
                 for (const r of range.getClientRects()) {
                     const [top, bottom] = [Math.floor(r.top - start), Math.ceil(r.bottom - start)];
+                    if (r.right > right && r.width > 3 && bottom - top > 3) corner = Math.min(corner, top);
                     if (r.width < 4 || bottom - top < 6 || top < 120 || top > 760 || seen.has(top * 2000 + bottom)) continue;
                     seen.add(top * 2000 + bottom);
                     lines.push(top, bottom);

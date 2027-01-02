@@ -26,6 +26,9 @@ struct MailSize: Equatable {
     var height: CGFloat = 0
     var top: CGFloat = 0
     var bottom: CGFloat = 0
+    /// Début du contenu, puis première ligne ou premier lien dans le coin droit.
+    var first: CGFloat = 0
+    var corner: CGFloat = .infinity
     /// Le fond de toute la page : une newsletter est souvent posée sur un gris très clair.
     var paper: [Double] = []
     /// Haut et bas de chaque ligne de texte du début.
@@ -47,14 +50,16 @@ struct MailSize: Equatable {
     }
     var shown: CGFloat { height - top - bottom }
     /// À un point près, rien ne bougerait à l'écran.
-    func isClose(to old: MailSize) -> Bool { abs(old.height - height) <= 1 && abs(old.shown - shown) <= 1 && (old.paper, old.lines, old.pictures) == (paper, lines, pictures) }
+    func isClose(to old: MailSize) -> Bool { abs(old.height - height) <= 1 && abs(old.shown - shown) <= 1 && old.first == first && old.corner == corner && (old.paper, old.lines, old.pictures) == (paper, lines, pictures) }
 }
 extension MailSize {
-    /// Ce que répond la page, dans l'ordre : hauteur, vide du haut, vide du bas, les trois teintes du fond, le nombre d'images, leur bas, puis les lignes.
+    /// Hauteur, vide du haut et du bas, début du contenu et du coin droit, trois teintes du fond, nombre d'images, leur bas, puis les lignes.
     init?(_ found: [Double]) {
-        guard found.count >= 7, found[0] > 0, found.count >= 7 + Int(found[6]) else { return nil }
-        let texts = 7 + Int(found[6])
-        self.init(height: min(found[0], 60_000), top: max(0, found[1]).rounded(), bottom: max(0, found[2]).rounded(), paper: Array(found[3..<6]), lines: Array(found[texts...]), pictures: Array(found[7..<texts]))
+        guard found.count >= 9, found[0] > 0, found.count >= 9 + Int(found[8]) else { return nil }
+        let texts = 9 + Int(found[8])
+        self.init(height: min(found[0], 60_000), top: max(0, found[1]).rounded(), bottom: max(0, found[2]).rounded(),
+                  first: max(0, found[3]).rounded(.down), corner: max(0, found[4]), paper: Array(found[5..<8]),
+                  lines: Array(found[texts...]), pictures: Array(found[9..<texts]))
     }
 }
 
@@ -340,7 +345,7 @@ struct WebPage: UIViewRepresentable {
             guard let page, page.frame.width > 10, loaded != nil else { return }
             let (paint, current, width, script) = (parent.paint, loaded, page.frame.width, ruler)
             Task {
-                let values: [String: Any] = ["late": late, "inset": MailWeb.inset, "paper": paint?.paper ?? [], "ink": paint?.ink ?? [], "tint": paint?.link ?? []]
+                let values: [String: Any] = ["late": late, "inset": MailWeb.inset, "control": MailWeb.control, "paper": paint?.paper ?? [], "ink": paint?.ink ?? [], "tint": paint?.link ?? []]
                 guard let found = try? await page.callAsyncJavaScript(script, arguments: values, contentWorld: .defaultClient) as? [Double],
                       let size = MailSize(found), loaded == current, abs(page.frame.width - width) < 1 else { return }
                 measured = size
@@ -372,7 +377,9 @@ struct WebPage: UIViewRepresentable {
                 // quand SwiftUI reçoit la mesure. Dévoiler le texte dans la même
                 // mise en page que ses marges, jamais avec celles de l’expéditeur.
                 root.style.removeProperty('opacity');
-                return [height, hollow[0] * height - (flush[0] ? 0 : 18), hollow[1] * height - (flush[1] ? 0 : 18), ...sheet, pictures.length, ...pictures, ...lines];
+                const beginning = hollow[0] * height;
+                return [height, beginning - (flush[0] ? 0 : 18), hollow[1] * height - (flush[1] ? 0 : 18),
+                        beginning, corner, ...sheet, pictures.length, ...pictures, ...lines];
                 """
         }
     }

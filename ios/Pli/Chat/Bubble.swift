@@ -122,19 +122,10 @@ struct Bubble: View {
             if let message = item.message, let parsed { content(message, parsed, plan, pieces, tall: tall) }
             else { Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet).font(.pli(16)).lineLimit(3).padding(.horizontal, 12).padding(.top, 10) }
             if isOpen, !plan.sign.isEmpty { SignatureText(id: item.id, segments: plan.sign).padding(.horizontal, 12).padding(.top, 12) }
-            if plan.isRich, let message = item.message, tall || plan.waits {
-                foot { wide in
-                    HStack(spacing: 4) {
-                        if tall {
-                            Button(isOpen ? "Voir moins" : "Lire en entier", action: unfold)
-                            Button { app.reading = message } label: {
-                                Label("Lire en grand", systemImage: "arrow.up.left.and.arrow.down.right")
-                                    .labelStyle(.iconOnly).font(.system(size: 16, weight: .semibold)).frame(width: 44)
-                            }
-                        }
-                        if plan.waits { ShowImages(box: box, message: message, isShort: !wide).foregroundStyle(tall ? Theme.muted : Theme.primary) }
-                    }
-                }.fillsBubble()
+            if plan.isRich, let message = item.message, tall {
+                mailFoot(message, waits: plan.waits).fillsBubble()
+            } else if plan.waits, let message = item.message {
+                foot { wide in ShowImages(box: box, message: message, isShort: !wide) }.fillsBubble()
             }
             else if plan.isCut { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus", action: unfold) }.fillsBubble() }
             else if !plan.sign.isEmpty { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus") { holdFoot(); isOpen.toggle() } }.fillsBubble() }
@@ -155,6 +146,31 @@ struct Bubble: View {
     private func unfold() {
         hold(isOpen)
         isOpen.toggle()
+    }
+
+    /// Le chevron garde sa place au centre, même quand les images apparaissent.
+    private func mailFoot(_ message: Message, waits: Bool) -> some View {
+        HStack(spacing: 4) {
+            HStack(spacing: 0) {
+                if waits {
+                    ViewThatFits(in: .horizontal) {
+                        ShowImages(box: box, message: message).fixedSize()
+                        ShowImages(box: box, message: message, isShort: true)
+                    }
+                }
+                Spacer(minLength: 0)
+            }.frame(maxWidth: .infinity)
+            Button(action: unfold) {
+                Image(systemName: "chevron.down").font(.system(size: 16, weight: .semibold))
+                    .rotationEffect(.degrees(isOpen ? 180 : 0)).motion(.easeInOut(duration: 0.18), value: isOpen)
+                    .frame(width: 44, height: 44)
+            }
+            .foregroundStyle(inked ? Theme.onMine : Theme.primary)
+            .accessibilityLabel(isOpen ? "Voir moins" : "Lire en entier")
+            stamp.fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .buttonStyle(.word).font(.pli(14, 650)).foregroundStyle(inked ? Theme.mineMuted : Theme.muted)
+        .padding(.horizontal, MailWeb.inset).dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private func quote(_ quoted: MessageMeta) -> some View {

@@ -41,6 +41,7 @@ struct MailWeb: View {
 
     /// Du bord de la carte à son texte.
     static let inset: CGFloat = 14
+    static let control: CGFloat = 44
 
     private var showsImages: Bool { app.shownImages.contains(message.id) }
     private var images: Bool { !preparing && ShowImages.isAllowed(for: message, box, app) }
@@ -88,7 +89,7 @@ struct MailWeb: View {
         .task(id: box.isOffline) { await readPictures() }
     }
     /// La suite et la page changent de hauteur dans le même tracé. Sinon
-    /// l’arrivée du bouton « Lire en entier » remonte tout le texte d’un cran.
+    /// l’arrivée du chevron remonte tout le texte d’un cran.
     private var measurement: Binding<MailSize> {
         Binding(get: { size }, set: { value in
             size = value
@@ -99,19 +100,28 @@ struct MailWeb: View {
 
     private var preview: some View {
         let known = size.height > 0 ? size : pages.size(message.id, width: width)
-        let layout = known ?? size
+        var layout = known ?? size
         let drawn = size.height > 0 || (known != nil && !showsImages && pages.hasPage(message.id))
         let plain = fallback && !drawn
         let height = known?.shown ?? crop.kept
         let isLong = height > crop.most
         let cropped = isLong && !expanded
+        // Si un lien affleure à droite, prolonger le papier de la bulle jusqu'au
+        // premier élément du mail, sans remettre la marge colorée de l'expéditeur.
+        let clearance = Self.control + 3
+        let head: CGFloat
+        if isLong, layout.corner - layout.top < clearance {
+            layout.top = max(layout.top, min(layout.first, layout.corner))
+            head = clearance - max(0, layout.corner - layout.top)
+        } else { head = 0 }
         let paper = paint == nil ? sheet ?? .white : Theme.bubble
         // Une page blanche posée dans la bulle a ses coins ; une page de la couleur de la bulle n'en montre pas.
         let foot: CGFloat = paint == nil && sheet == nil ? 12 : 0
         // Un moteur très lent peut finir après l’apparition du texte simple.
         // Dans ce cas, garder la hauteur déjà visible pour la longue newsletter.
-        let cut = layout.cut(crop.kept)
-        let shown = cropped ? (fallback ? crop.kept : cut.height.rounded()) : max(height, 40)
+        let limit = crop.kept - head
+        let cut = layout.cut(limit)
+        let shown = cropped ? (fallback ? limit : cut.height.rounded()) : max(known == nil ? height : layout.shown, 40)
         return ZStack(alignment: .top) {
             plain ? Theme.bubble : paper
             if isNear {
@@ -128,12 +138,24 @@ struct MailWeb: View {
                 Text(expanded ? body : String(body.prefix(1800)))
                     .font(.pli(16)).foregroundStyle(Theme.foreground)
                     .fixedSize(horizontal: false, vertical: expanded)
-                    .padding(Self.inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(Self.inset).padding(.top, Self.control - Self.inset)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .frame(height: plain && expanded ? nil : shown, alignment: .top).clipped()
+        .padding(.top, head).background(paper)
         .overlay(alignment: .bottom) { if cropped, size.height > 0, !cut.isClean || fallback { Veil(color: paper).contentShape(.rect).onTapGesture(perform: open) } }
         .clipShape(.rect(topLeadingRadius: rounding, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: rounding, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+            if isTall {
+                Button { app.reading = message } label: {
+                    Label("Lire en grand", systemImage: "arrow.up.left.and.arrow.down.right")
+                        .labelStyle(.iconOnly).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.foreground)
+                        .frame(width: 30, height: 30).glassEffect(.overChat.interactive(), in: .circle)
+                        .frame(width: Self.control, height: Self.control).contentShape(.rect)
+                }.buttonStyle(.plain)
+            }
+        }
         .preference(key: RenderedMail.self, value: size.height > 0 || plain ? [message.id] : [])
         .onNearness { near = $0 }
         // Si le rendu tarde, le texte de secours se déplie lui aussi.
