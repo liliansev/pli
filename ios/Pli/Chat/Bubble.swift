@@ -27,7 +27,7 @@ struct Bubble: View {
     /// « Voir plus » a été choisi.
     @State private var isOpen = false
     /// Un e-mail mis en page dit lui-même s'il dépasse : seule sa page connaît sa hauteur.
-    @State private var isTall = false
+    @State private var isTall: Bool?
     /// La place qu'il avait en étant le dernier : l'arrivée d'une réponse ne le replie pas sous les yeux.
     @State private var stays: CGFloat?
     /// Le fond de l'e-mail, prolongé jusqu'au pied de la bulle.
@@ -114,16 +114,17 @@ struct Bubble: View {
 
     private func bubble(_ parsed: MessageBody?, _ pieces: Pieces) -> some View {
         let plan = plan(parsed, pieces), hasPaper = plan.bare == nil, shape = BubbleShape(fromMe: fromMe, tail: plan.hasTail)
+        let tall = isTall ?? (plan.isRich && (app.pages.size(item.id, width: plan.most)?.shown ?? 0) > plan.crop.most)
         return BubbleLayout(most: plan.most) {
             if isNamed { Text(displayName(item.meta.from)).font(.pli(13, 600)).foregroundStyle(Theme.name(Hue.of(item.meta.from.email))).padding(.horizontal, 12).padding(.top, 9) }
             if box.mine.usurped(item.meta) { Label("Porte ton adresse, mais ne vient pas de ton compte", systemImage: "exclamationmark.shield").font(.pli(13, 550)).foregroundStyle(Theme.muted).padding(.horizontal, 12).padding(.top, 10) }
             if let quoted = item.quoted { quote(quoted) }
-            if let message = item.message, let parsed { content(message, parsed, plan, pieces) }
+            if let message = item.message, let parsed { content(message, parsed, plan, pieces, tall: tall) }
             else { Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet).font(.pli(16)).lineLimit(3).padding(.horizontal, 12).padding(.top, 10) }
             if isOpen, !plan.sign.isEmpty { SignatureText(id: item.id, segments: plan.sign).padding(.horizontal, 12).padding(.top, 12) }
-            if plan.isRich, let message = item.message, isTall || plan.waits { foot { wide in
-                if isTall { Button("Lire en entier") { app.reading = message } }
-                if plan.waits { ShowImages(box: box, message: message, isShort: !wide).foregroundStyle(isTall ? Theme.muted : Theme.primary) }
+            if plan.isRich, let message = item.message, tall || plan.waits { foot { wide in
+                if tall { Button("Lire en entier") { app.reading = message } }
+                if plan.waits { ShowImages(box: box, message: message, isShort: !wide).foregroundStyle(tall ? Theme.muted : Theme.primary) }
             }.fillsBubble() }
             else if plan.isCut { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus") { hold(isOpen); isOpen.toggle() } }.fillsBubble() }
             else if !plan.sign.isEmpty { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus") { holdFoot(); isOpen.toggle() } }.fillsBubble() }
@@ -150,13 +151,13 @@ struct Bubble: View {
         }.buttonStyle(.plain).frame(minWidth: 190).padding([.horizontal, .top], 6).fillsBubble().accessibilityLabel("Répond à \(displayName(quoted.from)) : \(quoted.snippet)")
     }
 
-    @ViewBuilder private func content(_ message: Message, _ parsed: MessageBody, _ plan: Plan, _ pieces: Pieces) -> some View {
+    @ViewBuilder private func content(_ message: Message, _ parsed: MessageBody, _ plan: Plan, _ pieces: Pieces, tall: Bool) -> some View {
         switch parsed {
         case .rich:
             // La page à lire démarre dès le premier tracé, avant la mesure du défilement.
             let target = box.aim ?? box.firstUnread ?? box.timeline.last?.id
             let first = item.quoted == nil && !isNamed && !box.mine.usurped(item.meta)
-            MailWeb(box: box, message: message, width: plan.most, crop: plan.crop, isTall: $isTall, sheet: $sheet, rounding: first ? BubbleShape.radius : 0, isTarget: item.id == target) { app.reading = message }.frame(width: plan.most)
+            MailWeb(box: box, message: message, width: plan.most, crop: plan.crop, isTall: Binding(get: { tall }, set: { isTall = $0 }), sheet: $sheet, rounding: first ? BubbleShape.radius : 0, isTarget: item.id == target) { app.reading = message }.frame(width: plan.most)
         case .text(let text):
             if let bare = plan.bare { Text(bare).font(.system(size: 52)).padding(.horizontal, 4) }
             else if !text.plain.isEmpty {

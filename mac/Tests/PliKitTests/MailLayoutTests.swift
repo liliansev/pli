@@ -38,13 +38,36 @@ import WebKit
         #expect(result == [1, 0, 1, 1])
     }
 
+    @Test func latePictureDoesNotRewrapTheFirstParagraph() async throws {
+        let page = try await reader()
+        let script = """
+            const body = document.body, root = document.documentElement;
+            body.innerHTML = '<p>' + 'Une lettre au bord de la mer. '.repeat(12) + '</p>';
+            const measure = () => {
+                \(Reader.mailLayout())
+                \(Reader.keepLayout)
+                const r = document.querySelector('p').getBoundingClientRect();
+                return [r.left, r.top, r.width, r.height];
+            };
+            const before = measure();
+            const image = new Image();
+            image.width = 620;
+            image.height = 240;
+            body.append(image);
+            return [before, measure()];
+            """
+        let result = try await page.callAsyncJavaScript(script, arguments: ["inset": 14], contentWorld: .defaultClient) as? [[Double]]
+        let positions = try #require(result)
+        #expect(positions[0] == positions[1])
+    }
+
     @Test func textKeepsItsGutterAfterScaling() async throws {
         let page = try await reader()
         let script = """
             const body = document.body, root = document.documentElement;
             body.style.cssText = style;
             body.innerHTML = '<table cellspacing="0" cellpadding="0" width="' + width + '"><tr><td style="' + cell + '">Bonjour</td></tr></table>';
-            \(Reader.mailLayout)
+            \(Reader.mailLayout())
             const range = document.createRange();
             range.selectNodeContents(document.querySelector('td'));
             const rect = range.getBoundingClientRect();

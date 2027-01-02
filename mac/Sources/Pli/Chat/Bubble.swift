@@ -151,7 +151,7 @@ struct Bubble: View {
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(inked && bare == nil ? Theme.onMine : Theme.foreground).onPaper(inked && bare == nil)
         .background { if bare == nil { BubbleShape(fromMe: fromMe, tail: item.tail && pieces.isEmpty).fill(inked ? Theme.mine : sheet ?? Theme.bubble).bubbleShadow() } }
-        .onPreferenceChange(MailPaper.self) { sheet = $0 }.onPreferenceChange(MailTall.self) { isTall = $0 }
+        .onPreferenceChange(MailPaper.self) { sheet = $0 }
         .onChange(of: isLast, initial: true) { if isLast { stays = true } }
         .contextMenu { if let message = item.message { reactMenu(message); EntryList(groups: entries(message)) } }
         .accessibilityElement(children: .contain).accessibilityLabel("\(fromMe ? "Toi" : displayName(item.meta.from)), \(Dates.full(item.meta.date))")
@@ -181,7 +181,7 @@ struct Bubble: View {
             // L'e-mail est la bulle : il va d'un bord à l'autre.
             let first = item.quoted == nil && !(isGroup && !fromMe && item.head)
             MailWeb(box: box, message: message, previewWidth: most, over: over, crop: crop(below(pieces, most)), isOpen: isOpen, open: unfold, rounding: first ? 18 : 0,
-                    entries: entries(message), react: canReact(message) ? { box.react(message, $0) } : nil, size: prepared ?? MailSize()).frame(width: most)
+                    entries: entries(message), react: canReact(message) ? { box.react(message, $0) } : nil, size: prepared ?? MailSize(), isTall: $isTall).frame(width: most)
         case .text(let text):
             if let bare { Text(bare).font(.system(size: 44)).padding(.horizontal, 4) }
             else if let words {

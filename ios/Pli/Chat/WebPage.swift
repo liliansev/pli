@@ -361,12 +361,11 @@ struct WebPage: UIViewRepresentable {
                     \(paint == nil ? "" : "{ \(MailPaint.script) }")
                 }
                 \(paint == nil ? "" : MailPaint.halo)
-                for (const name of ['width', 'margin-left', 'box-sizing', 'max-width']) body.style.removeProperty(name);
-                \(Reader.mailLayout)
-                \(parent.isFree ? "" : MailPaint.sides)
+                \(Reader.mailLayout(sides: parent.isFree ? "" : MailPaint.sides))
                 const height = Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight * zoom));
                 \(MailPaint.hollow)
                 \(Reader.waitForPictures)
+                \(Reader.keepLayout)
                 \(MailPaint.sheet)
                 \(MailPaint.lines)
                 return [height, hollow[0] * height - (flush[0] ? 0 : 18), hollow[1] * height - (flush[1] ? 0 : 18), ...sheet, pictures.length, ...pictures, ...lines];

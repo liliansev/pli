@@ -113,6 +113,16 @@ import Testing
         }
     }
 
+    @Test func onePointOfOverflowDoesNotShiftAWholeHeader() {
+        for gap: CGFloat in [84, 92] {
+            func offset(_ top: CGFloat) -> CGFloat { Timeline.openingOffset(first: top, bottom: 500, context: gap) }
+            #expect(offset(530) == 500)
+            #expect(offset(500) - offset(499) == 2)
+            #expect(offset(300) == 300 - gap)
+            #expect(offset(10) == 0)
+        }
+    }
+
     @Test func twoTopicsAreFarApart() {
         for seed in 0..<20 {
             let hues = Topics.paint(["x\(seed)", "y\(seed)"], [:])

@@ -359,11 +359,13 @@ private struct ShowMessage: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if rich {
             content.opacity(ready ? 1 : 0).allowsHitTesting(ready).accessibilityHidden(!ready)
-                .background { if ready { ScrollMark(scroll: scroll, id: id) } }
+                // Le repère existe dès le départ, même si WebKit n’a pas fini.
+                .background(ScrollMark(scroll: scroll, id: id))
                 .overlay { if !ready { ChatLoading() } }
                 .onPreferenceChange(MailMeasured.self) { measured in
                     guard measured, !ready else { return }
-                    withAnimation(Glide.isStill ? nil : .easeOut(duration: 0.1)) { ready = true }
+                    scroll.settle()
+                    ready = true
                 }
                 .task(id: ready) {
                     guard !ready else { return }

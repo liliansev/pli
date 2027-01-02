@@ -118,7 +118,7 @@ private struct SortStep: View {
                 SortHint(page: page, reach: Self.reach, checks: current.map(box.endsTodo) == true, planned: box.sortingTodo != nil)
                     .id(key).transition(.identity)
                 ChatMessages(box: box, key: key, isOpen: box.openKey == key, scroll: page.scroll, canWrite: true, write: write)
-                    .modifier(Shifted(page: page)).modifier(Arriving())
+                    .modifier(Shifted(page: page))
                     // En dernier : la suivante arrive à sa place, au lieu de revenir de là où l'autre est sortie.
                     .id(key).accessibilityHidden(isTimed)
                 if isTimed, let sprint = sorting.sprint { SprintStage(box: box, sprint: sprint) { timedIn = nil }.transition(still ? .opacity : .scale(scale: 0.94).combined(with: .opacity)) }
@@ -273,17 +273,6 @@ private struct SortStep: View {
 private struct Shifted: ViewModifier {
     var page: SortPage
     func body(content: Content) -> some View { content.offset(x: page.shift).opacity(page.isLeaving ? 0.6 : 1) }
-}
-
-/// La discussion gère déjà son apparition. Un second fondu au changement de carte
-/// assombrirait aussi les messages qui viennent de se poser.
-private struct Arriving: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var still
-    @State private var isHere = false
-    func body(content: Content) -> some View {
-        content.scaleEffect(isHere || still ? 1 : 0.96)
-            .onAppear { withAnimation(.snappy(duration: 0.24)) { isHere = true } }
-    }
 }
 
 /// Ce que fera le geste, dans la place que la discussion laisse.

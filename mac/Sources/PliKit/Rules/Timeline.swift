@@ -36,6 +36,13 @@ public struct TimelineItem: Identifiable, Hashable, Sendable {
 }
 
 public enum Timeline {
+    /// Si le premier non-lu dépasse tout juste l’écran, une ligne qui change
+    /// de hauteur ne doit pas faire apparaître d’un coup tout le contexte.
+    public static func openingOffset(first: CGFloat, bottom: CGFloat, context: CGFloat) -> CGFloat {
+        let overflow = max(0, bottom - first)
+        return min(bottom, max(0, first - min(context, overflow)))
+    }
+
     /// Range tous les messages des sujets affichés dans un seul fil, du plus ancien au plus récent.
     public static func build(_ threads: [ThreadSummary], bodies: [String: Message], view: String, mine: Set<String>) -> [TimelineItem] {
         let metas = threads.flatMap { $0.messages.filter { isShown($0, in: view) } }.sorted { $0.date < $1.date }

@@ -1,4 +1,5 @@
 import Observation
+import PliKit
 import SwiftUI
 import UIKit
 
@@ -73,6 +74,7 @@ import UIKit
         await withCheckedContinuation { done in
             RunLoop.main.perform(inModes: [.common]) {
                 MainActor.assumeIsolated {
+                    self.scroller?.layoutIfNeeded()
                     self.settle()
                     done.resume()
                 }
@@ -149,7 +151,7 @@ import UIKit
         case .free: nil
         case .bottom: room
         // Si tout le nouveau tient à l'écran, on le voit jusqu'au bout. Sinon, on commence par son début, avec un peu de ce qui précède.
-        case .start: firstNew.flatMap { frame($0) }.map { $0.minY >= room ? room : $0.minY - 92 } ?? room
+        case .start: firstNew.flatMap { frame($0) }.map { Timeline.openingOffset(first: $0.minY, bottom: room, context: 92) } ?? room
         case .message(let id): frame(id).map(center)
         case .fromBottom(let distance): whole - distance
         case .held(let id, let top): frame(id).map { $0.minY - top }

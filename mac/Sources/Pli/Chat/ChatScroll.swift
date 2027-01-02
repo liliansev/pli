@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import PliKit
 import SwiftUI
 
 /// Tient la discussion calée au bon endroit pendant que les messages se chargent.
@@ -142,7 +143,7 @@ import SwiftUI
         case .free: nil
         case .bottom: room
         // Si tout le nouveau tient à l'écran, on le voit jusqu'au bout. Sinon, on commence par son début, avec un peu de ce qui précède.
-        case .start: firstNew.flatMap(frame).map { $0.minY >= room ? room : $0.minY - 84 } ?? room
+        case .start: firstNew.flatMap(frame).map { Timeline.openingOffset(first: $0.minY, bottom: room, context: 84) } ?? room
         case .message(let id): frame(id).map(center)
         case .fromBottom(let distance): sizes.width - distance
         case .held(let id, let top): frame(id).map { $0.minY - top }

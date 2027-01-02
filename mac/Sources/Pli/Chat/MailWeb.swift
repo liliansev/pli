@@ -398,10 +398,11 @@ private struct WebPage: NSViewRepresentable {
                     \(paint == nil ? "" : "{ \(MailPaint.script) }")
                 }
                 \(paint == nil ? "" : MailPaint.halo)
-                \(Reader.mailLayout)
+                \(Reader.mailLayout())
                 const height = Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight * zoom));
                 \(MailPaint.hollow)
                 \(Reader.waitForPictures)
+                \(Reader.keepLayout)
                 \(MailPaint.sheet)
                 \(MailPaint.lines)
                 return [height, hollow[0] * height, hollow[1] * height, ...sheet, ...lines];
@@ -424,12 +425,6 @@ private struct WebPage: NSViewRepresentable {
 }
 
 struct MailMeasured: PreferenceKey {
-    static let defaultValue = false
-    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
-}
-
-/// L'e-mail dépasse la taille d'une bulle, qu'il soit déplié ou non.
-struct MailTall: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
@@ -462,6 +457,7 @@ struct MailWeb: View {
     var entries: [[Entry]] = []
     var react: ((String) -> Void)?
     @State var size = MailSize()
+    var isTall: Binding<Bool?> = .constant(nil)
     var previewed: (() -> Void)? = nil
     var preparing = false
     @State private var pictures: [Int: String] = [:]
@@ -497,6 +493,15 @@ struct MailWeb: View {
         }
     }
 
+    /// Le bouton de dépliage occupe sa place dès la mesure de la page.
+    private var measurement: Binding<MailSize> {
+        Binding(get: { size }, set: { value in
+            size = value
+            let tall = value.shown > crop.most
+            if isTall.wrappedValue != tall { isTall.wrappedValue = tall }
+        })
+    }
+
     var body: some View {
         let drawn = size.height > 0
         // Une page réutilisée retrouve sa coupe exacte dès le premier tracé.
@@ -516,7 +521,7 @@ struct MailWeb: View {
                 ZStack(alignment: .top) {
                     paper
                     // Ni la lecture en grand ni une autorisation d'images ponctuelle ne survivent à la fermeture.
-                    WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, shown: top..<(top + shown), size: $size, previewed: previewed, follow: app.follow) {
+                    WebPage(id: message.id, cache: full || showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, shown: top..<(top + shown), size: measurement, previewed: previewed, follow: app.follow) {
                         (react.map { [.reactions($0), .separator()] } ?? []) + EntryItem.items(entries)
                     }
                         .id(attempt)
@@ -539,7 +544,9 @@ struct MailWeb: View {
         }
         .preference(key: MailMeasured.self, value: drawn || fallback)
         .preference(key: MailPaper.self, value: sheet)
-        .preference(key: MailTall.self, value: tall && size.height > 0)
+        .onChange(of: tall, initial: true) { _, now in
+            if drawn && isTall.wrappedValue != now { isTall.wrappedValue = now }
+        }
         // De retour en ligne, celles qui manquaient sont redemandées.
         .task(id: box.isOffline) { await readPictures() }
         .accessibilityElement(children: .contain).accessibilityLabel("E-mail : \(message.subject.isEmpty ? "sans objet" : message.subject)")

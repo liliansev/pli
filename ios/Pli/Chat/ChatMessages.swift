@@ -40,6 +40,7 @@ struct ChatMessages: View {
                 }
                 // Même un fil très court doit permettre de rabattre la réponse
                 // sans avoir à glisser jusqu’au bord inférieur du clavier.
+                .defaultScrollAnchor(.bottom, for: .initialOffset)
                 .scrollBounceBehavior(.always, axes: .vertical)
                 .scrollDismissesKeyboard(.immediately)
                 .onChange(of: area.size) { scroll.resized() }
@@ -73,11 +74,10 @@ struct ChatMessages: View {
             guard opening != .waiting, !hasShown else { return }
             // Une copie partielle reste lisible même si le réseau ou une image tarde.
             if opening == .partial || opening == .page {
-                do { try await Task.sleep(for: .milliseconds(opening == .page ? 750 : 180)) } catch { return }
+                do { try await Task.sleep(for: .milliseconds(opening == .page ? 750 : 450)) } catch { return }
             }
             await scroll.place()
             guard !Task.isCancelled else { return }
-            // Le déplacement de la carte ou de la navigation anime déjà l’entrée.
             hasShown = true
         }
         .onAppear {

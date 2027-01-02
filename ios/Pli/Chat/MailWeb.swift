@@ -82,6 +82,16 @@ struct MailWeb: View {
         .overlay { if size.height == 0 { ReadingProgress() } }
         .task(id: box.isOffline) { await readPictures() }
     }
+    /// La suite et la page changent de hauteur dans le même tracé. Sinon
+    /// l’arrivée du bouton « Lire en entier » remonte tout le texte d’un cran.
+    private var measurement: Binding<MailSize> {
+        Binding(get: { size }, set: { value in
+            size = value
+            let tall = value.shown > crop.most
+            if isTall != tall { isTall = tall }
+        })
+    }
+
     private var preview: some View {
         let known = size.height > 0 ? size : pages.size(message.id, width: width)
         let layout = known ?? size
@@ -96,7 +106,7 @@ struct MailWeb: View {
         return ZStack(alignment: .top) {
             plain ? Theme.bubble : paper
             if isNear {
-                WebPage(id: message.id, cache: showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, shown: layout.top..<(layout.top + shown), size: $size, follow: app.follow)
+                WebPage(id: message.id, cache: showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, shown: layout.top..<(layout.top + shown), size: measurement, follow: app.follow)
                     // WebKit dessine dès le début toute la zone visible. À 60 points,
                     // il ne restait que l’en-tête le temps de repeindre le reste.
                     .frame(height: max(layout.height, shown, 60)).offset(y: -layout.top)
