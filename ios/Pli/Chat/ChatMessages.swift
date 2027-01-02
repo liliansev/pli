@@ -74,7 +74,8 @@ struct ChatMessages: View {
             guard opening != .waiting, !hasShown else { return }
             // Une copie partielle reste lisible même si le réseau ou une image tarde.
             if opening == .partial || opening == .page {
-                do { try await Task.sleep(for: .milliseconds(opening == .page ? 750 : 450)) } catch { return }
+                let limit: Duration = opening == .page ? MailWeb.previewTimeout + .milliseconds(200) : .milliseconds(450)
+                do { try await Task.sleep(for: limit) } catch { return }
             }
             await scroll.place()
             guard !Task.isCancelled else { return }

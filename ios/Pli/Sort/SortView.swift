@@ -129,7 +129,7 @@ private struct SortStep: View {
             .safeAreaBar(edge: .bottom, spacing: 0) { bottom(page).chatFloor() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button { app.isSorting = false } label: { TopIcon("Arrêter le tri", "xmark") } }
+                ToolbarItem(placement: .topBarLeading) { Button { box.stopSorting() } label: { TopIcon("Arrêter le tri", "xmark") } }
                 ToolbarItem(placement: .principal) { heading }
                 // En écrivant, la barre du bas laisse sa place à la réponse : le temps se lit ici.
                 if let sprint = sorting.sprint, !isTimed {

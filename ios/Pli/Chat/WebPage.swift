@@ -368,6 +368,10 @@ struct WebPage: UIViewRepresentable {
                 \(Reader.keepLayout)
                 \(MailPaint.sheet)
                 \(MailPaint.lines)
+                // WebKit peut encore présenter la première image du document
+                // quand SwiftUI reçoit la mesure. Dévoiler le texte dans la même
+                // mise en page que ses marges, jamais avec celles de l’expéditeur.
+                root.style.removeProperty('opacity');
                 return [height, hollow[0] * height - (flush[0] ? 0 : 18), hollow[1] * height - (flush[1] ? 0 : 18), ...sheet, pictures.length, ...pictures, ...lines];
                 """
         }

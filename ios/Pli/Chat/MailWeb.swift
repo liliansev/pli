@@ -34,6 +34,10 @@ struct MailWeb: View {
     private var isNear: Bool { near ?? isTarget }
     @State private var fallback = false
 
+    /// Un premier lancement de WebKit peut prendre quelques centaines de
+    /// millisecondes. Réserver le texte de secours aux pages vraiment bloquées.
+    static let previewTimeout: Duration = .milliseconds(1600)
+
     /// Du bord de la carte à son texte.
     static let inset: CGFloat = 14
 
@@ -52,7 +56,7 @@ struct MailWeb: View {
         // Le texte suit le réglage de l'iPhone. Au-delà, les colonnes d'une newsletter éclatent : la page s'agrandit à deux doigts.
         let scale = type == .large ? 100 : Int(min(max(UIFontMetrics(forTextStyle: .body).scaledValue(for: 100), 90), 170))
         return """
-            <!doctype html><html data-pli-mail><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, \(zoom), shrink-to-fit=no"><meta http-equiv="Content-Security-Policy" content="\(Reader.policy(images: images))"><meta name="referrer" content="no-referrer">
+            <!doctype html><html data-pli-mail style="opacity:0!important"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, \(zoom), shrink-to-fit=no"><meta http-equiv="Content-Security-Policy" content="\(Reader.policy(images: images))"><meta name="referrer" content="no-referrer">
             <style>html{\(isFull ? "" : "overflow:hidden;-webkit-user-select:none;")-webkit-text-size-adjust:\(scale)%}body{margin:0;background:#fff;color:#1a2036;font:16px/1.5 -apple-system,sans-serif;overflow-wrap:anywhere}img{max-width:100%}</style></head>\(html)</html>
             """
     }
@@ -102,7 +106,10 @@ struct MailWeb: View {
         let paper = paint == nil ? sheet ?? .white : Theme.bubble
         // Une page blanche posée dans la bulle a ses coins ; une page de la couleur de la bulle n'en montre pas.
         let foot: CGFloat = paint == nil && sheet == nil ? 12 : 0
-        let cut = layout.cut(crop.kept), shown = isLong ? cut.height.rounded() : max(height, 40)
+        // Un moteur très lent peut finir après l’apparition du texte simple.
+        // Dans ce cas, garder la hauteur déjà visible pour la longue newsletter.
+        let cut = layout.cut(crop.kept)
+        let shown = isLong ? (fallback ? crop.kept : cut.height.rounded()) : max(height, 40)
         return ZStack(alignment: .top) {
             plain ? Theme.bubble : paper
             if isNear {
@@ -120,16 +127,17 @@ struct MailWeb: View {
             }
         }
         .frame(height: shown, alignment: .top).clipped()
-        .overlay(alignment: .bottom) { if isLong, size.height > 0 { Veil(color: paper).opacity(cut.isClean ? 0 : 1).contentShape(.rect).onTapGesture(perform: open) } }
+        .overlay(alignment: .bottom) { if isLong, size.height > 0 { Veil(color: paper).opacity(cut.isClean && !fallback ? 0 : 1).contentShape(.rect).onTapGesture(perform: open) } }
         .clipShape(.rect(topLeadingRadius: rounding, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: rounding, style: .continuous))
         .preference(key: RenderedMail.self, value: size.height > 0 || plain ? [message.id] : [])
         .onNearness { near = $0 }
         // Un rendu qui tarde laisse le texte et l’accès à l’original, jamais une carte vide.
-        .task(id: isNear && size.height == 0) {
-            guard isNear, size.height == 0 else { return }
-            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
-            if size.height == 0 { fallback = true }
+        .task(id: isNear && !drawn) {
+            guard isNear, !drawn else { return }
+            do { try await Task.sleep(for: Self.previewTimeout) } catch { return }
+            if size.height == 0, !drawn { fallback = true }
         }
+        .onChange(of: images) { fallback = false }
         .onChange(of: plain || (isLong && known != nil), initial: true) { _, now in if isTall != now { isTall = now } }
         .onChange(of: tone, initial: true) { _, now in sheet = now }
         // Le réseau est revenu : celles qui manquaient se redemandent.
