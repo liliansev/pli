@@ -9,7 +9,8 @@ struct PresentationMenu: View {
 
     var body: some View {
         Menu {
-            Button("Recevoir un message", systemImage: "envelope.badge", action: receive)
+            Button("Recevoir un message", systemImage: "envelope.badge") { receive() }
+            Button("Recevoir un code", systemImage: "number") { receive(code: true) }
             Divider()
             Button("Réinitialiser les données…", systemImage: "arrow.counterclockwise", role: .destructive) {
                 app.askToResetPresentation(box)
@@ -31,7 +32,7 @@ struct PresentationMenu: View {
         .accessibilityLabel("Mode démo").accessibilityValue(box.me.name)
     }
 
-    private func receive() {
+    private func receive(code: Bool = false) {
         guard !busy, app.box === box else { return }
         busy = true
         app.showsSide = false
@@ -41,7 +42,7 @@ struct PresentationMenu: View {
         box.filter(Criteria())
         Task {
             defer { busy = false }
-            await app.session.receiveExample()
+            await app.session.receiveExample(code: code)
             guard app.box === box else { return }
             box.say("Nouveau message reçu")
         }

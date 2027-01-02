@@ -110,9 +110,10 @@ public struct CutTransport: GmailTransport {
         await startDemo()
     }
 
-    public func receiveExample() async {
+    public func receiveExample(code: Bool = false) async {
         guard let presentation, let box = mailbox, box.me.demo, box.isConfirmed else { return }
-        await presentation.receiveExample()
+        if code { await presentation.receiveCodeExample() }
+        else { await presentation.receiveExample() }
         guard mailbox === box else { return }
         await box.sync()
     }

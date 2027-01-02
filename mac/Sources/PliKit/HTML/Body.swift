@@ -548,6 +548,21 @@ public enum Reader {
         plains.setObject(plain as NSString, forKey: key)
         return plain
     }
+
+    /// Pour la copie rapide, seule la partie lisible du message reçu fait foi.
+    /// Dans un mail multipart, la version texte peut annoncer un tout autre code.
+    static func verificationText(_ message: Message) -> String? {
+        guard !answer.test(message.subject) else { return nil }
+        if message.html.isEmpty {
+            let source = read(message, guesses: false)
+            guard !source.forwarded else { return nil }
+            return source.segments.filter { !$0.quote }.map(\.text).joined()
+        }
+        let page = HTMLNode.parse(message.html)
+        HTMLNode.remove(unseen(in: page))
+        HTMLNode.remove(page.outermost { unread.contains($0.tag) || isSignature($0) || isQuote($0) || $0.tag == "blockquote" })
+        return textOf(page)
+    }
     /// Ce message sans sa signature, ni l'échange qu'il recopie : il est déjà dans la discussion. `nil` : rien à retirer, un message transmis, ou des réponses glissées dans la copie.
     private static func alone(_ message: Message) -> (page: HTMLNode, signature: [Segment])? {
         guard !message.bulk, message.html.utf8.count <= 1_500_000, !transfer.test(message.subject), case .rich = body(message) else { return nil }

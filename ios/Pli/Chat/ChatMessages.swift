@@ -265,14 +265,23 @@ private struct ChatRow: View, Equatable {
         // Un e-mail seul dans son sujet, et qui l'affiche lui-même : son titre n'est pas redit au-dessus. Entre personnes, l'étiquette reste.
         let isTitled = item.opens && item.closes && !item.resumes && (parsed == .rich || box.identity?.isService == true) && item.message.map(Reader.showsSubject) == true
         let isTagged = item.opens && !isTitled, hasHeader = item.day != nil || facts.isNew
+        // Seul le dernier message propose la copie. Si le service renvoie un
+        // code, le précédent ne conserve pas un bouton concurrent au-dessus.
+        let code = facts.space == nil ? nil : item.message.flatMap { box.verificationCode($0) }
+        let reserved = code == nil ? 0 : CodeCopy.height + 10
         // Le jour, le sujet et l'heure se lisent avec le début de l'e-mail, sans défiler.
         let above: CGFloat = (item.day == nil ? 0 : 46) + (facts.isNew ? 46 : 0) + (isTagged ? TopicTag.height : 0) + (item.opens && !facts.isFirst ? Self.gap : 0) + 10
         VStack(spacing: 0) {
             if item.opens, !facts.isFirst { Color.clear.frame(height: Self.gap) }
             marks
             if isTagged { PlacedTopic(box: box, item: item, scroll: scroll, onReply: onReply(item.thread)) }
-            Bubble(box: box, item: item, parsed: parsed, space: facts.space.map { $0 - above - 40 }, room: facts.room, isMarked: facts.isMarked, isTitled: isTitled, reply: reply, jump: jump) { scroll.hold(item.id, folding: $0) } holdFoot: { scroll.holdFoot(item.id) }
-                .padding(.top, isTitled ? (hasHeader ? 2 : 0) : item.opens ? 10 : item.head ? 12 : 4)
+            if let code {
+                CodeCopy(code: code)
+                    .frame(width: parsed == .rich ? min(facts.room, 620) : Bubble.share(facts.room))
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
+            }
+            Bubble(box: box, item: item, parsed: parsed, space: facts.space.map { $0 - above - 40 - reserved }, room: facts.room, isMarked: facts.isMarked, isTitled: isTitled, reply: reply, jump: jump) { scroll.hold(item.id, folding: $0) } holdFoot: { scroll.holdFoot(item.id) }
+                .padding(.top, code != nil ? 10 : isTitled ? (hasHeader ? 2 : 0) : item.opens ? 10 : item.head ? 12 : 4)
         }
         .background(ScrollMark(scroll: scroll, id: item.id))
         .background { if item.closes { ScrollMark(scroll: scroll, id: facts.opener, role: .end) } }

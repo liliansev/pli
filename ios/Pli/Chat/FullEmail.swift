@@ -99,6 +99,9 @@ struct FullEmail: View {
                     Text(Dates.full(message.date).capitalizedFirst).font(.pli(12)).foregroundStyle(Theme.muted)
                 }.fixedSize(horizontal: false, vertical: true)
             }
+            if let code = box.verificationCode(message) {
+                CodeCopy(code: code, paper: Theme.accent).id(message.id).padding(.top, 4)
+            }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)
     }
 

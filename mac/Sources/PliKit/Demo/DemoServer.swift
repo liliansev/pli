@@ -195,6 +195,22 @@ actor DemoServer: GmailTransport {
         deliverIncoming(message)
     }
 
+    /// Échange fictif déclenché depuis le menu de la démo, sans requête réseau.
+    func receiveCodeExample() {
+        let code = String(format: "%06d", Int.random(in: 0...999999))
+        let sender = Address(name: "Studio Atlas", email: "connexion@studio-atlas.example")
+        let mail = Seed.Mail(from: sender, ago: 0, text: """
+        Bonjour Camille,
+
+        Ton code de connexion est \(code). Il est valable 10 minutes.
+
+        Si tu n’es pas à l’origine de cette demande, ignore ce message.
+        """)
+        let (message, _) = Self.write(mail, subject: "Ton code de connexion", me: seed.me, thread: nil,
+                                      labels: ["INBOX", "UNREAD"], previous: [], number: &nextId, now: Date())
+        deliverIncoming(message)
+    }
+
     /// Le correspondant répond quelques secondes plus tard, pour voir arriver un message.
     private func answerLater(_ sent: RawMessage) {
         guard let person = Parse.addresses(sent.header("To")).first, person.email != seed.me.email, !silent.test(person.email),
