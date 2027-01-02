@@ -222,6 +222,9 @@ struct ChatView: View {
 
     private func row(_ item: TimelineItem, room: CGFloat, isAlone: Bool, isFirst: Bool, isLast: Bool, height: CGFloat) -> some View {
         let parsed = item.message.map(Reader.body)
+        // Seul le dernier message propose la copie, même après un renvoi de code.
+        let code = isLast ? item.message.flatMap { box.verificationCode($0) } : nil
+        let reserved = code == nil ? 0 : CodeCopy.minimumHeight + 10
         let prepared = parsed == .rich ? pages?.readySize(item.id, width: Bubble.mailWidth(room)) : nil
         // Un e-mail seul dans son sujet, et qui l'affiche lui-même : son titre n'est pas redit au-dessus. Entre personnes, l'étiquette reste.
         let isTitled = item.opens && item.closes && !item.resumes && (parsed == .rich || box.identity?.isService == true) && item.message.map(Reader.showsSubject) == true
@@ -233,13 +236,16 @@ struct ChatView: View {
                 marks(item)
             }
             if isTitled {} else if item.opens { PlacedTopic(box: box, item: item, scroll: scroll, isAlone: isAlone, onReply: answer(item.thread)) } else { marks(item) }
-            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14, room: room, size: textSize, flash: flash, isTitled: isTitled, prepared: prepared) { message, all in
+            if let code {
+                CodeCopy(code: code).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
+            }
+            Bubble(box: box, item: item, parsed: parsed, isGroup: item.isShared, isLast: isLast, space: height - above - 22 - 14 - reserved, room: room, size: textSize, flash: flash, isTitled: isTitled, prepared: prepared) { message, all in
                 var reply = box.reply(conversationKey)
                 (reply.target, reply.toAll) = (message, all)
                 box.setReply(reply, conversationKey)
                 write()
             } jump: { id in scroll.show(id); Task { await blink(id) } } hold: { scroll.hold(item.id, folding: $0) } holdFoot: { scroll.holdFoot(item.id) }
-                .padding(.top, isTitled && item.day != nil ? 0 : item.head || item.opens ? 10 : 2)
+                .padding(.top, code != nil ? 8 : isTitled && item.day != nil ? 0 : item.head || item.opens ? 10 : 2)
         }
         .modifier(ShowMessage(scroll: scroll, id: item.id, rich: parsed == .rich, ready: prepared != nil))
     }

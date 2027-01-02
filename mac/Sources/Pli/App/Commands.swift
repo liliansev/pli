@@ -27,6 +27,8 @@ struct PliCommands: Commands {
             CommandMenu("Démo") { Live {
                 Button("Recevoir un message") { Task { await app.session.receiveExample() } }
                     .keyboardShortcut("m", modifiers: [.command, .shift]).disabled(box?.isConfirmed != true)
+                Button("Recevoir un code") { Task { await app.session.receiveExample(code: true) } }
+                    .disabled(box?.isConfirmed != true)
                 Divider()
                 Button("Réinitialiser la démo…") { app.restartDemo() }
                     .keyboardShortcut("r", modifiers: [.command, .shift]).disabled(isHeld || app.question != nil)

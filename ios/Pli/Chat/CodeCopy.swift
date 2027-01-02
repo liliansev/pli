@@ -2,14 +2,6 @@ import PliKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-extension Mailbox {
-    /// Jamais sur un envoi de l'utilisateur, une usurpation ou dans les indésirables.
-    func verificationCode(_ message: Message) -> String? {
-        guard !isElsewhere, !isDoubtful(message), !mine.wrote(message.meta) else { return nil }
-        return VerificationCode.find(in: message)
-    }
-}
-
 /// Une seule cible tactile, y compris les chiffres. La copie ne passe ni par
 /// l'historique de Pli, ni par le presse-papiers universel des autres appareils.
 struct CodeCopy: View {

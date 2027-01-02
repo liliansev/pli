@@ -27,6 +27,9 @@ struct FullEmail: View {
             Theme.border.frame(height: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if let code = box.verificationCode(message) {
+                        CodeCopy(code: code, paper: Theme.accent).padding(.horizontal, 26).padding(.top, 16)
+                    }
                     if let letter, !original { reading(letter) } else { page }
                     if letter != nil { Button(original ? "Revenir à la version lisible" : "Voir la mise en page d’origine") { original.toggle() }.buttonStyle(.pliWord(Theme.muted)).font(.pli(12.5, 500)).padding(.horizontal, 26).padding(.vertical, 14) }
                     if !pieces.isEmpty { EnclosureCard(box: box, pieces: pieces, most: 340) { EmptyView() }.padding(.horizontal, 26).padding(.vertical, 16) }

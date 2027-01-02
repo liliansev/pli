@@ -407,6 +407,12 @@ extension Mailbox {
 extension Mailbox {
     /// Un indésirable, ou quelqu'un qui écrit sous mon adresse : ses images diraient que je l'ai ouvert.
     public func isDoubtful(_ message: Message) -> Bool { view == Folder.spam.rawValue || message.has("SPAM") || mine.usurped(message.meta) }
+    /// La même règle sur Mac et sur iPhone, y compris en lecture agrandie.
+    public func verificationCode(_ message: Message) -> String? {
+        guard !isElsewhere, !isDoubtful(message), !mine.wrote(message.meta) else { return nil }
+        return VerificationCode.find(in: message)
+    }
+
     /// Ses images distantes se chargent sans le demander.
     public func loadsImages(of message: Message) -> Bool {
         !isDoubtful(message) && (!preferences.blockImages || preferences.imageSenders.contains(message.from.email))

@@ -243,6 +243,10 @@ struct Sidebar: View {
                     app.showsDrawer = false
                     Task { await app.session.receiveExample() }
                 }.disabled(!box.isConfirmed)
+                Button("Recevoir un code", systemImage: "number") {
+                    app.showsDrawer = false
+                    Task { await app.session.receiveExample(code: true) }
+                }.disabled(!box.isConfirmed)
                 Button("Réinitialiser la démo…", systemImage: "arrow.counterclockwise") { app.restartDemo() }
             }
         } label: {

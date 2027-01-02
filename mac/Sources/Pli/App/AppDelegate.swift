@@ -186,6 +186,7 @@ import UserNotifications
 
     /// La fenêtre se rouvre à la taille et à la place où on l'a laissée.
     func applicationWillTerminate(_ notification: Notification) {
+        CodeClipboard.shared.clearIfUnchanged()
         // « main » : le nom sous lequel SwiftUI relit la fenêtre principale à l'ouverture.
         NSApp.windows.first { $0.identifier?.rawValue == "main" }?.saveFrame(usingName: "main")
     }

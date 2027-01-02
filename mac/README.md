@@ -23,6 +23,7 @@ open build/demo-pli.app
 Elle s’ouvre sur la boîte fictive de Camille, sans connexion Google ni mise à jour automatique. WebKit requiert le droit réseau du Mac, même pour les pages locales. Les ressources distantes sont bloquées dans les e-mails de cette édition. Les envois sont simulés. Le menu **Démo** est aussi disponible au pied de la barre latérale.
 
 - **⇧⌘M** fait arriver un message. Le premier ajoute un sujet dans la discussion de Karim.
+- **Démo > Recevoir un code** simule un e-mail de Studio Atlas. La commande alterne un code court avec des lettres, un code long avec des tirets et six chiffres. Ouvre la discussion pour copier le dernier code, ou ouvre un e-mail en grand pour copier le sien.
 - **⌘K** puis **Facture** retrouve le PDF de Karim.
 - Sur Aujourd’hui, ouvre **… > Réinitialiser la démo** ou tape **⇧⌘R**. Pli te demande confirmation avant de remettre la boîte à zéro. Quitter et relancer l’app rétablit aussi les exemples. L’apparence et la taille de fenêtre sont conservées.
 

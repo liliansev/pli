@@ -22,6 +22,9 @@ import WebKit
 
     func start(_ app: AppModel) {
         guard UserDefaults.standard.bool(forKey: "pilote") else { return }
+        if Start.isPresentation {
+            CodeClipboard.shared = CodeClipboard(board: NSPasteboard(name: .init("app.pli.mac.demo.test.codes")))
+        }
         self.app = app
         Logo.admitsExamples = UserDefaults.standard.bool(forKey: "logos")
         // SwiftUI ne construit ce que lit VoiceOver que si quelqu'un écoute.
