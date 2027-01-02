@@ -24,7 +24,7 @@ struct Bubble: View {
     var hold: (Bool) -> Void
     /// Seule sa signature va se montrer, ou se cacher.
     var holdFoot: () -> Void
-    /// « Voir plus » a été choisi.
+    /// Ce message est déplié dans la discussion.
     @State private var isOpen = false
     /// Un e-mail mis en page dit lui-même s'il dépasse : seule sa page connaît sa hauteur.
     @State private var isTall: Bool?
@@ -123,10 +123,10 @@ struct Bubble: View {
             else { Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet).font(.pli(16)).lineLimit(3).padding(.horizontal, 12).padding(.top, 10) }
             if isOpen, !plan.sign.isEmpty { SignatureText(id: item.id, segments: plan.sign).padding(.horizontal, 12).padding(.top, 12) }
             if plan.isRich, let message = item.message, tall || plan.waits { foot { wide in
-                if tall { Button("Lire en entier") { app.reading = message } }
+                if tall { Button(isOpen ? "Voir moins" : "Lire en entier", action: unfold) }
                 if plan.waits { ShowImages(box: box, message: message, isShort: !wide).foregroundStyle(tall ? Theme.muted : Theme.primary) }
             }.fillsBubble() }
-            else if plan.isCut { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus") { hold(isOpen); isOpen.toggle() } }.fillsBubble() }
+            else if plan.isCut { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus", action: unfold) }.fillsBubble() }
             else if !plan.sign.isEmpty { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus") { holdFoot(); isOpen.toggle() } }.fillsBubble() }
             else if !plan.endsWithTime { stamp.foregroundStyle(hasPaper && inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, plan.isRich ? MailWeb.inset : 12).padding(.top, 3).padding(.bottom, 9).trailingInBubble() }
         }
@@ -140,6 +140,11 @@ struct Bubble: View {
         .accessibilityActions { if let message = item.message { deeds(message) } }
         .onChange(of: space, initial: true) { if let space { stays = space } }
         .accessibilityElement(children: .contain).accessibilityLabel("\(fromMe ? "Toi" : displayName(item.meta.from)), \(Dates.full(item.meta.date))")
+    }
+
+    private func unfold() {
+        hold(isOpen)
+        isOpen.toggle()
     }
 
     private func quote(_ quoted: MessageMeta) -> some View {
@@ -157,7 +162,7 @@ struct Bubble: View {
             // La page à lire démarre dès le premier tracé, avant la mesure du défilement.
             let target = box.aim ?? box.firstUnread ?? box.timeline.last?.id
             let first = item.quoted == nil && !isNamed && !box.mine.usurped(item.meta)
-            MailWeb(box: box, message: message, width: plan.most, crop: plan.crop, isTall: Binding(get: { tall }, set: { isTall = $0 }), sheet: $sheet, rounding: first ? BubbleShape.radius : 0, isTarget: item.id == target) { app.reading = message }.frame(width: plan.most)
+            MailWeb(box: box, message: message, width: plan.most, crop: plan.crop, expanded: isOpen, isTall: Binding(get: { tall }, set: { isTall = $0 }), sheet: $sheet, rounding: first ? BubbleShape.radius : 0, isTarget: item.id == target, open: unfold).frame(width: plan.most)
         case .text(let text):
             if let bare = plan.bare { Text(bare).font(.system(size: 52)).padding(.horizontal, 4) }
             else if !text.plain.isEmpty {

@@ -18,8 +18,9 @@ struct MailWeb: View {
     var message: Message
     var isFull = false
     var width: CGFloat = 0
-    /// Dans la discussion, un e-mail long n'est qu'un aperçu : la suite se lit en grand.
+    /// Le dépliage révèle la suite de la même page, sans recharger le mail.
     var crop = Crop.small
+    var expanded = false
     @Binding var isTall: Bool
     /// Le fond de l'e-mail, quand ce n'est pas celui de la bulle : elle le prolonge jusqu'à son pied.
     @Binding var sheet: Color?
@@ -103,13 +104,14 @@ struct MailWeb: View {
         let plain = fallback && !drawn
         let height = known?.shown ?? crop.kept
         let isLong = height > crop.most
+        let cropped = isLong && !expanded
         let paper = paint == nil ? sheet ?? .white : Theme.bubble
         // Une page blanche posée dans la bulle a ses coins ; une page de la couleur de la bulle n'en montre pas.
         let foot: CGFloat = paint == nil && sheet == nil ? 12 : 0
         // Un moteur très lent peut finir après l’apparition du texte simple.
         // Dans ce cas, garder la hauteur déjà visible pour la longue newsletter.
         let cut = layout.cut(crop.kept)
-        let shown = isLong ? (fallback ? crop.kept : cut.height.rounded()) : max(height, 40)
+        let shown = cropped ? (fallback ? crop.kept : cut.height.rounded()) : max(height, 40)
         return ZStack(alignment: .top) {
             plain ? Theme.bubble : paper
             if isNear {
@@ -119,19 +121,22 @@ struct MailWeb: View {
                     .frame(height: max(layout.height, shown, 60)).offset(y: -layout.top)
                     .opacity(drawn ? 1 : 0)
                     .allowsHitTesting(drawn).accessibilityHidden(!drawn)
-                if plain {
-                    Text(String((message.text.isEmpty ? message.snippet : message.text).prefix(1800)))
-                        .font(.pli(16)).foregroundStyle(Theme.foreground)
-                        .padding(Self.inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                }
+            }
+            if plain, isNear || expanded {
+                let text = Reader.plain(message)
+                let body = text.isEmpty ? message.snippet : text
+                Text(expanded ? body : String(body.prefix(1800)))
+                    .font(.pli(16)).foregroundStyle(Theme.foreground)
+                    .fixedSize(horizontal: false, vertical: expanded)
+                    .padding(Self.inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
-        .frame(height: shown, alignment: .top).clipped()
-        .overlay(alignment: .bottom) { if isLong, size.height > 0 { Veil(color: paper).opacity(cut.isClean && !fallback ? 0 : 1).contentShape(.rect).onTapGesture(perform: open) } }
+        .frame(height: plain && expanded ? nil : shown, alignment: .top).clipped()
+        .overlay(alignment: .bottom) { if cropped, size.height > 0, !cut.isClean || fallback { Veil(color: paper).contentShape(.rect).onTapGesture(perform: open) } }
         .clipShape(.rect(topLeadingRadius: rounding, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: rounding, style: .continuous))
         .preference(key: RenderedMail.self, value: size.height > 0 || plain ? [message.id] : [])
         .onNearness { near = $0 }
-        // Un rendu qui tarde laisse le texte et l’accès à l’original, jamais une carte vide.
+        // Si le rendu tarde, le texte de secours se déplie lui aussi.
         .task(id: isNear && !drawn) {
             guard isNear, !drawn else { return }
             do { try await Task.sleep(for: Self.previewTimeout) } catch { return }
