@@ -96,18 +96,18 @@ struct InboxView: View {
         let priorities = box.preferences.splitsInbox ? box.preferences.extraShelves : []
         let categories = Shelf.inboxShortcuts
         let ordered = categories.filter(priorities.contains) + categories.filter { !priorities.contains($0) }
-        var kinds = [Criteria.Kind.people] + ordered.map(Criteria.Kind.init) + [.automatic]
+        var kinds = [Criteria.Kind.people] + ordered.map(Criteria.Kind.init)
         // Une discussion rouverte peut venir d’une catégorie sans raccourci.
-        if let selected, !kinds.contains(selected) { kinds.append(selected) }
+        if let selected, selected != .automatic, !kinds.contains(selected) { kinds.append(selected) }
         let active = selected?.rawValue ?? "all"
 
         return ScrollViewReader { reader in
             ScrollView(.horizontal) {
                 GlassEffectContainer(spacing: 6) {
                     HStack(spacing: 6) {
-                        pill("Tous", on: selected == nil) { show() }.id("all")
+                        pill("Tous", symbol: "tray", on: selected == nil) { show() }.id("all")
                         ForEach(kinds, id: \.rawValue) { kind in
-                            pill(kind == .people ? "Personnes" : kind.title, on: selected == kind) { show(kind) }
+                            pill(kind == .people ? "Personnes" : kind.title, symbol: kind.shelf?.symbol ?? "person.3", on: selected == kind) { show(kind) }
                         }
                     }
                 }
@@ -120,18 +120,24 @@ struct InboxView: View {
                     LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 16)
                 }.padding(.vertical, -8)
             }
-            .onChange(of: active, initial: true) { old, now in
-                if old == now { reader.scrollTo(now) }
-                else { withMotion { reader.scrollTo(now) } }
+            .onChange(of: selected, initial: true) { old, now in
+                // Ne pas laisser un ancien filtre actif sans pastille pour le signaler.
+                if now == .automatic, isInbox { show(); return }
+                if old == now { reader.scrollTo(active) }
+                else { withMotion { reader.scrollTo(active) } }
             }
             .onChange(of: ordered) { reader.scrollTo(active) }
         }
         .padding(.bottom, 4).dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
-    private func pill(_ title: String, on: Bool, run: @escaping () -> Void) -> some View {
+    private func pill(_ title: String, symbol: String, on: Bool, run: @escaping () -> Void) -> some View {
         Button(action: run) {
-            Text(title).font(.pli(14, 650)).fixedSize()
+            HStack(spacing: 5) {
+                Image(systemName: symbol).symbolVariant(on ? .fill : .none)
+                    .font(.system(size: 13, weight: .semibold)).frame(width: 17).accessibilityHidden(true)
+                Text(title).font(.pli(14, 650))
+            }.fixedSize()
                 .foregroundStyle(on ? Theme.onPrimary : Theme.foreground.opacity(0.82)).padding(.horizontal, 10).frame(minHeight: 36)
                 .glassEffect(on ? .regular.tint(Theme.primary).interactive() : .regular.interactive(), in: .capsule)
                 .frame(minHeight: 44).contentShape(.rect)
@@ -150,7 +156,7 @@ extension Shelf {
     static let inboxShortcuts: [Shelf] = [.newsletters, .promotions, .social]
 
     var symbol: String {
-        switch self { case .people: "tray.fill"; case .news: "bell.fill"; case .social: "bubble.left.and.bubble.right.fill"; case .promotions: "megaphone.fill"; case .newsletters: "newspaper.fill" }
+        switch self { case .people: "person.2"; case .news: "bell"; case .social: "bubble.left.and.bubble.right"; case .promotions: "megaphone"; case .newsletters: "newspaper" }
     }
 }
 

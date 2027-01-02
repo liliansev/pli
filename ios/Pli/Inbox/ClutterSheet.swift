@@ -47,7 +47,7 @@ struct ClutterSheet: View {
     private func marks(_ clutter: Clutter) -> [RoundMarks.Mark] {
         [Shelf.newsletters, .promotions, .social, .news].map { shelf in
             let group = clutter.groups.first { $0.shelf == shelf }, all = group.map(topics) ?? 0, on = group.map { topics($0, pick) } ?? 0
-            return .init(title: shelf == .social ? "Réseaux" : shelf.title, symbol: shelf.symbol.replacing(".fill", with: ""), note: on == 0 || on == all ? "\(all)" : "\(on) sur \(all)", isOn: all > 0 && on == all, isPart: on > 0 && on < all, isOff: all == 0, spoken: on == 0 || on == all ? plural(all, "sujet") : "\(on) sur \(plural(all, "sujet"))") {
+            return .init(title: shelf == .social ? "Réseaux" : shelf.title, symbol: shelf.symbol, note: on == 0 || on == all ? "\(all)" : "\(on) sur \(all)", isOn: all > 0 && on == all, isPart: on > 0 && on < all, isOff: all == 0, spoken: on == 0 || on == all ? plural(all, "sujet") : "\(on) sur \(plural(all, "sujet"))") {
                 if let group { pick.turn(group) }
             }
         }

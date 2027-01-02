@@ -83,7 +83,7 @@ struct SettingsView: View {
             Section {
                 Toggle("Prioriser des catégories", isOn: Binding { preferences.splitsInbox } set: { box.split($0) })
                 if preferences.splitsInbox { ForEach(Shelf.inboxShortcuts, id: \.self) { side in Toggle(side.title, isOn: Binding { preferences.extraShelves.contains(side) } set: { box.separate(side, $0) }) } }
-            } header: { Text("Catégories d’Inbox") } footer: { Hint("Les catégories choisies passent juste après « Personnes ». « \(Criteria.Kind.automatic.title) » regroupe les notifications, les réseaux sociaux, les publicités et les newsletters.") }
+            } header: { Text("Catégories d’Inbox") } footer: { Hint("Les catégories choisies passent juste après « Personnes ». Tous les e-mails restent visibles dans « Tous ».") }
             Section { Toggle("Ignorer les invitations d’agenda", isOn: Binding { preferences.ignoresInvitations } set: { box.ignoreInvitations($0) }) } footer: { Hint("Dans la liste des pièces jointes, elles sont repliées en bas.") }
             if !app.session.isPresentation {
                 Section { FormPicker("Garder hors connexion", Binding { preferences.offline } set: { box.keepOffline($0) }, Offline.allCases.map { ($0, $0.title) }) } footer: { Hint("Les e-mails gardés sur cet iPhone s’ouvrent sans réseau, et sans attendre.") }

@@ -1,43 +1,33 @@
 import SwiftUI
 import UIKit
 
-/// La barre latérale est sous la page : la page s'écarte sous le doigt, coins arrondis, et reste visible sur le côté pour y revenir.
+/// Le panneau glisse au-dessus de l'onglet, qui garde sa position et sa taille.
 struct Drawer<Side: View, Page: View>: View {
-    @Environment(\.accessibilityReduceMotion) private var still
     @Binding var isOpen: Bool
     /// Une discussion ouverte garde le bord gauche pour revenir à la liste.
     var canOpen: Bool
     @ViewBuilder var side: Side
     @ViewBuilder var page: Page
     @State private var wide: CGFloat = 330
-    /// Ce que le doigt ajoute à la place de la page.
     @State private var pull: CGFloat = 0
-    /// Elle n'existe que le temps de servir, retour compris.
-    @State private var isThere = false
+    private let slide = Animation.smooth(duration: 0.28)
 
     var body: some View {
         let shift = min(max((isOpen ? wide : 0) + pull, 0), wide)
-        ZStack(alignment: .leading) {
-            Theme.chat.ignoresSafeArea()
-            if isThere || shift > 0 {
-                side.frame(width: wide).allowsHitTesting(isOpen).modifier(Under(part: shift / wide))
-                    .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal).accessibilityAction(.escape) { isOpen = false }
+        page
+            .accessibilityHidden(isOpen)
+            .overlay(alignment: .leading) {
+                side.modifier(PanelLayer(shift: shift, wide: wide, isOpen: isOpen) { isOpen = false })
+                    .motion(slide, value: isOpen)
             }
-            page.modifier(Over(shift: shift, wide: wide) { isOpen = false })
-        }
-        .animation(still ? .easeOut(duration: 0.15) : .snappy(duration: 0.32), value: isOpen)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = min($0 * 0.82, 360) }
-        .gesture(Pull(isOpen: isOpen, canOpen: canOpen) { pull = $0 } end: { moved, speed in
-            // Le geste compte autant que la distance : un petit coup sec suffit.
-            let lands = (isOpen ? wide : 0) + moved + speed * 0.18 > wide / 2
-            withAnimation(still ? .easeOut(duration: 0.15) : .snappy(duration: 0.32)) { (isOpen, pull) = (lands, 0) }
-        })
-        .sensoryFeedback(.impact(weight: .light), trigger: isOpen)
-        .onChange(of: isOpen) { _, now in
-            Self.hush(now)
-            guard !now else { return isThere = true }
-            Task { try? await Task.sleep(for: .milliseconds(400)); if !isOpen { isThere = false } }
-        }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wide = min($0 * 0.82, 360) }
+            .gesture(Pull(isOpen: isOpen, canOpen: canOpen) { pull = $0 } end: { moved, speed in
+                // Le geste compte autant que la distance : un petit coup sec suffit.
+                let lands = (isOpen ? wide : 0) + moved + speed * 0.18 > wide / 2
+                withMotion(slide) { (isOpen, pull) = (lands, 0) }
+            })
+            .sensoryFeedback(.impact(weight: .light), trigger: isOpen)
+            .onChange(of: isOpen) { _, now in Self.hush(now) }
     }
 }
 
@@ -53,28 +43,30 @@ extension Drawer {
     }
 }
 
-/// La page, son fond arrondi et son voile avancent d'un seul bloc : la même valeur pour tous, image par image. Animés chacun de leur côté, ils se décalaient.
-private struct Over: ViewModifier, Animatable {
+/// Le voile et le panneau suivent le même déplacement, y compris si le geste est annulé.
+/// Une fois le panneau sorti de l'écran, sa liste n'a plus à être rendue.
+private struct PanelLayer: ViewModifier, Animatable {
     nonisolated var animatableData: CGFloat { get { shift } set { shift = newValue } }
     nonisolated(unsafe) var shift: CGFloat
     var wide: CGFloat
+    var isOpen: Bool
     var close: () -> Void
-    private static let corner: CGFloat = 46
 
     func body(content: Content) -> some View {
-        let isMoved = shift > 0.5, part = shift / wide
-        content
-            .overlay { if isMoved { Theme.chat.opacity(0.5 * part).ignoresSafeArea().contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true) } }
-            .mask { RoundedRectangle(cornerRadius: isMoved ? Self.corner : 0, style: .continuous).ignoresSafeArea() }
-            .background { if isMoved { RoundedRectangle(cornerRadius: Self.corner, style: .continuous).fill(Theme.chat).shadow(color: .black.opacity(0.16 * part), radius: 22, x: -4).ignoresSafeArea() } }
-            .offset(x: shift)
+        if shift > 0 || isOpen {
+            let part = shift / max(wide, 1)
+            ZStack(alignment: .leading) {
+                Color.black.opacity(0.32 * part).ignoresSafeArea()
+                    .contentShape(.rect).onTapGesture(perform: close).accessibilityHidden(true)
+                content.frame(width: wide).frame(maxHeight: .infinity)
+                    .background { Theme.chat.ignoresSafeArea().shadow(color: .black.opacity(0.14 * part), radius: 10, x: 2) }
+                    .contentShape(.rect).offset(x: shift - wide)
+                    .allowsHitTesting(isOpen).accessibilityHidden(!isOpen)
+                    .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal).accessibilityAction(.escape, close)
+            }
+            .transition(.identity)
+        }
     }
-}
-/// La barre latérale arrive un peu de la gauche, et s'éclaircit.
-private struct Under: ViewModifier, Animatable {
-    nonisolated var animatableData: CGFloat { get { part } set { part = newValue } }
-    nonisolated(unsafe) var part: CGFloat
-    func body(content: Content) -> some View { content.offset(x: (part - 1) * 40).opacity(0.2 + 0.8 * part) }
 }
 
 /// Le doigt parti du bord gauche ouvre ; vers la gauche, de n'importe où, il referme. Une ligne qui se balaye garde son geste partout ailleurs.
@@ -113,7 +105,7 @@ private struct Pull: UIGestureRecognizerRepresentable {
             guard abs(speed.x) > abs(speed.y) else { return false }
             return isOpen ? speed.x < 0 : canOpen && speed.x > 0 && pan.location(in: pan.view).x - pan.translation(in: pan.view).x < Self.edge
         }
-        /// Près du bord, la liste attend de savoir si c'est la page qu'on écarte.
+        /// Près du bord, la liste attend de savoir si le geste ouvre la barre.
         func gestureRecognizer(_ press: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
             other is UIPanGestureRecognizer && (isOpen || canOpen && press.location(in: press.view).x < Self.edge)
         }
