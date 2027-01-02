@@ -122,10 +122,20 @@ struct Bubble: View {
             if let message = item.message, let parsed { content(message, parsed, plan, pieces, tall: tall) }
             else { Text(item.meta.snippet.isEmpty ? "Message indisponible" : item.meta.snippet).font(.pli(16)).lineLimit(3).padding(.horizontal, 12).padding(.top, 10) }
             if isOpen, !plan.sign.isEmpty { SignatureText(id: item.id, segments: plan.sign).padding(.horizontal, 12).padding(.top, 12) }
-            if plan.isRich, let message = item.message, tall || plan.waits { foot { wide in
-                if tall { Button(isOpen ? "Voir moins" : "Lire en entier", action: unfold) }
-                if plan.waits { ShowImages(box: box, message: message, isShort: !wide).foregroundStyle(tall ? Theme.muted : Theme.primary) }
-            }.fillsBubble() }
+            if plan.isRich, let message = item.message, tall || plan.waits {
+                foot { wide in
+                    HStack(spacing: 4) {
+                        if tall {
+                            Button(isOpen ? "Voir moins" : "Lire en entier", action: unfold)
+                            Button { app.reading = message } label: {
+                                Label("Lire en grand", systemImage: "arrow.up.left.and.arrow.down.right")
+                                    .labelStyle(.iconOnly).font(.system(size: 16, weight: .semibold)).frame(width: 44)
+                            }
+                        }
+                        if plan.waits { ShowImages(box: box, message: message, isShort: !wide).foregroundStyle(tall ? Theme.muted : Theme.primary) }
+                    }
+                }.fillsBubble()
+            }
             else if plan.isCut { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus", action: unfold) }.fillsBubble() }
             else if !plan.sign.isEmpty { foot { _ in Button(isOpen ? "Voir moins" : "Voir plus") { holdFoot(); isOpen.toggle() } }.fillsBubble() }
             else if !plan.endsWithTime { stamp.foregroundStyle(hasPaper && inked ? Theme.mineMuted : Theme.muted).padding(.horizontal, plan.isRich ? MailWeb.inset : 12).padding(.top, 3).padding(.bottom, 9).trailingInBubble() }
