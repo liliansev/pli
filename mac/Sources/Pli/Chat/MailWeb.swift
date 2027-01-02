@@ -310,14 +310,9 @@ private struct WebPage: NSViewRepresentable {
             return action.navigationType == .other && action.request.url?.absoluteString == "about:blank" ? .allow : .cancel
         }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            task?.cancel()
+            // Le chargement de la page peut finir avant celui des pièces jointes.
+            // Le même délai de secours reste valable dans les deux cas.
             measure()
-            // Une image jointe peut ne jamais venir, hors connexion par exemple : l'e-mail se montre quand même, sans elle.
-            guard loaded?.html.contains("#pli-") == true else { return }
-            task = Task {
-                try? await Task.sleep(for: .seconds(2))
-                if !Task.isCancelled { measure(late: true) }
-            }
         }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             // macOS arrête parfois ce qui dessine la page, pour reprendre de la mémoire. On la recharge avec ses images :
@@ -360,15 +355,14 @@ private struct WebPage: NSViewRepresentable {
             Task { _ = try? await page.callAsyncJavaScript(script, arguments: ["pictures": pictures], contentWorld: .defaultClient) }
         }
 
-        /// La page dit elle-même quand son texte et ses images sont là. Une image ou une feuille de style
-        /// qui traîne ne retient pas l'e-mail plus d'une demi-seconde.
+        /// Les événements de la page assurent la suite dès la première mesure.
         func measureWhileLoading() {
             task?.cancel()
             task = Task {
-                for pause in [200, 350, 1000, 2000, 4000] {
+                for pause in [160, 400, 1000, 2000, 4000] {
                     try? await Task.sleep(for: .milliseconds(pause))
-                    if Task.isCancelled { return }
-                    measure(late: pause >= 350)
+                    guard !Task.isCancelled, let page, page.isLoading || measured.height == 0 else { return }
+                    measure(late: true)
                 }
             }
         }
@@ -399,26 +393,21 @@ private struct WebPage: NSViewRepresentable {
                 if (!root.dataset.pli) {
                     if (document.readyState !== 'complete' && !late && !(document.readyState === 'interactive' && styled)) return 0;
                     root.dataset.pli = 1;
-                    { \(MailPaint.margins) }
                     // Au survol, l'adresse où mène vraiment le lien.
                     for (const link of [...document.links].slice(0, 2000)) link.title = link.href.slice(0, 180);
                     \(paint == nil ? "" : "{ \(MailPaint.script) }")
                 }
                 \(paint == nil ? "" : MailPaint.halo)
-                body.style.zoom = 1;
-                const zoom = Math.min(1, root.clientWidth / Math.max(body.scrollWidth, root.scrollWidth));
-                body.style.zoom = zoom;
+                \(Reader.mailLayout)
                 const height = Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight * zoom));
                 \(MailPaint.hollow)
-                // Ne pas réduire l'aperçu tant que les images peuvent encore le remplir.
-                if (!late && [...document.images].some(img => !img.complete || img.src.includes('#pli-'))
-                    && height * (1 - hollow[0] - hollow[1]) <= \(Crop.small.most)) return 0;
+                \(Reader.waitForPictures)
                 \(MailPaint.sheet)
                 \(MailPaint.lines)
                 return [height, hollow[0] * height, hollow[1] * height, ...sheet, ...lines];
                 """
             Task {
-                let values: [String: Any] = ["late": late, "paper": paint?.paper ?? [], "ink": paint?.ink ?? []]
+                let values: [String: Any] = ["late": late, "inset": 16, "paper": paint?.paper ?? [], "ink": paint?.ink ?? []]
                 guard let found = try? await page.callAsyncJavaScript(script, arguments: values, contentWorld: .defaultClient) as? [Double],
                       found.count >= 6, found[0] > 0, loaded == current, abs(page.frame.width - width) < 1 else { return }
                 // On garde une marge : le texte ne touche pas le bord de la bulle.
@@ -474,6 +463,7 @@ struct MailWeb: View {
     var react: ((String) -> Void)?
     @State var size = MailSize()
     var previewed: (() -> Void)? = nil
+    var preparing = false
     @State private var pictures: [Int: String] = [:]
     @State private var showsImages = false
     @State private var fallback = false
@@ -481,7 +471,7 @@ struct MailWeb: View {
 
     private var sender: String { message.from.email }
     // Même avec WebKit actif, seuls les fichiers locaux peuvent illustrer la présentation.
-    private var images: Bool { !Start.isPresentation && (showsImages || box.loadsImages(of: message)) }
+    private var images: Bool { !preparing && !Start.isPresentation && (showsImages || box.loadsImages(of: message)) }
     private var hasRemote: Bool { Reader.page(message, images: images, own: !full).hasRemote }
     private var paint: MailPaint? {
         guard scheme == .dark, Look.shared.darkensMail, !app.plainMails.contains(message.id) else { return nil }
@@ -498,6 +488,7 @@ struct MailWeb: View {
     }
 
     private func readPictures() async {
+        guard !preparing else { return }
         await withTaskGroup(of: (Int, String)?.self) { group in
             for (place, file) in message.embedded where pictures[place] == nil {
                 group.addTask { await box.picture(file).map { (place, "data:\(file.mime);base64,\($0.base64EncodedString())") } }
@@ -543,7 +534,7 @@ struct MailWeb: View {
         }
         .task(id: drawn ? nil : attempt) {
             guard !drawn else { fallback = false; return }
-            do { try await Task.sleep(for: .milliseconds(1200)) } catch { return }
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
             if !Task.isCancelled, size.height == 0 { fallback = true }
         }
         .preference(key: MailMeasured.self, value: drawn || fallback)
@@ -605,6 +596,29 @@ struct MailWeb: View {
             Button("Afficher") { showsImages = true }.fixedSize()
             if let always { Button(always) { box.trustImages(sender) }.fixedSize().tip("Toujours afficher les images de \(sender)") }
         }.buttonStyle(.pliWord(Theme.primary)).padding(.horizontal, gap)
+    }
+}
+
+/// Une seule carte d’avance, locale et à la largeur réelle du tri.
+struct NextMail: View {
+    let box: Mailbox
+    let width: CGFloat
+    @State private var next: Message?
+
+    var body: some View {
+        ZStack {
+            if let next {
+                MailWeb(box: box, message: next, previewWidth: width, previewed: { self.next = nil }, preparing: true)
+                    .frame(width: width)
+            }
+        }
+        .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+        .task(id: Int(width)) {
+            next = nil
+            guard width > 100 else { return }
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            next = await box.nextSortingMail()
+        }
     }
 }
 

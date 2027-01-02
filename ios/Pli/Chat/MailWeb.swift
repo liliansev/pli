@@ -24,17 +24,21 @@ struct MailWeb: View {
     /// Le fond de l'e-mail, quand ce n'est pas celui de la bulle : elle le prolonge jusqu'à son pied.
     @Binding var sheet: Color?
     var rounding: CGFloat = 0
+    var isTarget = false
+    var preparing = false
     var open: () -> Void = {}
     @State private var size = MailSize()
     @State private var pictures: [Int: String] = [:]
     /// Près de l'écran : une page par e-mail coûte cher, celles qu'on ne voit pas attendent.
-    @State private var isNear = false
+    @State private var near: Bool?
+    private var isNear: Bool { near ?? isTarget }
+    @State private var fallback = false
 
     /// Du bord de la carte à son texte.
     static let inset: CGFloat = 14
 
     private var showsImages: Bool { app.shownImages.contains(message.id) }
-    private var images: Bool { ShowImages.isAllowed(for: message, box, app) }
+    private var images: Bool { !preparing && ShowImages.isAllowed(for: message, box, app) }
     private var paint: MailPaint? {
         guard scheme == .dark, Look.shared.darkensMail, !app.plainMails.contains(message.id) else { return nil }
         return MailPaint(paper: UIColor(isFull ? Theme.background : Theme.bubble), ink: UIColor(Theme.foreground), link: UIColor(Theme.link))
@@ -62,7 +66,10 @@ struct MailWeb: View {
     }
 
     var body: some View {
-        if isFull { full } else { preview }
+        if preparing {
+            WebPage(id: message.id, cache: pages, html: page, pictures: [:], paint: paint, hidesBlanks: true, size: $size, follow: app.follow)
+                .preference(key: RenderedMail.self, value: size.height > 0 ? [message.id] : [])
+        } else if isFull { full } else { preview }
     }
     private var full: some View {
         VStack(spacing: 0) {
@@ -77,29 +84,43 @@ struct MailWeb: View {
     }
     private var preview: some View {
         let known = size.height > 0 ? size : pages.size(message.id, width: width)
+        let layout = known ?? size
+        let drawn = size.height > 0 || (known != nil && !showsImages && pages.hasPage(message.id))
+        let plain = fallback && !drawn
         let height = known?.shown ?? crop.kept
         let isLong = height > crop.most
         let paper = paint == nil ? sheet ?? .white : Theme.bubble
         // Une page blanche posée dans la bulle a ses coins ; une page de la couleur de la bulle n'en montre pas.
         let foot: CGFloat = paint == nil && sheet == nil ? 12 : 0
-        let cut = (known ?? size).cut(crop.kept), shown = isLong ? cut.height.rounded() : max(height, 40)
+        let cut = layout.cut(crop.kept), shown = isLong ? cut.height.rounded() : max(height, 40)
         return ZStack(alignment: .top) {
-            size.height > 0 ? paper : Theme.fill
+            plain ? Theme.bubble : paper
             if isNear {
-                WebPage(id: message.id, cache: showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, shown: size.top..<(size.top + shown), size: $size, follow: app.follow)
+                WebPage(id: message.id, cache: showsImages ? nil : pages, html: page, pictures: pictures, paint: paint, hidesBlanks: !images, shown: layout.top..<(layout.top + shown), size: $size, follow: app.follow)
                     // WebKit dessine dès le début toute la zone visible. À 60 points,
                     // il ne restait que l’en-tête le temps de repeindre le reste.
-                    .frame(height: max(size.height, shown, 60)).offset(y: -size.top)
-                    .animation(.easeOut(duration: 0.12)) { $0.opacity(size.height > 0 ? 1 : 0) }
-                if size.height == 0 { ReadingProgress(delay: .seconds(1)).frame(maxHeight: .infinity) }
+                    .frame(height: max(layout.height, shown, 60)).offset(y: -layout.top)
+                    .opacity(drawn ? 1 : 0)
+                    .allowsHitTesting(drawn).accessibilityHidden(!drawn)
+                if plain {
+                    Text(String((message.text.isEmpty ? message.snippet : message.text).prefix(1800)))
+                        .font(.pli(16)).foregroundStyle(Theme.foreground)
+                        .padding(Self.inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
             }
         }
         .frame(height: shown, alignment: .top).clipped()
         .overlay(alignment: .bottom) { if isLong, size.height > 0 { Veil(color: paper).opacity(cut.isClean ? 0 : 1).contentShape(.rect).onTapGesture(perform: open) } }
         .clipShape(.rect(topLeadingRadius: rounding, bottomLeadingRadius: foot, bottomTrailingRadius: foot, topTrailingRadius: rounding, style: .continuous))
-        .preference(key: RenderedMail.self, value: size.height > 0 ? [message.id] : [])
-        .onNearness { isNear = $0 }
-        .onChange(of: isLong && known != nil, initial: true) { _, now in if isTall != now { isTall = now } }
+        .preference(key: RenderedMail.self, value: size.height > 0 || plain ? [message.id] : [])
+        .onNearness { near = $0 }
+        // Un rendu qui tarde laisse le texte et l’accès à l’original, jamais une carte vide.
+        .task(id: isNear && size.height == 0) {
+            guard isNear, size.height == 0 else { return }
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            if size.height == 0 { fallback = true }
+        }
+        .onChange(of: plain || (isLong && known != nil), initial: true) { _, now in if isTall != now { isTall = now } }
         .onChange(of: tone, initial: true) { _, now in sheet = now }
         // Le réseau est revenu : celles qui manquaient se redemandent.
         .task(id: [isNear, box.isOffline]) { if isNear { await readPictures() } }

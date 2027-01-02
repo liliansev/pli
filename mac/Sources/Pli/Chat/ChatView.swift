@@ -170,6 +170,7 @@ struct ChatView: View {
             // Pendant le tri, l'avis du geste d'avant se pose en bas : sa place est gardée, il ne couvre jamais le dernier message.
             let foot: CGFloat = box.sorting == nil ? 12 : NoticeBar.height + 14
             if box.openKey == conversationKey {
+                if box.sorting?.at == conversationKey { NextMail(box: box, width: Bubble.mailWidth(room)) }
                 ScrollView {
                     content(room: room, height: max(0, area.size.height - 12 - foot))
                         .frame(maxWidth: 980).padding(.horizontal, 18).padding(.top, 12).padding(.bottom, foot)

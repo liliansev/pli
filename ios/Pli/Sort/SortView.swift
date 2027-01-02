@@ -14,6 +14,13 @@ struct SortView: View {
                 else { SortEnd(box: box, sorting: sorting).transition(.opacity) }
             }
         }
+        .background {
+            if let key = box.sorting?.at {
+                GeometryReader { area in
+                    NextMail(box: box, width: min(620, area.size.width - 28)).id(key)
+                }
+            }
+        }
         .motion(.easeOut(duration: 0.2), value: box.sorting?.at == nil)
         .onChange(of: box.sorting == nil) { _, isOver in if isOver { app.isSorting = false } }
         // La discussion change sans que rien d'autre ne le dise à qui écoute. Après l'avis de ce qu'on vient de faire, sans le couper.
@@ -26,6 +33,33 @@ struct SortView: View {
                 text.accessibilitySpeechAnnouncementPriority = .low
                 AccessibilityNotification.Announcement(text).post()
             }
+        }
+    }
+}
+
+/// Le moteur a déjà lu la carte suivante. La mesurer à la largeur de la bulle
+/// puis laisser WebKit la rendre au cache avant le prochain geste.
+private struct NextMail: View {
+    let box: Mailbox
+    let width: CGFloat
+    @State private var next: Message?
+
+    var body: some View {
+        ZStack {
+            if let next {
+                MailWeb(box: box, message: next, width: width, isTall: .constant(false), sheet: .constant(nil), preparing: true)
+                    .frame(width: width, height: 600)
+                    .onPreferenceChange(RenderedMail.self) { ids in
+                        if ids.contains(next.id) { self.next = nil }
+                    }
+            }
+        }
+        .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+        .task(id: Int(width)) {
+            next = nil
+            guard width > 100 else { return }
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            next = await box.nextSortingMail()
         }
     }
 }

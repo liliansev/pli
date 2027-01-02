@@ -17,7 +17,6 @@ struct ChatMessages: View {
     @State private var marked: String?
     @State private var hasShown = false
     @State private var rendered: Set<String> = []
-    @Environment(\.accessibilityReduceMotion) private var still
     /// Combien de messages sont posés, depuis le dernier. Une longue discussion s'ouvre sur sa fin ; le reste se pose au-dessus, sans se voir.
     @State private var posed = Self.first
     private static let first = 24, step = 10
@@ -78,7 +77,8 @@ struct ChatMessages: View {
             }
             await scroll.place()
             guard !Task.isCancelled else { return }
-            withAnimation(still ? nil : .easeOut(duration: 0.14)) { hasShown = true }
+            // Le déplacement de la carte ou de la navigation anime déjà l’entrée.
+            hasShown = true
         }
         .onAppear {
             scroll.start(at: box.aim)
@@ -119,7 +119,7 @@ struct ChatMessages: View {
         guard !all.isEmpty else { return box.isLoadingConversation || !box.timeline.isEmpty ? .waiting : .ready }
         let target = box.aim ?? box.firstUnread ?? box.timeline.last?.id
         guard let item = all.first(where: { $0.id == target }) else { return .partial }
-        if let message = item.message, Reader.body(message) == .rich, !rendered.contains(item.id) { return .page }
+        if let message = item.message, Reader.body(message) == .rich, !rendered.contains(item.id), !app.pages.hasPage(item.id) { return .page }
         // L’extrait préparé dans la liste peut aussi devancer ses voisins.
         // Seule la fin visible compte, pas tout l’historique.
         if all.count < box.timeline.count, !all.suffix(6).elementsEqual(box.timeline.suffix(6), by: { $0.id == $1.id }) {

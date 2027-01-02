@@ -102,22 +102,6 @@ struct MailPaint: Equatable {
         }
         """
 
-    /// Un texte collé au bord reçoit une marge. Une mise en page qui a déjà les siennes garde toute la largeur.
-    static let margins = """
-        const range = document.createRange(), walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-        let left = Infinity;
-        for (let node; (node = walker.nextNode()) && left >= 12;) {
-            // Beaucoup de newsletters cachent une phrase d'accroche en blanc sur blanc : elle ne compte pas.
-            const style = getComputedStyle(node.parentElement);
-            if (!node.data.trim() || style.color === getComputedStyle(body).backgroundColor || style.opacity === '0' || parseFloat(style.fontSize) < 4) continue;
-            range.selectNodeContents(node);
-            const box = range.getBoundingClientRect();
-            if (box.width > 3 && box.height > 3) left = Math.min(left, box.left);
-        }
-        body.style.setProperty('padding', left < 12 ? '16px' : '0', 'important');
-        body.style.setProperty('margin', '0', 'important');
-        """
-
     /// La couleur du fond de page : le dernier fond uni qui couvre toute la largeur et presque toute la hauteur.
     static let sheet = """
         let sheet = [255, 255, 255];
@@ -155,7 +139,7 @@ struct MailPaint: Equatable {
     /// Le vide laissé en haut et en bas par l'auteur, en part de la hauteur : `[haut, bas]`. Dans une bulle, il ne sert à rien.
     static let hollow = """
         const frame = body.getBoundingClientRect(), clear = 'rgba(0, 0, 0, 0)';
-        let first = Infinity, last = -Infinity;
+        let first = Infinity, last = -Infinity, firstText = Infinity;
         const see = r => { if (r.width > 3 && r.height > 3) { first = Math.min(first, r.top); last = Math.max(last, r.bottom); } };
         const range = document.createRange();
         const look = (el, under) => {
@@ -171,7 +155,12 @@ struct MailPaint: Equatable {
             for (const side of ['Top', 'Bottom']) if (style[`border${side}Style`] !== 'none' && parseFloat(style[`border${side}Width`]) > 0) { see(box); break; }
             for (const child of el.childNodes) {
                 if (child.nodeType === 1) look(child, under);
-                else if (child.nodeType === 3 && child.data.replace(/[\\s\u{200B}-\u{200D}\u{FEFF}\u{00AD}\u{034F}\u{2007}]/g, '') && style.color !== under && parseFloat(style.fontSize) > 3) { range.selectNodeContents(child); see(range.getBoundingClientRect()); }
+                else if (child.nodeType === 3 && child.data.replace(/[\\s\u{200B}-\u{200D}\u{FEFF}\u{00AD}\u{034F}\u{2007}]/g, '') && style.color !== under && parseFloat(style.fontSize) > 3) {
+                    range.selectNodeContents(child);
+                    const rect = range.getBoundingClientRect();
+                    if (rect.width > 3 && rect.height > 3) firstText = Math.min(firstText, rect.top);
+                    see(rect);
+                }
             }
         };
         let hollow = [0, 0];

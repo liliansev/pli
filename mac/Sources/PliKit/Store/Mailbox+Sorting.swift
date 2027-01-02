@@ -291,9 +291,13 @@ extension Mailbox {
     }
     /// La suivante se lit pendant qu'on regarde celle-ci.
     private func warmNext() {
-        let rest = sortingRest
-        guard let at = sorting?.at, let i = rest.firstIndex(of: at), let next = rest.dropFirst(i + 1).first, let row = shown.first(where: { $0.key == next }) else { return }
+        guard let row = nextToSort else { return }
         Task { await prepare(row) }
+    }
+    var nextToSort: Conversation? {
+        let rest = sortingRest
+        guard let at = sorting?.at, let i = rest.firstIndex(of: at), let next = rest.dropFirst(i + 1).first else { return nil }
+        return shown.first { $0.key == next }
     }
 
     /// Quitte le tri. Au bout, ou parti de l'accueil, on y revient ; sinon la discussion reste ouverte dans Inbox.

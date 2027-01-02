@@ -67,6 +67,12 @@ extension MailSize {
 
     func size(_ id: String, width: CGFloat) -> MailSize? { sizes.last { $0.id == id && abs(width - $0.width) < 1 }?.size }
 
+    /// L’ouverture peut utiliser le tracé existant. Seul take restitue une page,
+    /// après comparaison du HTML, de la politique des images et des couleurs.
+    func hasPage(_ id: String) -> Bool {
+        recent.contains { $0.content.id == id && $0.page.superview == nil }
+    }
+
     fileprivate func take(_ content: WebPage.Coordinator.Page) -> Saved? {
         guard let i = recent.firstIndex(where: { $0.content.id == content.id }) else { return nil }
         let saved = recent.remove(at: i)
@@ -317,15 +323,15 @@ struct WebPage: UIViewRepresentable {
             Task { _ = try? await page.callAsyncJavaScript(script, arguments: ["pictures": pictures, "visible": visible], contentWorld: .defaultClient) }
         }
 
-        /// La page dit elle-même quand son texte et ses images sont là. Au bout d'une demi-seconde, il se montre sans attendre celles qui manquent.
+        /// La page dit elle-même quand son texte et ses images sont là. Une première image manquante ne doit pas masquer le texte.
         func measureWhileLoading() {
             task?.cancel()
             task = Task {
-                for pause in [200, 350, 1000, 2000, 4000] {
+                for pause in [160, 400, 1000, 2000, 4000] {
                     try? await Task.sleep(for: .milliseconds(pause))
                     // Une hauteur, et plus rien à attendre. Sans elle, on insiste : une image jointe qui n'arrive jamais cacherait l'e-mail.
                     guard !Task.isCancelled, let page, page.isLoading || measured.height == 0 else { return }
-                    measure(late: pause >= 350)
+                    measure(late: true)
                 }
             }
         }
@@ -352,21 +358,15 @@ struct WebPage: UIViewRepresentable {
                 if (!root.dataset.pli) {
                     if (document.readyState !== 'complete' && !late && !(document.readyState === 'interactive' && styled)) return 0;
                     root.dataset.pli = 1;
-                    { \(MailPaint.margins) }
                     \(paint == nil ? "" : "{ \(MailPaint.script) }")
                 }
                 \(paint == nil ? "" : MailPaint.halo)
                 for (const name of ['width', 'margin-left', 'box-sizing', 'max-width']) body.style.removeProperty(name);
-                body.style.setProperty('margin', '0', 'important');
-                body.style.zoom = 1;
-                let zoom = Math.min(1, root.clientWidth / Math.max(body.scrollWidth, root.scrollWidth));
-                body.style.zoom = zoom;
+                \(Reader.mailLayout)
                 \(parent.isFree ? "" : MailPaint.sides)
                 const height = Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight * zoom));
                 \(MailPaint.hollow)
-                // Ne pas réduire l'aperçu tant que les images peuvent encore le remplir.
-                const short = height * (1 - hollow[0] - hollow[1]) <= \(Crop.small.most);
-                if (!late && [...document.images].some(img => img.src.includes('#pli-') || (!img.complete && (short || img.src.startsWith('data:'))))) return 0;
+                \(Reader.waitForPictures)
                 \(MailPaint.sheet)
                 \(MailPaint.lines)
                 return [height, hollow[0] * height - (flush[0] ? 0 : 18), hollow[1] * height - (flush[1] ? 0 : 18), ...sheet, pictures.length, ...pictures, ...lines];

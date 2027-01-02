@@ -153,9 +153,10 @@ struct Bubble: View {
     @ViewBuilder private func content(_ message: Message, _ parsed: MessageBody, _ plan: Plan, _ pieces: Pieces) -> some View {
         switch parsed {
         case .rich:
-            // L'e-mail est la bulle : il va d'un bord à l'autre.
+            // La page à lire démarre dès le premier tracé, avant la mesure du défilement.
+            let target = box.aim ?? box.firstUnread ?? box.timeline.last?.id
             let first = item.quoted == nil && !isNamed && !box.mine.usurped(item.meta)
-            MailWeb(box: box, message: message, width: plan.most, crop: plan.crop, isTall: $isTall, sheet: $sheet, rounding: first ? BubbleShape.radius : 0) { app.reading = message }.frame(width: plan.most)
+            MailWeb(box: box, message: message, width: plan.most, crop: plan.crop, isTall: $isTall, sheet: $sheet, rounding: first ? BubbleShape.radius : 0, isTarget: item.id == target) { app.reading = message }.frame(width: plan.most)
         case .text(let text):
             if let bare = plan.bare { Text(bare).font(.system(size: 52)).padding(.horizontal, 4) }
             else if !text.plain.isEmpty {

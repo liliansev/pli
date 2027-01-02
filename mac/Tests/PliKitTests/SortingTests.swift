@@ -19,6 +19,32 @@ private func key(_ i: Int) -> String { "p:p\(i)@exemple.example" }
         return (box, server)
     }
 
+    @Test func previewUsesOnlyTheNextMailWithoutOpeningIt() async throws {
+        let (box, server) = try await mailbox { server, me in
+            for i in 0..<3 {
+                await server.put("sort-mail-\(i)", "t-\(i)", from: "p\(i)@exemple.example", to: me,
+                                 days: -0.02 + Double(i) * 0.001, ["INBOX", "UNREAD"],
+                                 html: "<body style='padding:20px'><table><tr><td>La lettre</td></tr></table></body>",
+                                 headers: ["List-Id": "<journal.exemple.example>", "List-Unsubscribe": "<mailto:stop@exemple.example>"])
+            }
+        }
+        defer { box.stop() }
+        try await quiet(box)
+        #expect(await box.nextSortingMail() == nil)
+        box.startSorting()
+        let row = try #require(box.nextToSort)
+        await box.prepare(row)
+        let next = try #require(await box.nextSortingMail())
+        #expect(next.id == "sort-mail-1")
+        #expect(box.openKey != row.key && box.timeline.allSatisfy { $0.id != next.id })
+        #expect(await has(server, next.id, "UNREAD"))
+        box.passSorting()
+        #expect(box.openKey == row.key)
+        #expect(box.nextToSort?.last.id == "sort-mail-2")
+        box.stopSorting()
+        #expect(await box.nextSortingMail() == nil)
+    }
+
     @Test func goesDownOneByOne() async throws {
         let (box, server) = try await three()
         box.startSorting()

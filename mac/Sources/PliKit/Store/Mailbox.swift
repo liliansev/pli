@@ -1560,6 +1560,25 @@ public struct Notice: Identifiable, Sendable {
         prepared = message
     }
 
+    /// Réutiliser la lecture déjà lancée par le tri. Aucun nouvel accès réseau,
+    /// ni ouverture de discussion, ni chargement de pièce jointe pour cet aperçu.
+    public func nextSortingMail() async -> Message? {
+        guard let at = sorting?.at, let id = nextToSort?.last.id, !isClosed, isActive, !isSlowed else { return nil }
+        var candidate = bodies[id] ?? prepared
+        if candidate?.id != id, let preparing, preparing.id == id { candidate = await preparing.task.value }
+        guard !Task.isCancelled, let message = candidate, message.id == id,
+              message.html.utf8.count <= 1_500_000, message.embedded.isEmpty,
+              me.demo || !loadsImages(of: message) else { return nil }
+        let rich = await Task.detached(priority: .utility) {
+            guard Reader.body(message) == .rich else { return false }
+            _ = Reader.page(message, images: false, own: true)
+            return true
+        }.value
+        guard rich, !Task.isCancelled, !isClosed, isActive, !isSlowed,
+              sorting?.at == at, nextToSort?.last.id == id else { return nil }
+        return message
+    }
+
     /// Le message lu au survol sert à l'ouverture, et ne rejoint la copie de ce Mac qu'à ce moment-là.
     private func usePrepared(_ wanted: [String]) {
         guard let message = prepared, wanted.contains(message.id) else { return }
