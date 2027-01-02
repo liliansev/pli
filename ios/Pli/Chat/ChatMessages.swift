@@ -268,7 +268,7 @@ private struct ChatRow: View, Equatable {
         // Seul le dernier message propose la copie. Si le service renvoie un
         // code, le précédent ne conserve pas un bouton concurrent au-dessus.
         let code = facts.space == nil ? nil : item.message.flatMap { box.verificationCode($0) }
-        let reserved = code == nil ? 0 : CodeCopy.height + 10
+        let reserved = code == nil ? 0 : CodeCopy.minimumHeight + 10
         // Le jour, le sujet et l'heure se lisent avec le début de l'e-mail, sans défiler.
         let above: CGFloat = (item.day == nil ? 0 : 46) + (facts.isNew ? 46 : 0) + (isTagged ? TopicTag.height : 0) + (item.opens && !facts.isFirst ? Self.gap : 0) + 10
         VStack(spacing: 0) {

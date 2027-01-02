@@ -49,6 +49,7 @@ actor DemoServer: GmailTransport {
     private var nextId = 1
     private var replies = 0
     private var example = 0
+    private var codeExample = 0
 
     /// `latency` : durée d'une lecture. Un vrai réseau n'est jamais instantané, les états de chargement restent honnêtes.
     init(latency: Double = 0.07, answerAfter: Double = 7, presentation: Bool = false) {
@@ -197,7 +198,14 @@ actor DemoServer: GmailTransport {
 
     /// Échange fictif déclenché depuis le menu de la démo, sans requête réseau.
     func receiveCodeExample() {
-        let code = String(format: "%06d", Int.random(in: 0...999999))
+        // Faire essayer les trois formats depuis la même commande de présentation.
+        let code: String
+        switch codeExample % 3 {
+        case 0: code = "R\(Int.random(in: 2...9))K\(Int.random(in: 2...9))P"
+        case 1: code = "pL7t-Q\(Int.random(in: 2...9))sN-\(Int.random(in: 1000...9999))-kV4z"
+        default: code = String(format: "%06d", Int.random(in: 0...999999))
+        }
+        codeExample += 1
         let sender = Address(name: "Studio Atlas", email: "connexion@studio-atlas.example")
         let mail = Seed.Mail(from: sender, ago: 0, text: """
         Bonjour Camille,
