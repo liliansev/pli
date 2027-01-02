@@ -16,14 +16,14 @@ struct ReplyBar: View {
     var onArchive: (() -> Void)?
     /// Le clavier s'est refermé.
     var onRest: () -> Void = {}
-    @FocusState private var part: Part?
+    @FocusState private var part: ReplyField?
+    @AppStorage("pli.classicReply") private var classic = false
     @State private var reduced = false
     @State private var isSending = false
     @AppStorage("pli.sendHintSeen") private var hintSeen = false
     @AppStorage("pli.demo.sendHintSeen") private var demoHintSeen = false
     @State private var isPicking = false
     @State private var isOpening = false
-    private enum Part { case subject, text }
     private var isAttaching: Bool { app.attaching.contains(key) }
 
     var body: some View {
@@ -32,8 +32,12 @@ struct ReplyBar: View {
         let card = RoundedRectangle(cornerRadius: 26, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             if writes {
-                if let target = reply.target { quoted(target, all: reply.toAll) } else if isNew(reply) { heading }
-                detour
+                if classic { classicHeading }
+                else if let headers = reply.headers { summary(headers) }
+                else {
+                    if let target = reply.target { quoted(target, all: reply.toAll) } else if isNew(reply) { heading }
+                    detour
+                }
             }
             HStack(alignment: .bottom, spacing: 8) {
                 field(reply, writes).glassEffect(writes ? .identity : .overChat.interactive(), in: .rect(cornerRadius: 22, style: .continuous))
@@ -53,8 +57,11 @@ struct ReplyBar: View {
                     FileChips(names: reply.files.map { ($0.id.uuidString, $0.name, $0.mime, $0.data.count) }, local: reply.files) { id in update { $0.files.removeAll { $0.id.uuidString == id } } }.padding(.top, 8)
                 }
                 PromiseHint(box: box, text: box.replyText(key))
-                if begun, reply.target == nil, !isNew(reply), goesElsewhere { topic }
-                if !(box.me.demo ? demoHintSeen : hintSeen), canSend, box.sorting == nil, box.canArchive(replying: key) {
+                if let error = reply.headers?.error, !classic || part == .text || part == .subject {
+                    Text(error).font(.pli(13, 500)).foregroundStyle(Theme.destructive).lineLimit(2).padding(.horizontal, 10)
+                }
+                if !classic, reply.headers == nil, begun, reply.target == nil, !isNew(reply), goesElsewhere { topic }
+                if !classic, !(box.me.demo ? demoHintSeen : hintSeen), canSend, box.sorting == nil, box.canArchive(replying: key) {
                     Text("Maintiens « Envoyer » pour archiver aussi.")
                         .font(.pli(12, 500)).foregroundStyle(Theme.muted)
                         .padding(.horizontal, 10).padding(.top, 6)
@@ -66,7 +73,7 @@ struct ReplyBar: View {
         .simultaneousGesture(DragGesture(minimumDistance: 16, coordinateSpace: .global).onEnded { value in
             let delta = value.translation
             if delta.height > max(32, abs(delta.width)) { reduce() }
-        }, isEnabled: writes)
+        }, isEnabled: writes && !classic)
         .padding(.horizontal, writes ? 8 : 14).padding(.top, 10).padding(.bottom, 8).frame(maxWidth: 760).frame(maxWidth: .infinity)
         .motion(.snappy(duration: 0.2), value: writes)
         .onChange(of: focus) { reduced = false; part = isNew(box.reply(key)) && box.reply(key).target == nil && box.reply(key).subject.isEmpty ? .subject : .text }
@@ -91,19 +98,20 @@ struct ReplyBar: View {
         onRest()
     }
 
-    private func hasBegun(_ reply: Reply) -> Bool { !box.replyText(key).allSatisfy(\.isWhitespace) || !reply.files.isEmpty || reply.target != nil || isNew(reply) || isSending }
+    private func hasBegun(_ reply: Reply) -> Bool { !box.replyText(key).allSatisfy(\.isWhitespace) || !reply.files.isEmpty || reply.target != nil || reply.headers != nil || isNew(reply) || isSending }
     /// Rien à quoi répondre, ou l'envie de parler d'autre chose : le message a besoin d'un objet.
     private func isNew(_ reply: Reply) -> Bool { reply.topic == .new || box.openKey == key && threads.isEmpty && !box.isLoadingConversation }
     /// Tant que la discussion se charge, on ne sait pas dans quel sujet répondre : partie trop tôt, la réponse en ouvrait un autre.
-    private var canSend: Bool { box.canSend(key) && !isSending && !isAttaching && !(box.openKey == key && box.isLoadingConversation) }
+    private var canSend: Bool { box.canSend(key) && !isSending && !isAttaching && !(box.openKey == key && box.isLoadingConversation) && (!classic || box.replyHeaders(key) != nil) }
     private var threads: [ThreadSummary] { box.openKey == key ? box.current?.threads ?? [] : [] }
 
     private func field(_ reply: Reply, _ writes: Bool) -> some View {
         let text = Binding<String> { box.replyText(key) } set: { box.setReplyText($0, key) }
         let hint = !writes && hasBegun(reply) ? "Reprendre la réponse…" : isNew(reply) && reply.target == nil ? "Écrire ton message…" : "Répondre…"
-        let lines: ClosedRange<Int> = writes ? 2...(size.isAccessibilitySize ? 4 : 9) : 1...1
+        let composing: ClosedRange<Int> = part == .text && !size.isAccessibilitySize ? (reply.files.isEmpty ? 3...5 : 2...3) : 2...2
+        let lines: ClosedRange<Int> = writes ? (classic ? composing : 2...(size.isAccessibilitySize ? 4 : 9)) : 1...1
         return TextField("", text: text, prompt: Text(hint).foregroundStyle(Theme.muted), axis: .vertical)
-            .font(.pli(16)).lineLimit(lines).focused($part, equals: Part.text).accessibilityLabel("Écrire un message").accessibilityInputLabels(["Répondre", "Écrire un message", "Message"])
+            .font(.pli(16)).lineLimit(lines).focused($part, equals: .text).accessibilityLabel("Écrire un message").accessibilityInputLabels(["Répondre", "Écrire un message", "Message"])
             .padding(.horizontal, writes ? 10 : 17).padding(.vertical, writes ? 8 : 11).frame(minHeight: 44)
             .overlay(alignment: .trailing) {
                 if !writes, !reply.files.isEmpty { Image(systemName: "paperclip").foregroundStyle(Theme.muted).accessibilityLabel("Pièce jointe") }
@@ -147,6 +155,14 @@ struct ReplyBar: View {
             AttachButton(busy: Binding { app.attaching.contains(key) } set: { if $0 { app.attaching.insert(key) } else { app.attaching.remove(key) } }, isPicking: $isPicking) { box.addFiles($0, key) } fail: { box.say($0) }.padding(.leading, -6)
             PhraseButton(box: box, text: Binding { box.replyText(key) } set: { box.setReplyText($0, key) }) { part = .text }
             if key != "self" { FollowButton(box: box, date: Binding { box.reply(key).follow } set: { day in update { $0.follow = day } }, isPicking: $isPicking) }
+            Button { changeMode() } label: {
+                Image(systemName: classic ? "envelope.fill" : "envelope").font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(classic ? Theme.primary : Theme.foreground)
+                    .frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .buttonStyle(.press).disabled(isSending)
+            .accessibilityLabel(classic ? "Réponse rapide" : "Édition classique")
+            .accessibilityHint(classic ? "Masquer les champs du mail" : "Modifier les destinataires et l’objet ici")
             Spacer(minLength: 4)
             sending
         }
@@ -181,6 +197,42 @@ struct ReplyBar: View {
     }
 
     /* --- À qui, et dans quel sujet --- */
+
+    private func changeMode() {
+        part = .text
+        scroll.stay()
+        withMotion(.snappy(duration: 0.22)) { classic.toggle() }
+    }
+
+    @ViewBuilder private var classicHeading: some View {
+        if let headers = box.replyHeaders(key) {
+            let fields = Binding { box.replyHeaders(key) ?? headers } set: { value in
+                guard value != box.replyHeaders(key) else { return }
+                update { $0.headers = value }
+            }
+            ReplyHeading(box: box, fields: fields, part: $part, hasFiles: !box.reply(key).files.isEmpty)
+        } else if box.isLoadingConversation {
+            ReadingProgress().frame(height: 44)
+        } else {
+            Button("Recharger les destinataires") { box.retryConversation() }.buttonStyle(.word)
+        }
+    }
+
+    /// La réponse rapide ne doit jamais cacher des destinataires ajoutés en mode classique.
+    private func summary(_ fields: ReplyHeaders) -> some View {
+        let recipients = fields.to.isEmpty ? (fields.cc.isEmpty ? fields.bcc : fields.cc) : fields.to
+        return Button { changeMode() } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    Text(recipients.isEmpty ? "Ajouter un destinataire" : recipients).lineLimit(1).truncationMode(.middle)
+                    if !fields.cc.isEmpty { Text("Cc \(readTypedAddresses(fields.cc).valid.count)").fixedSize() }
+                    if !fields.bcc.isEmpty { Text("Cci \(readTypedAddresses(fields.bcc).valid.count)").fixedSize() }
+                }.font(.pli(13, 600))
+                Text(fields.subject.isEmpty ? "Sans objet" : fields.subject).font(.pli(13)).foregroundStyle(Theme.muted).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.horizontal, 10)
+        }.buttonStyle(.press).accessibilityHint("Modifier les destinataires et l’objet")
+    }
 
     /// L'expéditeur demande qu'on lui réponde ailleurs. C'est courant, et c'est aussi comme ça qu'on détourne une réponse : autant le voir.
     @ViewBuilder private var detour: some View {

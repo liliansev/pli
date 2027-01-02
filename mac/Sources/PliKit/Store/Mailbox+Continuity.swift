@@ -184,7 +184,7 @@ extension Mailbox {
 }
 
 private extension Reply {
-    var localOnly: Bool { target != nil || !toAll || !files.isEmpty || topic == .new || !subject.isEmpty || follow != nil }
+    var localOnly: Bool { headers != nil || target != nil || !toAll || !files.isEmpty || topic == .new || !subject.isEmpty || follow != nil }
 }
 
 // MARK: - Handoff d’une boîte réelle

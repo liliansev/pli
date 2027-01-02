@@ -140,7 +140,7 @@ extension Mailbox {
     /// Une réponse déjà préparée dans la discussion, avec un suivi, un fichier, un autre sujet ou un message choisi : elle se finit là-bas, où tout se voit.
     public func isBegunElsewhere(_ item: Home.Item) -> Bool {
         guard let reply = replies[item.id] else { return false }
-        return reply.target != nil || reply.follow != nil || !reply.files.isEmpty || reply.topic != .latest && reply.topic != .thread(item.message.threadId)
+        return reply.headers != nil || reply.target != nil || reply.follow != nil || !reply.files.isEmpty || reply.topic != .latest && reply.topic != .thread(item.message.threadId)
     }
     /// Il y a de quoi envoyer.
     public func hasAnswer(_ item: Home.Item) -> Bool { !replyText(item.id).trimmed.isEmpty }

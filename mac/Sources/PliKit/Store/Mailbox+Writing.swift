@@ -22,6 +22,7 @@ public struct Pending: Codable, Identifiable, Sendable {
     /// La réponse visait un message précis, ou seulement son auteur : la reprendre ne doit pas l'adresser à tout le monde.
     var targetId: String?
     var toAll: Bool?
+    var headers: ReplyHeaders?
     /// Ce qu'il a rangé en partant : les messages sortis d'Inbox, ceux qui n'étaient pas lus, leurs discussions et les tâches cochées. Gardé avec lui, pour tout remettre s'il ne part pas.
     struct Tidied: Codable, Sendable { var messages: [String]; var unseen: [String]?; var threads: [String]; var todos: [UUID] }
     var tidied: Tidied?
@@ -41,6 +42,7 @@ public struct Reply: Sendable {
     public enum Topic: Codable, Hashable, Sendable { case latest, thread(String), new }
     public var topic = Topic.latest
     public var subject = ""
+    public var headers: ReplyHeaders?
     public var files: [LocalFile] = []
     /// Le message précis auquel on répond.
     public var target: Message?
@@ -82,7 +84,7 @@ extension Mailbox {
         let delay = input.reaction == nil ? Double(preferences.undoSeconds) : 0
         // Choisi puis laissé là, le jour a pu passer. Et de moi à moi, personne ne répondrait jamais.
         let wished = canFollow(input.to + input.cc + input.bcc) ? (follow ?? reply?.follow).map { $0 > clock() ? $0 : ReminderTime.usual(now: clock(), waits: true) ?? $0 } : nil
-        let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay), window: window, targetId: reply?.target?.id, toAll: reply?.toAll, follow: wished, draftVersion: draftVersion)
+        let pending = Pending(key: key, input: input, files: files, sendAt: Date().addingTimeInterval(delay), window: window, targetId: reply?.target?.id, toAll: reply?.toAll, headers: reply?.headers, follow: wished, draftVersion: draftVersion)
         outbox.append(pending)
         rebuild()
         // Sur le disque dès maintenant : même si l'app s'arrête pendant le délai, il partira.
@@ -141,6 +143,13 @@ extension Mailbox {
                 receive(threads, since: started)
                 outbox.removeAll { $0.id == id }
                 place(threads)
+                // Un autre objet ou des copies peuvent ranger l'envoi dans une autre
+                // discussion. Confirmer le départ sans quitter celle qu'on lisait.
+                if pending.headers != nil, openKey == pending.key, sorting == nil, notice == nil,
+                   let thread = threads.first(where: { $0.id == sent.threadId }),
+                   Conversations.key(of: thread, mine: mine, grouping: preferences.grouping) != pending.key {
+                    show("Message envoyé")
+                }
             } else {
                 stillOpen(sent.threadId, since: pending.createdAt, until: clock())
                 outbox.removeAll { $0.id == id }
@@ -247,7 +256,9 @@ extension Mailbox {
         let begun = replyText(pending.key)
         var reply = Reply()
         reply.files = pending.files + (replies[pending.key]?.files ?? [])
-        if let origin = pending.input.replyToId, let message = bodies[origin] { reply.topic = .thread(message.threadId) }
+        reply.headers = pending.headers
+        if let thread = pending.headers?.thread { reply.topic = .thread(thread) }
+        else if let origin = pending.input.replyToId, let message = bodies[origin] { reply.topic = .thread(message.threadId) }
         else if pending.input.replyToId == nil { (reply.topic, reply.subject) = (.new, pending.input.subject) }
         reply.toAll = pending.toAll ?? true
         reply.target = pending.targetId.flatMap { bodies[$0] }
@@ -307,12 +318,21 @@ extension Mailbox {
     public func setReply(_ reply: Reply, _ key: String) {
         var reply = reply
         if reply.target == nil { reply.toAll = true }
+        // Viser un autre message ou choisir « en privé » redéfinit les destinataires.
+        if let old = replies[key], old.headers != nil,
+           (old.topic, old.target?.id, old.toAll) != (reply.topic, reply.target?.id, reply.toAll) {
+            reply.headers = nil
+        }
         replies[key] = reply
     }
     /// À qui et dans quel sujet : gardé à part des fichiers, trop lourds pour être récrits à chaque lettre de l'objet.
     private struct Aim: Codable, Equatable {
         var topic: Reply.Topic, subject: String, target: Message?, toAll: Bool, follow: Date?
-        init(_ reply: Reply) { (topic, subject, target, toAll, follow) = (reply.topic, reply.subject, reply.target, reply.toAll, reply.follow) }
+        var headers: ReplyHeaders?
+        init(_ reply: Reply) {
+            (topic, subject, target, toAll, follow) = (reply.topic, reply.subject, reply.target, reply.toAll, reply.follow)
+            headers = reply.headers
+        }
         static func all(_ replies: [String: Reply]) -> [String: Aim] { let plain = Aim(Reply()); return replies.mapValues(Aim.init).filter { $0.value != plain } }
     }
     /// Le texte commencé survit à un arrêt de l'app. Sans le reste, une réponse à une seule personne partirait à tout le groupe, et sans ses fichiers.
@@ -331,6 +351,7 @@ extension Mailbox {
         for key in Set(aims.keys).union(files.keys) where replies[key] == nil {
             var reply = Reply()
             if let aim = aims[key] { (reply.topic, reply.subject, reply.target, reply.toAll, reply.follow) = (aim.topic, aim.subject, aim.target, aim.toAll, aim.follow) }
+            reply.headers = aims[key]?.headers
             reply.files = files[key] ?? []
             replies[key] = reply
         }
@@ -356,6 +377,9 @@ extension Mailbox {
         // Dans le carnet, on écrit à la personne : un échange à plusieurs ne reçoit une réponse que si on le choisit.
         let last = isDirectory ? threads.last { Conversations.key(of: $0, mine: mine, grouping: .person) == key } : threads.last
         let reply = reply(key)
+        if let headers = reply.headers {
+            return headers.changesSubject ? nil : threads.first { $0.id == headers.thread }
+        }
         if let target = reply.target { return threads.first { $0.id == target.threadId } ?? last }
         return switch reply.topic {
         case .new: nil
@@ -384,6 +408,7 @@ extension Mailbox {
 
     public func canSend(_ key: String) -> Bool {
         guard !replyText(key).trimmed.isEmpty || !reply(key).files.isEmpty else { return false }
+        if let headers = reply(key).headers { return headers.error == nil }
         return topic(key) != nil || !Conversations.fromKey(key).people.isEmpty || key == "self"
     }
 
@@ -478,8 +503,16 @@ extension Mailbox {
         let text = replyText(key), before = replies[key] ?? Reply()
         var input = Outgoing()
         input.text = text.trimmed
+        if let headers = reply.headers, !headers.changesSubject, let id = headers.thread,
+           thread?.id != id || thread?.messages.contains(where: { $0.id == headers.origin }) != true {
+            show("Le message d’origine a changé. Vérifie le sujet et les destinataires.", isError: true)
+            return nil
+        }
         if let thread {
-            let last = thread.messages.last { !$0.has("DRAFT") }
+            let last = thread.messages.last { item in
+                if let id = reply.headers?.origin { return item.id == id }
+                return !item.has("DRAFT")
+            }
             var origin = reply.target ?? last.flatMap { bodies[$0.id] }
             if origin == nil, let last {
                 do { origin = try await loader.messages([last.id], .action).first } catch { showError(error); return nil }
@@ -490,13 +523,16 @@ extension Mailbox {
             (input.replyToId, input.quote, input.signature) = (origin.id, true, preferences.signReplies)
             input.from = sender(of: origin.meta)
         } else {
-            let people = identity?.people ?? Conversations.fromKey(key).people
-            input.to = people.isEmpty ? [Address(name: me.name, email: me.email)] : people
+            input.to = newReaders(key)
             (input.subject, input.signature, input.from) = (reply.subject.trimmed, true, chosenSender)
+        }
+        if let headers = reply.headers {
+            guard headers.error == nil else { return nil }
+            headers.apply(to: &input)
         }
         // Le texte, ou à qui il va, a pu changer pendant la lecture du message d'origine.
         let now = replies[key] ?? Reply()
-        guard replyText(key) == text, (now.topic, now.target?.id, now.toAll) == (before.topic, before.target?.id, before.toAll) else {
+        guard replyText(key) == text, now.headers == before.headers, (now.topic, now.target?.id, now.toAll) == (before.topic, before.target?.id, before.toAll) else {
             show("Ta réponse a changé pendant l’envoi : elle n’est pas partie. Relis-la, puis envoie-la.", isError: true)
             return nil
         }
