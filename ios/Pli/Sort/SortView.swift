@@ -115,8 +115,12 @@ private struct SortStep: View {
             // Le haut et le bas ne bougent pas : seule la discussion s'en va, et la suivante était dessous.
             ZStack {
                 Theme.chat.ignoresSafeArea()
-                SortHint(page: page, reach: Self.reach, checks: current.map(box.endsTodo) == true, planned: box.sortingTodo != nil)
-                    .id(key).transition(.identity)
+                // Le geste est suspendu en écrivant. Même invisible, son indice
+                // imposait une hauteur qui repoussait « Envoyer » sous le clavier.
+                if !isWriting {
+                    SortHint(page: page, reach: Self.reach, checks: current.map(box.endsTodo) == true, planned: box.sortingTodo != nil)
+                        .id(key).transition(.identity)
+                }
                 ChatMessages(box: box, key: key, isOpen: box.openKey == key, scroll: page.scroll, canWrite: true, write: write)
                     .modifier(Shifted(page: page))
                     // En dernier : la suivante arrive à sa place, au lieu de revenir de là où l'autre est sortie.
