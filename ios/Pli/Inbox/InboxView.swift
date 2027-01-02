@@ -90,52 +90,49 @@ struct InboxView: View {
         box.filter(next)
     }
 
+    /// Les préférences changent l’ordre des raccourcis, jamais leur présence.
     private var shelves: some View {
-        let kind = box.criteria.kind
-        let automatic = box.shelf != .people || (kind != nil && kind != .people && kind != .group)
-        let sites = Criteria.Kind.automatic.title
-        return ScrollView(.horizontal) {
-            GlassEffectContainer(spacing: 6) {
-                HStack(spacing: 6) {
-                    pill("Tous", on: !automatic && kind == nil) { show() }
-                    pill("Personnes", on: !automatic && kind == .people) { show(.people) }
-                    HStack(spacing: 0) {
-                        Button { show(.automatic) } label: {
-                            Text(automatic ? kind?.title ?? box.shelf.title : sites)
-                                .font(.pli(14, 650)).fixedSize().padding(.leading, 14)
-                                .frame(minHeight: 36).contentShape(.rect)
-                        }.accessibilityAddTraits(automatic ? .isSelected : [])
-                        Menu {
-                            if kind != .automatic {
-                                Button(sites, systemImage: "tray.full") { show(.automatic) }
-                            }
-                            let extras = box.preferences.splitsInbox ? box.preferences.extraShelves : []
-                            let ordered = Shelf.optional.filter(extras.contains) + Shelf.optional.filter { !extras.contains($0) }
-                            ForEach(ordered, id: \.self) { side in
-                                Button(side.title, systemImage: side.symbol) { show(Criteria.Kind(side)) }
-                            }
-                            Divider()
-                            Button("Faire le ménage", systemImage: "sparkles") { app.panel = .clutter }
-                        } label: {
-                            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
-                                .frame(width: 38, height: 36).contentShape(.rect)
-                        }.menuOrder(.fixed).accessibilityLabel("Catégories des sites et applis")
+        let selected = box.criteria.kind ?? (box.shelf == .people ? nil : Criteria.Kind(box.shelf))
+        let priorities = box.preferences.splitsInbox ? box.preferences.extraShelves : []
+        let categories = Shelf.inboxShortcuts
+        let ordered = categories.filter(priorities.contains) + categories.filter { !priorities.contains($0) }
+        var kinds = [Criteria.Kind.people] + ordered.map(Criteria.Kind.init) + [.automatic]
+        // Une discussion rouverte peut venir d’une catégorie sans raccourci.
+        if let selected, !kinds.contains(selected) { kinds.append(selected) }
+        let active = selected?.rawValue ?? "all"
+
+        return ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                GlassEffectContainer(spacing: 6) {
+                    HStack(spacing: 6) {
+                        pill("Tous", on: selected == nil) { show() }.id("all")
+                        ForEach(kinds, id: \.rawValue) { kind in
+                            pill(kind == .people ? "Personnes" : kind.title, on: selected == kind) { show(kind) }
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(automatic ? Theme.onPrimary : Theme.foreground.opacity(0.82))
-                    .glassEffect(automatic ? .regular.tint(Theme.primary).interactive() : .regular.interactive(), in: .capsule)
-                    .frame(minHeight: 44)
                 }
             }
+            .scrollIndicators(.hidden).scrollClipDisabled().contentMargins(.horizontal, 16, for: .scrollContent)
+            .mask {
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 16)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 16)
+                }.padding(.vertical, -8)
+            }
+            .onChange(of: active, initial: true) { old, now in
+                if old == now { reader.scrollTo(now) }
+                else { withMotion { reader.scrollTo(now) } }
+            }
+            .onChange(of: ordered) { reader.scrollTo(active) }
         }
-        .scrollIndicators(.hidden).scrollClipDisabled().contentMargins(.horizontal, 16, for: .scrollContent)
         .padding(.bottom, 4).dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
     private func pill(_ title: String, on: Bool, run: @escaping () -> Void) -> some View {
         Button(action: run) {
             Text(title).font(.pli(14, 650)).fixedSize()
-                .foregroundStyle(on ? Theme.onPrimary : Theme.foreground.opacity(0.82)).padding(.horizontal, 14).frame(minHeight: 36)
+                .foregroundStyle(on ? Theme.onPrimary : Theme.foreground.opacity(0.82)).padding(.horizontal, 10).frame(minHeight: 36)
                 .glassEffect(on ? .regular.tint(Theme.primary).interactive() : .regular.interactive(), in: .capsule)
                 .frame(minHeight: 44).contentShape(.rect)
         }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
@@ -150,6 +147,8 @@ extension Mailbox {
 }
 
 extension Shelf {
+    static let inboxShortcuts: [Shelf] = [.newsletters, .promotions, .social]
+
     var symbol: String {
         switch self { case .people: "tray.fill"; case .news: "bell.fill"; case .social: "bubble.left.and.bubble.right.fill"; case .promotions: "megaphone.fill"; case .newsletters: "newspaper.fill" }
     }
